@@ -121,6 +121,8 @@
 //                -entrydemo <from>[,<view>[,<kind>[,<height>]]] (into the car and out, game/EntryDemo.h)
 //                -crouchdemo (lower, walk low, stop, rise)
 //                -keys <w2,fwa1.5,l0.5,s2> (a timetable for the keys, input/FootInput.h)
+//                -route <ow3,w2,fwd1> (with -rundemo: a timetable along the path, letters as in -keys)
+//                -bones <file.csv> (every bone of the player and the people near him, each frame)
 //                -at <x,z,yawDeg> (start on foot there)
 //                -jumpdemo [degrees] (jumps from a stand, a walk, a jog and a sprint)
 //                -jumppeople <1|2|3> (with -jumpdemo: somebody standing in the way, lying where he lands,
@@ -1237,7 +1239,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const bool taxiDemo = hasFlag(L"-taxi");
     const bool streetDemo = hasFlag(L"-street");
     float startAt[3] = { 0, 0, 0 };
-    const bool startThere = sscanf_s(flagText(L"-at ").c_str(), "%f,%f,%f", &startAt[0], &startAt[1], &startAt[2]) == 3;
+    const bool startThere = sscanf_s(flagText(L"-at").c_str(), "%f,%f,%f", &startAt[0], &startAt[1], &startAt[2]) == 3;
     const Vec3 spawnPos = startThere ? Vec3(startAt[0], 0.0f, startAt[1])
                         : seaDemo   ? Vec3(0.0f, 0.0f, 21.0f)
                         : vaultDemo ? Vec3(1.05f, 0.0f, 14.20f)
@@ -1877,7 +1879,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         return hit;
     }, &camWorld);
     FootInput footInput;
-    FootScript footScript(flagText(L"-keys "));
+    FootScript footScript(flagText(L"-keys"));
+    FootScript routeScript(flagText(L"-route"));
 
     // A car is four metres long and does sixty: it wants a longer arm and more
     // room to zoom than a person does.
@@ -1996,6 +1999,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // With -shot, optionally record every other 60 Hz tick for motion review,
     // or every n-th with `-sequence n`.
     const bool sequence = shotAt > 0 && hasFlag(L"-sequence");
+    // `-bones <file>`: where every bone of the player and of the people near him is, each frame.
+    FILE* poseFile = nullptr;
+    if (const std::string f = flagText(L"-bones"); !f.empty()) {
+        if (fopen_s(&poseFile, f.c_str(), "w") != 0) poseFile = nullptr;
+        if (poseFile) {
+            std::fprintf(poseFile, "t,id,x,ground,z,yaw,vx,vz,scale,airL,airR");
+            for (int b = 0; b < kHumanSkinBoneCount; ++b)
+                for (const char* c : { "x", "y", "z", "fx", "fy", "fz", "ux", "uy", "uz" })
+                    std::fprintf(poseFile, ",%s.%s", heroRig.skel.bones[b].name.c_str(), c);
+            std::fputc('\n', poseFile);
+        }
+    }
     const bool rtCycle = hasFlag(L"-rtcycle");
     int rtCycleFrame = 0;
     int shotFrame = 0;
@@ -3028,7 +3043,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 moveDir = into < 0.0f || part > 4.2f ? Vec3()
                         : side * (((int)(part / every) & 1) ? 1.0f : -1.0f);
             }
-            if (walkTime >= 15.0f) demo = false;
+            // `-route <timetable>`: the letters of `-keys`, along the path and not the view.
+            if (routeScript.on()) {
+                routeScript.step(dt);
+                const auto held = [&](char k) { return routeScript.holds(k) ? 1.0f : 0.0f; };
+                gait = routeScript.holds('o') ? 0 : routeScript.holds('f') ? 2 : 1;
+                moveDir = normalizeSafe(fwd * (held('w') - held('s')) + side * (held('d') - held('a')), Vec3());
+                requestCrouch = routeScript.holds('c');
+                demoJump = routeScript.holds('j');
+                if (!routeScript.on()) demo = false;
+            } else if (walkTime >= 15.0f) demo = false;
         } else if (demo && aliveDemo && !selecting) {
             if (walkTime <= 0.0f) walkTime = flagValue(L"-alivedemo", 0.0f);
             const float was = walkTime;
@@ -4853,6 +4877,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             heroWalls.layer(dt, hero.state(), pose, (brushOff && !brawling) || jumper.airborne(), full, full);
         }
         guardAfter("crowd.animate");
+        if (poseFile) {
+            const auto put = [&](int id, const CharacterState& s, const Locomotion& l, const HumanRig& r, const Pose& p) {
+                std::fprintf(poseFile, "%.4f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.3f,%d,%d", totalTime, id, s.pos.x, l.groundY(), s.pos.z,
+                             s.yaw, s.velocity.x, s.velocity.z, r.scale, (int)l.legDebug(0).swinging, (int)l.legDebug(1).swinging);
+                for (int b = 0; b < kHumanSkinBoneCount; ++b) {
+                    const Vec3 at = p.worldPos[b], f = rotate(p.worldRot[b], Vec3(0, 0, 1)), u = rotate(p.worldRot[b], Vec3(0, 1, 0));
+                    std::fprintf(poseFile, ",%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f", at.x, at.y, at.z, f.x, f.y, f.z, u.x, u.y, u.z);
+                }
+                std::fputc('\n', poseFile);
+            };
+            put(-1, hero.state(), loco, heroRig, pose);
+            for (int k = 0; k < crowd.count(); ++k) {
+                Actor& a = crowd.actor(k);
+                if (lengthXZ(a.pos() - hero.state().pos) < 14.0f && !a.fall.active()) put(k, a.ctrl.state(), a.loco, a.rig, a.pose);
+            }
+        }
         remotes.animate(dt);
         for (int i = 0; i < crowd.count(); ++i) {
             Locomotion::Footstep st;
