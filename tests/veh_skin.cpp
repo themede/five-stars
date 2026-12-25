@@ -20,9 +20,9 @@
 //  Build:
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /DUNICODE /D_UNICODE tests\veh_skin.cpp
 //       src\game\VehicleSkin.cpp src\game\VehicleShell.cpp src\game\VehiclePanels.cpp src\game\PanelKit.cpp
-//       src\vehicle\VehicleDef.cpp src\phys\VehicleLattice.cpp src\phys\SkinBind.cpp
+//       src\vehicle\VehicleDef.cpp src\vehicle\VehicleFile.cpp src\phys\VehicleLattice.cpp src\phys\SkinBind.cpp
 //       src\render\Gltf.cpp src\render\Json.cpp src\render\Surface.cpp
-//       src\render\Renderer.cpp src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp
+//       src\render\Renderer.cpp src\render\RtEffects.cpp src\gpu\RayScene.cpp src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp
 //       src\render\Textures.cpp src\render\SSAO.cpp src\render\Shadows.cpp src\render\Png.cpp
 //       src\render\Jpeg.cpp src\gpu\Gfx.cpp src\gpu\Vk.cpp /I "%VULKAN_SDK%\Include"
 //       /Fe:build\veh_skin.exe
@@ -38,6 +38,7 @@
 #include <vector>
 #include "../src/game/VehicleSkin.h"
 #include "../src/phys/VehicleLattice.h"
+#include "../src/vehicle/VehicleFile.h"
 
 using namespace pm;
 namespace fs = std::filesystem;
@@ -439,13 +440,18 @@ static void testFolds() {
 static int remarks(const std::string& only) {
     int n = 0;
     VehicleSkins skins;
-    for (const std::string& name : vehicleNames()) {
+    bool any = only.empty();
+    for (const std::string& name : allVehicleNames(kAssets)) {
         if (!only.empty() && name != only) continue;
-        const VehicleDef d = vehicleDef(name);
+        any = true;
+        std::string err;
+        const VehicleDef d = vehicleNamed(name, err, kAssets);
+        if (d.axles.empty()) { std::printf("        %s\n", err.c_str()); ++n; continue; }
         skins.load(d, kAssets);
         std::printf("        %-13s %2d models, %d looks with maps or a material\n", name.c_str(), skins.modelsOf(name), skins.coatsOf(name));
         for (const std::string& s : skins.notes(name)) { std::printf("          %s\n", s.c_str()); ++n; }
     }
+    if (!any) { std::printf("        no vehicle \"%s\"\n", only.c_str()); ++n; }
     return n;
 }
 
@@ -453,9 +459,8 @@ int main(int argc, char** argv) {
     if (argc > 2 && !std::strcmp(argv[1], "--template")) {
         const std::string slot = argc > 3 ? argv[3] : "", path = std::string(kAssets) + "/" + argv[2] + "/" + (slot.empty() ? "" : slot + "/") + "template.glb";
         std::string err;
-        const VehicleDef d = vehicleDef(argv[2]);
-        if (d.axles.empty()) err = std::string("no vehicle \"") + argv[2] + "\"";
-        else if (writeSlotTemplate(d, slot, path, err)) { std::printf("%s\n", path.c_str()); return 0; }
+        const VehicleDef d = vehicleNamed(argv[2], err, kAssets);
+        if (!d.axles.empty() && writeSlotTemplate(d, slot, path, err)) { std::printf("%s\n", path.c_str()); return 0; }
         std::printf("%s\n", err.c_str());
         return 1;
     }

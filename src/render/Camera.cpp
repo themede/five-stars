@@ -6,6 +6,8 @@ static constexpr float kPitchMin = -0.95f;
 static constexpr float kPitchMax =  1.15f;
 static constexpr float kFovMin   =  0.18f;
 static constexpr float kFovMax   =  1.32f;
+static constexpr float kFovRest  =  1.02f;
+static constexpr float kFovAim   =  0.80f;    // over the optic's magnification
 
 void ThirdPersonCamera::init(const CharacterState& cs) {
     m_yaw = cs.yaw;
@@ -18,6 +20,11 @@ void ThirdPersonCamera::init(const CharacterState& cs) {
     m_lookRate = 0.0f;
     m_shoulder = 0.0f;
     m_ads = 0.0f;
+    m_lookDX = m_lookDY = 0.0f;
+    m_steer = Vec3();
+    m_close = m_lift = 0.0f;
+    m_yawSeen = m_yaw;
+    m_yawRate = 0.0f;
     Vec3 focus = cs.pos + Vec3(0.0f, focusHeight + focusLift, 0.0f);
     m_focus.reset(focus);
     m_fovSpring.reset(1.05f);
@@ -47,7 +54,27 @@ void ThirdPersonCamera::lookAt(const Vec3& world) {
     m_pitch = clampf(-std::asin(clampf(d.y, -1.0f, 1.0f)), kPitchMin, kPitchMax);
 }
 
+// A count of the mouse is a distance on the screen, not an angle: through a
+// sight that magnifies four times the same hand would throw the view about.
+float ThirdPersonCamera::aimSlow() const {
+    if (!onFoot || m_ads <= 0.0f) return 1.0f;
+    const float sight = clampf(kFovAim / clampf(m_zoom, 1.0f, 8.0f), kFovMin, kFovMax);
+    return lerpf(1.0f, std::tan(0.5f * sight) / std::tan(0.5f * kFovRest), m_ads);
+}
+
+void ThirdPersonCamera::look(float mdx, float mdy) {
+    if (m_orbitLocked || m_fixedOn || (mdx == 0.0f && mdy == 0.0f)) return;
+    const float s = sensitivity * aimSlow();
+    m_yaw = wrapPi(m_yaw + mdx * s);
+    m_pitch = clampf(m_pitch + mdy * s, kPitchMin, kPitchMax);
+    m_lookDX += mdx;
+    m_lookDY += mdy;
+    rebuildBasis();
+}
+
 void ThirdPersonCamera::applyLook(float mdx, float mdy, const CharacterState& cs, float dt) {
+    const float seenX = mdx + m_lookDX, seenY = mdy + m_lookDY;
+    m_lookDX = m_lookDY = 0.0f;
     if (m_orbitLocked) {
         m_yaw = m_orbitYaw;
         m_pitch = m_orbitPitch;
@@ -56,13 +83,14 @@ void ThirdPersonCamera::applyLook(float mdx, float mdy, const CharacterState& cs
         return;
     }
 
-    const bool manual = (std::fabs(mdx) > 0.0f || std::fabs(mdy) > 0.0f);
-    m_yaw = wrapPi(m_yaw + mdx * sensitivity);
+    const bool manual = (std::fabs(seenX) > 0.0f || std::fabs(seenY) > 0.0f);
+    const float turn = sensitivity * aimSlow();
+    m_yaw = wrapPi(m_yaw + mdx * turn);
     // Close in, looking down puts the lens through the body. Raise the floor
     // of the pitch as the arm comes in so a shouldered shot cannot do that.
     const float close = saturate((2.3f - m_dist) / 1.3f);
     const float pitchMin = lerpf(kPitchMin, -0.38f, close * (1.0f - m_ads));
-    m_pitch = clampf(m_pitch + mdy * sensitivity, pitchMin, kPitchMax);
+    m_pitch = clampf(m_pitch + mdy * turn, pitchMin, kPitchMax);
 
     if (manual) m_idleTime = 0.0f;
     else        m_idleTime += dt;
@@ -72,11 +100,24 @@ void ThirdPersonCamera::applyLook(float mdx, float mdy, const CharacterState& cs
     //  would turn that into a feedback loop)
     if (m_idleTime > 0.7f && cs.speed > 1.0f && m_ads < 0.05f) {
         float w = saturate((m_idleTime - 0.7f) * 0.7f) * saturate(cs.speed / 3.0f);
-        m_yaw = dampAngle(m_yaw, cs.yaw, 1.5f * w, dt);
+        if (!onFoot) {
+            m_yaw = dampAngle(m_yaw, cs.yaw, 1.5f * w, dt);
+        } else if (lengthXZ(m_steer) > 0.05f) {
+            // The keys are relative to the view, so a view that swings after
+            // the runner swings his order with it and he runs in a ring: with
+            // S held it was two rings in four seconds. What is left is a drift
+            // that opens the view to where a sidestep leads, and none at all
+            // for somebody running at the lens.
+            m_yaw = wrapPi(m_yaw + 0.18f * w * m_steer.x * saturate(1.0f + 2.0f * m_steer.z) * dt);
+        } else if (cs.hasInput) {
+            // Led by something else (the walk to the car): fall in behind.
+            const float off = std::fabs(wrapPi(cs.yaw - m_yaw));
+            m_yaw = dampAngle(m_yaw, cs.yaw, 1.5f * w * saturate((2.6f - off) / 0.9f), dt);
+        }
     }
 
     m_lookRate = damp(m_lookRate,
-                      std::sqrt(mdx * mdx + mdy * mdy) * sensitivity / std::max(dt, 1e-4f),
+                      std::sqrt(seenX * seenX + seenY * seenY) * turn / std::max(dt, 1e-4f),
                       10.0f, dt);
 }
 
@@ -130,6 +171,102 @@ void ThirdPersonCamera::placeArm(float dt) {
     m_pos = focus - m_fwd * m_occlude;
 }
 
+bool ThirdPersonCamera::sweepBox(const Vec3& from, const Vec3& to, const Vec3& mn, const Vec3& mx,
+                                 float radius, bool skipSlim, float& t) {
+    // Far most boxes are nowhere near.
+    if (std::max(from.x, to.x) + radius < mn.x || std::min(from.x, to.x) - radius > mx.x ||
+        std::max(from.z, to.z) + radius < mn.z || std::min(from.z, to.z) - radius > mx.z ||
+        std::max(from.y, to.y) + radius < mn.y || std::min(from.y, to.y) - radius > mx.y) return false;
+    if (mx.x - mn.x < 0.45f && mx.z - mn.z < 0.45f) {
+        const float near_ = 0.30f;
+        if (skipSlim || to.x < mn.x - near_ || to.x > mx.x + near_ || to.z < mn.z - near_ || to.z > mx.z + near_)
+            return false;
+    }
+    const Vec3 gap(from.x - clampf(from.x, mn.x, mx.x), from.y - clampf(from.y, mn.y, mx.y),
+                   from.z - clampf(from.z, mn.z, mx.z));
+    const float clear = length(gap);
+    if (clear < 1e-4f) return false;                 // inside it: no way out is better than another
+    // A box grown by the ball is wider at its edges than the ball rolls. The
+    // start has to be outside of it by the axis it is outside of the box.
+    const float side = std::max(std::fabs(gap.x), std::max(std::fabs(gap.y), std::fabs(gap.z)));
+    const float r = std::min(radius, 0.98f * side);
+    const Vec3 d = to - from;
+    const float len = length(d);
+    if (len < 1e-5f) return false;
+    const float o[3] = { from.x, from.y, from.z }, v[3] = { d.x / len, d.y / len, d.z / len };
+    const float lo[3] = { mn.x - r, mn.y - r, mn.z - r }, hi[3] = { mx.x + r, mx.y + r, mx.z + r };
+    float t0 = 0.0f, t1 = std::min(t, len);
+    for (int i = 0; i < 3; ++i) {
+        if (std::fabs(v[i]) < 1e-7f) {
+            if (o[i] < lo[i] || o[i] > hi[i]) return false;
+            continue;
+        }
+        float a = (lo[i] - o[i]) / v[i], b = (hi[i] - o[i]) / v[i];
+        if (a > b) std::swap(a, b);
+        t0 = std::max(t0, a);
+        t1 = std::min(t1, b);
+        if (t0 > t1) return false;
+    }
+    t = t0;
+    return true;
+}
+
+Vec3 ThirdPersonCamera::slide(const Vec3& from, const Vec3& by, float radius) const {
+    const float len = length(by);
+    if (len < 1e-4f) return from;
+    float t = len;
+    if (m_sweep && m_sweep(m_sweepUser, from, from + by, radius, t)) t = clampf(t, 0.0f, len);
+    return from + by * (t / len);
+}
+
+float ThirdPersonCamera::reach(const Vec3& focus, const Vec3& ahead, float wanted, float radius) const {
+    float t = wanted;
+    if (m_sweep && !m_sweep(m_sweepUser, focus, focus - ahead * wanted, radius, t)) t = wanted;
+    // The floor is a wall too: the arm shortens over it instead of tilting.
+    if (ahead.y > 1e-3f && focus.y > floorHeight)
+        t = std::min(t, (focus.y - floorHeight) / ahead.y);
+    return clampf(t, 0.02f, wanted);
+}
+
+// The focus leads the runner by most of a metre and stands beside him while he
+// aims: next to a wall that point is inside of it, and a ray from inside a box
+// finds nothing. The body is the one place known to be free, so everything is
+// slid out from there.
+void ThirdPersonCamera::placeArmOnFoot(const CharacterState& cs, float dt) {
+    const Vec3 body = cs.pos;
+    const Vec3 flatR = normalizeSafe(Vec3(m_right.x, 0.0f, m_right.z), Vec3(1, 0, 0));
+    const float side = m_shoulder + frameShift + 0.42f * m_close * (1.0f - m_ads);
+
+    Vec3 focus = slide(Vec3(body.x, m_focus.value.y, body.z), Vec3(0.0f, m_lift, 0.0f), lensRadius);
+    focus = slide(focus, Vec3(m_focus.value.x - body.x, 0.0f, m_focus.value.z - body.z), lensRadius);
+    const Vec3 beside = slide(focus, flatR * side, lensRadius);
+    const float cut = std::fabs(side) - length(beside - focus);
+    focus = beside;
+
+    // What must not be crossed is obeyed this frame. What is only near is
+    // eased to, so most walls have already been met gently.
+    const float wanted = std::max(m_dist, 0.35f);
+    const float hard = reach(focus, m_fwd, wanted, lensRadius);
+    float soft = std::min(hard, reach(focus, m_fwd, wanted, roomRadius));
+    m_yawRate = damp(m_yawRate, wrapPi(m_yaw - m_yawSeen) / dt, 25.0f, dt);
+    m_yawSeen = m_yaw;
+    {
+        const float turn = clampf(m_yawRate * foresee, -0.80f, 0.80f);
+        const Vec3 go = Vec3(cs.velocity.x, 0.0f, cs.velocity.z) * foresee;
+        if (std::fabs(turn) > 0.02f || lengthXZ(go) > 0.05f)
+            soft = std::min(soft, reach(slide(focus, go, lensRadius), rotate(Quat::rotY(turn), m_fwd), wanted, lensRadius));
+    }
+    m_occlude = damp(m_occlude, soft, soft < m_occlude ? 16.0f : 5.0f, dt);
+    m_occlude = std::min(m_occlude, hard);
+    m_pos = focus - m_fwd * m_occlude;
+
+    // No room behind him: beside the head, and over it where a wall has that
+    // side as well. Otherwise the lens is in his chest.
+    const float close = saturate((1.15f - std::min(soft, m_occlude)) / 0.70f);
+    m_close = damp(m_close, close, 16.0f, dt);
+    m_lift = damp(m_lift, std::min(0.24f * close + 1.1f * std::max(cut, 0.0f), 0.55f), 16.0f, dt);
+}
+
 void ThirdPersonCamera::keepAboveFloor() {
     if (m_pos.y >= floorHeight) return;
     m_pos.y = floorHeight;
@@ -162,14 +299,15 @@ void ThirdPersonCamera::update(const CharacterState& cs, float mdx, float mdy, f
 
     float fovTarget = (fovOverride > 0.05f)
         ? fovOverride
-        : (1.02f + 0.20f * cs.speedNorm * cs.speedNorm * (1.0f - m_ads));
-    fovTarget = lerpf(fovTarget, 0.80f / clampf(m_zoom, 1.0f, 8.0f), m_ads);
+        : (kFovRest + 0.20f * cs.speedNorm * cs.speedNorm * (1.0f - m_ads));
+    fovTarget = lerpf(fovTarget, kFovAim / clampf(m_zoom, 1.0f, 8.0f), m_ads);
     fovTarget = clampf(fovTarget, kFovMin, kFovMax);
     m_fovSpring.updateCritical(fovTarget, 1.6f, dt);
     m_fov = clampf(m_fovSpring.value, kFovMin, kFovMax);
 
     rebuildBasis();
-    placeArm(dt);
+    if (onFoot && !m_orbitLocked) placeArmOnFoot(cs, dt);
+    else        placeArm(dt);
     keepAboveFloor();
 
     // Camera-side bob only. The character's own motion is untouched: this is
@@ -206,7 +344,8 @@ void ThirdPersonCamera::snap(const CharacterState& cs) {
         m_fov = fovOverride;
     }
     rebuildBasis();
-    placeArm(1.0f / 60.0f);
+    if (onFoot && !m_orbitLocked) placeArmOnFoot(cs, 1.0f / 60.0f);
+    else        placeArm(1.0f / 60.0f);
     keepAboveFloor();
     if (m_fixedOn) applyFixedView();
 }

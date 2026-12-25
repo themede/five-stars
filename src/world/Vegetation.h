@@ -52,6 +52,7 @@ struct Plant {
 struct VegetationSettings {
     float grassStep   = 2.55f;      // metres between candidate cells
     float grassChance = 0.16f;
+    bool  drawGrass   = true;       // off where GrassField grows a lawn of its own
     float hedgeChance = 0.018f;
     float treeChance  = 0.014f;
     float reedChance  = 0.38f;      // of the cells that are actually wet

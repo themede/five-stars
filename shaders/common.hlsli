@@ -25,6 +25,7 @@ cbuffer CBFrame : register(b0)
     float4 gCamFwd;        // xyz = camera forward, w = how built up the district is
     float4 gCascadeSplits; // far distance of each cascade, along camera forward
     float4 gShadowTexel;   // world size of one shadow texel, per cascade
+    float4 gRt;            // x which effects are ray traced (RT_*), 0 = none; zw the TAA nudge, in NDC
 };
 
 // Changes between shadow passes, so it is not part of the frame constants. It
@@ -256,7 +257,8 @@ void applyBlink(inout float3 pos, inout float3 nrm, float sliceByte)
 // The two portrait surfaces have their own eye lines, lip seams and scale.
 // All distances in the local expression profile are measured in millimetres.
 float3 portraitLocal(float3 p, int tag) {
-    return (p - float3(0,1.678,0)) * (tag == 105 ? 1000.0/.958 : 1000.0);
+    // forge/lib/portrait/head.h stretch(): the proportions of the two portraits
+    return (p - float3(0,1.678,0)) * 1000.0 / (tag == 105 ? float3(.900,1.030,1.030) : float3(.950,1.085,1.085));
 }
 float blinkWeight(float time) {
     float t = frac((time+1.75)/7.37)*7.37;
@@ -419,6 +421,42 @@ bool hairCardClip(float2 uv, float sliceByte)
     return cover < dither;
 }
 
+// Forge hair (slice 106) is made of cards. strand = (root to tip 0..1, length of
+// the lock, card number + 0..0.9 across it). A card holds a dozen fibres of
+// different lengths, thinner to the tip, thinned out at the card's edges. Far
+// away, where a fibre is under a pixel, its cover becomes a dither, which TAA
+// turns into a soft edge - the hair keeps its mass and does not sparkle.
+float strandHash(float a, float b) { return frac(sin(a*12.9898 + b*78.233) * 43758.5453); }
+float strandCover(float3 strand, out float id, out float fibre)
+{
+    const float n = 11.0;
+    float card = floor(strand.z), x = saturate(frac(strand.z)/.9), t = saturate(strand.x);
+    float turn = 6.2831853*strandHash(card,3.1);
+    float lane = (x + .045*t*sin(5.0*t + turn) + .02*sin(13.0*t + 2.0*turn))*n;
+    float cell = clamp(floor(lane),0.0,n-1.0);
+    fibre = lane - cell - .5;
+    id = strandHash(card,cell + 7.0);
+    float edge = 1.0 - abs(2.0*(cell + .5)/n - 1.0);
+    float tip = lerp(.34,1.0,id)*lerp(.72,1.0,smoothstep(0.0,.45,edge));
+    float w = .56*(1.0 - pow(saturate(t/tip),3.0));
+    w *= lerp(1.0,.80,strandHash(card,cell + 31.0));
+    float px = max(fwidth(strand.z)/.9*n,1e-4);
+    // near: the edge of one fibre; far: how much of the pixel all of them fill
+    float sharp = saturate((w - abs(fibre))/max(px,.06) + .5) * saturate(w*2.4);
+    return lerp(sharp, saturate(2.0*w), smoothstep(.45,1.3,px));
+}
+bool strandClip(float3 strand, float sliceByte, float2 pixel)
+{
+    if ((int)round(sliceByte*255.0) != 106) return false;
+    float id, f;
+    float cover = strandCover(strand,id,f);
+    // The pattern moves every frame, or TAA has nothing to average and the
+    // hair keeps a screen door in it.
+    pixel = floor(pixel) + 5.588238*fmod(floor(gCamPos.w*60.0),64.0);
+    float noise = frac(52.9829189*frac(dot(pixel,float2(.06711056,.00583715))));
+    return cover < lerp(.12,.88,noise);
+}
+
 int selectCascade(float viewZ)
 {
     if (viewZ <= gCascadeSplits.x) return 0;
@@ -490,9 +528,48 @@ float cascadeVisibility(int c, float3 worldPos, float3 N, float ndotl, out bool 
     return s * (1.0 / 16.0);
 }
 
+// Screen space results of the depth prepass: r = ambient occlusion, g = contact
+// shadow. With ray tracing on, also b = how much of the sun is seen and a = the
+// view depth it was asked at. Read by pixel, never filtered.
+Texture2D gScreenAO : register(t5);
+
+// Ray traced light, by pixel. Layer 0 reflections (a = 1 + the roughness traced,
+// 0 = none), 1 lamps, seen over sent, 2 light from all round, over the open sky's.
+// t6 is the depth prepass in the water and the weather, which come later.
+// PM_NO_RT_LIGHT leaves it out where t6 is taken: the water.
+#ifdef PM_NO_RT_LIGHT
+float4 rtLight(int2 px, int layer) { return layer == 0 ? 0.0 : 1.0; }
+#else
+Texture2DArray gRtLight : register(t6);
+float4 rtLight(int2 px, int layer) { return gRtLight.Load(int4(px, layer, 0)); }
+#endif
+#define RT_SUN     1
+#define RT_LAMPS   2
+#define RT_AMBIENT 4
+#define RT_MIRROR  8
+bool rtOn(int effect) { return ((int)gRt.x & effect) != 0; }
+
+// The pixel whose rays started from this very point. False for anything the
+// prepass did not see: a pane of glass, a raindrop, a point stepped off its
+// surface. Those keep what they had before rays.
+bool rtPixelOf(float3 worldPos, out int3 px)
+{
+    const float4 c = mul(float4(worldPos, 1.0), gViewProj);
+    float2 size; gScreenAO.GetDimensions(size.x, size.y);
+    px = int3((int2)(float2(c.x / c.w * 0.5 + 0.5, 0.5 - c.y / c.w * 0.5) * size), 0);
+    if (c.w <= 0.0 || any(px.xy < 0) || any(px.xy >= (int2)size)) return false;
+    const float z = dot(worldPos - gCamPos.xyz, gCamFwd.xyz);
+    return abs(gScreenAO.Load(px).a - z) < 0.012 + 0.012 * z;
+}
+
 float shadowFactor(float3 worldPos, float3 N, float ndotl)
 {
     float viewZ = dot(worldPos - gCamPos.xyz, gCamFwd.xyz);
+    [branch] if (rtOn(RT_SUN))
+    {
+        int3 px;
+        if (rtPixelOf(worldPos, px)) return lerp(1.0, gScreenAO.Load(px).b, gLightColor.w);
+    }
     if (viewZ > gCascadeSplits.w) return 1.0;
 
     int c = selectCascade(viewZ);

@@ -21,21 +21,33 @@
 #include "pbr.hlsli"
 
 // ------------------------------------------------------------- resources ----
-Texture2DArray gTileA   : register(t40);   // rgb colour, a height
-Texture2DArray gTileN   : register(t41);   // rg tangent space normal
-Texture2DArray gTileM   : register(t42);   // r roughness, g occlusion
-Texture2DArray gTileK   : register(t43);   // r metalness
-Texture2D      gControl : register(t44);   // r polish, g oil, b age
-Texture2D      gNoise   : register(t45);   // four independent tiling noises
-Texture2D      gSymbols : register(t46);   // signed distance sheet
+Texture2DArray gTileA   : register(t10);   // rgb colour, a height
+Texture2DArray gTileN   : register(t11);   // rg tangent space normal
+Texture2DArray gTileM   : register(t12);   // r roughness, g occlusion
+Texture2DArray gTileK   : register(t13);   // r metalness
+Texture2D      gControl : register(t14);   // r polish, g oil, b age
+Texture2D      gNoise   : register(t15);   // four independent tiling noises
+Texture2D      gSymbols : register(t16);   // signed distance sheet
+// Three tables, read by index (world/RoadsVisual.cpp, uploadTable).
+Texture2D<uint4> gDecals : register(t17);  // three texels to a decal
+Texture2D<uint>  gCells  : register(t18);  // one texel to a cell: offset << 8 | count
+Texture2D<uint>  gCellIdx : register(t19);
+#define TABLE_WIDTH 1536
 struct Decal { float2 pos; float2 dir; float2 ext; uint kind; uint seed; float4 p; };
-StructuredBuffer<Decal> gDecals : register(t47);
-Buffer<uint>   gCells   : register(t48);
-Buffer<uint>   gCellIdx : register(t49);
-SamplerState   gWrapS   : register(s10);
-SamplerState   gClampS  : register(s11);
+Decal loadDecal(uint entry)
+{
+    uint i = gCellIdx.Load(int3(entry % TABLE_WIDTH, entry / TABLE_WIDTH, 0)) * 3u;
+    int3 at = int3(i % TABLE_WIDTH, i / TABLE_WIDTH, 0);
+    uint4 a = gDecals.Load(at), b = gDecals.Load(at + int3(1, 0, 0)), c = gDecals.Load(at + int3(2, 0, 0));
+    Decal d;
+    d.pos = asfloat(a.xy); d.dir = asfloat(a.zw); d.ext = asfloat(b.xy);
+    d.kind = b.z; d.seed = b.w; d.p = asfloat(c);
+    return d;
+}
+SamplerState   gWrapS   : register(s4);
+SamplerState   gClampS  : register(s5);
 
-cbuffer CBRoad : register(b12)
+cbuffer CBRoad : register(b11)
 {
     float4 gGrid;        // x0, z0, 1/cell, lid height
     float4 gGridDim;     // w, h, kerb top, 0
@@ -190,7 +202,7 @@ PatchInfo walkPatches(inout Walk w, float age0)
     o.age = age0; o.tone = 1.0; o.off = 0.0; o.seal = 0.0; o.slope = 0.0; o.walk = 0.0; o.craze = 0.0; o.h = 0.0; o.edge = 0.0; o.hold = 0.0;
     [loop] for (; w.at < w.count; ++w.at)
     {
-        Decal d = gDecals[gCellIdx[w.first + w.at]];
+        Decal d = loadDecal(w.first + w.at);
         uint kind = d.kind & 255u;
         if (kind > K_CRAZE) break;
         if ((((d.kind >> 8) & w.bit) == 0u)) continue;
@@ -257,7 +269,7 @@ void walkDecals(inout Walk w, inout Ground s, inout float2 worldSlope, inout flo
 {
     [loop] for (; w.at < w.count; ++w.at)
     {
-        Decal d = gDecals[gCellIdx[w.first + w.at]];
+        Decal d = loadDecal(w.first + w.at);
         if ((((d.kind >> 8) & w.bit) == 0u)) continue;
         uint kind = d.kind & 255u;
         float2 ax = d.dir, ay = float2(-d.dir.y, d.dir.x);
@@ -743,7 +755,10 @@ float roadWet(inout float3 c, inout float r, inout float m, inout float ao, inou
     c *= lerp(1.0, lerp(0.86, 0.50, porous), damp);
     float film = saturate(wet * 1.25 - 0.12) * lerp(0.35, 1.0, up);
     float low = saturate(0.5 - h * 380.0);
-    r = lerp(r, lerp(0.30, 0.13, low), film * 0.92);
+    // The film was made this rough for a mirror that knows no roughness. A traced
+    // one does, and real water on stones is a good deal smoother.
+    const float2 sheen = rtOn(RT_MIRROR) ? float2(0.13, 0.05) : float2(0.30, 0.13);
+    r = lerp(r, lerp(sheen.x, sheen.y, low), film * (rtOn(RT_MIRROR) ? 0.985 : 0.92));
     N = normalize(lerp(N, Ng, film * (0.25 + 0.45 * low)));
 
     float level = saturate((wet - 0.25) / 0.75);
@@ -795,7 +810,7 @@ Walk beginWalk(RoadOut i)
     w.first = 0; w.count = 0; w.at = 0;
     if (c.x >= 0.0 && c.y >= 0.0 && c.x < gGridDim.x && c.y < gGridDim.y)
     {
-        uint run = gCells[(uint)(c.y * gGridDim.x + c.x)];
+        uint run = gCells.Load(int3((int2)c, 0));
         w.first = run >> 8; w.count = run & 255u;
     }
     w.bit = 1u << i.mat.x;

@@ -23,7 +23,7 @@
 //       src\anim\Skeleton.cpp src\anim\AnimalRig.cpp src\anim\AnimalGait.cpp src\game\Animal.cpp
 //       src\game\CarBody.cpp src\damage\Deform.cpp src\damage\VehicleDamage.cpp
 //       src\vehicle\Chassis.cpp src\vehicle\Drivetrain.cpp src\vehicle\Engine.cpp
-//       src\gpu\Vk.cpp src\gpu\Gfx.cpp src\render\Renderer.cpp src\render\ShaderUtil.cpp src\render\PostFX.cpp
+//       src\gpu\Vk.cpp src\gpu\Gfx.cpp src\render\Renderer.cpp src\render\RtEffects.cpp src\gpu\RayScene.cpp src\render\ShaderUtil.cpp src\render\PostFX.cpp
 //       src\render\IBL.cpp src\render\Textures.cpp src\render\SSAO.cpp
 //       src\render\Shadows.cpp src\render\Png.cpp src\render\Jpeg.cpp src\core\Window.cpp
 //       /Fobuild\tobj\ /Fe:build\winding.exe

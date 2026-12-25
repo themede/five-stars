@@ -6,6 +6,7 @@
 
 namespace pm {
 
+class Facades;
 // The triangles before they are on the card: what a worker thread can make.
 struct CityBatches {
     SimpleMeshData masonry, glass, oak, iron, fabric;
@@ -33,7 +34,8 @@ public:
                 const SurfaceTexture& stone, const SurfaceTexture& windows,
                 const SurfaceTexture& door, const SurfaceTexture& wood,
                 const SurfaceTexture& metal, const SurfaceTexture& signs,
-                const SurfaceTexture& directions);
+                const SurfaceTexture& directions,
+                const Facades* houses = nullptr);     // draws them itself: none here
     void draw(Renderer& gfx, bool depthOnly, float lampDim = 0) const;
     void addShopLight(Renderer& gfx, const Vec3& camera, float lampDim) const;
     void release();

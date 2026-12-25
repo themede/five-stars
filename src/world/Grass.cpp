@@ -12,7 +12,7 @@
 namespace pm {
 namespace {
 
-template <class T> void safeRelease(T*& p) { if (p) { p->Release(); p = nullptr; } }
+template <class T> void safeRelease(T*& p) { if (p) { p->release(); p = nullptr; } }
 
 double nowSec() {
     using namespace std::chrono;
@@ -420,22 +420,16 @@ const int kMaxSegs = 4;
 
 // ---------------------------------------------------------------------------
 struct GrassField::Gpu {
-    GpuProgram blade, bladePre, scatter, scatterPre, scatterShadow;
-    ID3D11Buffer* ib[kMaxSegs + 1] = {};
-    ID3D11Buffer *tileVB = nullptr, *instVB = nullptr, *cb = nullptr;
-    uint32_t tileCap = 0, instCap = 0;
-    ID3D11Buffer *meshVB = nullptr, *meshIB = nullptr;
+    gpu::DeviceBuffer* ib[kMaxSegs + 1] = {};
+    gpu::DeviceBuffer *tileVB = nullptr, *instVB = nullptr, *meshVB = nullptr, *meshIB = nullptr;
     struct Part { uint32_t firstIndex, count; int baseVertex; } part[kSpecies] = {};
-    ID3D11Texture2D *windTex = nullptr, *trampleTex = nullptr;
-    ID3D11ShaderResourceView *wind = nullptr, *trample = nullptr;
-    ID3D11RasterizerState *noCull = nullptr, *noCullShadow = nullptr;
+    gpu::Texture *wind = nullptr, *trample = nullptr;
+    gpu::ConstantBuffer* cb = nullptr;
     CBGrass data = {};
     void release() {
-        blade.release(); bladePre.release(); scatter.release(); scatterPre.release(); scatterShadow.release();
-        for (ID3D11Buffer*& b : ib) safeRelease(b);
-        safeRelease(tileVB); safeRelease(instVB); safeRelease(cb); safeRelease(meshVB); safeRelease(meshIB);
-        safeRelease(wind); safeRelease(trample); safeRelease(windTex); safeRelease(trampleTex);
-        safeRelease(noCull); safeRelease(noCullShadow);
+        for (gpu::DeviceBuffer*& b : ib) safeRelease(b);
+        safeRelease(tileVB); safeRelease(instVB); safeRelease(meshVB); safeRelease(meshIB);
+        safeRelease(wind); safeRelease(trample); safeRelease(cb);
     }
 };
 
@@ -576,41 +570,6 @@ void GrassField::buildScatter() {
 }
 
 // =================================== GPU =====================================
-bool GrassField::reloadShaders(Renderer& r, std::string& error) {
-    if (!m_gpu) return false;
-    static const D3D11_INPUT_ELEMENT_DESC bladeLayout[] = {
-        { "TEXCOORD", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
-    };
-    static const D3D11_INPUT_ELEMENT_DESC scatLayout[] = {
-        { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT,    0,  0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-        { "NORMAL",   0, DXGI_FORMAT_R32G32B32_FLOAT,    0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-        { "COLOR",    0, DXGI_FORMAT_R8G8B8A8_UNORM,     0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-        { "TEXCOORD", 0, DXGI_FORMAT_R8G8B8A8_UNORM,     0, 28, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-        { "TEXCOORD", 1, DXGI_FORMAT_R32G32B32A32_FLOAT, 1,  0, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
-        { "TEXCOORD", 2, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 16, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
-        { "TEXCOORD", 3, DXGI_FORMAT_R8G8B8A8_UNORM,     1, 20, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
-    };
-    const std::wstring f = r.shaderDir() + L"grass.hlsl";
-    GpuProgram p[5];
-    static const struct { const char *vs, *ps; bool blade; } kProg[5] = {
-        { "VSBlade", "PSBlade", true }, { "VSBladePre", "PSBladePre", true }, { "VSScatter", "PSScatter", false },
-        { "VSScatterPre", "PSScatterPre", false }, { "VSScatterShadow", "PSScatterShadow", false },
-    };
-    std::string errs[5];
-    bool good[5] = {};
-    parallel(5, [&](int k) {
-        good[k] = compileGpuProgram(r.device(), f, kProg[k].vs, kProg[k].ps, kProg[k].blade ? bladeLayout : scatLayout, kProg[k].blade ? 1u : 7u, p[k], errs[k]);
-    });
-    for (int k = 0; k < 5; ++k)
-        if (!good[k]) { error = errs[k]; for (GpuProgram& q : p) q.release(); return false; }
-    m_gpu->blade.release();         m_gpu->blade = p[0];
-    m_gpu->bladePre.release();      m_gpu->bladePre = p[1];
-    m_gpu->scatter.release();       m_gpu->scatter = p[2];
-    m_gpu->scatterPre.release();    m_gpu->scatterPre = p[3];
-    m_gpu->scatterShadow.release(); m_gpu->scatterShadow = p[4];
-    return true;
-}
-
 bool GrassField::create(Renderer& r, const CityTerrain& terrain, std::string& error) {
     release();
     error.clear();
@@ -622,16 +581,7 @@ bool GrassField::create(Renderer& r, const CityTerrain& terrain, std::string& er
     m_gpu = new Gpu();
     auto fail = [&](const std::string& e) { error = e; release(); return false; };
 
-    ID3D11Device* dev = r.device();
-    auto buffer = [&](const void* data, size_t bytes, UINT bind) {
-        D3D11_BUFFER_DESC bd = {};
-        bd.ByteWidth = (UINT)bytes; bd.Usage = D3D11_USAGE_IMMUTABLE; bd.BindFlags = bind;
-        D3D11_SUBRESOURCE_DATA sr = {};
-        sr.pSysMem = data;
-        ID3D11Buffer* b = nullptr;
-        dev->CreateBuffer(&bd, &sr, &b);
-        return b;
-    };
+    gpu::Device* dev = r.device();
     for (int s = 1; s <= kMaxSegs; ++s) {
         std::vector<uint32_t> idx;
         idx.reserve((size_t)kBladesPerTile * (size_t)s * 6);
@@ -642,7 +592,7 @@ bool GrassField::create(Renderer& r, const CityTerrain& terrain, std::string& er
                 const uint32_t q[6] = { o, o + 2, o + 1, o + 1, o + 2, o + 3 };
                 idx.insert(idx.end(), q, q + 6);
             }
-        m_gpu->ib[s] = buffer(idx.data(), idx.size() * 4, D3D11_BIND_INDEX_BUFFER);
+        m_gpu->ib[s] = dev->createBuffer(idx.size() * 4, gpu::BufIndex, idx.data());
         if (!m_gpu->ib[s]) return fail("grass: index buffer creation failed");
     }
     {
@@ -656,37 +606,43 @@ bool GrassField::create(Renderer& r, const CityTerrain& terrain, std::string& er
             all.v.insert(all.v.end(), m.v.begin(), m.v.end());
             all.i.insert(all.i.end(), m.i.begin(), m.i.end());
         }
-        m_gpu->meshVB = buffer(all.v.data(), all.v.size() * sizeof(SVert), D3D11_BIND_VERTEX_BUFFER);
-        m_gpu->meshIB = buffer(all.i.data(), all.i.size() * 4, D3D11_BIND_INDEX_BUFFER);
+        m_gpu->meshVB = dev->createBuffer(all.v.size() * sizeof(SVert), gpu::BufVertex, all.v.data());
+        m_gpu->meshIB = dev->createBuffer(all.i.size() * 4, gpu::BufIndex, all.i.data());
         if (!m_gpu->meshVB || !m_gpu->meshIB) return fail("grass: scatter mesh creation failed");
     }
+    m_gpu->cb = dev->createConstantBuffer(sizeof(CBGrass));
     {
-        D3D11_BUFFER_DESC bd = {};
-        bd.ByteWidth = sizeof(CBGrass); bd.Usage = D3D11_USAGE_DYNAMIC;
-        bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-        if (FAILED(dev->CreateBuffer(&bd, nullptr, &m_gpu->cb))) return fail("grass: constant buffer creation failed");
+        gpu::TextureDesc td;
+        td.width = td.height = (uint32_t)kWindN; td.format = VK_FORMAT_R32G32_SFLOAT;
+        m_gpu->wind = dev->createTexture(td);
+        td.width = td.height = (uint32_t)kTrampleN; td.format = VK_FORMAT_R8_UNORM;
+        m_gpu->trample = dev->createTexture(td);
+        if (!m_gpu->wind || !m_gpu->trample) return fail("grass: field texture creation failed");
     }
-    {
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = td.Height = kWindN; td.MipLevels = 1; td.ArraySize = 1; td.Format = DXGI_FORMAT_R32G32_FLOAT;
-        td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-        dev->CreateTexture2D(&td, nullptr, &m_gpu->windTex);
-        td.Width = td.Height = kTrampleN; td.Format = DXGI_FORMAT_R8_UNORM;
-        dev->CreateTexture2D(&td, nullptr, &m_gpu->trampleTex);
-        if (!m_gpu->windTex || !m_gpu->trampleTex) return fail("grass: field texture creation failed");
-        dev->CreateShaderResourceView(m_gpu->windTex, nullptr, &m_gpu->wind);
-        dev->CreateShaderResourceView(m_gpu->trampleTex, nullptr, &m_gpu->trample);
+    if (m_progScatter < 0) {
+        static const gpu::VertexElement bladeLayout[] = {
+            { "TEXCOORD", 0, VK_FORMAT_R32G32B32A32_SFLOAT, 0, true, 1 },
+        };
+        static const gpu::VertexElement scatLayout[] = {
+            { "POSITION", 0, VK_FORMAT_R32G32B32_SFLOAT,     0 },
+            { "NORMAL",   0, VK_FORMAT_R32G32B32_SFLOAT,    12 },
+            { "COLOR",    0, VK_FORMAT_R8G8B8A8_UNORM,      24 },
+            { "TEXCOORD", 0, VK_FORMAT_R8G8B8A8_UNORM,      28 },
+            { "TEXCOORD", 1, VK_FORMAT_R32G32B32A32_SFLOAT,  0, true, 1 },
+            { "TEXCOORD", 2, VK_FORMAT_R32G32B32A32_SFLOAT, 16, true, 1 },   // its y is the tint again, unread
+            { "TEXCOORD", 3, VK_FORMAT_R8G8B8A8_UNORM,      20, true, 1 },
+        };
+        ShaderProgramDesc d;
+        d.file = L"grass.hlsl";
+        d.twoSided = true;
+        d.vsScene = "VSBlade"; d.psScene = "PSBlade"; d.vsPrepass = "VSBladePre"; d.psPrepass = "PSBladePre"; d.vsShadow = nullptr;
+        d.layout = bladeLayout; d.layoutCount = 1;
+        m_progBlade = r.registerProgram(d);
+        d.vsScene = "VSScatter"; d.psScene = "PSScatter"; d.vsPrepass = "VSScatterPre"; d.psPrepass = "PSScatterPre"; d.vsShadow = "VSScatterShadow";
+        d.layout = scatLayout; d.layoutCount = 7;
+        m_progScatter = m_progBlade < 0 ? -1 : r.registerProgram(d);
+        if (m_progScatter < 0) return fail(r.lastError());
     }
-    {
-        D3D11_RASTERIZER_DESC rd = {};
-        rd.FillMode = D3D11_FILL_SOLID; rd.CullMode = D3D11_CULL_NONE;
-        rd.DepthClipEnable = TRUE; rd.MultisampleEnable = TRUE; rd.AntialiasedLineEnable = TRUE;
-        dev->CreateRasterizerState(&rd, &m_gpu->noCull);
-        rd.DepthBias = 250; rd.SlopeScaledDepthBias = 1.6f; rd.DepthBiasClamp = 0.01f; rd.MultisampleEnable = FALSE; rd.AntialiasedLineEnable = FALSE;
-        dev->CreateRasterizerState(&rd, &m_gpu->noCullShadow);
-    }
-    std::string serr;
-    if (!reloadShaders(r, serr)) return fail(serr);
 
     m_wind.assign((size_t)kWindN * kWindN * 2, 0.0f);
     m_windPrimed = false;
@@ -852,7 +808,7 @@ void GrassField::cull(const Vec3& cam, const Vec3& fwd, float fovY, float aspect
     m_lastScatter = (int)m_visible.size();
 }
 
-void GrassField::update(float dt, const Wind& wind, const Vec3& camPos, const Vec3& camFwd, float fovY, float aspect) {
+void GrassField::update(Renderer& r, float dt, const Wind& wind, const Vec3& camPos, const Vec3& camFwd, float fovY, float aspect) {
     if (!m_gpu) return;
     m_time = wind.time();
     m_cam = camPos;
@@ -860,30 +816,24 @@ void GrassField::update(float dt, const Wind& wind, const Vec3& camPos, const Ve
     updateTrample(dt, camPos);
     cull(camPos, camFwd, fovY, aspect);
     m_pixel = 2.0f * std::tan(fovY * 0.5f) / 1440.0f;
-    m_uploaded = false;
+    upload(r);
 }
 
-void GrassField::uploadConstants(Renderer& r) {
-    if (m_uploaded) return;
-    m_uploaded = true;
-    ID3D11DeviceContext* c = r.context();
-    auto fill = [&](ID3D11Buffer*& b, uint32_t& cap, const void* data, size_t bytes) {
+// Before the passes: a copy in the middle of one would have to end it.
+void GrassField::upload(Renderer& r) {
+    gpu::Device* dev = r.device();
+    auto fill = [&](gpu::DeviceBuffer*& b, const void* data, size_t bytes) {
         if (!bytes) return;
-        if (bytes > cap) {
+        if (!b || b->size() < bytes) {
             safeRelease(b);
-            D3D11_BUFFER_DESC bd = {};
-            bd.ByteWidth = (UINT)(bytes + bytes / 2 + 4096); bd.Usage = D3D11_USAGE_DYNAMIC;
-            bd.BindFlags = D3D11_BIND_VERTEX_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-            if (FAILED(r.device()->CreateBuffer(&bd, nullptr, &b))) { cap = 0; return; }
-            cap = bd.ByteWidth;
+            b = dev->createBuffer(bytes + bytes / 2 + 4096, gpu::BufVertex);
         }
-        D3D11_MAPPED_SUBRESOURCE ms;
-        if (SUCCEEDED(c->Map(b, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) { std::memcpy(ms.pData, data, bytes); c->Unmap(b, 0); }
+        dev->updateBuffer(b, data, bytes);
     };
-    fill(m_gpu->tileVB, m_gpu->tileCap, m_tileInst.data(), m_tileInst.size() * 4);
-    fill(m_gpu->instVB, m_gpu->instCap, m_visible.data(), m_visible.size() * sizeof(Instance));
-    c->UpdateSubresource(m_gpu->windTex, 0, nullptr, m_wind.data(), kWindN * 8, 0);
-    c->UpdateSubresource(m_gpu->trampleTex, 0, nullptr, m_trampleBytes.data(), kTrampleN, 0);
+    fill(m_gpu->tileVB, m_tileInst.data(), m_tileInst.size() * sizeof(float));
+    fill(m_gpu->instVB, m_visible.data(), m_visible.size() * sizeof(Instance));
+    dev->updateTexture(m_gpu->wind, 0, m_wind.data());
+    dev->updateTexture(m_gpu->trample, 0, m_trampleBytes.data());
 
     CBGrass& g = m_gpu->data;
     g.a[0] = m_time; g.a[1] = (float)kBladesPerTile * std::max(settings.density, 0.01f); g.a[2] = settings.drawDistance; g.a[3] = m_pixel;
@@ -895,142 +845,52 @@ void GrassField::uploadConstants(Renderer& r) {
     }
 }
 
-namespace {
-// What the pixel stage was given for the scene, handed to the vertex stage: the sun
-// cascades, the lamps and their shadows are read per blade.
-struct VertexLights {
-    ID3D11DeviceContext* c;
-    explicit VertexLights(ID3D11DeviceContext* ctx) : c(ctx) {
-        ID3D11ShaderResourceView* t[8] = {};
-        c->PSGetShaderResources(0, 8, t);
-        c->VSSetShaderResources(0, 1, &t[0]);
-        c->VSSetShaderResources(7, 1, &t[7]);
-        for (ID3D11ShaderResourceView* s : t) if (s) s->Release();
-        ID3D11SamplerState* s[1] = {};
-        c->PSGetSamplers(0, 1, s);
-        c->VSSetSamplers(0, 1, s);
-        if (s[0]) s[0]->Release();
-        ID3D11Buffer* b = nullptr;
-        c->PSGetConstantBuffers(8, 1, &b);
-        c->VSSetConstantBuffers(8, 1, &b);
-        if (b) b->Release();
-    }
-    ~VertexLights() {
-        ID3D11ShaderResourceView* none = nullptr;
-        c->VSSetShaderResources(0, 1, &none);
-        c->VSSetShaderResources(7, 1, &none);
-    }
-};
-}
-
-void GrassField::draw(Renderer& r, bool depthOnly) {
-    if (!m_gpu) return;
-    uploadConstants(r);
-    ID3D11DeviceContext* c = r.context();
-    ID3D11RasterizerState* keep = nullptr;
-    c->RSGetState(&keep);
-    c->RSSetState(m_gpu->noCull);
-    c->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    m_terrain->bindForVertex(r);
-    ID3D11ShaderResourceView* field[2] = { m_gpu->wind, m_gpu->trample };
-    c->VSSetShaderResources(25, 2, field);
-    c->VSSetConstantBuffers(12, 1, &m_gpu->cb);
-    c->PSSetConstantBuffers(12, 1, &m_gpu->cb);
-
-    auto constants = [&](float range, float kind) {
-        m_gpu->data.d[2] = range;
-        m_gpu->data.d[3] = kind;
-        D3D11_MAPPED_SUBRESOURCE ms;
-        if (SUCCEEDED(c->Map(m_gpu->cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) { std::memcpy(ms.pData, &m_gpu->data, sizeof(CBGrass)); c->Unmap(m_gpu->cb, 0); }
-    };
-    {
-        VertexLights lights(c);
-        constants(0.0f, 0.0f);
-        // ---- blades
-        if (!m_draws.empty() && m_gpu->tileVB) {
-            const GpuProgram& p = depthOnly ? m_gpu->bladePre : m_gpu->blade;
-            c->IASetInputLayout(p.il);
-            c->VSSetShader(p.vs, nullptr, 0);
-            c->PSSetShader(p.ps, nullptr, 0);
-            UINT stride = 16, offset = 0;
-            c->IASetVertexBuffers(0, 1, &m_gpu->tileVB, &stride, &offset);
-            for (const Draw& d : m_draws) {
-                uint32_t count = d.count;
-                if (depthOnly) {
-                    // Sorted by distance inside a class, so the near ones are a prefix.
-                    if (!d.nearby) continue;
-                    count = 0;
-                    while (count < d.count && m_tileInst[(size_t)(d.first + count) * 4 + 3] < settings.bladePrepass) ++count;
-                    if (!count) continue;
-                }
-                c->IASetIndexBuffer(m_gpu->ib[d.segs], DXGI_FORMAT_R32_UINT, 0);
-                c->DrawIndexedInstanced((UINT)(d.blades * d.segs * 6), count, 0, 0, d.first);
-            }
-        }
-        // ---- scatter
-        if (!m_visible.empty() && m_gpu->instVB) {
-            const GpuProgram& p = depthOnly ? m_gpu->scatterPre : m_gpu->scatter;
-            c->IASetInputLayout(p.il);
-            c->VSSetShader(p.vs, nullptr, 0);
-            c->PSSetShader(p.ps, nullptr, 0);
-            ID3D11Buffer* vb[2] = { m_gpu->meshVB, m_gpu->instVB };
-            const UINT stride[2] = { sizeof(SVert), sizeof(Instance) }, offset[2] = { 0, 0 };
-            c->IASetVertexBuffers(0, 2, vb, stride, offset);
-            c->IASetIndexBuffer(m_gpu->meshIB, DXGI_FORMAT_R32_UINT, 0);
-            for (int s = 0; s < kSpecies; ++s) {
-                if (!m_species[s].count) continue;
-                constants(kSpec[s].range * settings.scatterScale, kSpec[s].kind);
-                c->DrawIndexedInstanced(m_gpu->part[s].count, m_species[s].count, m_gpu->part[s].firstIndex, m_gpu->part[s].baseVertex, m_species[s].first);
-            }
-        }
-    }
-    ID3D11ShaderResourceView* none[2] = {};
-    c->VSSetShaderResources(25, 2, none);
-    m_terrain->unbindVertex(r);
-    ID3D11Buffer* noVB = nullptr;
-    const UINT zero = 0;
-    c->IASetVertexBuffers(1, 1, &noVB, &zero, &zero);
-    c->RSSetState(keep);
-    if (keep) keep->Release();
-}
-
-void GrassField::drawShadow(Renderer& r, int cascade) {
-    if (!m_gpu || cascade > 1 || m_visible.empty()) return;
-    uploadConstants(r);
-    if (!m_gpu->instVB) return;
-    ID3D11DeviceContext* c = r.context();
-    ID3D11RasterizerState* keep = nullptr;
-    c->RSGetState(&keep);
-    c->RSSetState(m_gpu->noCullShadow);
-    c->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    m_terrain->bindForVertex(r);
-    ID3D11ShaderResourceView* field[2] = { m_gpu->wind, m_gpu->trample };
-    c->VSSetShaderResources(25, 2, field);
-    c->VSSetConstantBuffers(12, 1, &m_gpu->cb);
-    const GpuProgram& p = m_gpu->scatterShadow;
-    c->IASetInputLayout(p.il);
-    c->VSSetShader(p.vs, nullptr, 0);
-    c->PSSetShader(p.ps, nullptr, 0);
-    ID3D11Buffer* vb[2] = { m_gpu->meshVB, m_gpu->instVB };
-    const UINT stride[2] = { sizeof(SVert), sizeof(Instance) }, offset[2] = { 0, 0 };
-    c->IASetVertexBuffers(0, 2, vb, stride, offset);
-    c->IASetIndexBuffer(m_gpu->meshIB, DXGI_FORMAT_R32_UINT, 0);
+void GrassField::drawScatter(Renderer& r, bool shadowsOnly) {
+    if (m_visible.empty() || !m_gpu->instVB || !r.bindProgram(m_progScatter)) return;
+    gpu::Device* dev = r.device();
+    dev->setVertexBuffer(m_gpu->meshVB, sizeof(SVert));
+    dev->setIndexBuffer(m_gpu->meshIB);
+    dev->setInstanceBuffer(m_gpu->instVB, sizeof(Instance));
     for (int s = 0; s < kSpecies; ++s) {
-        if (!m_species[s].count || !kSpec[s].shadow) continue;
+        if (!m_species[s].count || (shadowsOnly && !kSpec[s].shadow)) continue;
         m_gpu->data.d[2] = kSpec[s].range * settings.scatterScale;
         m_gpu->data.d[3] = kSpec[s].kind;
-        D3D11_MAPPED_SUBRESOURCE ms;
-        if (SUCCEEDED(c->Map(m_gpu->cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) { std::memcpy(ms.pData, &m_gpu->data, sizeof(CBGrass)); c->Unmap(m_gpu->cb, 0); }
-        c->DrawIndexedInstanced(m_gpu->part[s].count, m_species[s].count, m_gpu->part[s].firstIndex, m_gpu->part[s].baseVertex, m_species[s].first);
+        m_gpu->cb->update(&m_gpu->data, sizeof(CBGrass));
+        dev->drawIndexedInstanced(m_gpu->part[s].count, m_species[s].count, m_gpu->part[s].firstIndex, m_gpu->part[s].baseVertex, m_species[s].first);
     }
-    ID3D11ShaderResourceView* none[2] = {};
-    c->VSSetShaderResources(25, 2, none);
-    m_terrain->unbindVertex(r);
-    ID3D11Buffer* noVB = nullptr;
-    const UINT zero = 0;
-    c->IASetVertexBuffers(1, 1, &noVB, &zero, &zero);
-    c->RSSetState(keep);
-    if (keep) keep->Release();
+}
+
+void GrassField::draw(Renderer& r) {
+    if (!m_gpu) return;
+    const RenderPass pass = r.pass();
+    const bool camera = pass == RenderPass::Prepass || pass == RenderPass::Scene;
+    if (!camera && (pass != RenderPass::Shadow || r.shadowCascade() > 1)) return;
+
+    gpu::Device* dev = r.device();
+    m_terrain->bind(r);
+    dev->setTexture(15, m_gpu->wind->srv());
+    dev->setTexture(16, m_gpu->trample->srv());
+    dev->setCB(9, m_gpu->cb);
+
+    if (camera && !m_draws.empty() && m_gpu->tileVB && r.bindProgram(m_progBlade)) {
+        m_gpu->data.d[2] = m_gpu->data.d[3] = 0.0f;
+        m_gpu->cb->update(&m_gpu->data, sizeof(CBGrass));
+        dev->setInstanceBuffer(m_gpu->tileVB, 16);
+        for (const Draw& d : m_draws) {
+            uint32_t count = d.count;
+            if (pass == RenderPass::Prepass) {
+                // Sorted by distance inside a class, so the near ones are a prefix.
+                if (!d.nearby) continue;
+                count = 0;
+                while (count < d.count && m_tileInst[(size_t)(d.first + count) * 4 + 3] < settings.bladePrepass) ++count;
+                if (!count) continue;
+            }
+            dev->setIndexBuffer(m_gpu->ib[d.segs]);
+            dev->drawIndexedInstanced((uint32_t)(d.blades * d.segs * 6), count, 0, 0, d.first);
+        }
+    }
+    drawScatter(r, !camera);
+    r.endProgram();
 }
 
 } // namespace pm

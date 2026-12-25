@@ -76,7 +76,10 @@ namespace pm { namespace gpu {
     X(vkCreateSwapchainKHR) X(vkDestroySwapchainKHR) X(vkGetSwapchainImagesKHR) X(vkAcquireNextImageKHR) X(vkQueuePresentKHR) \
     X(vkCmdSetCullMode) X(vkCmdSetFrontFace) X(vkCmdSetPrimitiveTopology) X(vkCmdSetDepthTestEnable) X(vkCmdSetDepthWriteEnable) \
     X(vkCmdSetDepthCompareOp) X(vkCmdSetDepthBias) X(vkCmdSetDepthBiasEnable) X(vkCmdBindVertexBuffers2) X(vkCmdClearAttachments) \
-    X(vkCmdClearDepthStencilImage) X(vkCmdCopyImage) X(vkCreatePipelineCache) X(vkDestroyPipelineCache) X(vkCmdPushDescriptorSetKHR)
+    X(vkCmdClearDepthStencilImage) X(vkCmdCopyImage) X(vkCreatePipelineCache) X(vkDestroyPipelineCache) X(vkCmdPushDescriptorSetKHR) \
+    X(vkGetBufferDeviceAddress) X(vkCreateAccelerationStructureKHR) X(vkDestroyAccelerationStructureKHR) \
+    X(vkGetAccelerationStructureBuildSizesKHR) X(vkCmdBuildAccelerationStructuresKHR) X(vkCmdCopyAccelerationStructureKHR) \
+    X(vkCmdWriteAccelerationStructuresPropertiesKHR) X(vkGetAccelerationStructureDeviceAddressKHR)
 
 #define PM_VK_DECLARE(f) extern PFN_##f f;
 PM_VK_GLOBAL(PM_VK_DECLARE) PM_VK_INSTANCE(PM_VK_DECLARE) PM_VK_INSTANCE_PLATFORM(PM_VK_DECLARE) PM_VK_DEVICE(PM_VK_DECLARE)
@@ -113,6 +116,10 @@ public:
     const VkPhysicalDeviceFeatures& features() const { return m_feat; }
     bool hasMemoryBudget() const { return m_memoryBudget; }         // VK_EXT_memory_budget
     const VkPhysicalDeviceMemoryProperties& memoryProperties() const { return m_mem; }
+    // Acceleration structures, ray queries in any stage, and everything they
+    // lean on (buffer addresses, 64 bit integers, bindless textures): all or none.
+    bool rayQuery() const { return m_rayQuery; }
+    uint32_t rayScratchAlign() const { return m_rayScratchAlign; }
 
     // Memory type with all of `want` among the bits of `typeBits`; UINT32_MAX if none.
     uint32_t memoryType(uint32_t typeBits, VkMemoryPropertyFlags want) const;
@@ -134,6 +141,7 @@ private:
     bool m_validation = false; int m_vmsgs = 0; std::vector<std::string> m_vlog; std::string m_error;
     bool m_pushDesc = false; uint32_t m_maxPush = 0; VkPhysicalDeviceFeatures m_feat = {};
     bool m_memoryBudget = false;
+    bool m_rayQuery = false; uint32_t m_rayScratchAlign = 256;
 };
 
 // ---------------------------------------------------------- platform seam ---

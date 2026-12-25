@@ -134,8 +134,14 @@ inline void stageSkin(const Skeleton& meshBind, const HumanRig& rig, const Pose&
 inline Pose stageStand(const HumanRig& rig, float armsOutDeg = 14.0f) {
     Pose p;
     p.init(rig.skel);
+    // An old back is bent, and the head comes up again to look ahead.
+    const float old = rig.plan.stoop;
+    p.localRot[(size_t)rig.spine2] = Quat::rotX(0.45f * old);
+    p.localRot[(size_t)rig.chest] = Quat::rotX(0.55f * old);
+    p.localRot[(size_t)rig.neck] = Quat::rotX(-0.35f * old);
+    p.localRot[(size_t)rig.head] = Quat::rotX(-0.65f * old);
     for (int i = 0; i < 2; ++i)
-        p.localRot[(size_t)rig.upperarm[i]] = Quat::rotZ((i == 0 ? -1.0f : 1.0f) * armsOutDeg * DEG2RAD);
+        p.localRot[(size_t)rig.upperarm[i]] = Quat::rotX(-old) * Quat::rotZ((i == 0 ? -1.0f : 1.0f) * armsOutDeg * DEG2RAD);   // arms hang straight down whatever the back does
     p.computeWorld(rig.skel);
     return p;
 }
@@ -257,19 +263,38 @@ public:
         Mesh& m = m_meshes.back();
         m.gpu = m_gfx.createSkinMesh(d.verts, d.idx);
         m.cpu = d;
-        if (m_meshes.size() == 1) outline(d);
+        if (m_meshes.size() == 1) {
+            // Not the reference rig itself: its head sticks out 26 mm over the
+            // height it is said to have.
+            BodySpec grown;
+            grown.height = kPlanRefHeight;
+            m_grown.build(planFor(grown));
+            Pose bind;
+            bind.init(m_grown.skel);
+            std::vector<Mat4> b;
+            stageSkin(m_ref.skel, m_grown, bind, b);
+            SkinMeshData g = d;
+            bend(g, b);
+            outline(g);
+        }
         return (int)m_meshes.size() - 1;
     }
-    // The body of the 1.79 m adult that `ghost` draws the outline of: a mesh made
-    // on meshRig(). Stands as everybody does, arms out. The engine's own unless asked.
+    // The body of the 1.79 m adult that `ghost` draws the outline of: a mesh that
+    // already fits grownRig(), in its bind pose. Stands as everybody does, arms
+    // out. The engine's own unless asked.
+    const HumanRig& grownRig() const { return m_grown; }
     void outline(const SkinMeshData& d) {
         m_ghost.cpu = d;
         m_ghost.edges.clear();
         weld(m_ghost);
         std::vector<Mat4> b;
-        m_ghostPose = stageStand(m_ref, armsOut);
-        stageSkin(m_ref.skel, m_ref, m_ghostPose, b);
-        for (SkinVertex& v : m_ghost.cpu.verts) {
+        m_ghostPose = stageStand(m_grown, armsOut);
+        m_ghostPose.skinningMatrices(m_grown.skel, b);
+        bend(m_ghost.cpu, b);
+    }
+    // A mesh moved by a palette, on the processor.
+    static void bend(SkinMeshData& d, const std::vector<Mat4>& b) {
+        for (SkinVertex& v : d.verts) {
             Vec3 p(0, 0, 0);
             float w = 0.0f;
             for (int k = 0; k < 4; ++k) {
@@ -282,11 +307,17 @@ public:
     }
     // Painted maps for a mesh (null = its own vertex colours). They stay the caller's.
     void setMaps(int mesh, const SurfaceTexture* maps) { m_meshes[(size_t)mesh].maps = maps; }
-    // The same mesh with its points somewhere else: a body that is growing.
+    // The same mesh with its points somewhere else: a body that is growing. Same
+    // number of them: written over the old ones, which costs a copy. New buffers
+    // cost up to a fifth of a second, whenever the card has to catch up first.
     void setMesh(int i, const SkinMeshData& d) {
         Mesh& m = m_meshes[(size_t)i];
-        m.gpu.release();
-        m.gpu = m_gfx.createSkinMesh(d.verts, d.idx);
+        if (m.gpu.vb && d.verts.size() == m.cpu.verts.size() && d.idx == m.cpu.idx)
+            m_gfx.device()->updateBuffer(m.gpu.vb, d.verts.data(), d.verts.size() * sizeof(SkinVertex));
+        else {
+            m.gpu.release();
+            m.gpu = m_gfx.createSkinMesh(d.verts, d.idx);
+        }
         m.cpu = d;
     }
     int meshCount() const { return (int)m_meshes.size(); }
@@ -494,7 +525,7 @@ private:
     bool inFrame(const SkinVertex& v) const {
         int k = 0;
         for (int i = 1; i < 4; ++i) if (v.weight[i] > v.weight[k]) k = i;
-        return inFrame(m_ref, v.bone[k]);
+        return inFrame(m_grown, v.bone[k]);
     }
     int stump(const StagePerson& p) const {                       // where the rest of the body is folded into
         return m_frame == StageFrame::Heads ? p.rig.neck : m_frame == StageFrame::Hands ? p.rig.lowerarm[1] : p.rig.calf[1];
@@ -787,9 +818,9 @@ private:
     Vec3 anchorGhost() const {
         const std::vector<Vec3>& w = m_ghostPose.worldPos;
         switch (m_frame) {
-        case StageFrame::Heads: return w[(size_t)m_ref.head] + Vec3(0, kStageChin, 0);
-        case StageFrame::Hands: return w[(size_t)m_ref.hand[1]];
-        case StageFrame::Feet:  return Vec3(w[(size_t)m_ref.foot[1]].x, 0, 0);
+        case StageFrame::Heads: return w[(size_t)m_grown.head] + Vec3(0, kStageChin, 0);
+        case StageFrame::Hands: return w[(size_t)m_grown.hand[1]];
+        case StageFrame::Feet:  return Vec3(w[(size_t)m_grown.foot[1]].x, 0, 0);
         default:                return Vec3();
         }
     }
@@ -873,6 +904,7 @@ private:
     std::vector<Mesh> m_meshes;
     Mesh m_ghost;                               // never on the card
     Pose m_ghostPose;
+    HumanRig m_grown;                           // who the outline is: a real man of 1.79 m
     GpuMesh  m_box;
     std::vector<Slot> m_slots;
     struct Tile { std::string file; int w, h; };

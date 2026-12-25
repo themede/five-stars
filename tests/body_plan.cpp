@@ -359,7 +359,57 @@ static void testSmooth() {
     walk("grown to old, 0.1 y", 20, 90, 0.1f, 0.0010f, 0.0003f, [](float a) { return person(a, 1); });
     walk("man to woman, 0.02", 0, 1, 0.02f, 0.0035f, 0.0002f, [](float f) { return person(30, f); });
     walk("stature, 5 mm", 0.80f, 2.29f, 0.005f, 0.0075f, 0.0003f, [](float h) { return person(30, 0, h); });
-    walk("build, 0.05", -1.35f, 1.55f, 0.05f, 0.0020f, 0.0002f, [](float b) { BodySpec s = person(30, 0); s.build = b; return s; });
+    walk("build, 0.05", -1.35f, 4.95f, 0.05f, 0.0020f, 0.0002f, [](float b) { BodySpec s = person(30, 0); s.build = b; return s; });
+    walk("BMI of a man, 0.25", 13, 60, 0.25f, 0.0020f, 0.0002f, [](float b) { BodySpec s = person(30, 0); s.bmi = b; return s; });
+    walk("BMI of a woman, 0.25", 13, 60, 0.25f, 0.0020f, 0.0002f, [](float b) { BodySpec s = person(30, 1); s.bmi = b; return s; });
+    walk("BMI at two, 0.25", 11, 30, 0.25f, 0.0020f, 0.0002f, [](float b) { BodySpec s = person(2, 0); s.bmi = b; return s; });
+}
+
+// The flesh against what callipers found; what the tape found is held against
+// the mesh itself, in body_plan_girth.cpp.
+static void testFlesh() {
+    std::printf("[the flesh]\n");
+    // Girth of the chest, m (Snyder; ANSUR II with NHANES III), its depth as a share of it:
+    // NHES II (6.5 to 11.5 years) and Taiwan 2018 (2 to 6), which differ by a
+    // tenth on children of one age, and ANSUR II.
+    struct Deep { float age, girth, lo, hi; };
+    static const Deep kDeep[2][7] = {
+        { { 2, .489f, .227f, .247f }, { 3, .511f, .227f, .255f }, { 4, .533f, .227f, .258f }, { 6.5f, .586f, .227f, .255f },
+          { 8.5f, .633f, .225f, .252f }, { 11.5f, .707f, .223f, .250f }, { 30, .969f, .235f, .235f } },
+        { { 2, .485f, .222f, .262f }, { 3, .502f, .222f, .254f }, { 4, .519f, .222f, .255f }, { 6.5f, .580f, .222f, .257f },
+          { 8.5f, .632f, .217f, .251f }, { 11.5f, .718f, .214f, .246f }, { 30, .882f, .258f, .258f } } };
+    const BodyPlan man = planFor(person(30, 0, 1.79f));
+    float worst = 0.0f, flat = 9.0f, round = 0.0f;
+    for (int g = 0; g < 2; ++g)
+        for (const Deep& d : kDeep[g]) {
+            // The man whose chest is a flesh of 1 has one 0.2295 m deep.
+            const float got = 0.2295f * planFor(person(d.age, (float)g)).at(BodyZone::Chest).z / d.girth;
+            worst = std::max(worst, std::max(got / d.hi - 1.0f, 1.0f - got / d.lo));
+        }
+    check(worst < 0.05f, "chest, front to back, outside what was measured by", worst);
+    for (int g = 0; g < 2; ++g)
+        for (float a = 2; a < 91; a += 1) {
+            const BodyPlan p = planFor(person(a, (float)g));
+            const Vec3 f = p.at(BodyZone::Chest);
+            flat = std::min(flat, f.z / f.x); round = std::max(round, f.z / f.x);
+        }
+    check(flat > 0.85f && round < 1.20f, "chest at its flattest, depth over breadth, of the mesh's", flat);
+    worst = 0.0f;
+    for (float a : { 2.0f, 4.0f, 8.0f, 14.0f, 30.0f }) {
+        const BodyPlan p = planFor(person(a, 0));
+        const Vec3 h = p.at(BodyZone::Hand);
+        worst = std::max(worst, std::fabs((2.0f * h.z - h.x) * readOff(man, 5) / readOff(p, 5) - 1.0f));
+    }
+    check(worst < 0.01f, "true length of the hand is 2z - x, off by", worst);
+    BodySpec s = person(40, 1);
+    s.bmi = 46.6f; s.build = -1.0f;                             // the 95th percentile of women, NHANES
+    const BodyPlan big = planFor(s);
+    s.bmi = 23.0f;
+    const BodyPlan mid = planFor(s);
+    check(big.bmi == 46.6f && mid.bmi == 23.0f, "a BMI that is told is the BMI drawn", big.bmi);
+    const float grew = big.at(BodyZone::Belly).x / mid.at(BodyZone::Belly).x, deep = big.at(BodyZone::Belly).z / mid.at(BodyZone::Belly).z;
+    check(std::fabs(0.59f * grew + 0.41f * deep - std::pow(46.6f / 23.0f, 0.72f)) < 0.08f, "waist of BMI 46.6 over that of 23", 0.59f * grew + 0.41f * deep);
+    check(std::fabs(big.hipY - mid.hipY) < 1.0e-6f && std::fabs(big.shoulderX - mid.shoulderX) < 1.0e-6f, "weight moves no joint, m", big.hipY - mid.hipY);
 }
 
 static void testAnybody() {
@@ -378,7 +428,8 @@ static void testAnybody() {
         s.age = wild ? 130.0f * r01() - 10.0f : 2.0f + 88.0f * r01() * r01();
         s.female = wild ? 3.0f * r01() - 1.0f : (r01() < 0.5f ? 0.0f : 1.0f);
         s.height = wild ? 3.2f * r01() : typicalHeight(s.age, s.female) * (1.0f + 0.045f * z());
-        s.build = wild ? 6.0f * r01() - 3.0f : 1.2f * (2.0f * r01() - 1.0f);
+        s.build = wild ? 12.0f * r01() - 4.0f : 1.2f * (2.0f * r01() - 1.0f);
+        if (r01() < 0.3f) s.bmi = wild ? 100.0f * r01() - 10.0f : typicalBmi(s.age, s.female) * (0.8f + 1.2f * r01() * r01());
         s.legs = z(); s.arms = z(); s.shoulders = z(); s.hips = z(); s.head = z(); s.hands = z(); s.feet = z();
         const auto t0 = std::chrono::steady_clock::now();
         const BodyPlan p = planFor(s);
@@ -484,6 +535,7 @@ int main(int argc, char** argv) {
     testTallAndShort();
     testSpread();
     testSmooth();
+    testFlesh();
     testAnybody();
     testOldAge();
     testHeightAlone();

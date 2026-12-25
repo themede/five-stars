@@ -1,4 +1,5 @@
 #include "Hud.h"
+#include "../core/KeyMap.h"
 #include "../render/DevUI.h"
 #include <cmath>
 #include <cstdio>
@@ -238,10 +239,11 @@ void Hud::paint(DevUI& ui) const {
     if (L.prompt > 0.02f && L.promptText[0]) {
         UiColor c = dim;
         c.a *= L.prompt;
-        const float tw = ui.measureText(L.promptText);
+        const std::wstring prompt = keyMap().prompt(L.promptText);
+        const float tw = ui.measureText(prompt.c_str());
         ui.textAt(L.cx - tw * 0.5f,
                   (float)m_in.screenH - pad - ui.lineHeight() * 2.4f,
-                  L.promptText, c);
+                  prompt.c_str(), c);
     }
 
     if (L.showWanted) {

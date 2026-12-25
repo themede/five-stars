@@ -13,10 +13,10 @@
 #include "pbr.hlsli"
 #include "passes.hlsli"
 
-Texture2D      pAlbedo : register(t20);
-Texture2D      pNormal : register(t21);
-Texture2D      pOrm    : register(t22);
-Texture2DArray pDetail : register(t23);
+Texture2D      pAlbedo : register(t10);
+Texture2D      pNormal : register(t11);
+Texture2D      pOrm    : register(t12);
+Texture2DArray pDetail : register(t13);
 SamplerState   pSamp   : register(s5);
 
 #define DETAIL_TILES 4.0     // a tile is a quarter of a metre
@@ -37,18 +37,14 @@ struct VSIn
     float4 r0  : INSTANCE0;
     float4 r1  : INSTANCE1;
     float4 r2  : INSTANCE2;
-    float4 p0  : INSTANCE3;
-    float4 p1  : INSTANCE4;
-    float4 p2  : INSTANCE5;
-    float4 tint : INSTANCE6;   // rgb, w emissive
-    float4 misc : INSTANCE7;   // x seed, y time, z night
+    float4 tint : INSTANCE3;   // rgb, w emissive
+    float4 misc : INSTANCE4;   // x seed, y time, z night
 };
 
 struct VSOut
 {
     float4 clip : SV_POSITION;
     float3 wpos : TEXCOORD0;
-    float3 prev : TEXCOORD1;
     float3 nrm  : TEXCOORD2;
     float4 tan  : TEXCOORD3;
     float4 uv   : TEXCOORD4;           // xy atlas, zw metres
@@ -78,17 +74,15 @@ float3 clothWave(VSIn i, float t)
 VSOut common(VSIn i)
 {
     VSOut o;
-    float3 p = i.pos, q = i.pos;
+    float3 p = i.pos;
     float slice = floor(i.c0.a * 255.0 + 0.5);
     if (slice == D_CLOTH)
     {
         // Both faces of the cloth move the same way, whichever way they look.
         float s = i.nrm.z < 0.0 ? -1.0 : 1.0;
         p += clothWave(i, gCamPos.w) * s;
-        q += clothWave(i, gCamPos.w - 0.016) * s;
     }
     o.wpos = place(i.r0, i.r1, i.r2, p);
-    o.prev = place(i.p0, i.p1, i.p2, q);
     o.nrm  = normalize(turn(i, i.nrm.xyz));
     float3 t = turn(i, i.tan.xyz);
     o.tan  = float4(t / max(length(t), 1e-6), i.tan.w < 0.0 ? -1.0 : 1.0);
@@ -182,17 +176,17 @@ Texels surface(VSOut i)
     return t;
 }
 
-PrepassOut prepass(VSOut i)
+float4 prepass(VSOut i)
 {
     float3 N = normalize(i.nrm);
     float3 orm = pOrm.Sample(pSamp, i.uv.xy).rgb;
     float rough = orm.g, metal = orm.b;
     float3 ignored = 1.0;
     applyWeatherSurface(ignored, rough, metal, N, i.wpos);
-    return packPrepass(N, rough, metal, i.wpos, i.prev);
+    return packPrepass(N, rough, metal, i.wpos);
 }
-PrepassOut PSPrepass(VSOut i)    { return prepass(i); }
-PrepassOut PSPrepassCut(VSOut i) { cutOut(i.uv.xy); return prepass(i); }
+float4 PSPrepass(VSOut i) : SV_Target    { return prepass(i); }
+float4 PSPrepassCut(VSOut i) : SV_Target { cutOut(i.uv.xy); return prepass(i); }
 
 float4 shade(VSOut i, bool leaf)
 {
@@ -212,7 +206,7 @@ float4 shade(VSOut i, bool leaf)
         c += t.base * i.tint.rgb * (i.tint.w * t.emis) * lerp(0.45, 1.0, facing * facing);
     }
     c = applyFog(c, i.wpos);
-    return float4(c, packReflect(t.rough, t.metal));
+    return float4(c, 1.0);
 }
 float4 PSMain(VSOut i) : SV_Target    { return shade(i, false); }
 float4 PSMainCut(VSOut i) : SV_Target { cutOut(i.uv.xy); return shade(i, i.misc.y < 0.5 && pOrm.Sample(pSamp, i.uv.xy).b < 0.3); }
@@ -282,10 +276,10 @@ float3 poolNormal(float2 p, float t)
     return normalize(float3(-hx / (2.0 * e), 1.0, -hz / (2.0 * e)));
 }
 
-PrepassOut PSPoolPrepass(WaterOut i)
+float4 PSPoolPrepass(WaterOut i) : SV_Target
 {
     float3 N = normalize(lerp(float3(0, 1, 0), poolNormal(i.lpos.xz, fParams.x), 0.6));
-    return packPrepass(N, 0.06, 0.0, i.wpos, i.wpos);
+    return packPrepass(N, 0.06, 0.0, i.wpos);
 }
 
 // The floor, two hand spans down, seen through the moving surface: a mosaic of
@@ -360,7 +354,7 @@ float4 PSPool(WaterOut i) : SV_Target
     c = lerp(c, white, saturate(foam) * 0.85);
 
     c = applyFog(c, i.wpos);
-    return float4(c, packReflect(lerp(0.06, 0.8, saturate(foam * 2.0)), 0.0));
+    return float4(c, 1.0);
 }
 
 // ---- falling water: jets, curtains, drops. Blended, no depth write. ----------
@@ -394,7 +388,7 @@ float3 waterLight(float3 wpos, float3 N, float3 V, float sh)
     {
         float3 toL = gLights[k].posRange.xyz - wpos;
         float d2 = dot(toL, toL), rg = gLights[k].posRange.w;
-        if (d2 < rg * rg) c += gLights[k].color.rgb * gLights[k].color.w * distanceAttenuation(d2, rg) * 0.05;
+        if (d2 < rg * rg) c += gLights[k].color.rgb * gLights[k].color.w * distanceAttenuation(d2, rg, 0.03) * 0.05;
     }
     return c;
 }

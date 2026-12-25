@@ -25,12 +25,15 @@
 #include <vector>
 #include "../core/Math.h"
 #include "ShaderUtil.h"
+#include "GpuProfiler.h"
 #include "PostFX.h"
 #include "Surface.h"
 #include "IBL.h"
 #include "Textures.h"
 #include "SSAO.h"
 #include "Shadows.h"
+#include "RtEffects.h"
+#include "../gpu/RayScene.h"
 
 namespace pm {
 
@@ -165,6 +168,7 @@ struct GpuMesh {
     // Bytes the buffers can hold. Only meshes made by updateDynamicMesh grow;
     // an immutable mesh is exactly its own size.
     uint32_t vbBytes = 0, ibBytes = 0;
+    bool twoSided = false;                  // open sheets (hair cards): drawSkinned does not cull them
     void release();
 };
 
@@ -213,6 +217,28 @@ struct WaterConstants {
     float waveB[kMaxWaves][4] = {};   // per wave: x omega, y phase, z steepness, w unused
 };
 
+// Which pass is being recorded, for a module that draws with shaders of its own.
+// Rays is no picture: everything opaque is walked once, and what would be drawn
+// is handed to the ray scene instead (beginRays).
+enum class RenderPass : int { None = 0, Shadow, SpotShadow, PointShadow, Prepass, Scene, Rays };
+
+// A module's own shaders for the three kinds of pass. Registered once, compiled
+// then and again on F5. shaders/passes.hlsli says what each entry point has to
+// produce and which registers a module may use; every entry point also needs its
+// line in shaders/spirv.txt.
+struct ShaderProgramDesc {
+    const wchar_t* file = nullptr;          // file name inside the shaders folder
+    const char* vsScene   = "VSMain";
+    const char* psScene   = "PSMain";
+    const char* vsPrepass = "VSPrepass";    // null = not in the prepass
+    const char* psPrepass = "PSPrepass";
+    const char* vsShadow  = "VSShadow";     // null = casts no shadow
+    const char* psShadow  = nullptr;        // null = depth only
+    const gpu::VertexElement* layout = nullptr;   // null = SimpleVertex; stream 1 = instances
+    uint32_t layoutCount = 0;
+    bool twoSided = false;
+};
+
 class Renderer {
 public:
     bool init(HWND hwnd, int width, int height, int maxSamples = 4);
@@ -247,9 +273,33 @@ public:
     void beginScenePass();
     void drawSky();
 
+    // ---- ray traced light (RtEffects.h, gpu/RayScene.h) ----
+    // False on a card without ray queries. The switches below then do nothing.
+    bool raysAvailable() const { return m_gpu.hasRays(); }
+    RtSettings& rays() { return m_rtWanted; }
+    // What this frame does, fixed when its cascades were fitted.
+    const RtSettings& raysNow() const { return m_rt; }
+    bool raysOn() const { return m_rt.any(); }
+    // The nearer cascades are not needed when the sun is traced: the last one is
+    // stretched over the whole range, for glass and rain, and is the only one drawn.
+    int  firstCascade() const { return m_rt.sun ? kShadowCascades - 1 : 0; }
+    // Between the two, draw everything solid as in the scene pass, before the
+    // depth prepass and wherever it stands: behind the camera too. A module that
+    // draws with a program of its own adds itself with addRay().
+    bool beginRays(const Vec3& eye);
+    void endRays();
+    void addRay(const gpu::RayDraw& d) { m_rayScene.add(d); }
+    uint32_t rayTexture(gpu::View* v) { return v ? m_rayScene.texture(v->tex) : ~0u; }
+    // Whose skinned meshes come next: one structure is kept to a person.
+    void setRayOwner(uint64_t id) { m_rayOwner = id; }
+    const gpu::RayStats& rayStats() const { return m_rayScene.stats(); }
+    uint64_t rayTargetBytes() const { return m_rtfx.bytes(); }
+
     // Runs the HDR chain into the back buffer, then flips. dt drives the eye
     // adaptation, the one part of the renderer with state in time.
     void present(bool vsync, float dt);
+    // The last frame again with a fresh overlay: a menu over a stopped world.
+    void presentHeld(bool vsync, float dt) { m_postfx.holdFrame(); present(vsync, dt); }
 
     // Anything that has to be drawn on the finished image rather than in the
     // scene - the dev panel - hooks in here. It runs between the tone mapper
@@ -270,6 +320,28 @@ public:
 
     // Where the .hlsl files were found, for a pass that compiles its own.
     const std::wstring& shaderDir() const { return m_shaderDir; }
+
+    // ---- modules with shaders of their own ----
+    // -1 on failure, with lastError.
+    int  registerProgram(const ShaderProgramDesc& desc);
+    // Puts the program's shaders for the pass being recorded on the device.
+    // False when it has none there. What follows is the module's own business:
+    // buffers, textures t10-t19, samplers s4 and s5, constants b9 and b11, the
+    // draw. endProgram() afterwards puts the pass's raster state back.
+    bool bindProgram(int program);
+    void endProgram();
+
+    RenderPass pass() const { return m_pass; }
+    // Could a sphere, or a box, be seen in the pass being recorded? In a shadow
+    // cascade nothing behind the light is dropped, and what is smaller than a
+    // texel is: it would be one flickering dot.
+    bool visible(const Vec3& center, float radius) const;
+    bool visibleBox(const Vec3& mn, const Vec3& mx) const;
+    // World size of a shadow texel, 0 in the camera passes.
+    float passTexel() const { return m_passTexel; }
+    int   shadowCascade() const { return m_passCascade; }     // in the Shadow pass
+
+    const GpuProfiler& profiler() const { return m_profiler; }
 
     // ---- geometry ----
     GpuMesh createSkinMesh(const std::vector<SkinVertex>& verts, const std::vector<uint32_t>& idx);
@@ -383,6 +455,29 @@ private:
     void fillSliceConstants(float out[(int)Detail::Count][4]) const;
     void bindSurface();
 
+    struct ModuleProgram {
+        std::wstring file;
+        std::string vsScene, psScene, vsPrepass, psPrepass, vsShadow, psShadow;
+        std::vector<gpu::VertexElement> layout;
+        std::vector<std::string> semantics;      // what the layout's names point at
+        bool twoSided = false;
+        Program scene, prepass, shadow;
+    };
+    bool compileModule(ModuleProgram& m);
+    void beginPass(RenderPass p, GpuPass timer, const Mat4& viewProj, float texel);
+    void uploadLights();
+    bool startRays();
+    void addStaticRay(const GpuMesh& mesh, const Mat4& world, const Vec3& tint);
+    void addSkinnedRay(const GpuMesh& mesh, const Vec3& tint, float speech);
+    std::vector<ModuleProgram> m_modules;
+    RenderPass  m_pass = RenderPass::None;
+    float       m_planes[6][4] = {};
+    int         m_planeCount = 0;
+    float       m_passTexel = 0.0f;
+    int         m_passCascade = 0;
+    Mat4        m_frameViewProj = Mat4::identity();
+    GpuProfiler m_profiler;
+
     HWND m_hwnd = nullptr;
     int  m_width = 0, m_height = 0;
 
@@ -412,6 +507,18 @@ private:
     bool m_prepassDone   = false;   // tells the scene pass the depth is already there
 
     ShadowCascades m_cascades;
+
+    RtSettings    m_rtWanted, m_rt;
+    RtEffects     m_rtfx;
+    RtCamera      m_rtCam = {};
+    gpu::RayScene m_rayScene;
+    bool          m_raysBroken = false;     // said once, not every frame
+    bool          m_raysBuilt = false;      // this frame
+    Vec3          m_rayEye;
+    uint64_t      m_rayOwner = 0;
+    uint32_t      m_rayPose = 0;
+    float         m_night = 0.0f;
+    std::vector<uint8_t> m_frameBytes, m_weatherBytes;   // b0 and b3, for the compute passes
 
     Program m_progSkin, m_progGround, m_progShadowSkin, m_progShadowStatic, m_progLine, m_progSky;
     Program m_progWater;
@@ -461,6 +568,7 @@ private:
     gpu::Texture* m_shadowTex = nullptr;    // one layer per cascade
     gpu::Texture* m_spotTex = nullptr;      // the atlas
     gpu::Texture* m_pointTex = nullptr;     // cube array, six layers per lamp
+    gpu::Texture* m_noLightTex = nullptr;   // what t6 holds without rays: the shaders want an array
     gpu::ConstantBuffer* m_cbFrame = nullptr;
     gpu::ConstantBuffer* m_cbObject = nullptr;
     gpu::ConstantBuffer* m_cbBones = nullptr;

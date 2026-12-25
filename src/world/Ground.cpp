@@ -49,7 +49,7 @@ bool Ground::onAsphalt(float x, float z) const {
 }
 
 void Ground::addLawn(float x0, float z0, float x1, float z1) {
-    Lawn L;
+    Area L;
     L.x0 = std::min(x0, x1);
     L.x1 = std::max(x0, x1);
     L.z0 = std::min(z0, z1);
@@ -58,7 +58,7 @@ void Ground::addLawn(float x0, float z0, float x1, float z1) {
 }
 
 bool Ground::onLawn(float x, float z) const {
-    for (const Lawn& L : m_lawns) {
+    for (const Area& L : m_lawns) {
         if (x >= L.x0 && x <= L.x1 && z >= L.z0 && z <= L.z1)
             return true;
     }
@@ -66,7 +66,7 @@ bool Ground::onLawn(float x, float z) const {
 }
 
 void Ground::addPath(float x0, float z0, float x1, float z1) {
-    Lawn L;
+    Area L;
     L.x0 = std::min(x0, x1);
     L.x1 = std::max(x0, x1);
     L.z0 = std::min(z0, z1);
@@ -75,7 +75,7 @@ void Ground::addPath(float x0, float z0, float x1, float z1) {
 }
 
 bool Ground::onPath(float x, float z) const {
-    for (const Lawn& L : m_paths) {
+    for (const Area& L : m_paths) {
         if (x >= L.x0 && x <= L.x1 && z >= L.z0 && z <= L.z1)
             return true;
     }

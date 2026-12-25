@@ -28,15 +28,18 @@
 namespace uitest {
 using pm::DevUI;
 
-// DevUI's own atlas, as an alphabet: see kRanges in DevUI.cpp.
+// DevUI's own atlas, as an alphabet: see kTextRanges in DevUI.cpp.
 inline wchar_t letterAt(int i) {
-    if (i < 95) return (wchar_t)(0x20 + i);
-    if (i == 95) return 0xB0;
-    if (i == 96) return 0x2022;
-    if (i == 97) return 0x401;
-    return (wchar_t)(0x410 + i - 98);
+    static const int range[][2] = { { 0x0020, 0x007E }, { 0x00AB, 0x00AB }, { 0x00B0, 0x00B3 }, { 0x00B7, 0x00B7 }, { 0x00BB, 0x00BB }, 
+                                    { 0x00D7, 0x00D7 }, { 0x0401, 0x0401 }, { 0x0410, 0x0451 }, { 0x2013, 0x2014 }, { 0x2022, 0x2022 }, 
+                                    { 0x2026, 0x2026 }, { 0x2116, 0x2116 }, { 0x2190, 0x2193 } };
+    for (const auto& r : range) {
+        if (i <= r[1] - r[0]) return (wchar_t)(r[0] + i);
+        i -= r[1] - r[0] + 1;
+    }
+    return L'?';
 }
-constexpr int kLetters = 164, kCols = 16;
+constexpr int kLetters = 179;
 
 struct Font {
     int cw = 0, ch = 0, advance = 0;
@@ -77,6 +80,9 @@ inline void prepare(DevUI& ui, float scale) {
     const Font& f = font(scale);
     ui.initHeadless((float)f.cw, (float)f.ch);
     ui.m_advance = (float)f.advance;
+    // No atlas without a device: the place of a glyph in it says which one it is.
+    for (DevUI::Face& face : ui.m_face)
+        for (size_t i = 0; i < face.glyphs.size(); ++i) { face.glyphs[i].u0 = (float)i + 1.0f; face.glyphs[i].u1 = (float)i + 1.5f; face.glyphs[i].advance = (float)f.advance; }
     ui.m_scale = scale;
 }
 
@@ -91,8 +97,7 @@ inline std::vector<Quad> quads(const DevUI& ui) {
             q.y0 = std::min(q.y0, v[k].y); q.y1 = std::max(q.y1, v[k].y);
         }
         q.level = v[0].y == v[1].y && v[0].x == v[2].x;
-        if (v[0].u != v[1].u)
-            q.letter = (int)(v[0].u * ui.m_atlasW / ui.m_cellW + 0.5f) + kCols * (int)(v[0].v * ui.m_atlasH / ui.m_cellH + 0.5f);
+        if (v[0].radius < 0.0f) q.letter = (int)v[0].u - 1;
         out.push_back(q);
     }
     return out;

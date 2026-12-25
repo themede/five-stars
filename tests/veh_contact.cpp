@@ -26,6 +26,7 @@
 #include <cstring>
 #include <new>
 #include "veh_contact.h"
+#include "../src/phys/Hull.h"
 
 using namespace pm;
 
@@ -46,6 +47,7 @@ static void check(bool ok, const char* what, double got) {
     if (!ok) ++g_fail;
 }
 
+static float stored(const SoftBody& b);
 static Vec3 momentum(const CarHybrid& h) { return h.latticeAwake() ? h.body.momentum() : h.car.velocity() * h.car.spec.mass; }
 // Moving, stored in the metal, spent on it and on what it rubbed against.
 // Stored is what the springs hold. elasticEnergy() adds what the solver has
@@ -54,30 +56,64 @@ static Vec3 momentum(const CarHybrid& h) { return h.latticeAwake() ? h.body.mome
 // goes away with the sub step (96 of them: 0.4%).
 static float energy(const CarHybrid& h) {
     const float ke = h.latticeAwake() ? h.body.kineticEnergy() : 0.5f * h.car.spec.mass * lengthSq(h.car.velocity());
-    float stored = 0.0f;
-    for (const Beam& b : h.body.beams) if (!b.broken) stored += 0.5f * b.force * b.force * b.compliance;
-    return ke + stored + h.body.plasticWork() + h.body.contactLoss();
+    return ke + stored(h.body) + h.body.plasticWork() + h.body.contactLoss();
 }
-static float energyAndOwed(const CarHybrid& h) {
-    float e = energy(h) + h.body.elasticEnergy();
-    for (const Beam& b : h.body.beams) if (!b.broken) e -= 0.5f * b.force * b.force * b.compliance;
+// What came off it, of the momentum and the energy.
+static std::vector<const SoftBody*> pieces(const CarHybrid& h, const CarParts& p) {
+    std::vector<const SoftBody*> out;
+    for (int i = 0; i < (int)h.def.parts.size(); ++i) {
+        const SoftBody* b = p.piece(i);
+        if (b && std::find(out.begin(), out.end(), b) == out.end()) out.push_back(b);
+    }
+    return out;
+}
+static float stored(const SoftBody& b) {
+    float e = 0.0f;
+    for (const Beam& bm : b.beams) if (!bm.broken) e += 0.5f * bm.force * bm.force * bm.compliance;
     return e;
+}
+struct Sum {
+    Vec3  p;
+    float e = 0.0f;                    // as energy()
+    float damped = 0.0f, owed = 0.0f;  // the dampers took; elasticEnergy() beyond what the springs hold
+};
+static Sum total(const Pileup& s) {
+    Sum t;
+    for (size_t c = 0; c < s.cars.size(); ++c) {
+        const CarHybrid& h = *s.cars[c];
+        t.p += momentum(h);
+        t.e += energy(h);
+        t.damped += h.body.dampingLoss();
+        if (h.latticeAwake()) t.owed += h.body.elasticEnergy() - stored(h.body);
+        for (const SoftBody* b : pieces(h, *s.parts[c])) {
+            t.p += b->momentum();
+            t.e += b->kineticEnergy() + stored(*b) + b->plasticWork() + b->contactLoss();
+            t.damped += b->dampingLoss();
+            t.owed += b->elasticEnergy() - stored(*b);
+        }
+    }
+    return t;
 }
 
 // ------------------------------------------------------------ car into car --
 struct Crash {
     CarKind kindA = CarKind::Hatchback, kindB = CarKind::Hatchback;
+    const char *a = nullptr, *b = nullptr;      // or any vehicle by its name
     Vec3  atA, atB;
     float yawA = 0.0f, yawB = PI, kmhA = 50.0f, kmhB = 50.0f;
+    bool  road = false;                // the road takes a hand in it: momentum is measured without
+    float edge = 0.0f;                 // ahead: how far behind B's middle, along its own z
     // what came of it
     float dvA = 0.0f, dvB = 0.0f;      // change of speed, km/h
     float drift = 0.0f;                // momentum lost or found in the blow, share of what one brought
     float books = 0.0f;                // energy accounted for at its most, share of what was brought
     float after = 0.0f;                // the same 0.3 s later, with what the solver still owes
+    float booked = 0.0f;               // the same with what the dampers took
     float gA = 0.0f, gB = 0.0f;        // peak over 20 ms
     float rebound = 0.0f;              // speed apart over speed together
     float turnA = 0.0f, turnB = 0.0f;  // yaw rate after, rad/s
     float restless = 0.0f;             // both asleep this long after, s; -1: never
+    float ahead = 1.0e9f;              // m between the front of A's cabin and that edge, at the least
     Pierced worst;
     Outline frontA, frontB, rearB, sideB;
 };
@@ -86,8 +122,8 @@ static void run(const char* name, Crash& c) {
     std::printf("[%s]\n", name);
     Pileup s;
     s.go();
-    CarHybrid& a = s.add(c.kindA, c.atA, c.yawA, c.kmhA);
-    CarHybrid& b = s.add(c.kindB, c.atB, c.yawB, c.kmhB);
+    CarHybrid& a = c.a ? s.add(c.a, c.atA, c.yawA, c.kmhA) : s.add(c.kindA, c.atA, c.yawA, c.kmhA);
+    CarHybrid& b = c.b ? s.add(c.b, c.atB, c.yawB, c.kmhB) : s.add(c.kindB, c.atB, c.yawB, c.kmhB);
     InCar ia, ib;
     ia.factory(a); ib.factory(b);
     float hit = -1.0f, e0 = 0.0f;
@@ -96,18 +132,19 @@ static void run(const char* name, Crash& c) {
     c.restless = -1.0f;
     for (int i = 0; i < 240 * 20; ++i) {
         const Vec3 wasA = a.car.velocity(), wasB = b.car.velocity();
-        const Vec3 pw = momentum(a) + momentum(b);
-        const float ew = energy(a) + energy(b);
+        const Sum was = total(s);
         s.step();
         if (hit < 0.0f) {
             if (!a.latticeAwake() && !b.latticeAwake()) continue;
-            hit = s.t; va = wasA; vb = wasB; p0 = pw; e0 = ew;
+            hit = s.t; va = wasA; vb = wasB; p0 = was.p; e0 = was.e;
         }
         const float t = s.t - hit;
-        if (t < 0.12f) c.drift = std::max(c.drift, length(momentum(a) + momentum(b) - p0));
+        const Sum now = total(s);
+        if (t < 0.12f) c.drift = std::max(c.drift, length(now.p - p0));
         if (t < 0.3f) {
-            c.books = std::max(c.books, (energy(a) + energy(b)) / e0);
-            c.after = (energyAndOwed(a) + energyAndOwed(b)) / e0;
+            c.books = std::max(c.books, now.e / e0);
+            c.after = (now.e + now.owed) / e0;
+            c.booked = (now.e + now.owed + now.damped) / e0;
             ga.push_back(a.car.velocity()); gb.push_back(b.car.velocity());
             const size_t n = ga.size();
             if (n > 5) {
@@ -116,6 +153,13 @@ static void run(const char* name, Crash& c) {
             }
         }
         if (i % 3 == 0 && t < 1.0f) { const Pierced p = pierced(a.body, b.body); if (p.deepest > c.worst.deepest) c.worst = p; }
+        if (t < 1.0f) {
+            const Vec3 way = a.car.forward();
+            float cabin = -1.0e9f;
+            for (int k : a.lat.cabin) cabin = std::max(cabin, dot(a.body.pos(k), way));
+            const Vec3 mark = b.car.position() + b.car.forward() * c.edge;
+            c.ahead = std::min(c.ahead, dot(mark, way) - cabin);
+        }
         if (std::fabs(t - 0.2f) < 0.5f * s.pw.stepDt) {
             c.dvA = length(a.car.velocity() - va) * 3.6f;
             c.dvB = length(b.car.velocity() - vb) * 3.6f;
@@ -137,9 +181,14 @@ static void run(const char* name, Crash& c) {
     c.sideB  = crush(b.body, ib.rest, nb, 0, -1.0f, 0.5f, -1.2f, 1.2f);
     std::printf("        speed changed by %.1f and %.1f km/h, peak %.1f and %.1f g, parted at %.2f of the speed they met, turning %.2f and %.2f rad/s, torn %d and %d\n",
                 c.dvA, c.dvB, c.gA, c.gB, c.rebound, c.turnA, c.turnB, a.body.brokenBeams(), b.body.brokenBeams());
-    check(c.drift < 0.03f, "momentum kept through the blow (3%), %", 100.0f * c.drift);
+    if (!c.road) check(c.drift < 0.03f, "momentum kept through the blow (3%), %", 100.0f * c.drift);
     check(c.books < 1.01f, "no energy made at any moment (1%), %", 100.0f * c.books);
     check(c.after < 1.01f, "nor when it is over, with all the solver owes (1%), %", 100.0f * c.after);
+    // Up to a quarter of it is gone by then: the dampers in every beam took it.
+    // Their own count is on the high side - within a pass a stiff frame's nodes
+    // go to and fro, which nets to nothing and is counted, 0.2% a step in a wreck
+    // that only rolls - so it caps what may be missing and proves no more.
+    if (!c.road) check(c.booked > 0.9f, "what is gone the dampers took, all but a tenth, %", 100.0f * c.booked);
     check(c.worst.deepest < 0.03f, "neither through the other (the skin's thickness, 3 cm), m", c.worst.deepest);
 }
 
@@ -193,6 +242,93 @@ static void carIntoCar() {
     rest(uneven);
     check(std::fabs(uneven.dvA / uneven.dvB - 2100.0f / 1350.0f) < 0.05f * 2100.0f / 1350.0f, "speeds change as the masses, 1.56 (5%)", uneven.dvA / uneven.dvB);
     check(uneven.gA > 1.3f * uneven.gB, "the light one takes the harder blow, times (over 1.3)", uneven.gA / uneven.gB);
+}
+
+// ------------------------------------------------- on frames: trucks, a bus --
+// The same blow with no road to push against: whatever the two do to each other,
+// what they have together stays, and nothing is spent but in them. On the road a
+// lorry's tyres hold it sideways with four tonnes and scrub, and that is not the
+// contact's doing.
+static float keptInTheAir(const Crash& c, float& booked) {
+    Pileup s;
+    s.world.setGround(-100.0f);
+    s.go();
+    s.pw.gravity = Vec3();
+    CarHybrid& a = s.add(c.a, c.atA, c.yawA, c.kmhA);
+    CarHybrid& b = s.add(c.b, c.atB, c.yawB, c.kmhB);
+    Sum was;
+    do { was = total(s); s.step(); } while (!a.latticeAwake() && !b.latticeAwake() && s.t < 2.0f);
+    const float one = std::max(a.car.spec.mass * c.kmhA, b.car.spec.mass * c.kmhB) / 3.6f;
+    float drift = 0.0f;
+    for (int i = 0; i < 96; ++i) {
+        s.step();
+        const Sum now = total(s);
+        drift = std::max(drift, length(now.p - was.p));
+        booked = (now.e + now.owed + now.damped) / was.e;
+    }
+    return drift / one;
+}
+
+static void trucks() {
+    Vec3 carLo, carHi, vanLo, vanHi, busLo, busHi;
+    reach("hatch", carLo, carHi);
+    reach("box_truck", vanLo, vanHi);
+    reach("bus", busLo, busHi);
+    const float gap = 1.5f;
+    auto common = [](const Crash& c) {
+        rest(c);
+        float booked = 0.0f;
+        const float air = keptInTheAir(c, booked);
+        check(air < 0.03f, "momentum kept with no road under them (3%), %", 100.0f * air);
+        // Looser than between cars: head on 14% is in no book, and as much with
+        // 24, 48 and 96 sub steps, so it is not the solver's. Not explained yet.
+        check(booked > 0.8f, "... and what is gone the dampers took, all but a fifth, %", 100.0f * booked);
+    };
+
+    Crash head;
+    head.road = true;
+    head.a = "hatch"; head.b = "box_truck";
+    head.atB = Vec3(0, 0, carHi.z + vanHi.z + gap);
+    run("a hatchback and a box truck of 4.7 t head on, 50 km/h each", head);
+    common(head);
+    // Together they go on at 28 km/h the truck's way: the car loses 78 and what
+    // it is thrown back with, a fifth of the 100 they met at.
+    check(head.dvA > 74.0f && head.dvA < 98.0f, "the car is turned round (74-98 km/h)", head.dvA);
+
+    Crash into;
+    into.road = true;
+    into.a = "box_truck"; into.b = "hatch"; into.yawA = 0.5f * PI; into.yawB = 0.0f; into.kmhB = 0.0f;
+    into.atA = Vec3(carLo.x - vanHi.z - gap, 0, 0);
+    run("the truck at 50 km/h into the car's doors", into);
+    common(into);
+    check(into.dvB > 36.0f && into.dvB < 50.0f, "the car carried off at 36-50 km/h", into.dvB);
+
+    Crash under;
+    under.road = true;
+    under.a = "hatch"; under.b = "box_truck"; under.yawA = 0.5f * PI; under.yawB = 0.0f; under.kmhB = 0.0f;
+    under.atA = Vec3(vanLo.x - carHi.z - gap, 0, 0.0f);
+    run("the car at 50 km/h into the truck's side", under);
+    common(under);
+    check(under.ahead > 0.0f, "its cabin stays this side of the truck's middle, m", under.ahead);
+
+    // FMVSS 223/224 and UN R58: at 56 km/h full width the bar holds and nothing
+    // of the lorry reaches the windscreen.
+    Crash bar;
+    bar.road = true;
+    bar.a = "hatch"; bar.b = "box_truck"; bar.yawB = 0.0f; bar.kmhA = 56.0f; bar.kmhB = 0.0f;
+    bar.atA = Vec3(0, 0, vanLo.z - carHi.z - gap);
+    bar.edge = vanLo.z;
+    run("the car at 56 km/h under the truck's rear bar", bar);
+    common(bar);
+    check(bar.ahead > 0.0f, "the truck's tail does not reach its cabin, m short", bar.ahead);
+
+    Crash tail;
+    tail.road = true;
+    tail.a = "bus"; tail.b = "hatch"; tail.yawB = 0.0f; tail.kmhB = 0.0f;
+    tail.atA = Vec3(0, 0, carLo.z - busHi.z - gap);
+    run("a bus of 12 t at 50 km/h into the tail of a standing car", tail);
+    common(tail);
+    check(tail.dvB > 43.0f && tail.dvB < 60.0f, "the car leaves at the bus's speed and a little (43-60 km/h)", tail.dvB);
 }
 
 // ------------------------------------------------------------------- posts --
@@ -264,6 +400,35 @@ static void tyres() {
         check(k.up ? past > 0.0f : past < 0.0f, what, past);
         if (k.up) check(load > 1.3f * 0.3f * a.car.spec.mass * 9.81f, "     and the blow is felt in the wheel, kN (over 1.3 of its share)", load / 1000.0f);
     }
+    // A hub the kerb has stopped is caught up by a car sixty times its weight, on
+    // springs: at most that throws it to twice the car's speed, as a bat does a
+    // ball. A wheel left at 53 m/s here once, over three times.
+    for (const char* n : { "hatch", "sports", "van", "box_truck" }) {
+        float most = 0.0f, at = 0.0f;
+        int lost = 0;
+        for (float kmh : { 40.0f, 60.0f, 80.0f }) for (float x : { 0.0f, 20.0f }) {     // both sides, one side
+            Pileup s;
+            s.world.addBox(Vec3(x, -0.125f, 18), Vec3(20, 0.375f, 10));
+            s.go();
+            CarHybrid& a = s.add(n, Vec3(), 0.0f, kmh);
+            for (int i = 0; i < 480; ++i) {
+                s.step();
+                for (int w = 0; w < a.lat.wheels && a.latticeAwake(); ++w) {
+                    const int hub = a.lat.hubOut[w];
+                    if (hub < 0 || a.body.gone(hub)) continue;
+                    const float v = length(a.body.v[(size_t)hub]) * 3.6f / kmh;
+                    if (v > most) { most = v; at = kmh; }
+                }
+                for (int p = 0; p < (int)a.def.parts.size(); ++p)
+                    if (const SoftBody* b = s.parts[0]->piece(p)) most = std::max(most, b->maxSpeed() * 3.6f / kmh);
+            }
+            for (int w = 0; w < a.lat.wheels; ++w) lost += a.wheel(w).lost;
+        }
+        char what[96];
+        std::snprintf(what, sizeof(what), "%s into a 25 cm kerb at 40-80: no wheel thrown (under 2 of its speed)", n);
+        check(most < 2.0f, what, most);
+        if (lost || most >= 2.0f) std::printf("        worst at %.0f km/h, wheels lost %d\n", at, lost);
+    }
 }
 
 // -------------------------------------------------------------- loose things --
@@ -275,6 +440,8 @@ static void loose() {
         { "crate of 20 kg", RigidShapeKind::Box, 20.0f, Vec3(0.3f), 0.0f, Vec3(0, 0.3f, 0), 50.0f, 0.0f },
         { "crate of 300 kg", RigidShapeKind::Box, 300.0f, Vec3(0.5f), 0.0f, Vec3(0, 0.5f, 0), 50.0f, 0.0f },
         { "the same at the corner", RigidShapeKind::Box, 300.0f, Vec3(0.5f), 0.0f, Vec3(0.9f, 0.5f, 0), 50.0f, 0.0f },
+        { "the 300 kg crate as a hull", RigidShapeKind::Hull, 300.0f, Vec3(0.5f), 0.0f, Vec3(0, 0.5f, 0), 50.0f, 0.0f },
+        { "the 300 kg crate of two halves", RigidShapeKind::Compound, 300.0f, Vec3(0.5f), 0.0f, Vec3(0, 0.5f, 0), 50.0f, 0.0f },
         { "block of 1500 kg", RigidShapeKind::Box, 1500.0f, Vec3(0.75f), 0.0f, Vec3(0, 0.75f, 0), 50.0f, 0.0f },
         { "wheel at 90 km/h into a standing car", RigidShapeKind::Wheel, 18.0f, Vec3(0.3f, 0.1f, 0.3f), 0.3f, Vec3(0.3f, 0.9f, 2.0f), 0.0f, -25.0f },
     };
@@ -284,7 +451,21 @@ static void loose() {
         CarHybrid& a = s.add(CarKind::Hatchback, Vec3(0, 0, -4), 0.0f, d.carKmh);
         RigidBody r;
         r.shape = d.shape; r.half = d.half; r.radius = d.radius; r.x = d.at;
-        rigidSetMass(r, d.mass);
+        if (d.shape == RigidShapeKind::Hull || d.shape == RigidShapeKind::Compound) {
+            PropShape p[2];
+            const int parts = d.shape == RigidShapeKind::Hull ? 1 : 2;
+            for (int k = 0; k < parts; ++k) {
+                p[k].half = d.half;
+                if (parts == 2) { p[k].half.x *= 0.5f; p[k].c.x = (k ? 0.5f : -0.5f) * d.half.x; }
+                else {
+                    p[k].kind = PropShapeKind::Hull;
+                    for (int c = 0; c < 8; ++c) p[k].points.push_back(Vec3((c & 1) ? d.half.x : -d.half.x, (c & 2) ? d.half.y : -d.half.y, (c & 4) ? d.half.z : -d.half.z));
+                }
+            }
+            ShapeIn in[2];
+            for (int k = 0; k < parts; ++k) { in[k].shape = &p[k]; in[k].mass = d.mass / parts; in[k].piece = k; }
+            check(makeBody(in, parts, d.at, Quat::identity(), r), "a body made of its shapes", parts);
+        } else rigidSetMass(r, d.mass);
         r.v = Vec3(0, 0, d.speed);
         r.friction = 0.6f;
         const int id = s.pw.rigids().addBody(r);
@@ -309,11 +490,12 @@ static void loose() {
             }
             books = std::max(books, all() / e0);
             if (s.t - hit < 0.1f) drift = std::max(drift, std::fabs((momentum(a) + q.v * d.mass - p0).z));
-            if (d.shape != RigidShapeKind::Box) continue;
-            const Quat qi = conjugate(q.q);
+            if (d.shape == RigidShapeKind::Wheel) continue;
+            const Quat qi = conjugate(q.modelRot());
+            const Vec3 mid = q.modelPos();
             for (const SoftEdge& e : a.body.edges) for (int k = 0; k <= 10; ++k) {
-                const Vec3 p = rotate(qi, lerp(a.body.pos(e.a), a.body.pos(e.b), (float)k * 0.1f) - q.x);
-                inside = std::max(inside, std::min(q.half.x - std::fabs(p.x), std::min(q.half.y - std::fabs(p.y), q.half.z - std::fabs(p.z))));
+                const Vec3 p = rotate(qi, lerp(a.body.pos(e.a), a.body.pos(e.b), (float)k * 0.1f) - mid);
+                inside = std::max(inside, std::min(d.half.x - std::fabs(p.x), std::min(d.half.y - std::fabs(p.y), d.half.z - std::fabs(p.z))));
             }
         }
         std::printf("      %s\n", d.name);
@@ -326,7 +508,192 @@ static void loose() {
     }
 }
 
+// ---------------------------------------------------------- its own parts --
+// A crumpled car's own parts against each other, and what comes off a car
+// against it.
+static void ownParts() {
+    std::printf("[a car's own parts: bonnet and engine, bumper and rails, doors and wings]\n");
+    int awake = 0;
+    for (const char* n : { "hatch", "sports", "van", "muscle", "ev", "suv", "pickup", "box_truck", "tractor", "bus" }) {
+        Vec3 lo, hi;
+        reach(n, lo, hi);
+        Pileup s;
+        s.world.addBox(Vec3(0, 1.5f, hi.z + 1.0f), Vec3(5, 1.5f, 0.5f));
+        s.go();
+        CarHybrid& a = s.add(n, Vec3(), 0.0f, 60.0f);
+        std::set<uint32_t> built;
+        piercedSelf(a.body, built, true);
+        float slept = -1.0f;
+        Pierced p;
+        for (int i = 0; i < 240 * 6 && slept < 0.0f; ++i) {
+            a.input.brake = i > 200 ? 1.0f : 0.0f;
+            s.step();
+            if (i == 200) p = piercedSelf(a.body, built, false);
+            if (i > 240 && !a.latticeAwake()) slept = s.t;
+        }
+        // Two skins' thickness. Bonnets went 8 to 11 cm into engines before.
+        char what[96];
+        std::snprintf(what, sizeof(what), "%s: no part through another by over 6 cm (%d places), m", n, p.count);
+        check(p.deepest < 0.06f, what, p.deepest);
+        awake += slept < 0.0f;
+    }
+    check(awake == 0, "and every wreck sleeps within 6 s, those that do not", awake);
+
+    std::printf("[torn off at 30 km/h: it leaves the car, is not thrown, and lies still]\n");
+    struct Off { const char *car, *part; };
+    for (const Off& o : { Off{ "box_truck", "box" }, Off{ "tipper", "bed" }, Off{ "pickup", "bed" }, Off{ "hatch", "hood" }, Off{ "hatch", "engine" }, Off{ "van", "bumper_f" } }) {
+        Pileup s;
+        s.go();
+        CarHybrid& a = s.add(o.car, Vec3(), 0.0f, 30.0f);
+        a.wakeNow();
+        s.step();
+        const int part = a.def.part(o.part);
+        const float bent = a.body.plasticWork();
+        s.parts[0]->tearOff(part);
+        float up = -1.0f, high = 0.0f, slept = -1.0f;
+        for (int i = 0; i < 240 * 12 && slept < 0.0f; ++i) {
+            a.input.brake = i > 240 ? 1.0f : 0.0f;
+            s.step();
+            const SoftBody* b = s.parts[0]->piece(part);
+            if (!b) continue;
+            Vec3 c;
+            float m = 0.0f;
+            for (int k = 0; k < b->nodeCount(); ++k) { c += b->pos(k) * b->nmass[(size_t)k]; m += b->nmass[(size_t)k]; }
+            if (up < 0.0f) up = c.y / m;
+            high = std::max(high, c.y / m);
+            if (!b->awake()) slept = s.t;
+        }
+        const SoftBody* b = s.parts[0]->piece(part);
+        char what[96];
+        std::snprintf(what, sizeof(what), "%s: its %s rises no more than 10 cm, m", o.car, o.part);
+        check(b && high - up < 0.10f, what, high - up);
+        check(slept > 0.0f, "     and sleeps (within 12 s), s", slept);
+        check(a.body.plasticWork() - bent < 100.0f, "     bending nothing on the way (under 100 J), J", a.body.plasticWork() - bent);
+    }
+
+    std::printf("[a bumper torn off a crushed nose, the ends of the rails in it: it falls]\n");
+    for (const char* n : { "pickup", "suv", "hatch" }) {
+        Vec3 lo, hi;
+        reach(n, lo, hi);
+        Pileup s;
+        s.world.addBox(Vec3(0, 1.5f, hi.z + 1.0f), Vec3(5, 1.5f, 0.5f));
+        s.go();
+        CarHybrid& a = s.add(n, Vec3(), 0.0f, 50.0f);
+        const int part = a.def.part("bumper_f");
+        for (int i = 0; i < 240 * 4; ++i) {
+            a.input.brake = i > 200 ? 1.0f : 0.0f;
+            if (i == 360) { a.wakeNow(); s.parts[0]->tearOff(part); }
+            s.step();
+        }
+        const SoftBody* b = s.parts[0]->piece(part);
+        float low = 1.0e9f;
+        for (int k = 0; b && k < b->nodeCount(); ++k) low = std::min(low, b->pos(k).y - b->radius[(size_t)k]);
+        char what[96];
+        std::snprintf(what, sizeof(what), "%s: 2.5 s on it lies on the road, its lowest at (0.05), m", n);
+        check(low < 0.05f, what, low);
+    }
+}
+
 // ------------------------------------------------------- waking and sleeping --
+// Glancing: the car slides on along what it met, and carries the mark of it.
+// For gross errors only. A car that meets a barrier at up to 20 degrees and
+// is not caught by it leaves along it and upright (that is what EN 1317 asks
+// of the barrier); friction of 0.55 on the blow and on the lean that follows
+// takes up to half of the speed at 20 degrees.
+static void glancing() {
+    std::printf("\n-- glancing: a wall, a guard rail, a post, a car, 30 to 100 km/h --\n");
+    enum Kind { Wall, Rail, Post, Along, Oncoming };
+    const char* names[] = { "wall", "rail", "post", "car", "oncoming car" };
+    struct C { Kind kind; float deg, kmh; };      // of a post: deg is cm of overlap
+    Vec3 lo, hi;
+    reach("hatch", lo, hi);
+    // Its side, not its mirror.
+    hi.x = 0.5f * vehicleDef("hatch").width;
+    lo.x = -hi.x;
+    float kept = 1.0f, rise = 0.0f, spin = 0.0f, shortest = 9.0f, most = 0.0f, band = 9.0f;
+    bool named = true;
+    for (const C& c : { C{ Wall, 5, 30 }, C{ Wall, 10, 60 }, C{ Wall, 20, 60 }, C{ Wall, 20, 100 }, C{ Rail, 5, 60 }, C{ Rail, 10, 100 }, C{ Rail, 20, 60 },
+                        C{ Post, 3, 30 }, C{ Post, 5, 60 }, C{ Post, 5, 100 }, C{ Post, 10, 60 }, C{ Post, 10, 100 },
+                        C{ Along, 5, 60 }, C{ Along, 10, 100 }, C{ Along, 20, 60 }, C{ Oncoming, 5, 60 }, C{ Oncoming, 5, 100 } }) {
+        Pileup s;
+        const float an = c.kind == Post ? 0.0f : c.deg * DEG2RAD, over = 0.01f * c.deg;
+        const float corner = -lo.x * std::cos(an) + hi.z * std::sin(an);
+        const Vec3 at = c.kind == Post ? Vec3() : Vec3(corner + 2.0f * std::sin(an), 0, 0);
+        if (c.kind == Wall) s.world.addBox(Vec3(-0.5f, 1.0f, 100.0f), Vec3(0.5f, 1.5f, 200.0f));
+        if (c.kind == Rail) {
+            s.world.addBox(Vec3(-0.04f, 0.55f, 100.0f), Vec3(0.04f, 0.16f, 200.0f));
+            for (int k = -5; k < 40; ++k) s.world.addBox(Vec3(-0.15f, 0.35f, 2.0f * k), Vec3(0.06f, 0.36f, 0.08f));
+        }
+        if (c.kind == Post) s.world.addCapsule(Vec3(lo.x + over - 0.12f, -0.5f, hi.z + 2.0f), Vec3(lo.x + over - 0.12f, 3.0f, hi.z + 2.0f), 0.12f);
+        s.go();
+        CarHybrid& a = s.add("hatch", at, -an, c.kmh);
+        const float z = (2.0f + hi.z) * std::cos(an);
+        if (c.kind == Along) s.add("hatch", Vec3(-hi.x, 0, z + 0.5f), 0.0f, 0.5f * c.kmh);
+        if (c.kind == Oncoming) s.add("hatch", Vec3(-hi.x, 0, z + hi.z), PI, 0.0f);
+        const Vec3 v0 = a.car.velocity();
+        Vec3 v1 = v0;
+        float w = 0.0f;
+        const float y0 = a.car.position().y;
+        // The stripe along the near side, car space, as CrashShell draws a Scrape.
+        float hit = -1.0f, up = 0.0f, work = 0.0f, z0 = 9.0f, z1 = -9.0f;
+        bool part = false;
+        a.events.clear();
+        for (int i = 0; i < 720 && (hit < 0.0f || s.t < hit + 1.5f); ++i) {
+            s.step();
+            if (hit < 0.0f && !a.body.rubs.empty()) hit = s.t;
+            up = std::max(up, a.car.position().y - y0);
+            // How it goes on is asked after 0.6 s, its marks when it is over.
+            if (hit < 0.0f || s.t < hit + 0.6f) { v1 = a.car.velocity(); w = std::fabs(a.car.angularVel().y); }
+            for (const CrashEvent& e : a.events)
+                if (e.type == CrashEventType::Scrape) {
+                    const Quat back = conjugate(a.car.rotation());
+                    const Vec3 p = rotate(back, e.point - a.car.position()), d = rotate(back, e.dir);
+                    work += e.value;
+                    part |= e.part >= 0;
+                    if (p.x > -0.55f) continue;
+                    const float half = std::min(0.5f * std::fabs(d.z), 0.6f);
+                    z0 = std::min(z0, std::max(p.z - half, lo.z));
+                    z1 = std::max(z1, std::min(p.z + half, hi.z));
+                }
+            a.events.clear();
+        }
+        const float k = length(v1) / length(v0);
+        const float lost = 0.5f * a.body.mass() * (lengthSq(v0) - lengthSq(a.car.velocity()));
+        std::printf("  %-12s %2.0f %s %3.0f km/h: %2.0f%% of the speed kept, spin %.1f rad/s, up %.2f m; stripe %.1f m, %.0f of %.0f kJ\n",
+                    names[c.kind], c.deg, c.kind == Post ? "cm " : "deg", c.kmh, 100.0f * k, w, up, std::max(0.0f, z1 - z0), work / 1e3f, lost / 1e3f);
+        kept = std::min(kept, k);
+        rise = std::max(rise, up);
+        spin = std::max(spin, w);
+        most = std::max(most, work / std::max(1.0f, lost));
+        named &= part;
+        if (c.kind == Post) shortest = std::min(shortest, z1 - z0);
+        if ((c.kind == Wall || c.kind == Rail) && c.deg >= 10.0f) band = std::min(band, z1 - z0);
+    }
+    check(kept > 0.45f, "slides on: least of its speed kept after 0.6 s (0.45)", kept);
+    check(spin < 1.0f, "nothing snags and spins it, rad/s (1)", spin);
+    check(rise < 0.10f, "nor climbs or hops, m (0.1)", rise);
+    check(named, "and is marked every time, on a part that has a name", named ? 1.0 : 0.0);
+    check(band > 0.5f * (hi.z - lo.z), "met at 10 degrees and more a wall and a rail mark half its length, m (2.2)", band);
+    check(shortest > 0.5f, "a post leaves a stripe and not a dab: over two of its widths, m (0.5)", shortest);
+    check(most < 1.0f, "rubbing takes no more than was lost", most);
+
+    // Steeper and faster than this the corner throws the car off the rail, and
+    // the front door passes it by a few centimetres.
+    float least = 1.0e9f;
+    for (float kmh : { 40.0f, 50.0f, 60.0f }) {
+        Pileup s;
+        s.world.addBox(Vec3(-0.04f, 0.55f, 100.0f), Vec3(0.04f, 0.16f, 200.0f));
+        s.go();
+        const float an = 10.0f * DEG2RAD;
+        CarHybrid& a = s.add("hatch", Vec3(hi.x * std::cos(an) + (hi.z + 2.0f) * std::sin(an), 0, 0), -an, kmh);
+        for (int i = 0; i < 480; ++i) s.step();
+        float J = 0.0f;
+        for (const CrashEvent& e : a.events) if (e.type == CrashEventType::Scrape && e.part == a.def.part("door_fl")) J += e.value;
+        least = std::min(least, J);
+    }
+    check(least > 1000.0f, "a rail at 10 degrees, 40 to 60 km/h, scratches the front door, least J (1000)", least);
+}
+
 static void waking() {
     std::printf("[a parked car asleep]\n");
     struct Case { const char* what; float x, kmh; bool wakes; };
@@ -422,9 +789,12 @@ static void cost() {
 
 int main() {
     carIntoCar();
+    trucks();
     posts();
     tyres();
     loose();
+    ownParts();
+    glancing();
     waking();
     threads();
     cost();

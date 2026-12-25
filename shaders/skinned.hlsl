@@ -204,6 +204,8 @@ float4 PSMain(VSOut i) : SV_Target
     if (raw == 32 || raw == 33) slice = 1;
     if (raw == 34 || raw == 35) slice = 2;
     if (hairCardClip(i.uv, i.mat.w)) clip(-1);
+    if (strandClip(i.col, i.mat.w, i.clip.xy)) clip(-1);
+    if (raw == 106) baseColor = gTint.rgb;          // the vertex colour is the strand, not a pigment
 
     // A scanned surface for this material if one was loaded, the invented
     // detail map if not - never both, because they perturb the same normal
@@ -224,7 +226,7 @@ float4 PSMain(VSOut i) : SV_Target
                 float3 jeans=baseColor*lerp(float3(.77,.82,.95),gTint.rgb,.28);
                 baseColor=lerp(jeans,jacket,smoothstep(.965,1.05,i.rest.y));
             } else {
-                baseColor *= (portrait && roughness>.69) ? pow(max(gTint.rgb,.1),3) : gTint.rgb;
+                baseColor *= portrait ? lerp(gTint.rgb, pow(max(gTint.rgb,.1),3), smoothstep(.60,.72,roughness)) : gTint.rgb;
             }
             if (portrait) expression(headPoint,i.uv,raw==105,baseColor,roughness);
         }
@@ -297,6 +299,14 @@ float4 PSMain(VSOut i) : SV_Target
     }
 
     if (scalp) shadeRough = .94;
+    float strandId = 0, strandAt = 0;
+    if (raw == 106) {
+        // Each fibre is a small cylinder with its own shade; roots sit in the dark.
+        strandCover(i.col, strandId, strandAt);
+        baseColor *= lerp(.66,1.34,strandId) * lerp(.70,1.0,smoothstep(.0,.18,i.col.x));
+        N = normalize(N + normalize(i.tan.xyz)*strandAt*.9);
+        shadeRough = .88;
+    }
     float3 c = shadeSurface(N, i.wpos, baseColor, shadeRough, metallic, ao, i.clip.xy, sss);
 
     float3 V = normalize(gCamPos.xyz - i.wpos);
@@ -323,7 +333,7 @@ float4 PSMain(VSOut i) : SV_Target
         float fill = saturate(-NoL * 0.45 + 0.18);
         c += gSky.rgb * baseColor * fill * 0.22;
         float rim = pow(1.0 - NoV, 2.6) * saturate(0.35 + NoL);
-        c += (gSky.rgb * 0.65 + gLightColor.rgb * 0.12 * sh) * rim * 0.40;
+        c += (gSky.rgb * 0.65 + gLightColor.rgb * 0.12 * sh) * rim * (portrait ? .13 : .40);
 
         // Thin skin in backlight: ears, nose wings, lips. Curvature is the
         // same estimate the Penner table uses, so a cheek (broad) stays
@@ -336,6 +346,18 @@ float4 PSMain(VSOut i) : SV_Target
             c += baseColor*gSky.rgb*.40*saturate(.55+.45*NoV);
             c += sqrt(max(baseColor,0)) * gSky.rgb*.064*(1-saturate(NoL));
         }
+    }
+    else if (raw == 106)
+    {
+        // Light runs along a fibre: a white lobe off its surface and a wider,
+        // coloured one that went through it, both moved towards root or tip by
+        // the scales, and each fibre a little out of step with the next.
+        float3 T = fiberDir(N, i.tan);
+        float jitter = (strandId - .5)*.16;
+        float open = sh*smoothstep(-.35,.55,NoL)*lerp(.6,1.0,ao);
+        c += gLightColor.rgb*(kajiya(T,L,V,90.0,N*(.07+jitter))*.030 + baseColor*kajiya(T,L,V,16.0,N*(-.10+jitter))*.30)*open;
+        c += gSky.rgb*(baseColor*.30 + .012)*kajiya(T,float3(0,1,0),V,10.0,N*jitter)*ao;
+        c += baseColor*gLightColor.rgb*sh*pow(saturate(dot(V,-L)),4.0)*.55;   // sun through the edge of the hair
     }
     else if (raw == SLICE_UNIQUE_CLOTH)
     {

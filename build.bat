@@ -29,12 +29,17 @@ set "NINJA=%VS%\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe"
 set "CFG=%1"
 if "%CFG%"=="" set "CFG=Release"
 
+rem "build.bat Release package": the build that is handed out, in its own folder.
+set "OUT=build"
+set "PKG=OFF"
+if /i "%2"=="package" (set "OUT=build_pkg" & set "PKG=ON")
+
 pushd "%~dp0"
-"%CMAKE%" -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=%CFG% -DCMAKE_MAKE_PROGRAM="%NINJA%"
+"%CMAKE%" -S . -B %OUT% -G Ninja -DPM_PACKAGE=%PKG% -DCMAKE_BUILD_TYPE=%CFG% -DCMAKE_MAKE_PROGRAM="%NINJA%"
 if errorlevel 1 (popd & exit /b 1)
-"%CMAKE%" --build build
+"%CMAKE%" --build %OUT%
 if errorlevel 1 (popd & exit /b 1)
 popd
 
 echo.
-echo [build] ok  -^>  build\person.exe
+echo [build] ok  -^>  %OUT%\person.exe

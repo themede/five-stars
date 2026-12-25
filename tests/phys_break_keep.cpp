@@ -14,6 +14,8 @@
 #include <cstdlib>
 #include <memory>
 #include <new>
+#include <atomic>
+#include <thread>
 #include "phys_break_kit.h"
 using namespace pm;
 using breakkit::World;
@@ -155,15 +157,26 @@ static void testAnywhere() {
         check(l > 0.04f && l < 0.20f && std::fabs(l - base) < 0.03f, "speed lost to the fence, share", l);
     }
     // How a board splits is a throw of the dice, and a rounding is enough to
-    // throw them again: one run says nothing, the mean of several does.
-    float lost[2] = {}, loose[2] = {};
-    for (int side = 0; side < 2; ++side)
-        for (int k = 0; k < 8; ++k) {
+    // throw them again. One run is off by a sixth, so the mean of eight by 6%,
+    // which is all of the 8% looked for; the mean of 200 is off by 1.2%.
+    const int runs = 200;
+    static float one[2 * runs][2];
+    std::atomic<int> next{ 0 };
+    auto work = [&]() {
+        for (int c; (c = next++) < 2 * runs;) {
+            const float far = c < runs ? 0.0f : 1000.0f;
             int n = 0;
-            lost[side] += fenceLoss(0.0f, Vec3(side * 1000.0f, 0, side * 1000.0f), &n, 0.02f * (float)(k - 4)) / 8.0f;
-            loose[side] += (float)n / 8.0f;
+            one[c][0] = fenceLoss(0.0f, Vec3(far, 0, far), &n, 0.4f * ((float)(c % runs) / (float)(runs - 1) - 0.5f));
+            one[c][1] = (float)n;
         }
-    std::printf("    eight runs here: lose %.4f, %.1f loose; a kilometre away %.4f, %.1f\n", lost[0], loose[0], lost[1], loose[1]);
+    };
+    std::thread a(work), b(work);
+    work();
+    a.join();
+    b.join();
+    float lost[2] = {}, loose[2] = {};
+    for (int c = 0; c < 2 * runs; ++c) { lost[c / runs] += one[c][0] / (float)runs; loose[c / runs] += one[c][1] / (float)runs; }
+    std::printf("    %d runs here: lose %.4f, %.1f loose; a kilometre away %.4f, %.1f\n", runs, lost[0], loose[0], lost[1], loose[1]);
     check(std::fabs(lost[1] / lost[0] - 1.0f) < 0.08f, "a kilometre east and north: speed lost, against here", lost[1] / lost[0]);
     check(std::fabs(loose[1] / loose[0] - 1.0f) < 0.2f, "                            loose, against here", loose[1] / loose[0]);
 }

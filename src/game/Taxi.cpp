@@ -237,7 +237,7 @@ void Taxi::refreshPrompt() {
         sprintf_s(m_prompt, "J  get in  %s  $%.2f", destName(), quote());
         break;
     case TaxiPhase::Riding:
-        sprintf_s(m_prompt, "$%.2f  %s  H skip $%.2f",
+        sprintf_s(m_prompt, "$%.2f  %s  H  skip $%.2f",
                   m_meter, destName(), skipFare());
         break;
     case TaxiPhase::Arrived:

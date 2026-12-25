@@ -87,6 +87,8 @@ struct PostSettings {
     bool  dither     = true;    // triangular noise, kills 8 bit banding
 };
 
+class GpuProfiler;
+
 class PostFX {
 public:
     // `maxSamples` caps the MSAA the device is asked for. 1 turns it off
@@ -107,6 +109,11 @@ public:
     // The geometry buffer from the depth prepass (world normal, linear depth).
     // Depth of field and motion blur both need it; without it they switch off.
     void setGeometry(gpu::View* geo) { m_geometry = geo; }
+    // The next render() shows the frame before it once more: same jitter, and
+    // no motion since, or the history would slide and the blur never end.
+    void holdFrame() { m_prevViewProj = m_curViewProj; --m_frameIndex; }
+    // Times the stages of the chain, if there is a profiler running.
+    void setProfiler(GpuProfiler* p) { m_profiler = p; }
     // Last frame's view-projection, for the reprojection motion blur.
     void setCamera(const Mat4& prevViewProj, const Mat4& curViewProj, const Vec3& camPos,
                    const Vec3& fwd, const Vec3& right, const Vec3& up,
@@ -124,6 +131,8 @@ public:
 
     PostSettings&       settings()       { return m_set; }
     const PostSettings& settings() const { return m_set; }
+    // The scene already has its reflections: the screen space ones stay out.
+    void setTracedReflections(bool on) { m_traced = on; }
     const std::string&  lastError() const { return m_err; }
 
     // Last metered value, read back asynchronously - a few frames stale, which
@@ -142,6 +151,7 @@ private:
     std::wstring m_shaderDir;
     std::string  m_err;
     PostSettings m_set;
+    bool m_traced = false;
     int m_width = 0, m_height = 0, m_samples = 1;
 
     GpuProgram m_progResolve, m_progLum, m_progAdapt;
@@ -178,6 +188,7 @@ private:
     gpu::Texture* m_taaTex[2] = {};
     gpu::Texture* m_workTex[2] = {};
     gpu::View*    m_geometry = nullptr;
+    GpuProfiler* m_profiler = nullptr;
     gpu::ConstantBuffer* m_cb = nullptr;
     gpu::ConstantBuffer* m_cbCamera = nullptr;
     gpu::Sampler* m_sampLinear = nullptr;

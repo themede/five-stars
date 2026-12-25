@@ -21,7 +21,7 @@
 //       src\game\VehicleShell.cpp src\game\VehiclePanels.cpp src\game\PanelKit.cpp
 //       src\game\CarSkin.cpp src\game\CarBody.cpp src\damage\VehicleDamage.cpp src\damage\Deform.cpp
 //       src\vehicle\VehicleDef.cpp src\phys\VehicleLattice.cpp
-//       src\render\Renderer.cpp src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp
+//       src\render\Renderer.cpp src\render\RtEffects.cpp src\gpu\RayScene.cpp src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp
 //       src\render\Textures.cpp src\render\SSAO.cpp src\render\Shadows.cpp src\render\Png.cpp
 //       src\render\Jpeg.cpp src\gpu\Gfx.cpp src\gpu\Vk.cpp /I "%VULKAN_SDK%\Include"
 //       src\phys\SkinBind.cpp src\phys\CarLattice.cpp src\phys\CarHybrid.cpp src\phys\Static.cpp
@@ -73,7 +73,8 @@ static std::vector<Vec3> seen(const VehicleShell& s, int slot) {
     for (int i = 0; i < s.pieceCount(); ++i) {
         if (s.piece(i).slot != slot) continue;
         const Mat4 m = s.matrix(i);
-        for (const SimpleVertex& v : s.verts(i)) out.push_back(transformPoint(m, v.pos));
+        // What was added where it creased is not in another as it came.
+        for (size_t k = 0; k < s.piece(i).built; ++k) out.push_back(transformPoint(m, s.verts(i)[k].pos));
     }
     return out;
 }
@@ -498,7 +499,9 @@ static void testModels() {
         const auto was = seenAll(panels);
         for (size_t i = 0; i < was.size(); ++i) atRest = std::max(atRest, furthest(seen(models, (int)i), was[i], still));
         // Until the nodes' turns have settled, so both are asked at the same place.
-        for (int f = 0; f < 12; ++f) { panels.pose(x); models.pose(x); }
+        for (int f = 0; f < 16; ++f) { panels.pose(x); models.pose(x); }
+        panels.rest();
+        models.rest();
         const auto now = seenAll(panels);
         for (size_t i = 0; i < now.size(); ++i) {
             const float e = furthest(seen(models, (int)i), now[i], still);
@@ -510,6 +513,7 @@ static void testModels() {
         if (models.put("no_such_slot", { ShellModel() }) || models.pieceCount() != pieces) ++wrong;
         for (const VehicleSlot& sl : models.slots()) if (!models.put(sl.name, {})) ++wrong;
         for (int f = 0; f < 3; ++f) models.pose(x);
+        models.rest();
         for (int k = 0; k < models.pieceCount(); ++k) if (models.piece(k).model) ++wrong;
         for (size_t i = 0; i < now.size(); ++i) back = std::max(back, furthest(seen(models, (int)i), now[i], still));
     }
@@ -552,10 +556,17 @@ static void testCrash() {
     s.torn(k.car);
     std::vector<Vec3> x;
     carSpaceNodes(k.car, k.lat.cabin, k.rest, x);
-    int verts = 0, bad = 0, edges = 0, spoilt = 0;
+    int verts = 0, bad = 0;
+    float edges = 0.0f, spoilt = 0.0f;    // by length: a crumpled place has more of them
     float nose0 = -1e9f, nose = -1e9f;
     float ms = 1e9f;
-    for (int f = 0; f < 20; ++f) { s.pose(x); ms = std::min(ms, s.lastPoseMs()); }
+    // Moving all the while, or there would be nothing to do.
+    for (int f = 0; f < 20; ++f) {
+        std::vector<Vec3> y = x;
+        for (Vec3& p : y) p.y += f & 1 ? 0.002f : 0.0f;
+        s.pose(y);
+        if (f > 1) ms = std::min(ms, s.lastPoseMs());
+    }
     for (int i = 0; i < s.pieceCount(); ++i) {
         const ShellPiece& p = s.piece(i);
         if (s.slots()[(size_t)p.slot].wheel >= 0) continue;
@@ -572,15 +583,15 @@ static void testCrash() {
                 const float l0 = length(p.mesh.verts[b].pos - p.mesh.verts[a].pos);
                 if (l0 < 1.0e-4f) continue;
                 const float q = length(v[b].pos - v[a].pos) / l0;
-                ++edges;
-                if (q > 2.5f || q < 0.25f) ++spoilt;
+                edges += l0;
+                if (q > 2.5f || q < 0.25f) spoilt += l0;
             }
     }
-    std::printf("        the lattice's nose %.0f cm shorter, the shell's %.0f cm; %d vertices, %d edges\n", 100.0f * c.crush, 100.0f * (nose0 - nose), verts, edges);
+    std::printf("        the lattice's nose %.0f cm shorter, the shell's %.0f cm; %d vertices, %.0f m of edges\n", 100.0f * c.crush, 100.0f * (nose0 - nose), verts, edges);
     check(bad == 0, "vertices that are no numbers", bad, "0");
     check(std::fabs((nose0 - nose) - c.crush) < 0.15f, "the shell crushed as far as the lattice, off by, m", (nose0 - nose) - c.crush, "within 0.15");
     // phys_skin's bounds for the drawn cars.
-    check((float)spoilt / std::max(edges, 1) < 0.01f, "edges past 2.5x or under 0.25x, share", (float)spoilt / std::max(edges, 1), "< 0.01");
+    check(spoilt / edges < 0.01f, "edges past 2.5x or under 0.25x, share", spoilt / edges, "< 0.01");
     check(ms < 0.5f, "a frame's skinning of it, CPU, ms", ms, "< 0.5");
 }
 

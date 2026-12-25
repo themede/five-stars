@@ -1,4 +1,5 @@
 #include "CityRender.h"
+#include "Facades.h"
 #include "../render/MeshBuilder.h"
 #include <algorithm>
 #include <cmath>
@@ -374,10 +375,12 @@ bool CityRender::create(Renderer& gfx, const City& city, const std::vector<CityL
                         const SurfaceTexture& stone, const SurfaceTexture& windows,
                         const SurfaceTexture& door, const SurfaceTexture& wood,
                         const SurfaceTexture& metal, const SurfaceTexture& shopSigns,
-                        const SurfaceTexture& wayfinding) {
+                        const SurfaceTexture& wayfinding, const Facades* houses) {
     CityBatches data;
     int id=0;
-    for (const CityFacade& b : city.facades()) facade(data,b,++id);
+    if (houses) data.shopfronts = houses->shopfronts();
+    else for (const CityFacade& b : city.facades())
+        if (b.kind != CityFacade::Church) facade(data,b,++id);
     for (const CityLamp& lamp : lamps) lantern(data,lamp);
     for (const CityFixture& item : city.fixtures()) streetFurniture(data,item);
     // Follow the actual tread bounds so the illuminated nosings never

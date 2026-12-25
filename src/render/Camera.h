@@ -20,7 +20,22 @@ public:
     // ignore the player and anyone else the boom should be allowed to clip.
     using TraceFn = bool (*)(void* user, const Vec3& from, const Vec3& to, float& tHit);
 
+    // The same question for a ball: how far can one of `radius` go from `from`
+    // toward `to`. sweepBox() below is the answer for one box.
+    using SweepFn = bool (*)(void* user, const Vec3& from, const Vec3& to, float radius, float& tHit);
+
     void init(const CharacterState& cs);
+
+    // Turn the view by the mouse now, ahead of the body. Whoever steers by the
+    // view calls this first and hands update() no mouse: otherwise the legs
+    // are told where the view was looking a frame ago.
+    void look(float mouseDX, float mouseDY);
+
+    // Which way the keys send the person, in the view's frame (x right, z
+    // ahead), zero when it is not keys. An order that is relative to the view
+    // must not turn the view after itself: that is a circle.
+    void setSteer(const Vec3& local) { m_steer = local; }
+
     void update(const CharacterState& cs, float mouseDX, float mouseDY, float wheel, float dt);
 
     // Recoil handed over by the weapon. Positive pitch kicks the view upwards;
@@ -57,6 +72,13 @@ public:
     void snap(const CharacterState& cs);
 
     void setCollider(TraceFn fn, void* user) { m_trace = fn; m_traceUser = user; }
+    void setSweep(SweepFn fn, void* user) { m_sweep = fn; m_sweepUser = user; }
+    // Cuts `t` (metres along from-to) where the ball meets the box. A box the
+    // ball already touches at the start is met by a smaller ball. With
+    // `skipSlim` a post is no obstacle at all; without it, only to a lens that
+    // would end up against it: a post in front of the picture is a post.
+    static bool sweepBox(const Vec3& from, const Vec3& to, const Vec3& mn, const Vec3& mx,
+                         float radius, bool skipSlim, float& t);
 
     // A fixed lens for reproducible pictures (`-cam` on the command line):
     // update() still runs the springs, then puts the camera exactly here.
@@ -107,6 +129,16 @@ public:
     // How far short of a hit the lens sits, so the near plane is not inside
     // the wall the trace just found.
     float collisionRadius = 0.22f;
+    // A person is being followed, not a car. The rules below the arm are other
+    // ones: the view does not swing after the keys, the boom is a ball and
+    // starts from the body, and a lens with no room behind him goes over the
+    // shoulder. False is the car's camera, untouched.
+    bool onFoot = false;
+    // The ball the lens needs clear on foot, and the one it would like to have.
+    float lensRadius = 0.20f;
+    float roomRadius = 0.55f;
+    // How far ahead it looks for a wall it is being swung or carried into.
+    float foresee = 0.16f;      // s
     // Camera-side walk bob. Zero in a car, on a locked orbit, or while aiming.
     float bobScale = 1.0f;
 
@@ -114,6 +146,10 @@ private:
     void applyLook(float mdx, float mdy, const CharacterState& cs, float dt);
     void rebuildBasis();
     void placeArm(float dt);
+    void placeArmOnFoot(const CharacterState& cs, float dt);
+    Vec3 slide(const Vec3& from, const Vec3& by, float radius) const;
+    float reach(const Vec3& focus, const Vec3& ahead, float wanted, float radius) const;
+    float aimSlow() const;
     void keepAboveFloor();
 
     float m_yaw = 0.0f, m_pitch = 0.16f;
@@ -128,11 +164,18 @@ private:
     Vec3  m_aimed;                                              // what the arm hangs from
     float m_tight = 0.0f, m_side = 1.0f, m_sideStep = 0.0f;     // past the shoulder in a narrow place
     float m_shoulder = 0.0f;
+    float m_lookDX = 0.0f, m_lookDY = 0.0f;   // already turned by look(), for update() to know
+    Vec3  m_steer;
+    float m_close = 0.0f;                     // how much of the lens is over the shoulder
+    float m_lift = 0.0f;
+    float m_yawSeen = 0.0f, m_yawRate = 0.0f; // how fast the view is turning, rad/s
     float m_bobPhase = 0.0f;
     bool  m_orbitLocked = false;
     float m_orbitYaw = 0.0f, m_orbitPitch = 0.16f;
     TraceFn m_trace = nullptr;
     void*   m_traceUser = nullptr;
+    SweepFn m_sweep = nullptr;
+    void*   m_sweepUser = nullptr;
     bool  m_fixedOn = false;
     Vec3  m_fixedEye, m_fixedTarget;
     float m_fixedFov = 0.0f, m_roll = 0.0f;

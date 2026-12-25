@@ -34,8 +34,8 @@ static void follow(Spring1& s, float target, float hz, float dt) {
 // ---------------------------------------------------------------------------
 struct AgeRow { float age, step, duty; };
 static constexpr AgeRow kAgeGait[] = {
-    { 2.0f, 1.05f, 0.060f }, { 3.0f, 1.07f, 0.050f }, { 5.0f, 1.12f, 0.040f },
-    { 7.0f, 1.15f, 0.030f }, { 12.0f, 1.13f, 0.000f }, { 20.0f, 1.00f, 0.000f },
+    { 2.0f, 1.05f, 0.060f }, { 3.0f, 1.07f, 0.050f }, { 5.0f, 1.14f, 0.040f }, { 5.8f, 1.165f, 0.035f },
+    { 7.0f, 1.165f, 0.030f }, { 12.0f, 1.13f, 0.000f }, { 20.0f, 1.03f, 0.000f },
 };
 static AgeRow ageGait(float age) {
     constexpr int n = (int)(sizeof(kAgeGait) / sizeof(kAgeGait[0]));
@@ -50,6 +50,49 @@ static AgeRow ageGait(float age) {
     return kAgeGait[n - 1];
 }
 static float fadeOut(float age, float from, float to) { return 1.0f - saturate((age - from) / (to - from)); }
+
+// ---------------------------------------------------------------------------
+//  What people look like at a run, by speed (m/s of the reference leg). Angles in
+//  degrees: `strike` and `push` are the sole at touchdown and at toe-off (toes
+//  down +), `kneeIn` and `kneeOut` the knee at those two moments, `thigh` and
+//  `knee` the peaks of the swing, `arm` the reach of the upper arm either way of
+//  `armMid`, `elbow` its bend. Sources in docs/skeleton/motion.md.
+// ---------------------------------------------------------------------------
+struct RunRow { float v, ahead, strike, push, kneeIn, kneeOut, thigh, knee, lean, arm, armMid, elbow, bend, hips, chest; };
+static constexpr RunRow kRun[] = {
+    { 2.2f, 0.215f, -12.0f, 48.0f, 13.0f, 16.0f, 30.0f,  90.0f,  7.5f, 18.0f, -18.0f, 90.0f, -8.0f,  7.0f, 14.0f },
+    { 3.3f, 0.245f, -13.0f, 55.0f, 14.0f, 15.0f, 34.0f, 104.0f, 10.5f, 21.0f, -19.0f, 92.0f, -9.0f,  8.0f, 16.0f },
+    { 6.2f, 0.270f,  -4.0f, 62.0f, 20.0f, 19.0f, 51.0f, 122.0f, 13.0f, 35.0f, -17.0f, 94.0f, 14.0f, 12.0f, 17.0f },
+};
+static RunRow runAt(float v) {
+    constexpr int n = (int)(sizeof(kRun) / sizeof(kRun[0]));
+    const int i = v < kRun[1].v ? 1 : n - 1;
+    const RunRow &a = kRun[i - 1], &b = kRun[i];
+    const float t = saturate((v - a.v) / (b.v - a.v));
+    RunRow r;
+    const float *pa = &a.v, *pb = &b.v; float* pr = &r.v;
+    for (int k = 0; k < (int)(sizeof(RunRow) / sizeof(float)); ++k) pr[k] = lerpf(pa[k], pb[k], t);
+    return r;
+}
+
+// One stretch of a curve that leaves `a` at speed `va` and comes to `b` at `vb`.
+static float hermite(float a, float va, float b, float vb, float t) {
+    const float t2 = t * t, t3 = t2 * t;
+    return a * (2.0f * t3 - 3.0f * t2 + 1.0f) + va * (t3 - 2.0f * t2 + t)
+         + b * (3.0f * t2 - 2.0f * t3) + vb * (t3 - t2);
+}
+// ... and two of them over 0..1, at rest at `peak` on the way. Speeds per unit.
+static float overPeak(float a, float va, float peak, float at, float b, float vb, float t) {
+    return t < at ? hermite(a, va * at, peak, 0.0f, t / at)
+                  : hermite(peak, 0.0f, b, vb * (1.0f - at), (t - at) / (1.0f - at));
+}
+
+// Hip to ankle in the plane of the run (forward, up) as thigh and knee, and back.
+static void legAngles(float L1, float L2, float f, float up, float& thigh, float& knee) {
+    const float d = clampf(std::sqrt(f * f + up * up), std::fabs(L1 - L2) + 0.02f, (L1 + L2) * 0.9998f);
+    knee = std::acos(clampf((d * d - L1 * L1 - L2 * L2) / (2.0f * L1 * L2), -1.0f, 1.0f));
+    thigh = std::atan2(f, -up) + std::asin(clampf(L2 * std::sin(knee) / d, -1.0f, 1.0f));
+}
 
 GaitPace gaitPaceFor(const HumanRig& rig) {
     const float vk = std::sqrt(rig.legScale), age = rig.plan.age;
@@ -85,7 +128,7 @@ void Locomotion::readBody() {
     m_b.len = lerpf(1.0f, m_k, m_b.young);
     m_b.vel = lerpf(1.0f, m_vk, m_b.young);
     const AgeRow row = ageGait(age);
-    m_b.step  = row.step;
+    m_b.step  = 1.0f + (row.step - 1.0f) * bodyOwnShape(r);
     m_b.duty  = row.duty;
     m_b.width = 1.0f + 0.14f * fadeOut(age, 2.0f, 4.5f);
 
@@ -94,9 +137,6 @@ void Locomotion::readBody() {
     const float inv = std::max(r.scale, 0.01f);
     const float hips = r.plan.at(BodyZone::Pelvis).x / inv;
     const float across = r.shoulderScale / inv, arm = r.armScale / inv;
-    m_b.tidy  = bodyOwnShape(r);
-    m_b.roll  = std::max(m_b.tidy, saturate(cfg.toeRoll));
-    m_b.apart = std::max(m_b.tidy, saturate(cfg.armClear));
     m_b.clear = clampf(hipOverHand(hips, across, arm) - hipOverHand(1.0f, 1.0f, 1.0f), 0.0f, 0.25f)
               + 0.09f * m_b.young;
     m_b.aimSide = across * m_b.len;
@@ -132,7 +172,9 @@ void Locomotion::reset(const CharacterState& cs) {
         l.armed = true;
         l.snagged = false;
     }
-    m_phase = 0.0f;
+    m_phase = m_beat = m_hop = 0.0f;
+    m_run = m_runBody = m_bounce = 0.0f;
+    m_armCalm = 1.0f;
     m_stepN = 0;
     m_snagN = 0;
     m_moving = false;
@@ -153,6 +195,7 @@ void Locomotion::reset(const CharacterState& cs) {
     m_armSwing[1].reset(0.0f);
     m_forearmFollow[0] = m_forearmFollow[1] = 0.0f;
     m_armOut[0] = m_armOut[1] = 0.0f;
+    m_wristSeen = false;
     m_turnLead = m_brace = m_winded = 0.0f;
     // A repeatable offset per spawn keeps groups from breathing, shifting
     // and shivering together. It stays fixed as the character walks.
@@ -212,6 +255,9 @@ void Locomotion::updateGaitTiming(const CharacterState& cs, float dt) {
     // Soft ground shortens the stride: the foot sinks and the push-off has
     // less of a firm edge to leave from. Cadence rises to keep the speed.
     m_stride *= lerpf(1.0f, 0.88f, saturate(m_feel.sink / 0.06f));
+    // A run covers more ground a cycle than that line says: part of it is flown.
+    planRun(cs, dt);
+    m_stride *= 1.0f + m_run * (0.060f + 0.006f * clampf(cs.speed / m_vk - 2.5f, 0.0f, 5.0f));
     // A sharp turn is planted with shorter, quicker steps. A long stance is
     // what lets the body yaw a planted foot onto the wrong side of the hips.
     m_stride *= lerpf(1.0f, 1.0f - cfg.turnStrideCut, turnSharpness(cs));
@@ -238,10 +284,14 @@ void Locomotion::updateGaitTiming(const CharacterState& cs, float dt) {
     float dutyCap = clampf(maxContact / std::max(m_stride, 0.05f), 0.12f, 0.88f);
 
     m_duty = std::min(dutyFromSpeed, dutyCap);
+    // Running, a foot leaves when the leg behind the hips is out nearly straight.
+    if (m_run > 0.0f)
+        m_duty = lerpf(m_duty, clampf(m_runTravel / std::max(m_stride, 0.05f), 0.16f, 0.46f), m_run);
     m_duty *= lerpf(1.0f, 0.84f, turnSharpness(cs));
     m_duty = clampf(m_duty, 0.12f, 0.88f);
     m_contactTravel = m_duty * m_stride;
     m_footLead = m_contactTravel * cfg.footLeadFraction;
+    if (m_run > 0.0f) m_footLead = lerpf(m_footLead, m_runLead, m_run);
 
     const float lift = saturate(cs.speed / (5.5f * m_vk));
     m_stepHeight = lerpf(cfg.stepHeightMin, cfg.stepHeightMax,
@@ -265,6 +315,8 @@ void Locomotion::updateGaitTiming(const CharacterState& cs, float dt) {
         m_phase = wrap01(m_duty - m_legs[trail].phaseOffset);
         float dur = (1.0f - m_duty) / std::max(m_cadence, 0.7f);
         dur = clampf(dur, 0.18f, 0.36f);
+        // With a turn to make, the first step is a quick one.
+        dur = lerpf(dur, std::min(dur, 0.22f * m_b.vel), saturate(std::fabs(cs.turnError) / 1.2f));
         if (!m_legs[trail].swinging) {
             startSwing(m_legs[trail], cs, dur);
             m_leanFwd.vel += 1.15f;
@@ -286,6 +338,17 @@ void Locomotion::updateGaitTiming(const CharacterState& cs, float dt) {
     }
 
     if (m_moving) m_phase = wrap01(m_phase + m_cadence * dt);
+    // A foot that has to step early sets the clock on; the hips and the arms may
+    // not jump with it.
+    const auto chase = [&](float& clock, float period, float share) {
+        clock += m_cadence * dt;
+        float late = (m_phase - clock) / period;
+        late = (late - std::floor(late + 0.5f)) * period;
+        const float most = share * m_cadence * dt;
+        clock = wrap01(clock + clampf(late * (1.0f - std::exp(-9.0f * dt)), -most, most));
+    };
+    chase(m_beat, 1.0f, 0.12f);
+    chase(m_hop, 0.5f, 0.45f);          // one foot is as good as the other to the hips
 
     // Keep the gait up through a stop. Intensity used to track speed, so
     // the legs died the moment you let go and the leftover was a slide.
@@ -295,6 +358,70 @@ void Locomotion::updateGaitTiming(const CharacterState& cs, float dt) {
     const float wantInt = saturate(cs.speed / (0.85f * m_vk) + brakeKeep * 0.85f
                                    + cutKeep * 0.70f + m_landW * 0.55f);
     m_gaitIntensity = damp(m_gaitIntensity, wantInt, 3.4f, dt);
+}
+
+// Bent back over the ball at lift-off, loose soon after.
+float Locomotion::runToeFlex(const Leg& leg) const {
+    return lerpf(std::max(leg.liftPitch, 0.0f), 0.10f, smoothstep01(leg.swingT / 0.30f));
+}
+
+// The one run this body has at this speed. The step is not chosen, it follows: the
+// hips are as high as a nearly straight leg lets them be when the foot lands, and
+// the foot stays down until the leg behind them is nearly straight again.
+void Locomotion::planRun(const CharacterState& cs, float dt) {
+    const float v = cs.speed / m_vk;
+    // Sideways and backwards nobody runs like this.
+    const float along = cs.speed > 0.2f ? dot(cs.velocity, yawFwd(cs.yaw)) / cs.speed : 1.0f;
+    const float want = smoothstep01((v - 1.95f) / 0.65f) * smoothstep01((along - 0.70f) / 0.22f)
+                     * (1.0f - cs.crouch) * (1.0f - m_limp);
+    // A hard start goes through that band in a twelfth of a second. A body does not.
+    // Only somebody stopped dead by another body does not get to finish his stride.
+    m_run = moveTowards(m_run, want, lerpf(18.0f, 6.0f, smoothstep01((v - 0.4f) / 0.9f)) / m_b.vel * dt);
+    m_runBody = damp(m_runBody, m_run, 7.0f / m_b.vel, dt);
+    if (m_run <= 0.0f && m_runBody < 0.004f) { m_runBody = 0.0f; return; }
+
+    const RunRow r = runAt(v);
+    const HumanRig& rig = *m_rig;
+    const float L1 = rig.thighLen, L2 = rig.calfLen;
+    m_runStrike = r.strike * DEG2RAD * (1.0f - 0.55f * m_b.toddle);
+    m_runPush   = r.push * DEG2RAD;
+    m_runThigh  = r.thigh * DEG2RAD;
+    m_runKnee   = r.knee * DEG2RAD;  m_runKneeIn = r.kneeIn * DEG2RAD;
+    // 1.09 is what the pelvis and the three spine bones make of one unit.
+    m_runLean   = r.lean * DEG2RAD / 1.09f;
+    m_runArm    = r.arm * DEG2RAD;   m_runArmMid = r.armMid * DEG2RAD;
+    m_runElbow  = r.elbow * DEG2RAD; m_runElbowSwing = r.bend * DEG2RAD;
+    m_runHips   = r.hips * DEG2RAD;  m_runChest = r.chest * DEG2RAD;
+
+    const auto reach = [&](float knee) {
+        return std::sqrt(L1 * L1 + L2 * L2 + 2.0f * L1 * L2 * std::cos(knee * DEG2RAD));
+    };
+    // The ankle against the place of the flat foot, on the heel and on the ball.
+    const float a = rig.ankleHeight, heel = -0.055f * m_b.foot;
+    const float s1 = std::sin(m_runStrike), c1 = std::cos(m_runStrike);
+    const float inZ = heel + a * s1 - heel * c1, inY = a * c1 + heel * s1;
+    const float ballZ = rig.plan.ballZ, ballY = rig.plan.ballY;
+    const float s2 = std::sin(m_runPush), c2 = std::cos(m_runPush);
+    const float outZ = ballZ + (a - ballY) * s2 - ballZ * c2, outY = ballY + (a - ballY) * c2 + ballZ * s2;
+
+    const float ahead = r.ahead * m_k, in = reach(r.kneeIn), out = reach(r.kneeOut);
+    m_runHip = inY + std::sqrt(std::max(in * in - ahead * ahead, 0.25f * in * in));
+    const float drop = m_runHip - outY;
+    const float behind = std::sqrt(std::max(out * out - drop * drop, 0.04f * out * out));
+    m_runLead = ahead - inZ;
+    m_runTravel = m_runLead + behind + outZ;
+}
+
+// Where the hips are over their height at touchdown, metres, a beat being one
+// step. Free fall between two feet, exactly; on the foot, an even push that takes the
+// fall over and gives it back. That is stiffer than a whole body on a spring: its
+// middle sinks further than its hips do, or the knee would fold to 55 and not to 45.
+float Locomotion::runBounce(float beat) const {
+    if (m_cadence < 0.3f || m_duty >= 0.5f) return 0.0f;
+    const float g = 9.81f, T = 0.5f / m_cadence, Tc = m_duty / m_cadence, Tf = T - Tc;
+    const float t = beat * T;
+    if (t >= Tc) { const float f = t - Tc; return 0.5f * g * f * (Tf - f); }
+    return -0.5f * g * Tf * t * (1.0f - t / Tc);
 }
 
 float Locomotion::hurtOf(const Leg& leg) const {
@@ -350,11 +477,13 @@ Vec3 Locomotion::keepPlantClear(Vec3 plant, const Leg& leg,
     plant.y = plantYAt(plant);
 
     const Leg& other = m_legs[1 - leg.side];
+    // The foot that comes down later is the one to look for another place.
+    const bool first = other.swinging && leg.swinging && leg.left <= other.left;
     Vec3 otherP = other.swinging ? other.swingTo : other.contact;
     Vec3 sep(plant.x - otherP.x, 0.0f, plant.z - otherP.z);
     float sepLen = lengthXZ(sep);
     const float minSep = cfg.footSepMin * m_b.foot;
-    if (sepLen < minSep) {
+    if (sepLen < minSep && !first) {
         float push = minSep - std::max(sepLen, 1e-4f);
         plant += right * (leg.sideSign * push);
         float otherLat = dot(Vec3(otherP.x - origin.x, 0.0f, otherP.z - origin.z), right);
@@ -365,23 +494,29 @@ Vec3 Locomotion::keepPlantClear(Vec3 plant, const Leg& leg,
     return plant;
 }
 
+// Where the body will be, along its turning arc.
+Vec3 Locomotion::bodyAhead(const CharacterState& cs, float time, float& yaw, Vec3& velocity) const {
+    Vec3 p = cs.pos;
+    velocity = cs.velocity;
+    yaw = cs.yaw;
+    const int N = 4;
+    const float h = clampf(time, 0.0f, 0.7f) / N;
+    for (int k = 0; k < N; ++k) {
+        const float dy = cs.angVel * h;
+        yaw += dy;
+        velocity = rotate(Quat::rotY(dy), velocity);   // the velocity turns with the body
+        p += velocity * h;
+    }
+    return p;
+}
+
 Vec3 Locomotion::predictPlant(const Leg& leg, const CharacterState& cs, float timeAhead) const {
     if (!m_moving) return idlePlant(leg, cs);
 
     // Integrate the character forward along its turning arc, so the feet lead
     // into the turn instead of being dragged sideways behind the body.
-    float ta = clampf(timeAhead, 0.0f, 0.7f);
-    Vec3  p = cs.pos;
-    Vec3  v = cs.velocity;
-    float y = cs.yaw;
-    const int N = 4;
-    float h = ta / N;
-    for (int k = 0; k < N; ++k) {
-        float dy = cs.angVel * h;
-        y += dy;
-        v = rotate(Quat::rotY(dy), v);   // the velocity turns with the body
-        p += v * h;
-    }
+    Vec3 v; float y;
+    const Vec3 p = bodyAhead(cs, timeAhead, y, v);
 
     Vec3 fwd = yawFwd(y), right = yawRight(y);
     const float sharp = turnSharpness(cs);
@@ -441,10 +576,15 @@ Vec3 Locomotion::predictPlant(const Leg& leg, const CharacterState& cs, float ti
 void Locomotion::startSwing(Leg& leg, const CharacterState& cs, float duration) {
     leg.swinging = true;
     leg.swingT = 0.0f;
+    leg.ran = 0.0f;
     leg.liftPitch = leg.pitch;
     leg.liftPivot = leg.pivot;
     leg.liftPivotUp = leg.pivotUp;
-    leg.swingDur = clampf(duration, 0.11f, 0.65f);
+    leg.swingDur = leg.left = clampf(duration, 0.11f, 0.65f);
+    leg.thigh0 = leg.thigh; leg.knee0 = leg.knee; leg.point0 = leg.point;
+    leg.thighVel0 = leg.thighVel; leg.kneeVel0 = leg.kneeVel; leg.pointVel0 = leg.pointVel;
+    leg.beside0 = leg.beside; leg.besideVel0 = leg.besideVel;
+    leg.turned = 0.0f;
     leg.swingFrom = leg.contact;
     leg.swingFrom.y = plantYAt(leg.swingFrom);
     leg.swingTo = predictPlant(leg, cs, leg.swingDur);
@@ -452,10 +592,17 @@ void Locomotion::startSwing(Leg& leg, const CharacterState& cs, float duration) 
     considerSnag(leg, cs);
 }
 
+float Locomotion::heelUp() const { return lerpf(0.58f, 0.40f, m_run); }
+
 float Locomotion::footPitchStance(float u) const {
-    if (u < 0.14f) return lerpf(-0.20f * (1.0f - 0.55f * m_b.toddle), 0.0f, smoothstep01(u / 0.14f));   // heel strike
-    if (u < 0.58f) return 0.0f;                                           // flat
-    return lerpf(0.0f, 0.52f, smoothstep01((u - 0.58f) / 0.42f));         // toe off
+    const float strike = lerpf(-0.20f * (1.0f - 0.55f * m_b.toddle), m_runStrike, m_run);
+    if (u < 0.14f) return lerpf(strike, 0.0f, smoothstep01(u / 0.14f));   // heel strike
+    const float up = heelUp();
+    if (u < up) return 0.0f;                                              // flat
+    const float w = saturate((u - up) / (1.0f - up));
+    const float walk = 0.52f * smoothstep01(w);                           // toe off
+    // A runner's heel is still on its way up when the toes leave.
+    return m_run > 0.0f ? lerpf(walk, m_runPush * w * w * (1.55f - 0.55f * w), m_run) : walk;
 }
 
 float Locomotion::footPivotStance(float u) const {
@@ -473,8 +620,20 @@ Vec3 Locomotion::swingGroundPos(const Leg& leg, const Leg& other,
     // at both ends of a long stride pulls a free foot past its reach, even
     // dragging the pelvis down in mid-air. Recover the heel earlier at speed.
     const float run = smoothstep01(saturate((cs.speed / m_vk - 1.0f) / 3.5f));
-    const float e = lerpf(smootherstep01(t), smoothstep01(t), run);
-    Vec3 ground = lerp(leg.swingFrom, leg.swingTo, e);
+    float e = lerpf(smootherstep01(t), smoothstep01(t), run);
+    // The hips travel evenly under all this. A foot that is already over its
+    // landing with the body still on the way has the leg out straight ahead and
+    // hanging, so it keeps part of its way for the end.
+    if (m_moving) {
+        const float with = lerpf(smoothstep01(t), t, 1.0f - m_duty);
+        e = lerpf(e, with, 0.80f);
+    }
+    // A leg in the air hangs from hips that turn, and goes round with them. Left on
+    // the old line over the ground it ends up beside a body that has turned away.
+    Vec3 from = leg.swingFrom;
+    if (leg.turned != 0.0f)
+        from = cs.pos + rotate(Quat::rotY(leg.turned), Vec3(from.x - cs.pos.x, 0.0f, from.z - cs.pos.z));
+    Vec3 ground = lerp(from, leg.swingTo, e);
     // Bow away from the body. Choosing a side of the touchdown chord
     // flips the arc in one frame as the chord swings through a right angle.
     const Vec3 outward = yawRight(cs.yaw) * leg.sideSign;
@@ -483,15 +642,14 @@ Vec3 Locomotion::swingGroundPos(const Leg& leg, const Leg& other,
                        + (m_moving ? 0.0f : 0.02f * m_b.hip))
                       * std::sin(PI * saturate(t));
     ground += outward * bow;
+    // It passes on its own side of the hips and of the leg that stands, wherever
+    // the turn has taken that one.
     const float lateral = dot(ground - cs.pos, outward);
-    ground += outward * (smoothstep01(t / 0.12f) * std::max(0.0f, minHalfStance() - lateral));
-
-    Vec3 otherP = other.contact;
-    Vec3 away(ground.x - otherP.x, 0.0f, ground.z - otherP.z);
-    const float keep = cfg.footSepMin * m_b.foot * 0.90f;
-    const float d = lengthXZ(away);
-    if (d < keep)
-        ground += (d > 1e-4f) ? away * ((keep - d) / d) : outward * keep;
+    float least = minHalfStance();
+    // Turned in under a turning body, that foot has its toes in the way too.
+    const float toes = 0.10f * std::max(0.0f, dot(yawFwd(other.contactYaw), outward));
+    least += other.stanceW * std::max(0.0f, dot(other.contact - cs.pos, outward) + (cfg.legClear + toes) * m_b.foot - least);
+    ground += outward * (smoothstep01(t / 0.25f) * std::max(0.0f, least - lateral));
 
     const float y0 = leg.swingFrom.y;
     const float y1 = plantYAt(ground);
@@ -521,7 +679,10 @@ void Locomotion::chooseSteppingLeg(const CharacterState& cs, float dt, float lp[
             Leg& leg = m_legs[i];
             if (leg.swinging) continue;
             const float duty = dutyFor(leg);
-            const float dur = (1.0f - duty) / std::max(m_cadence, 0.7f);
+            float dur = (1.0f - duty) / std::max(m_cadence, 0.7f);
+            // Setting off into a turn the cadence is still next to nothing, and half
+            // a second is a long time to hang over a body that is spinning.
+            dur = lerpf(dur, std::min(dur, 0.25f * m_b.vel), turnSharpness(cs));
             if (lp[i] < duty) leg.armed = true;
             const bool phaseUp = (leg.armed && lp[i] >= duty) ||
                                  (m_cadence * dt > (1.0f - duty));
@@ -530,9 +691,20 @@ void Locomotion::chooseSteppingLeg(const CharacterState& cs, float dt, float lp[
             // Turning, accelerating, or a long frame can also move a whole
             // stance past touchdown. A trailing foot near the reach limit
             // must take priority even while the other leg is recovering.
-            const Vec3 behind = cs.pos - leg.contact;
-            if (dot(behind, cs.velocity) > cs.speed * 0.49f * m_k)
+            // Counted from where this foot belongs, not from the middle: stepping to
+            // the right the left one starts a hip's breadth behind already.
+            const Vec3 behind = cs.pos + yawRight(cs.yaw) * (leg.sideSign * minHalfStance()) - leg.contact;
+            if (dot(behind, cs.velocity) > cs.speed * lerpf(0.49f * m_k, m_runTravel - m_runLead + 0.12f * m_k, m_run))
                 offer(i, dur, 3.0f + lengthXZ(behind));
+            // Picking up speed, a runner's leg is out straight before the clock says
+            // so. It has pushed all it can: up, or it pulls the hips down after it.
+            else if (m_run > 0.5f && leg.thigh < 0.0f) {
+                // The rising heel gives back most of what the hips run away with, so the
+                // knee's own speed tells the next frame, not the speed of the body.
+                const float L1 = m_rig->thighLen, L2 = m_rig->calfLen;
+                const float next = std::max(leg.knee + std::min(leg.kneeVel, 0.0f) * dt, 0.0f);
+                if (L1 * L1 + L2 * L2 + 2.0f * L1 * L2 * std::cos(next) > sq(0.984f * (L1 + L2))) offer(i, dur, 2.35f);
+            }
 
             Quat qyi = conjugate(Quat::rotY(cs.yaw));
             Vec3 local = rotate(qyi, leg.contact - cs.pos);
@@ -541,12 +713,18 @@ void Locomotion::chooseSteppingLeg(const CharacterState& cs, float dt, float lp[
             const float twist = std::fabs(wrapPi(cs.yaw - leg.contactYaw));
             if (lat < 0.024f * m_b.hip)
                 offer(i, dur, 3.4f - lat * 8.0f);
-            else if (twist > lerpf(cfg.twistLift, 0.30f, m_b.tidy))
+            else if (twist > lerpf(cfg.twistLift, 0.45f, m_run))
                 offer(i, dur, 2.1f + twist);
         }
         if (best >= 0) {
             const Leg& other = m_legs[1 - best];
-            if (other.swinging && other.swingT < 0.58f && bestScore < 2.4f)
+            if (other.swinging && other.swingT < lerpf(0.58f, 0.36f, m_run) && bestScore < 2.4f)
+                best = -1;
+            // Walking, a foot waits for the other one to land: a turn is not
+            // a reason to have both of them in the air. Twisted as far as it goes
+            // (2.1 + 0.54 rad) it does not wait, it would be dragged round.
+            else if (other.swinging && other.swingT < 0.92f &&
+                     bestScore < 2.64f && cs.speed < 1.9f * m_vk)
                 best = -1;
         }
         if (best >= 0) {
@@ -602,13 +780,41 @@ void Locomotion::updateLegs(const CharacterState& cs, float dt) {
         leg.justLanded = false;
 
         if (leg.swinging) {
-            leg.swingT = saturate(leg.swingT + dt / leg.swingDur);
-            float remain = leg.swingDur * (1.0f - leg.swingT);
+            // A running foot lands when the clock says so, whatever the speed did on
+            // the way: the hips are falling to meet it at that very moment.
+            float rate = dt / leg.swingDur;
+            if (m_run > 0.0f && m_moving && lp[i] > 0.8f * m_duty) {
+                const float due = (1.0f - lp[i]) / std::max(m_cadence, 0.7f) + dt;
+                rate = lerpf(rate, clampf(dt * (1.0f - leg.swingT) / due, 0.6f * rate, 1.4f * rate), m_run);
+            }
+            leg.swingT = saturate(leg.swingT + rate);
+            leg.turned += cs.angVel * dt;
+            float remain = dt * (1.0f - leg.swingT) / rate;
+            // The other foot leaving early sets the clock on and this one has to be
+            // down sooner. The body will not have got as far by then, and the landing
+            // comes back with it - left where it was, the leg shot out after it.
+            const float due = std::max(leg.left - dt, 0.0f);
+            if (m_moving && std::fabs(remain - due) > 0.004f) {
+                Vec3 v; float y0, y1;
+                const Vec3 p0 = bodyAhead(cs, due, y0, v), p1 = bodyAhead(cs, remain, y1, v);
+                leg.swingTo = p1 + rotate(Quat::rotY(y1 - y0), leg.swingTo - p0);
+            }
+            leg.left = remain;
 
             // Re-predict the touchdown every frame so the foot tracks a turn
             // that started after the leg left the ground.
             Vec3 want = predictPlant(leg, cs, remain);
             leg.swingTo = lerp(leg.swingTo, want, 1.0f - std::exp(-14.0f * dt));
+            // The new place comes over a few frames, and in those the old one may be on
+            // the wrong side of a body that changed its mind.
+            if (m_moving) {
+                Vec3 v; float y;
+                const Vec3 p = bodyAhead(cs, remain, y, v), out = yawRight(y) * leg.sideSign;
+                const float at = dot(leg.swingTo - p, out);
+                leg.swingTo += out * std::max(0.0f, minHalfStance() - at);
+                // ... or so far out that a runner would have to throw the leg there.
+                if (m_run > 0.0f) leg.swingTo += out * (m_run * std::min(0.0f, cfg.runWidest * m_b.hip - at));
+            }
             considerSnag(leg, cs);
 
             const float t = leg.swingT;
@@ -616,6 +822,10 @@ void Locomotion::updateLegs(const CharacterState& cs, float dt) {
 
             const float lip = std::max(0.0f, leg.swingTo.y - leg.swingFrom.y);
             float h = (m_moving ? m_stepHeight : 0.045f * m_k) * std::sin(PI * std::pow(t, 0.72f));
+            // That curve leaves the ground at full speed, and the knee jerks with it.
+            // The square of it starts from rest and tops out just as high.
+            if (m_moving)
+                h = lerpf(h, h * std::sin(PI * std::pow(t, 0.72f)), 0.90f - 0.60f * m_b.toddle);
             h *= 1.0f + 0.22f * turnSharpness(cs);
             h *= lerpf(1.0f, 1.32f, hurtOf(leg));
             // A stair is a plant on a higher tread, not a slide up the riser.
@@ -625,7 +835,13 @@ void Locomotion::updateLegs(const CharacterState& cs, float dt) {
             leg.contact = Vec3(ground.x, ground.y + h, ground.z);
 
             float yawTarget = m_moving ? (cs.yaw + cs.angVel * remain) : idleYaw(cs, i);
-            leg.contactYaw = dampAngle(leg.contactYaw, yawTarget, 12.0f, dt);
+            // Come down turned ahead of the body by half of what it will turn
+            // over this foot. The way round is the body's way: a target more
+            // than half a turn off would take the toes round backwards.
+            const float ahead = m_moving ? clampf(cs.angVel * (remain + 0.10f), -1.0f, 1.0f)
+                                         : wrapPi(yawTarget - cs.yaw);
+            const float left = wrapPi(cs.yaw - leg.contactYaw) + ahead;
+            leg.contactYaw = wrapPi(leg.contactYaw + left * saturate(2.0f * dt / (remain + 2.0f * dt)));
 
             // Roll off the actual toe contact, tuck the heel behind the
             // runner, then reach the next plant on the heel. Losing the
@@ -651,6 +867,7 @@ void Locomotion::updateLegs(const CharacterState& cs, float dt) {
                 // A fast stance may last just this frame. Waiting for the
                 // next tick to arm can leave a foot behind for a full cycle.
                 leg.armed = lp[i] < dutyFor(leg);
+                if (m_run > 0.0f) leg.pitch = lerpf(leg.pitch, m_runStrike, m_run);
                 pushFootstep(i, leg.contact, cs);
             }
         } else {
@@ -673,26 +890,38 @@ void Locomotion::updateLegs(const CharacterState& cs, float dt) {
             // A planted sole can twist a little on the ball. Past that the
             // next step has to pick it up - we do not let it stay at 90°.
             const float twist = wrapPi(cs.yaw - leg.contactYaw);
-            // A tidy sole is not dragged round: it stays, and the foot steps.
-            const float maxHold = lerpf(0.30f, 0.62f, m_b.tidy);
+            // The sole is not dragged round: it stays, and the foot steps.
+            const float maxHold = 0.62f;
             if (std::fabs(twist) > maxHold)
                 leg.contactYaw = cs.yaw - signf(twist) * maxHold;
             else if (std::fabs(cs.angVel) > 0.30f)
-                leg.contactYaw = dampAngle(leg.contactYaw, cs.yaw, 3.2f * (1.0f - 0.8f * m_b.tidy), dt);
+                leg.contactYaw = dampAngle(leg.contactYaw, cs.yaw, 0.64f, dt);
 
             // On a cut the other leg may reset the gait clock just as this
             // heel hits the ground. Roll each sole from its own touchdown.
             const float duty = std::max(0.001f, dutyFor(leg));
             const float u = m_moving ? saturate(leg.plantedTime * m_cadence / duty) : 0.5f;
+            const float rolled = leg.pitch;
             leg.pitch = footPitchStance(u) * m_gaitIntensity * lerpf(1.f,.56f,cs.crouch);
             leg.pivot = footPivotStance(u) * m_gaitIntensity;
             leg.pivotUp = 0.0f;
-            if (m_b.roll > 0.0f && u >= 0.58f) {
+            if (u >= heelUp()) {
                 // With the sole flat the pivot moves nothing, so it may go to the
                 // ball in one step: from there on the heel comes up and the toes
                 // stay where they are.
-                leg.pivot = lerpf(leg.pivot, m_rig->plan.ballZ, m_b.roll);
-                leg.pivotUp = m_b.roll * m_rig->plan.ballY;
+                leg.pivot = m_rig->plan.ballZ;
+                leg.pivotUp = m_rig->plan.ballY;
+            }
+            // Stopping, setting off again and a change of pace all move the clock, and
+            // the heel would slap down or fly up in one frame and jerk the hips along.
+            if (leg.plantedTime > 1.5f * dt && rolled >= 0.0f) {
+                const float eased = clampf(leg.pitch, std::max(rolled - 5.0f * dt, 0.0f),
+                                           rolled + lerpf(8.0f, 40.0f, m_run) * dt);
+                if (eased > leg.pitch) {
+                    leg.pivot = m_rig->plan.ballZ;
+                    leg.pivotUp = m_rig->plan.ballY;
+                }
+                leg.pitch = eased;
             }
         }
 
@@ -701,10 +930,9 @@ void Locomotion::updateLegs(const CharacterState& cs, float dt) {
         // ---- ankle target from the contact point ---------------------------
         Quat footRot = Quat::rotY(leg.contactYaw + leg.sideSign * cfg.toeOutAngle) *
                        Quat::rotX(leg.pitch);
-        Vec3 footFwd = yawFwd(leg.contactYaw);
         // The sole points where the toes do; a pivot laid along the heading walks
         // a centimetre sideways as it goes from heel to ball.
-        footFwd = lerp(footFwd, yawFwd(leg.contactYaw + leg.sideSign * cfg.toeOutAngle), m_b.roll);
+        const Vec3 footFwd = yawFwd(leg.contactYaw + leg.sideSign * cfg.toeOutAngle);
         Vec3 ankle = leg.contact + footFwd * leg.pivot +
                      rotate(footRot, Vec3(0.0f, m_rig->ankleHeight - leg.pivotUp, -leg.pivot));
         ankle.y += leg.pivotUp;
@@ -715,6 +943,7 @@ void Locomotion::updateLegs(const CharacterState& cs, float dt) {
         m_dbg[i].contact = leg.contact;
         m_dbg[i].predicted = leg.swingTo;
         m_dbg[i].swinging = leg.swinging;
+        m_dbg[i].left = leg.swinging ? leg.left : 0.0f;
         m_dbg[i].phase = lp[i];
     }
 }
@@ -811,20 +1040,32 @@ void Locomotion::buildUpperBody(const CharacterState& cs, float dt, Pose& pose) 
     // a low walk keep the weight closer to the forward support foot.
     const float sitBack = lerpf(.153f,.108f,m_gaitIntensity) * cs.crouch;
     float pelvisZTarget = support.z * 0.10f - (0.030f * m_brace + sitBack) * m_k;
+    // A run lands under the body: there is nothing to follow from foot to foot.
+    pelvisXTarget *= 1.0f - 0.45f * m_run;
+    pelvisZTarget = lerpf(pelvisZTarget, -0.030f * m_brace * m_k, m_run);
+    // ... but in a corner all of the body lies into it, the hips with it.
+    pelvisXTarget += 0.15f * m_k * m_leanSide.value * m_run;
     follow(m_pelvisX, pelvisXTarget, cfg.pelvisFreq / m_b.vel, dt);
     follow(m_pelvisZ, pelvisZTarget, cfg.pelvisFreq / m_b.vel, dt);
 
     float pelvisYawTarget = clampf(-(rf.z - lf.z) / m_b.len * cfg.pelvisYawFromFeet, -0.30f, 0.30f)
                             * (m_gaitIntensity + 0.85f * relaxed);
-    follow(m_pelvisYaw, pelvisYawTarget, cfg.chestFreq / m_b.vel, dt);
+    // Which leg is behind, -1 the left one to +1 the right one; the springs that
+    // hang on it are a twentieth of a cycle late, so it runs that much ahead.
+    const float runs = m_runBody;
+    const float drive = runs > 0.0f ? -std::cos(TWO_PI * (m_beat - m_duty + 0.02f)) : 0.0f;
+    const float runFreq = lerpf(1.0f, 3.4f, runs);
+    pelvisYawTarget = lerpf(pelvisYawTarget, m_runHips * drive, runs);
+    follow(m_pelvisYaw, pelvisYawTarget, cfg.chestFreq * runFreq / m_b.vel, dt);
 
     // landing impact -> the pelvis dips and springs back
     for (int i = 0; i < 2; ++i) {
         if (m_legs[i].justLanded)
-            m_pelvisY.vel -= (0.22f + 1.15f * cs.speedNorm) * m_gaitIntensity * m_k *
+            m_pelvisY.vel -= (0.22f + 1.15f * cs.speedNorm) * m_gaitIntensity * m_k * (1.0f - m_run) *
                              m_feel.stiffness * lerpf(1.f,.46f,cs.crouch) / m_b.vel;
     }
-    float crouch = -cfg.crouchAtSpeed * m_k * cs.speedNorm + idleSwayY
+    // The walk sinks a little as it hurries. The run has its own height.
+    float crouch = lerpf(-cfg.crouchAtSpeed * m_k * cs.speedNorm, m_runHip - rig.hipHeight, m_run) + idleSwayY
                  - (0.028f * m_limp + 0.055f * m_brace) * m_k
                  - (spent * 0.036f + rainH * 0.012f + hot * 0.018f + m_landW * 0.050f) * m_k;
     crouch -= cs.crouch * m_k * (cfg.crouchDrop - .018f*m_gaitIntensity);
@@ -834,13 +1075,15 @@ void Locomotion::buildUpperBody(const CharacterState& cs, float dt, Pose& pose) 
     float turnLean = clampf(cfg.leanTurnScale * std::atan2(cs.speed * cs.angVel, 9.81f),
                             -cfg.leanTurnMax, cfg.leanTurnMax);
     float fwdLean = clampf(std::atan2(cs.accelFwd, 9.81f) * 0.60f, -0.22f, 0.34f)
-                    + cfg.leanSpeedBase * cs.speedNorm;
+                    + lerpf(cfg.leanSpeedBase * cs.speedNorm, m_runLean, runs);
     follow(m_leanFwd, fwdLean, cfg.leanFreq / m_b.vel, dt);
     if (m_limp > 0.03f && m_limpSide >= 0) {
         const float sign = (m_limpSide == 0) ? -1.0f : 1.0f;
         turnLean -= sign * 0.10f * m_limp;
     }
-    follow(m_leanSide, turnLean, cfg.leanFreq / m_b.vel, dt);
+    // A corner at a run is over in four tenths of a second, and the lean is what
+    // makes it: it has to be there while it lasts.
+    follow(m_leanSide, turnLean, lerpf(cfg.leanFreq, 3.0f, m_runBody) / m_b.vel, dt);
 
     float leanF = m_leanFwd.value + cs.crouch * lerpf(.47f,.36f,m_aimWeight);
     float leanS = m_leanSide.value;
@@ -896,7 +1139,10 @@ void Locomotion::buildUpperBody(const CharacterState& cs, float dt, Pose& pose) 
                           * 0.38f * idleLook * lookPull;
     float spineYawTotal = -m_pelvisYaw.value * (1.0f + cfg.spineCounterYaw * (1.0f - 0.7f * m_b.toddle))
                         + torsoTrail + chestLook + 0.14f * lead;
-    follow(m_chestYaw, spineYawTotal, cfg.chestFreq / m_b.vel, dt);
+    // Running, the shoulders go against the hips with the arms.
+    if (runs > 0.0f)
+        spineYawTotal = lerpf(spineYawTotal, -m_pelvisYaw.value - m_runChest * drive + torsoTrail + 0.14f * lead, runs);
+    follow(m_chestYaw, spineYawTotal, cfg.chestFreq * runFreq / m_b.vel, dt);
 
     float perSpineYaw   = m_chestYaw.value / 3.0f;
     float perSpinePitch = leanF * 0.26f - breath + m_hunch * 0.42f + shiver * 0.45f
@@ -918,19 +1164,20 @@ void Locomotion::buildUpperBody(const CharacterState& cs, float dt, Pose& pose) 
 
     // The neck keeps the eyes on the look after the chest has
     // already taken its share. Clamp still holds: a 180 is a turn.
-    float headYawTarget = -torsoYaw * 0.50f
+    // The face of a runner stays on the road whatever the shoulders do.
+    float headYawTarget = -torsoYaw * lerpf(0.50f, 0.92f, runs)
                           + clampf(gazeYaw, -0.92f, 0.92f)
                           + clampf(cs.angVel * 0.13f * freeLook + lead * 0.32f, -0.58f, 0.58f)
                           + noise1(m_time * 0.43f + 2.1f) * 0.08f * idle * freeLook;
     // Positive X rotation points the face down. The gaze's Y goes up.
-    float headPitchTarget = -torsoPitch * lerpf(.48f,.86f,cs.crouch)
+    float headPitchTarget = -torsoPitch * lerpf(lerpf(.48f,.86f,cs.crouch), 0.80f, runs)
                             - clampf(gazePitch, -0.42f, 0.36f)
                             + 0.04f * cs.speedNorm
                             + rainH * 0.11f + cold * 0.07f + spent * 0.05f
                             + noise1(m_time * 0.31f) * 0.03f * idle * freeLook;
     float headRollTarget = -leanS * (0.38f - 0.30f * m_b.toddle);
 
-    follow(m_headYaw, headYawTarget, cfg.headFreq / m_b.vel, dt);
+    follow(m_headYaw, headYawTarget, cfg.headFreq * runFreq / m_b.vel, dt);
     follow(m_headPitch, headPitchTarget, cfg.headFreq / m_b.vel, dt);
     follow(m_headRoll, headRollTarget, cfg.headFreq / m_b.vel, dt);
 
@@ -944,6 +1191,10 @@ void Locomotion::buildUpperBody(const CharacterState& cs, float dt, Pose& pose) 
     // ---- arms --------------------------------------------------------------
     // At two the arms still balance: up, bent, away from the sides and hardly
     // swinging. They come down over the next year or two of walking.
+    // In a cut the steps come half as fast again: the arms go shorter, the hands
+    // up to the ribs, over the knee that is suddenly on their side.
+    const float calm = 1.0f - 0.75f * turnSharpness(cs);
+    m_armCalm = damp(m_armCalm, calm, (calm < m_armCalm ? 11.0f : 3.0f) / m_b.vel, dt);
     const float guard = m_b.guard * lerpf(0.40f, 1.0f, m_gaitIntensity)
                       * (1.0f - 0.5f * armed) * (1.0f - 0.35f * cs.crouch);
     for (int i = 0; i < 2; ++i) {
@@ -970,7 +1221,13 @@ void Locomotion::buildUpperBody(const CharacterState& cs, float dt, Pose& pose) 
         target *= gunHand;
         const float wander = noise1(m_time * 0.62f + 5.3f * (float)i) * guard;
         target = lerpf(target, target * 0.30f - 0.10f, guard) + 0.09f * wander;
-        follow(m_armSwing[i], target, cfg.armFreq / m_b.vel, dt);
+        // A runner's arm works from the shoulder, bent, against its own leg.
+        const float back = i == 0 ? -drive : drive;       // +1 = this leg is behind, this arm in front
+        if (runs > 0.0f)
+            target = lerpf(target, (m_runArmMid + m_runArm * m_armCalm * back
+                                    * cfg.armSwingGain / 0.95f) * lerpf(1.0f, gunHand, 0.7f)
+                                   + 0.20f * m_brace, runs * (1.0f - 0.7f * guard));
+        follow(m_armSwing[i], target, cfg.armFreq * runFreq / m_b.vel, dt);
 
         float swing = m_armSwing[i].value;
         // At each reversal the wrist finishes the old arc after the elbow.
@@ -982,10 +1239,13 @@ void Locomotion::buildUpperBody(const CharacterState& cs, float dt, Pose& pose) 
                       + cold * 0.10f + .56f*cs.crouch
                       + relaxed * (0.21f - 0.046f * loaded + 0.012f * inhale)
                       + guard * 0.84f + 0.14f * wander;
+        if (runs > 0.0f)
+            elbow = lerpf(elbow, m_runElbow + 0.60f * (1.0f - m_armCalm) + m_runElbowSwing * m_armCalm * clampf((swing - m_runArmMid) / std::max(m_runArm, 0.1f), -1.2f, 1.2f), runs);
         float abduct = 0.075f + 0.11f * cs.speedNorm + std::fabs(swing) * 0.06f;
         abduct *= lerpf(1.0f, 0.58f, saturate(rainH + cold));
         // The hip moves under the arm on the weight-bearing side. Open that
         // shoulder a little to keep the wrist outside the trouser seam.
+        abduct += 0.09f * runs;
         abduct += .165f * cs.crouch + relaxed * (0.12f + 0.095f * loaded);
         abduct += shiver * sideSign * 0.35f + 0.12f * m_brace
                 + 0.10f * saturate(-sideSign * lead)
@@ -1000,9 +1260,9 @@ void Locomotion::buildUpperBody(const CharacterState& cs, float dt, Pose& pose) 
 
         pose.localRot[rig.upperarm[i]] = qSwingFwd(swing) *
                                          Quat::rotZ(sideSign * abduct) *
-                                         Quat::rotY(-sideSign * (0.10f - 0.42f * guard));
+                                         Quat::rotY(-sideSign * (0.10f - 0.42f * guard + 0.14f * runs));
 
-        pose.localRot[rig.lowerarm[i]] = qSwingFwd(clampf(elbow, 0.10f, 1.62f)) *
+        pose.localRot[rig.lowerarm[i]] = qSwingFwd(clampf(elbow, 0.10f, lerpf(1.62f, 2.15f, runs))) *
                                          Quat::rotZ(-sideSign * relaxed * 0.216f) *
                                          Quat::rotY(-sideSign * 0.12f);
 
@@ -1012,10 +1272,15 @@ void Locomotion::buildUpperBody(const CharacterState& cs, float dt, Pose& pose) 
     }
 
     // ---- pelvis height: lower it until both legs can actually reach ---------
-    float maxReach = rig.legReach * 0.985f;
+    // 0.985 of a leg is a knee that never gets under 20 degrees, a man about to
+    // sit down. This one stands at 10 and walks at 16; any straighter and the
+    // knee starts to snap.
+    // A runner lands on a leg planned a little straighter than that; asked for 16
+    // degrees his hips dropped three millimetres in the frame of every landing.
+    float maxReach = rig.legReach * lerpf(lerpf(0.996f, 0.990f, m_gaitIntensity), 0.995f, m_run);
     // IK can pull the hip down on an unexpected long plant. Let the knees
     // extend over time when that constraint is released.
-    float yOff = std::min(m_pelvisY.value, m_pelvisYOffset + 1.15f * m_k * dt);
+    float yOff = std::min(m_pelvisY.value + m_bounce, m_pelvisYOffset + lerpf(1.15f, 2.0f, m_run) * m_k * dt);
     Vec3 bindPelvis = sk.bones[rig.pelvis].bindLocalPos;
 
     // Nobody crouches below their own knees. Without this floor the search
@@ -1031,12 +1296,141 @@ void Locomotion::buildUpperBody(const CharacterState& cs, float dt, Pose& pose) 
         float worst = 0.0f;
         for (int i = 0; i < 2; ++i) {
             float d = length(m_legs[i].ankle - pose.worldPos[rig.thigh[i]]);
-            worst = std::max(worst, d - maxReach);
+            // A leg in the air does not pull the hips down: it is out straight for
+            // a moment and the foot comes as far as it comes. By the landing the
+            // hips have to be there.
+            const Leg& leg = m_legs[i];
+            float loose = leg.swinging ? 0.09f * m_b.len * smoothstep01(leg.swingT / 0.22f)
+                                       * smoothstep01((1.0f - leg.swingT) / 0.60f) : 0.0f;
+            // A runner's comes from the hip and can not pull on it at all.
+            // For the landing the hips have to be there, though, and not in one frame.
+            if (leg.swinging) loose += m_run * m_k * smoothstep01((1.0f - leg.swingT) / 0.35f);
+            worst = std::max(worst, d - maxReach - loose);
         }
         if (worst <= 0.0008f) break;
         yOff = std::max(yOff - worst * 0.94f, -maxDrop);
     }
     m_pelvisYOffset = yOff;
+}
+
+// ---------------------------------------------------------------------------
+//  The running leg in the air. It leaves the ground with the angles and the speed
+//  it had there, folds, drives the knee up and comes down onto the next plant with
+//  the speed the ground will have under it - so the knee has nothing to jerk over.
+//  Worked out from the hip as it is now, after the pelvis is placed; what a walk
+//  would do with the same foot is already in leg.ankle.
+// ---------------------------------------------------------------------------
+void Locomotion::swingRunningLegs(const CharacterState& cs, float dt, Pose& pose) {
+    const HumanRig& rig = *m_rig;
+    const float L1 = rig.thighLen, L2 = rig.calfLen;
+    const Vec3 fwd = yawFwd(cs.yaw), right = yawRight(cs.yaw);
+    for (int i = 0; i < 2; ++i) {
+        Leg& leg = m_legs[i];
+        const Vec3 hip = pose.worldPos[rig.thigh[i]];
+        if (leg.swinging && (m_run > 0.0f || leg.ran > 0.0f)) {
+            const float t = leg.swingT, remain = leg.left;
+
+            // The hip as the foot will find it, and the ankle there.
+            Vec3 way; Vec3 v = cs.velocity; float yaw = cs.yaw;
+            for (int k = 0; k < 4; ++k) {
+                const float turn = cs.angVel * remain * 0.25f;
+                yaw += turn;
+                v = rotate(Quat::rotY(turn), v);
+                way += v * (remain * 0.25f);
+            }
+            Vec3 land = hip + way;
+            // How far the hips will have fallen by then. In step with the clock that is
+            // all of the bounce; a foot that comes a little early or late meets them
+            // on their way.
+            const float beat = 2.0f * (m_hop + remain * m_cadence), off = beat - std::floor(beat + 0.5f);
+            const float meets = runBounce(wrap01(off)) * (1.0f - smoothstep01(std::fabs(off) / 0.25f));
+            land.y = hip.y - m_bounce + meets * m_run * (1.0f - 0.6f * turnSharpness(cs));
+            const Vec3 on = yawFwd(yaw);
+            const float heel = -0.055f * m_b.foot;
+            const Vec3 ankle = leg.swingTo + on * heel
+                + rotate(Quat::rotY(yaw) * Quat::rotX(m_runStrike), Vec3(0.0f, rig.ankleHeight, -heel));
+            float f1 = dot(ankle - land, on);
+            // The leg swings in a plane of its own, tipped to where the foot stands
+            // beside the hip: "down" is measured along that.
+            const float up1 = -std::sqrt(sq(ankle.y - land.y) + sq(dot(ankle - land, yawRight(yaw))));
+            // Hips that come in higher than planned would land on a stiff leg. The
+            // foot goes down a little nearer instead.
+            const float most = std::sqrt(L1 * L1 + L2 * L2 + 2.0f * L1 * L2 * std::cos(0.85f * m_runKneeIn));
+            if (f1 > 0.0f && f1 * f1 + up1 * up1 > most * most) {
+                const float near1 = std::sqrt(std::max(most * most - up1 * up1, 0.0f));
+                leg.swingTo += on * ((near1 - f1) * m_run);
+                f1 = near1;
+            }
+            float thigh1, knee1, thigh2, knee2;
+            legAngles(L1, L2, f1, up1, thigh1, knee1);
+            const float fall = 0.5f * 9.81f * std::max(0.0f, 0.5f / std::max(m_cadence, 0.3f) - m_duty / std::max(m_cadence, 0.3f));
+            const float h = 0.004f;
+            legAngles(L1, L2, f1 - cs.speed * h, up1 + fall * h, thigh2, knee2);
+
+            const float T = leg.swingDur;
+            const float thighIn = clampf((thigh2 - thigh1) / h * T, -3.2f, 0.0f);
+            const float kneeIn  = clampf((knee2 - knee1) / h * T, 0.0f, 2.4f);
+            const float thigh = overPeak(leg.thigh0, clampf(leg.thighVel0 * T, -1.6f, 1.6f),
+                                         std::max(m_runThigh, thigh1 + 0.04f), 0.68f, thigh1, thighIn, t);
+            const float knee  = overPeak(leg.knee0, clampf(leg.kneeVel0 * T, -0.6f, 3.0f),
+                                         std::max(m_runKnee, knee1 + 0.10f), 0.46f, knee1, kneeIn, t);
+            const float point = overPeak(leg.point0, clampf(leg.pointVel0 * T, -2.0f, 2.0f),
+                                         -0.08f, 0.45f, m_runStrike + thigh1 - knee1, 0.0f, t);
+            const float shank = thigh - knee;
+
+            const float down = L1 * std::cos(thigh) + L2 * std::cos(shank);
+            // Out to the side it goes from where it was under the hip to where it will
+            // be, in the body's own frame: the turn of the body is no part of that way.
+            const float inner = std::max(rig.hipHalfWidth - minHalfStance(), 0.0f);
+            const float beside1 = leg.sideSign * std::max(dot(ankle - land, yawRight(yaw)) * leg.sideSign, -inner);
+            float beside = hermite(leg.beside0, clampf(leg.besideVel0 * T, -0.3f, 0.3f) * m_k, beside1, 0.0f, lerpf(t, t * t, 0.6f));
+            const Leg& other = m_legs[1 - i];
+            {
+                // ... and past the standing leg, not through it.
+                const Vec3 foot = other.ankle - hip, top = pose.worldPos[rig.thigh[1 - i]] - hip;
+                const float reach = L1 * std::sin(thigh) + L2 * std::sin(shank);
+                const float up = saturate((-down - foot.y) / std::max(top.y - foot.y, 0.1f));
+                const Vec3 there = lerp(foot, top, up);
+                const float near1 = 1.0f - smoothstep01((std::fabs(reach - dot(there, fwd)) / m_k - 0.14f) / 0.22f);
+                const float least = dot(there, right) * leg.sideSign + cfg.legClear * m_b.foot;
+                beside += leg.sideSign * other.stanceW * near1 * smoothstep01(t / 0.25f) * std::max(0.0f, least - beside * leg.sideSign);
+            }
+            Vec3 at = hip + fwd * (L1 * std::sin(thigh) + L2 * std::sin(shank)) + right * beside
+                    - Vec3(0.0f, std::sqrt(std::max(down * down - beside * beside, 0.04f * down * down)), 0.0f);
+            const float pitch = point - shank;
+
+            leg.ankle = lerp(leg.ankle, at, m_run);
+            leg.pitch = lerpf(leg.pitch, pitch, m_run);
+
+            // Neither the heel nor the toes go through the floor on the way.
+            const float sp = std::sin(leg.pitch), cp = std::cos(leg.pitch), a = rig.ankleHeight;
+            const float heelLow = -a * cp + 0.06f * m_b.foot * sp;
+            const float toeLow  = -(a - rig.plan.ballY) * cp - rig.plan.ballZ * sp - rig.plan.ballY
+                                - 0.07f * m_b.foot * std::sin(clampf(leg.pitch - runToeFlex(leg), 0.0f, 1.5f));
+            const float floor = plantYAt(leg.ankle), low = leg.ankle.y + std::min(heelLow, toeLow) - floor;
+            // A foot that set off in a run is still pointed down when the run is over.
+            leg.ran = std::max(leg.ran, m_run);
+            const float clear = 0.030f * m_k * std::sin(PI * t) * m_run;
+            if (low < clear) leg.ankle.y += (clear - low) * smoothstep01(leg.ran / 0.25f);
+            m_dbg[i].ankleTarget = leg.ankle;
+            // Who steps over somebody asks where the sole is, not where a walk had it.
+            const Vec3 under = leg.ankle + fwd * (-a * sp);
+            m_dbg[i].contact = lerp(leg.contact, Vec3(under.x, leg.ankle.y + std::min(heelLow, toeLow), under.z), leg.ran);
+        }
+
+        // Remember the angles whoever made them, for the next lift-off.
+        const Vec3 rel = leg.ankle - hip;
+        float thigh, knee;
+        legAngles(L1, L2, dot(rel, fwd), -std::sqrt(sq(rel.y) + sq(dot(rel, right))), thigh, knee);
+        const float point = leg.pitch + thigh - knee;
+        const float inv = 1.0f / dt, beside = dot(rel, right);
+        leg.besideVel = (beside - leg.beside) * inv;
+        leg.beside = beside;
+        leg.thighVel = (thigh - leg.thigh) * inv;
+        leg.kneeVel  = (knee - leg.knee) * inv;
+        leg.pointVel = (point - leg.point) * inv;
+        leg.thigh = thigh; leg.knee = knee; leg.point = point;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1058,6 +1452,14 @@ void Locomotion::solveLegIK(const CharacterState& cs, Pose& pose) {
 
         Vec3 toT = target - hip;
         float d = clampf(length(toT), 0.12f * m_b.len, maxReach);
+        if (leg.swinging) {
+            // Into the last of its reach a leg goes slower and slower, or the knee
+            // snaps straight between two frames.
+            const float easy = 0.94f * (L1 + L2), room = 0.057f * (L1 + L2), far = length(toT);
+            const float soft = far > easy ? easy + room * (1.0f - std::exp(-(far - easy) / room)) : d;
+            d = lerpf(d, std::min(soft, maxReach), smoothstep01(leg.swingT / 0.15f)
+                                                 * smoothstep01((1.0f - leg.swingT) / 0.35f) * (1.0f - m_run));
+        }
         Vec3 u = normalizeSafe(toT, Vec3(0, -1, 0));
 
         // Knee pole: a blend of the body's facing and the foot's, always
@@ -1066,10 +1468,10 @@ void Locomotion::solveLegIK(const CharacterState& cs, Pose& pose) {
         Vec3 footFwd = yawFwd(leg.contactYaw);
         Vec3 footRight = yawRight(leg.contactYaw);
         Vec3 poleFwd = normalizeSafe(fwd + footFwd, fwd);
-        float splay = 0.30f + 0.10f * turnSharpness(cs);
+        float splay = lerpf(0.30f, 0.10f, m_run) + 0.10f * turnSharpness(cs);
         Vec3 pole = poleFwd + (footRight * 0.55f + right * 0.45f) * (leg.sideSign * splay)
                     + Vec3(0.0f, 0.12f, 0.0f);
-        if (leg.swinging) pole += poleFwd * 0.35f + footRight * (leg.sideSign * 0.14f);
+        if (leg.swinging) pole += poleFwd * 0.35f + footRight * (leg.sideSign * 0.14f * (1.0f - m_run));
         Vec3 v = pole - u * dot(pole, u);
         v = normalizeSafe(v, normalizeSafe(fwd - u * dot(fwd, u), Vec3(0, 0, 1)));
         if (dot(v, right) * leg.sideSign < 0.0f)
@@ -1090,8 +1492,11 @@ void Locomotion::solveLegIK(const CharacterState& cs, Pose& pose) {
 
         // toes flex up over the ball of the foot during push-off
         float toeFlex = std::max(0.0f, leg.pitch - 0.10f) * 0.85f;
-        const float flat = m_b.roll * (leg.swinging ? 1.0f - smoothstep01(leg.swingT / 0.35f) : 1.0f);
+        const float flat = leg.swinging ? 1.0f - smoothstep01(leg.swingT / 0.35f) : 1.0f;
         toeFlex = lerpf(toeFlex, std::max(0.0f, leg.pitch), flat);
+        // The sole of a running leg goes past the vertical; the toes do not.
+        if (leg.swinging && m_run > 0.0f)
+            toeFlex = lerpf(toeFlex, runToeFlex(leg), m_run);
         pose.localRot[rig.toe[i]] = Quat::rotX(-toeFlex);
 
         m_dbg[i].knee = knee;
@@ -1110,8 +1515,7 @@ static float insideCapsule(const Vec3& p, const Vec3& a, const Vec3& b, float r)
     return r - length(p - (a + ab * t));
 }
 
-void Locomotion::keepArmsClear(float dt, Pose& pose) {
-    if (m_b.apart <= 0.0f) return;
+void Locomotion::keepArmsClear(const CharacterState& cs, float dt, Pose& pose) {
     const HumanRig& rig = *m_rig;
     const BodyPlan& plan = rig.plan;
     const Vec3 thighFlesh = plan.at(BodyZone::Thigh), hipFlesh = plan.at(BodyZone::Pelvis);
@@ -1124,32 +1528,67 @@ void Locomotion::keepArmsClear(float dt, Pose& pose) {
     const Vec3 side = rotate(pelvis, Vec3(hipHalf, 0, 0));
     const Vec3 forward = rotate(pose.worldRot[rig.chest], Vec3(0, 0, 1));
 
+    // On his heels a man meets his own knee at every step: he keeps the arm out
+    // for the next one instead of flapping.
+    const float high = std::max(cs.crouch, m_runBody);      // how high the knees come
+    const float back = lerpf(5.0f, 0.8f, std::max(cs.crouch, 0.6f * m_runBody)) / m_b.vel;
+
+    // A knee on its way up is under the hand two frames after it was nowhere near.
+    // The arm sees it coming: it makes room for where the knee is about to be.
+    const Quat chest = pose.worldRot[rig.chest];
+    const float ahead = m_wristSeen ? 0.10f * high * m_b.vel / dt : 0.0f;
+    Vec3 kneeAhead[2];
+    for (int s = 0; s < 2; ++s) {
+        const Vec3 knee = rotate(conjugate(chest), pose.worldPos[rig.calf[s]] - pose.worldPos[rig.chest]);
+        // Up and forward, that is. What the turn of the body does to it is no kick.
+        Vec3 way = (knee - m_kneeWas[s]) * ahead;
+        way.x = 0.0f;
+        kneeAhead[s] = pose.worldPos[rig.calf[s]] + rotate(chest, clampLength(way, 0.22f * m_k));
+        m_kneeWas[s] = knee;
+    }
+
     bool moved = false;
     for (int i = 0; i < 2; ++i) {
         const Vec3 shoulder = pose.worldPos[rig.upperarm[i]];
         const Vec3 wrist = pose.worldPos[rig.hand[i]] - shoulder;
         const Vec3 elbow = pose.worldPos[rig.lowerarm[i]] - shoulder;
-        const Vec3 knuckle = wrist + rotate(pose.worldRot[rig.hand[i]], Vec3(0, -0.55f * plan.hand, 0));
-        const Vec3 at[4] = { lerp(elbow, wrist, 0.35f), lerp(elbow, wrist, 0.70f), wrist, knuckle };
-        const float r[4] = { cuff, cuff, lerpf(palm, cuff, 0.7f), palm };
+        // plan.hand goes to the finger tips; the middle of the palm goes by the drawn hand.
+        const Quat hand = pose.worldRot[rig.hand[i]];
+        const Vec3 knuckle = wrist + rotate(hand, Vec3(0, -0.077f * rig.handScale, 0));
+        // A knee that comes up under the arm finds the fingers first.
+        const Vec3 tips = wrist + rotate(hand, Vec3(0, -lerpf(0.077f, 0.150f, high) * rig.handScale, 0));
+        const Vec3 at[5] = { lerp(elbow, wrist, 0.35f), lerp(elbow, wrist, 0.70f), wrist, knuckle, tips };
+        const float r[5] = { cuff, cuff, lerpf(palm, cuff, 0.7f), palm, lerpf(palm, 0.7f * palm, high) };
 
         const float out = m_legs[i].sideSign;
         float need = 0.0f;
         for (int it = 0; it < 6; ++it) {
             const Quat q = Quat::axisAngle(forward, out * need);
             float worst = 0.0f;
-            for (int k = 0; k < 4; ++k) {
+            for (int k = 0; k < 5; ++k) {
                 const Vec3 p = shoulder + rotate(q, at[k]);
                 float in = insideCapsule(p, mid - side, mid + side, hipR + r[k]);
-                for (int s = 0; s < 2; ++s)
+                for (int s = 0; s < 2; ++s) {
                     in = std::max(in, insideCapsule(p, pose.worldPos[rig.thigh[s]], pose.worldPos[rig.calf[s]], thighR + r[k]));
+                    if (ahead > 0.0f)
+                        in = std::max(in, insideCapsule(p, pose.worldPos[rig.thigh[s]], kneeAhead[s], thighR + r[k]));
+                }
                 worst = std::max(worst, in / std::max(length(at[k]), 0.05f));
             }
             if (worst <= 0.004f) break;
             need = std::min(need + worst * 1.15f, 0.70f);
         }
-        m_armOut[i] = std::max(need, damp(m_armOut[i], need, 5.0f / m_b.vel, dt));
-        const float open = m_armOut[i] * m_b.apart * (1.0f - m_aimWeight);
+        // The arm gives way at the pace of an arm. Opened in one frame, a sharp
+        // turn threw the hand out at 7 m/s. What the swing does not use of that
+        // pace is there to get out of the way with: all of it when a man sits
+        // down on his heels with his arms hanging, little in the middle of a cut.
+        const Vec3 fromChest = pose.worldPos[rig.hand[i]] - pose.worldPos[rig.chest];
+        const float busy = m_wristSeen ? length(fromChest - m_wristWas[i]) / dt : 0.0f;
+        m_wristWas[i] = fromChest;
+        const float pace = std::max(3.4f * m_b.vel - busy, 0.6f * m_b.vel) / std::max(length(wrist), 0.05f);
+        m_armOut[i] = need > m_armOut[i] ? std::min(need, m_armOut[i] + pace * dt)
+                                         : damp(m_armOut[i], need, back, dt);
+        const float open = m_armOut[i] * (1.0f - m_aimWeight);
         if (open < 1.0e-4f) continue;
         // The same turn, said in the clavicle's own frame.
         const Quat clav = pose.worldRot[rig.clav[i]];
@@ -1157,6 +1596,7 @@ void Locomotion::keepArmsClear(float dt, Pose& pose) {
                                        * clav * pose.localRot[rig.upperarm[i]];
         moved = true;
     }
+    m_wristSeen = true;
     if (moved) pose.computeWorld(rig.skel);
 }
 
@@ -1211,7 +1651,7 @@ void Locomotion::applyAimLayer(const CharacterState& cs, Pose& pose) {
 
     // Arms too short for both places draw the weapon in, rather than leave the
     // left hand hanging in the air behind it.
-    if (m_b.tidy > 0.0f) {
+    {
         const float reach = 0.965f * (upperLen + foreLen);
         Vec3 in;
         for (int it = 0; it < 8; ++it) {
@@ -1222,7 +1662,7 @@ void Locomotion::applyAimLayer(const CharacterState& cs, Pose& pose) {
             if (ol > 0.0f)  in = in - normalizeSafe(dl, aim) * ol;
             if (orr > 0.0f) in = in - normalizeSafe(dr, aim) * orr;
         }
-        in = in * (m_b.tidy * w);
+        in = in * w;
         targetL = targetL + in; targetR = targetR + in; m_gripPos = m_gripPos + in;
     }
 
@@ -1301,10 +1741,12 @@ void Locomotion::update(const CharacterState& cs, float dt, Pose& pose) {
 
     updateGaitTiming(cs, dt);
     updateLegs(cs, dt);
+    m_bounce = m_run > 0.0f ? runBounce(wrap01(2.0f * m_hop)) * m_run * (1.0f - 0.6f * turnSharpness(cs)) : 0.0f;
     buildUpperBody(cs, dt, pose);
+    swingRunningLegs(cs, dt, pose);
     solveLegIK(cs, pose);
     pose.computeWorld(m_rig->skel);
-    keepArmsClear(dt, pose);
+    keepArmsClear(cs, dt, pose);
     applyAimLayer(cs, pose);
 }
 

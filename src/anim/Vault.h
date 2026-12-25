@@ -99,10 +99,12 @@ public:
     VaultOffer probe(const Vec3& feet, float yaw, float groundY,
                      const VaultBox* boxes, int count,
                      float (*heightFn)(void*, float, float) = nullptr,
-                     void* heightUser = nullptr) const;
+                     void* heightUser = nullptr, float speed = 0.0f) const;
 
     // Starts the move. False if the offer is empty or a climb is already on.
-    bool begin(const VaultOffer& o, const Vec3& feet, float yaw);
+    // `speed` is how fast the body arrives, m/s: a run makes it short and most
+    // of it is left on the far side.
+    bool begin(const VaultOffer& o, const Vec3& feet, float yaw, float speed = 0.0f);
 
     // The box moved. The path is the same climb, on the new mark, so a
     // crate you are halfway over does not leave you hanging in the air.
@@ -115,6 +117,7 @@ public:
 
     Vec3  feet() const { return m_feet; }
     float yaw()  const { return m_yaw; }
+    int   lead() const { return m_lead; }       // the foot that lands last, 0 left
     float u()    const { return m_u; }          // 0..1 through the whole move
     float lipClearance() const { return m_clear; } // how far the pelvis is above the lip
     // Average XZ speed of the path. The gait takes over with this rather
@@ -156,9 +159,10 @@ private:
         Quat  bodyRot = Quat::identity();
         Vec3  foot[2];
         Vec3  hand[2];
-        float crouch = 0.0f;
-        float lean = 0.0f;
-        float handW = 0.0f;
+        float pitch[2] = {};       // toes down, rad
+        float lean = 0.0f, roll = 0.0f;
+        float poleOut = 0.0f;      // knees out to this side
+        float handW[2] = {};
     };
 
     float stageEnd() const;
@@ -167,7 +171,7 @@ private:
     void  evaluate(Targets& t) const;
     void  buildPose(const Targets& t, Pose& pose) const;
     Vec3  stanceFoot(const Vec3& at, float yaw, int side) const;
-    float hipY(float groundY) const;
+    Vec3  footArc(const Vec3& a, const Vec3& b, float e, float clear) const;
     void  writeLanding();
 
     HumanRig*  m_rig = nullptr;
@@ -179,7 +183,8 @@ private:
     Vec3       m_startStance[2];
     Vec3       m_landStance[2];
     Vec3       m_feet;
-    float      m_yaw = 0.0f;
+    float      m_yaw = 0.0f, m_yaw0 = 0.0f, m_yaw1 = 0.0f;
+    float      m_speed = 0.0f;      // as it arrived
     float      m_t = 0.0f;
     float      m_u = 0.0f;
     float      m_clear = 0.0f;

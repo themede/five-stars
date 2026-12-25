@@ -47,6 +47,9 @@ struct BodySpec {
     // height, in standard deviations. 0 = typical, sane range -2.5 .. 2.5.
     float legs = 0.0f, arms = 0.0f, shoulders = 0.0f, hips = 0.0f;
     float head = 0.0f, hands = 0.0f, feet = 0.0f;
+    // Mass over height squared, for whoever already knows it: 10 .. 60, and then
+    // `build` is not looked at. 0 = what the build makes of it.
+    float bmi = 0.0f;
 };
 
 // ---------------------------------------------------------------------------
@@ -102,7 +105,9 @@ struct BodyPlan {
     // plain factor: x across, y up the body, z front to back. (1,1,1) = the
     // reference body itself. For a bone that has a child, y is the length of
     // that bone over the reference one, so the ends of two zones meet. For the
-    // foot and the toe the long way is z.
+    // foot and the toe the long way is z. The hand of the reference rig is 0.140
+    // long and the one of the mesh 0.196, so the hand's y is no size of a hand:
+    // z is its breadth, and 2z - x its true length, over the mesh's own.
     Vec3 flesh[kBodyZoneCount] = {
         Vec3(1), Vec3(1), Vec3(1), Vec3(1), Vec3(1), Vec3(1), Vec3(1),
         Vec3(1), Vec3(1), Vec3(1), Vec3(1), Vec3(1), Vec3(1), Vec3(1) };
@@ -120,7 +125,8 @@ struct BodyPlan {
 
     // How much further forward the upper back is bent than at twenty-five,
     // radians. The bind pose stands straight whatever it says: whoever poses the
-    // person shares it out over spine_02 and chest and lifts the head back.
+    // person shares it out over spine_02 and chest, lifts the head back and turns
+    // the upper arms back by all of it, or they point behind instead of hanging.
     float stoop = 0.0f;
 
     const Vec3& at(BodyZone z) const { return flesh[(int)z]; }
@@ -148,7 +154,7 @@ inline BodyPlan referencePlan(float height = kPlanRefHeight) {
 float typicalHeight(float age, float female);
 
 // Mass over height squared, kg/m2: what is typical at an age (23 for a grown
-// person, 15.4 at six), and what a spec's `build` makes of it. The flesh of a
+// person, 15.4 at six), and what a spec's `build` or its own `bmi` makes of it. The flesh of a
 // plan is drawn for bmiFor(who); a mass taken from the same number agrees with
 // what is seen.
 float typicalBmi(float age, float female);

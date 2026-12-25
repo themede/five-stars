@@ -13,6 +13,8 @@
 //    body_fit_view limbs      hands and feet close up
 //    body_fit_view checker    the row and the heads in a numbered checker, and
 //                             the checker itself: build_skel_mesh\checker\...
+//    body_fit_view zones      a two year old, an eight year old and a grown one in
+//                             that checker, drawn the same height
 //    body_fit_view paths      matrices beside the refitted mesh, and what differs
 //
 //  Needs the patched copy of the shaders beside the exe first:
@@ -22,7 +24,7 @@
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /MP /I%VULKAN_SDK%\Include /DUNICODE /D_UNICODE
 //        /DPM_SHADER_DIR=L\"C:/projects/person/build_skel_mesh/shaders/\"
 //        tests\body_fit_view.cpp src\anim\BodyFit.cpp src\anim\Skeleton.cpp src\anim\BodyPlan.cpp
-//        src\core\Window.cpp src\gpu\Vk.cpp src\gpu\Gfx.cpp src\render\Renderer.cpp
+//        src\core\Window.cpp src\gpu\Vk.cpp src\gpu\Gfx.cpp src\render\Renderer.cpp src\render\RtEffects.cpp src\gpu\RayScene.cpp
 //        src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp src\render\Textures.cpp
 //        src\render\SSAO.cpp src\render\Shadows.cpp src\render\Surface.cpp src\render\Png.cpp
 //        src\render\Jpeg.cpp src\render\MeshBuilder.cpp src\render\DevUI.cpp
@@ -270,7 +272,7 @@ static void checkerFor(Scene& s, int woman, int lod) {
         if (!findSurfaceMaps("assets\\character\\" + who + "\\" + p, m, err) || !loadPng(m.albedo, png, err)) { std::printf("  %s\n", err.c_str()); return; }
         std::vector<uint8_t> px;
         const SkinMeshData& d = part ? l.cpu.head : l.cpu.body;
-        paintZones(d.verts, d.idx, png.width, png.height, 32, px);
+        paintZones(d.verts, d.idx, png.width, png.height, 64, px);
         for (size_t i = 0; i < px.size(); i += 4) std::swap(px[i], px[i + 2]);
         const std::string dir = "build_skel_mesh\\checker\\" + who + "_" + p + "_lod" + std::to_string(lod);
         CreateDirectoryA("build_skel_mesh\\checker", nullptr);
@@ -279,7 +281,7 @@ static void checkerFor(Scene& s, int woman, int lod) {
             Gdiplus::Bitmap b(png.width, png.height, png.width * 4, PixelFormat32bppRGB, px.data());
             b.Save(wide(dir + "\\zones_Color.png").c_str(), &kPng, nullptr);
         }
-        std::printf("  checker %s\\zones_Color.png, %d x %d, squares of 32\n", dir.c_str(), png.width, png.height);
+        std::printf("  checker %s\\zones_Color.png, %d x %d, squares of 64\n", dir.c_str(), png.width, png.height);
         s.maps(dir, part ? l.headCheck : l.bodyCheck);
     }
 }
@@ -393,6 +395,23 @@ static void facesSheet(Scene& s, const std::vector<FitPerson>& row, Skin skin) {
     }
 }
 
+// The checker close enough to read: a small child and a grown person drawn the
+// same height, so squares can be compared, with the number of the zone in each.
+static void zonesSheet(Scene& s, const std::vector<FitPerson>& row) {
+    std::vector<Tile> tiles;
+    std::vector<FitPerson> who;
+    for (const char* n : { "2 y m", "8 y m", "1.76 m", "2 y f", "8 y f", "1.76 f" }) for (const FitPerson& p : row) if (p.name == n) who.push_back(p);
+    for (int view = 0; view < 2; ++view)
+        for (const FitPerson& p : who) {
+            s.wear(isWoman(p) ? 1 : 0, 1, p, bindPose(p.rig), Skin::Checker);
+            s.frame(Vec3(0, p.rig.height * 0.5f, 0), p.rig.height * 1.06f, view ? PI : 0.0f);
+            std::string file = "fit_zones_" + p.name + std::to_string(view);
+            std::replace(file.begin(), file.end(), ' ', '_');
+            s.shot(file);
+            tiles.push_back({ file, p.name });
+        }
+    sheet("fit_zones", tiles, (int)who.size(), 440, 860);
+}
 static void limbsSheet(Scene& s, const std::vector<FitPerson>& row) {
     std::vector<Tile> tiles;
     std::vector<FitPerson> who;
@@ -457,5 +476,6 @@ int main(int argc, char** argv) {
         { Scene s; if (!s.open(1680, 460)) return 0; for (int w = 0; w < 2; ++w) checkerFor(s, w, 1); rowSheet(s, row, "fit_checker_row", true); }
         { Scene s; if (!s.open(440, 520)) return 0; s.floor = false; for (int w = 0; w < 2; ++w) checkerFor(s, w, 0); facesSheet(s, row, Skin::Checker); }
     }
+    if (want("zones")) { Scene s; if (!s.open(600, 1170)) return 0; s.floor = false; for (int w = 0; w < 2; ++w) checkerFor(s, w, 1); zonesSheet(s, row); }
     return 0;
 }

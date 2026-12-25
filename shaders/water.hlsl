@@ -27,6 +27,7 @@
 //    * the view from UNDERNEATH, which is a different surface entirely: a
 //      circle of sky (Snell's window) inside a mirror of the sea floor.
 // =============================================================================
+#define PM_NO_RT_LIGHT                       // t6 is the sea bed here
 #include "pbr.hlsli"
 
 // Depth prepass geometry: rgb world normal, a view space depth, single sampled.

@@ -1,5 +1,6 @@
 // PostFX.cpp - the HDR back end. See PostFX.h.
 #include "PostFX.h"
+#include "GpuProfiler.h"
 #include <cmath>
 #include <cstring>
 #include <algorithm>
@@ -351,6 +352,9 @@ void PostFX::pass(gpu::View* rtv, int w, int h, const GpuProgram& prog) {
 void PostFX::render(gpu::View* dst, int dstW, int dstH, float dt) {
     if (!m_progComposite.prog) return;
 
+    auto time = [&](GpuPass p) { if (m_profiler) m_profiler->begin(p); };
+    time(GpuPass::Taa);
+
     // Nothing in this stage uses a vertex buffer, a depth buffer or culling.
     gpu::RasterState rs; rs.cull = VK_CULL_MODE_NONE;
     m_dev->setRaster(rs);
@@ -410,8 +414,9 @@ void PostFX::render(gpu::View* dst, int dstW, int dstH, float dt) {
 
         // Reflections first: they belong to the scene, so the lens effects that
         // follow have to blur them along with everything else.
-        if (m_set.ssr && m_set.ssrIntensity > 1e-3f && m_progSsr.prog) {
+        if (m_set.ssr && !m_traced && m_set.ssrIntensity > 1e-3f && m_progSsr.prog) {
             m_dev->setTexture(0, scene);
+            time(GpuPass::Reflections);
             pass(m_workTex[0]->target(), m_width, m_height, m_progSsr);
             cur = 0;
             scene = m_workTex[0]->srv();
@@ -419,6 +424,7 @@ void PostFX::render(gpu::View* dst, int dstW, int dstH, float dt) {
         if (m_set.motionBlur && m_set.motionStrength > 1e-3f && m_progMotionBlur.prog) {
             const int next = (cur == 0) ? 1 : 0;
             m_dev->setTexture(0, scene);
+            time(GpuPass::MotionBlur);
             pass(m_workTex[next]->target(), m_width, m_height, m_progMotionBlur);
             cur = next;
             scene = m_workTex[next]->srv();
@@ -426,6 +432,7 @@ void PostFX::render(gpu::View* dst, int dstW, int dstH, float dt) {
         if (m_set.dof && m_set.maxCoc > 1e-4f && m_progDof.prog) {
             const int next = (cur == 0) ? 1 : 0;
             m_dev->setTexture(0, scene);
+            time(GpuPass::DepthOfField);
             pass(m_workTex[next]->target(), m_width, m_height, m_progDof);
             scene = m_workTex[next]->srv();
         }
@@ -434,6 +441,7 @@ void PostFX::render(gpu::View* dst, int dstW, int dstH, float dt) {
     }
 
     // ---- 2. metering ------------------------------------------------------
+    time(GpuPass::Bloom);
     setConstants(1.0f / (float)kLumSize, 1.0f / (float)kLumSize, dt);
     m_dev->setTexture(0, scene);
     pass(m_lumTex->target(), kLumSize, kLumSize, m_progLum);
@@ -493,6 +501,7 @@ void PostFX::render(gpu::View* dst, int dstW, int dstH, float dt) {
     }
 
     // ---- 5. tone map into the back buffer ---------------------------------
+    time(GpuPass::Composite);
     setConstants(texelX, texelY, dt);
     m_dev->setTexture(0, scene);
     m_dev->setTexture(2, bloomResult);

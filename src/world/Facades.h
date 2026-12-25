@@ -22,7 +22,7 @@
 //  vertex knows about the ledge above it. See docs/city/facades.md.
 //
 //  Layout is in Facades.cpp, the module meshes in FacadesModules.cpp, the
-//  drawing in FacadesRender.cpp - the first two build without D3D.
+//  drawing in FacadesRender.cpp - the first two build without a device.
 // =============================================================================
 #pragma once
 #include <cstdint>
@@ -34,7 +34,6 @@ namespace pm {
 
 class City;
 class Renderer;
-struct CityBuilding;
 
 // ------------------------------------------------------------------ mesh ----
 struct FacadeVertex {                 // 44 bytes
@@ -144,7 +143,7 @@ public:
     Facades& operator=(const Facades&) = delete;
 
     // Reads the buildings out of the city and lays every one of them out.
-    // Headless: no D3D. Deterministic.
+    // Headless. Deterministic.
     void build(const City& city);
 
     // Meshes, textures, shaders. `assetRoot` is the assets folder; the sets are
@@ -152,29 +151,26 @@ public:
     // game goes on drawing the boxes.
     bool createGpu(Renderer& r, const std::string& assetRoot);
     void releaseGpu();
-    bool reloadShaders(Renderer& r);
     bool valid() const { return m_gpu != nullptr; }
     const std::string& lastError() const { return m_err; }
 
     // True when this entry of city.boxes() is drawn by this module now.
     bool replaces(int cityBox) const {
-        return valid() && m_on && cityBox >= 0 && cityBox < (int)m_replaced.size() &&
+        return valid() && cityBox >= 0 && cityBox < (int)m_replaced.size() &&
                m_replaced[(size_t)cityBox] != 0;
     }
-    void setEnabled(bool on) { m_on = on; }
-    bool enabled() const { return m_on; }
+    // Where a shop window lights the pavement in front of it.
+    std::vector<Vec3> shopfronts() const;
 
     // 0 by day, 1 at night - LightingState::lampDim is exactly it.
     void setNight(float n) { m_night = saturate(n); }
 
-    // Once a frame, before the first pass: culls, picks the levels of detail
-    // and fills the instance buffer. `viewProj` without the TAA jitter.
-    void update(Renderer& r, const Vec3& camPos, const Mat4& viewProj);
+    // Once a frame, before the first pass.
+    void beginFrame(const Vec3& camPos) { m_cam = camPos; m_fresh = false; }
 
-    // `depthOnly` the way every other module takes it: shadow passes and the
-    // prepass. `cascade` is the sun cascade, -1 for every other depth pass; the
-    // two nearest ones get the real modules, the rest a plain shell.
-    void draw(Renderer& r, bool depthOnly, int cascade = -1);
+    // The same call in every pass. The camera passes and the nearest sun
+    // cascade get the real modules, every other shadow a plain shell.
+    void draw(Renderer& r);
 
     const FacadeStats& stats() const { return m_stats; }
     const std::vector<FacadeBuilding>& buildings() const { return m_buildings; }
@@ -186,6 +182,7 @@ public:
 private:
     friend struct FacadeLayout;
     struct Gpu;
+    void addRays(Renderer& r) const;
 
     std::vector<FacadeBuilding> m_buildings;
     std::vector<FacadeInstance> m_instances;
@@ -194,8 +191,9 @@ private:
     FacadeMesh m_walls, m_proxy;
 
     Gpu*        m_gpu = nullptr;
-    bool        m_on = true;
     float       m_night = 0.0f;
+    Vec3        m_cam;
+    bool        m_fresh = false;       // the camera passes share one pick
     FacadeStats m_stats;
     std::string m_err;
 };

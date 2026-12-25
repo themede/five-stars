@@ -31,6 +31,7 @@
 #include "../gpu/Gfx.h"
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include "ShaderUtil.h"
 
@@ -41,6 +42,20 @@ struct UiColor {
     UiColor() = default;
     UiColor(float rr, float gg, float bb, float aa = 1.0f) : r(rr), g(gg), b(bb), a(aa) {}
 };
+
+// The five faces in the atlas. Icons are a font too: the Windows symbol set,
+// so there is no picture to ship and they are sharp at every DPI.
+enum class UiFont : int { Body = 0, Strong, Title, Small, Icon, Count };
+
+namespace uiicon {
+constexpr wchar_t None = 0,          Weather = 0xE753, Clock = 0xE823,  Globe = 0xE774,
+                  Palette = 0xE790,  Pulse = 0xE9D9,   Car = 0xE804,    Camera = 0xE722,
+                  Refresh = 0xE72C,  Repair = 0xE90F,  Bolt = 0xE945,   People = 0xE716,
+                  Sun = 0xE706,      Moon = 0xE708,    Drop = 0xEB42,   Close = 0xE711,
+                  Left = 0xE76B,     Right = 0xE76C,   Down = 0xE70D,   Undo = 0xE7A7,
+                  Link = 0xE71B,     Eye = 0xE7B3,     Sliders = 0xE9E9, Speed = 0xEC4A,
+                  Play = 0xE768,     Keyboard = 0xE765, Volume = 0xE767;
+}
 
 // Everything the widgets need to know about the pointer and the keyboard this
 // frame. The app fills it: the overlay never reads the input devices itself,
@@ -56,29 +71,39 @@ struct DevUIInput {
     bool navUp = false, navDown = false, navLeft = false, navRight = false;
     bool navActivate = false;               // enter / space
     bool navFast = false;                   // shift: coarse steps
+
+    // Seconds since the last frame, for the switches and the hover to glide.
+    // Zero means "no clock": everything is where it is going at once, which is
+    // what a test and a single photograph want.
+    float dt = 0.0f;
 };
 
 // Sizes and colours. Scaled once at init by the display's DPI.
 struct DevUIStyle {
-    float pad        = 8.0f;    // panel border to content
-    float gap        = 3.0f;    // between rows
-    float rowPadY    = 4.0f;    // text to row edge
+    float pad        = 12.0f;   // panel border to content
+    float gap        = 2.0f;    // between rows
+    float rowPadY    = 5.0f;    // text to row edge
+    float radius     = 7.0f;    // buttons, rows
+    float cardRadius = 10.0f;   // cards and the panel itself
     float valueSplit = 0.52f;   // fraction of the row the label gets
 
-    UiColor panelBg   { 0.055f, 0.062f, 0.075f, 0.92f };
-    UiColor panelEdge { 0.34f,  0.40f,  0.50f,  0.85f };
-    UiColor titleBg   { 0.13f,  0.17f,  0.24f,  0.95f };
-    UiColor titleText { 0.92f,  0.95f,  1.00f,  1.00f };
-    UiColor sectionBg { 0.10f,  0.13f,  0.18f,  0.95f };
-    UiColor text      { 0.80f,  0.84f,  0.90f,  1.00f };
-    UiColor textDim   { 0.52f,  0.57f,  0.64f,  1.00f };
-    UiColor value     { 1.00f,  0.86f,  0.52f,  1.00f };
-    UiColor rowHover  { 0.20f,  0.26f,  0.36f,  0.90f };
-    UiColor rowFocus  { 0.16f,  0.30f,  0.46f,  0.90f };
-    UiColor slot      { 0.16f,  0.18f,  0.22f,  1.00f };
-    UiColor fill      { 0.30f,  0.56f,  0.82f,  1.00f };
-    UiColor accent    { 0.42f,  0.74f,  0.98f,  1.00f };
-    UiColor warn      { 0.95f,  0.55f,  0.30f,  1.00f };
+    UiColor panelBg   { 0.055f, 0.058f, 0.066f, 0.95f };
+    UiColor panelEdge { 1.00f,  1.00f,  1.00f,  0.09f };
+    UiColor titleBg   { 0.075f, 0.079f, 0.090f, 0.98f };
+    UiColor titleText { 0.96f,  0.96f,  0.97f,  1.00f };
+    UiColor railBg    { 0.038f, 0.040f, 0.047f, 0.97f };
+    UiColor card      { 1.00f,  1.00f,  1.00f,  0.040f };
+    UiColor sectionBg { 1.00f,  1.00f,  1.00f,  0.05f };
+    UiColor text      { 0.88f,  0.89f,  0.91f,  1.00f };
+    UiColor textDim   { 0.60f,  0.62f,  0.66f,  1.00f };
+    UiColor value     { 0.96f,  0.96f,  0.97f,  1.00f };
+    UiColor rowHover  { 1.00f,  1.00f,  1.00f,  0.06f };
+    UiColor rowFocus  { 1.00f,  1.00f,  1.00f,  0.09f };
+    UiColor slot      { 1.00f,  1.00f,  1.00f,  0.10f };
+    UiColor fill      { 1.00f,  0.76f,  0.28f,  1.00f };
+    UiColor accent    { 1.00f,  0.76f,  0.28f,  1.00f };
+    UiColor onAccent  { 0.11f,  0.08f,  0.02f,  1.00f };
+    UiColor warn      { 0.98f,  0.42f,  0.32f,  1.00f };
 };
 
 class DevUI {
@@ -105,6 +130,22 @@ public:
     // True when the cursor is over a panel: the app should leave that click
     // alone, and must not take the mouse back for the camera.
     bool wantsMouse() const { return m_overPanel; }
+    // A slider is being held.
+    bool dragging() const { return m_active >= 0; }
+
+    // ---- the studio window ----
+    // A rail of pages on the left, a header, and a body that scrolls when the
+    // page is taller than the screen. `page` is written when the rail is used;
+    // `scroll` belongs to the page on show, so each one keeps its own place.
+    // Returns false when the close button was pressed.
+    struct NavItem { const wchar_t* label; wchar_t icon; };
+    bool beginWindow(const wchar_t* title, const wchar_t* status,
+                     const NavItem* items, int count, int* page,
+                     float* x, float* y, float width, float* scroll);
+    void endWindow();
+    // A titled group of rows on its own plate.
+    void beginCard(const wchar_t* title = nullptr, wchar_t icon = 0);
+    void endCard();
 
     // ---- panels ----
     // The position is passed by pointer because the title bar is a drag
@@ -134,6 +175,9 @@ public:
     // Annotates the row that was just laid out with the key that does the same
     // thing. A panel that hides the hotkeys teaches people to stop using them.
     void keyHint(const wchar_t* key);
+    // A reading with its caption over it. Tiles pair up two to a line, and any
+    // other row starts a new line.
+    void stat(const wchar_t* name, const wchar_t* fmt, ...);
 
     // ---- widgets. Each returns true on the frame it changed something. ----
     bool checkbox(const wchar_t* label, bool* v);
@@ -148,16 +192,27 @@ public:
     bool button(const wchar_t* label);
     // A row of small buttons. Returns the index pressed, or -1.
     int  buttons(const wchar_t* const* labels, int count);
+    // A control and the key it is on. `waiting` lights the key up while the new
+    // one is being asked for; `moved` marks one that is not on its usual key.
+    bool keyRow(const wchar_t* label, const wchar_t* key, bool waiting, bool moved);
+    // The same choice as option(), with every name in sight: a grid of cells,
+    // the chosen one lit. `v` may hold -1 for "none of them".
+    bool choice(int* v, const wchar_t* const* names, int count, int columns);
 
     // Free drawing, outside a panel. The HUD, the minimap and anything else
     // that is a picture rather than a row of widgets land here so they share
     // the overlay pass and do not grow a second vertex buffer.
     void fillRect(float x, float y, float w, float h, const UiColor& c);
+    void fillRound(float x, float y, float w, float h, float radius, const UiColor& c);
+    void strokeRound(float x, float y, float w, float h, float radius, const UiColor& c, float t = 1.0f);
     void strokeRect(float x, float y, float w, float h, const UiColor& c, float t = 1.0f);
     void line2(float x0, float y0, float x1, float y1, const UiColor& c, float t = 1.5f);
     void textAt(float x, float y, const wchar_t* s, const UiColor& c);
     void textRight(float right, float y, const wchar_t* s, const UiColor& c);
     float measureText(const wchar_t* s) const;
+    void  textAt(UiFont f, float x, float y, const wchar_t* s, const UiColor& c);
+    float measureText(UiFont f, const wchar_t* s) const;
+    float lineHeight(UiFont f) const { return m_face[(int)f].height; }
 
     struct Rect { float x = 0, y = 0, w = 0, h = 0; };
 
@@ -166,6 +221,12 @@ public:
     // thing that knows it, and a test that wants to click a checkbox has to
     // aim somewhere.
     Rect  lastRow() const { return m_lastRow; }
+    // The groove of the last slider: the part of its row that maps to a value.
+    Rect  lastTrack() const { return m_lastTrack; }
+    // The body of the studio window: rows outside it are scrolled out of reach.
+    Rect  viewport() const { return m_view; }
+    // How far the current page can scroll; zero when it fits.
+    float scrollRange() const { return m_scrollRange; }
     float rowHeight()  const { return m_cellH + m_style.rowPadY * 2.0f; }
     float charWidth()  const { return m_advance; }
     float lineHeight() const { return m_cellH; }
@@ -186,29 +247,55 @@ private:
     bool    m_contrast = false;
     UiColor tint(const UiColor& c) const { return m_recolor ? m_recolor(c, m_palette, m_contrast) : c; }
 
-    struct UIVertex { float x, y, u, v, r, g, b, a; };
+    // `box` and `shape` are what devui.hlsl reads a rounded box out of; a glyph
+    // has a radius of -1 and uses the uv instead.
+    struct UIVertex {
+        float x, y, u, v, r, g, b, a;
+        float lx, ly, hw, hh;
+        float radius, stroke, soft, unused;
+    };
+    struct Glyph { float u0 = 0, v0 = 0, u1 = 0, v1 = 0, w = 0, off = 0, advance = 0; };
+    struct Face  { float height = 18.0f; std::vector<Glyph> glyphs; };
 
     bool createFont(float scale);
     // The atlas createFont rasterised, onto the GPU: one byte of coverage per
     // texel, rows tightly packed.
     bool createFontTexture(const uint8_t* coverage, int width, int height);
     bool createStates();
-    void quad(const Rect& r, const UiColor& c);
-    void quadUV(const Rect& r, float u0, float v0, float u1, float v1, const UiColor& c);
-    void patchQuad(size_t first, const Rect& r);
-    void frame(const Rect& r, const UiColor& c, float t = 1.0f);   // hollow rectangle
-    void drawText(float x, float y, const wchar_t* s, const UiColor& c);
+
+    // Six vertices of a rounded box, cut to `clip`. Written in place, because
+    // a plate is reserved before its rows and sized after them.
+    void writeShape(size_t first, const Rect& r, float radius, float stroke, float soft,
+                    const UiColor& c, const Rect& clip);
+    size_t reserveShape();
+    void shape(const Rect& r, float radius, const UiColor& c, float stroke = 0.0f, float soft = 0.0f);
+    void quad(const Rect& r, const UiColor& c) { shape(r, 0.0f, c); }
+    void glyphQuad(const Rect& r, const Glyph& g, const UiColor& c);
+    void drawText(UiFont f, float x, float y, const wchar_t* s, const UiColor& c);
+    void drawText(float x, float y, const wchar_t* s, const UiColor& c) { drawText(UiFont::Body, x, y, s, c); }
     void drawTextRight(float right, float y, const wchar_t* s, const UiColor& c);
     void drawLabel(const Rect& r, const wchar_t* s, const UiColor& c);
-    float textWidth(const wchar_t* s) const;
+    void drawIcon(const Rect& r, wchar_t icon, const UiColor& c);
+    float textWidth(UiFont f, const wchar_t* s) const;
+    float textWidth(const wchar_t* s) const { return textWidth(UiFont::Body, s); }
 
-    Rect  nextRow(float heightScale = 1.0f);
-    bool  hit(const Rect& r) const;
+    Rect  nextRow(float heightScale = 1.0f) { return nextRowPx(rowHeight() * heightScale); }
+    Rect  nextRowPx(float h);
+    bool  inside(const Rect& r) const;     // geometry alone
+    bool  hit(const Rect& r) const;        // and not scrolled out of reach
     // Shared front half of every interactive widget: claims an id, draws the
     // hover / focus background, and reports what the input is doing to it.
     struct Interaction { int id; bool hovered; bool focused; bool clicked; };
-    Interaction beginWidget(const Rect& r);
+    Interaction beginWidget(const Rect& r, bool background = true);
+    void  plainButton(const Rect& r, const wchar_t* text, const Interaction& it, bool pressed);
     bool  focusStep(const Interaction& it, float* v, float mn, float mx, float step);
+    // The wheel belongs to the page when the page scrolls; shift gives it to
+    // the row under the cursor. Otherwise rolling down a long page would turn
+    // every slider that passed under the pointer.
+    float wheelFor(const Interaction& it) const;
+    // Eases a 0..1 state towards its target. The key is the row's own caption.
+    float glide(const wchar_t* key, int salt, float target, float rate = 14.0f);
+    bool  dragHandle(const Rect& handle, float* x, float* y, float width);
 
     // ---- GPU ----
     // No vertex buffer of its own: the frame's vertices go into the device's
@@ -222,10 +309,9 @@ private:
     gpu::Sampler*        m_samp = nullptr;      // cached and owned by the device
 
     // ---- font atlas ----
-    float m_cellW = 9.0f, m_cellH = 18.0f;   // one cell of the atlas grid
-    float m_advance = 9.0f;                  // pen step between glyphs
-    float m_atlasW = 1.0f, m_atlasH = 1.0f;
-    float m_whiteU = 0.5f, m_whiteV = 0.5f;  // the solid block
+    Face  m_face[(int)UiFont::Count];
+    float m_cellH = 18.0f;                   // the body face's line
+    float m_advance = 9.0f;                  // a typical body character
     float m_scale = 1.0f;
 
     // ---- frame state ----
@@ -235,14 +321,40 @@ private:
     float m_x = 0, m_y = 0, m_w = 0;         // current panel
     float m_cursorY = 0;
     Rect  m_lastRow;
+    Rect  m_lastTrack;
     float m_labelRight = 0;                  // where the last caption ended
+    float m_hintRight = 0;                   // where the row's control begins
     size_t m_panelBgVert = 0;
+    Rect  m_clip;                            // what may be drawn and hit
+    const wchar_t* m_panelKey = L"";
+
+    float m_inset = 0;                       // the card's own padding
+    bool  m_inCard = false;
+    size_t m_cardVert = 0;
+    float m_cardTop = 0;
+    int   m_statCol = 0;
+    Rect  m_statRow;
+
+    bool  m_inWindow = false;
+    bool  m_scrolls = false;                 // last frame's answer
+    bool  m_scrollDrag = false;
+    float m_scrollGrab = 0;
+    float m_scrollRange = 0;
+    float* m_scroll = nullptr;
+    Rect  m_view;
+    float m_headH = 0, m_railW = 0, m_railBottom = 0;
+    float m_revealTop = 0, m_revealBottom = 0;   // the row the keyboard moved to
+    bool  m_reveal = false;
+    bool  m_navMoved = false;
+    bool  m_keyboard = false;                // the arrows were used last, not the mouse
+    std::unordered_map<uint64_t, float> m_glide;
     bool  m_inPanel = false;
     bool  m_overPanel = false;
     int   m_widgetId = 0;
     int   m_widgetCount = 0;                 // interactive widgets last frame
     int   m_focus = 0;
     int   m_active = -1;                     // widget dragging the mouse
+    const wchar_t* m_dragKey = L"";         // which panel was grabbed
     bool  m_dragging = false;                // the whole panel, by its title bar
     float m_dragDX = 0, m_dragDY = 0;
 

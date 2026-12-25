@@ -1,0 +1,36 @@
+{ // on foot
+  { 0xc509b514a52f5d63ull, 0xe1fdb024c012770eull, 0x717fec67cc15411dull, },
+  { 0xa48796d971cbeec1ull, 0x305d238246ae4e03ull, 0xb8b3e12e236b5fd9ull, },
+  { 0x9d2451a2a837b6e0ull, 0xbd19b043d969c273ull, 0x52d13e0996e16be7ull, },
+  { 0x9b0a9b39353a332bull, 0x69de433994d7dd79ull, 0x1582546d73a9a5adull, },
+},
+{ // rough ground
+  { 0x907dc9c81f9ff826ull, 0x24ae553b099b733dull, 0x70731ea83cd23b63ull, },
+  { 0xd59a8e652358be0full, 0x0a2821ab751bd2e3ull, 0xe4c7b6b186a4b3e5ull, },
+  { 0x6162c84a9f90e97bull, 0x1ba80f11b8529206ull, 0xe9e6f1c4360d8854ull, },
+  { 0x1fa3f2c5f1b5c1ffull, 0x71d0ec492baa7fe1ull, 0xb24a461df5070cb5ull, },
+},
+{ // armed
+  { 0x0a69667ad617d26dull, 0x553162a59111e986ull, 0xfb495635098f3fa2ull, },
+  { 0x5d2768dceb98f0f3ull, 0xe270a8b57678889bull, 0xe0f702a9216959fbull, },
+  { 0x332600dd2cdd2e81ull, 0x48a957b1ac761ea9ull, 0xc7876bc26f83a659ull, },
+  { 0xfea8746936188318ull, 0xcbf3857c17e517f3ull, 0xa0290fe62027192bull, },
+},
+{ // armed, rough
+  { 0xaf4e0f200218398dull, 0xd2298c3473ab3cc5ull, 0x58f125653b862194ull, },
+  { 0x0ac559a650b978c1ull, 0xa0ccc71b865e14a4ull, 0x8658ef98d6e40c61ull, },
+  { 0x9ded0912ee97e13aull, 0x9adccfcd524415c8ull, 0x1be78d856c006693ull, },
+  { 0x11a5a843838d0e9cull, 0x278c3d364fe224f4ull, 0x72eda52abb42e412ull, },
+},
+{ // in a car
+  { 0xdf17b73201e7d100ull, 0x92c35128774463e1ull, 0x4cc2252846527a9full, },
+  { 0x3327e2ae3b630513ull, 0xefb9e51fb2a688fdull, 0x2222a44eb8d0ee6dull, },
+  { 0xe15cd9d60b299efdull, 0x7a58516a007b1962ull, 0x2a9730634915fc6eull, },
+  { 0xcab47bc2da79f21bull, 0x10729a7c3ff2acd8ull, 0x73c9c6ef6a06203eull, },
+},
+{ // in water
+  { 0xc5ec8a6365e8bd88ull, 0xccbb9c55b8e6122eull, 0xbfb2946faf1195a7ull, },
+  { 0xfedea749302151d5ull, 0xd9b4b2665c730d18ull, 0x1bc725e26936771eull, },
+  { 0x16e2b8c9559b7116ull, 0x0fc119bce8c0e52cull, 0x8fe28211b8a86c15ull, },
+  { 0x865bec792576f158ull, 0xabb0b5cdfca460b2ull, 0x1f7b2099ce9cd1b5ull, },
+},
