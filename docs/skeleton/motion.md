@@ -61,6 +61,10 @@ What was seen, most visible first, and what came of it. The adult at 1.45 m/s, 6
   as before.
 - **To the physics.** A foot taken at the push-off is turned further out of the ground and eases back more slowly
   (`ActiveBody::flattenFoot`, `write`).
+- **Down from a low crate** he has just climbed (0.35 m, at a walk): the foot over the edge fell 14 cm in one frame and the
+  hips 5 cm. What holds a sole out of the ground is now let go like a falling foot (`HeroMotion::m_lift`), and the hips
+  follow a landed foot at a speed that grows (`gently`). At 144 fps the knee jolts 7 m/s instead of 32, the hips 3.3
+  instead of 6.4.
 - The left and the right leg measure the same. In the run, a difference of up to 10° between them at 60 fps is one frame
   of the fastest part of the stride, not a limp: at 144 fps it is gone.
 
