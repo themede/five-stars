@@ -201,7 +201,7 @@ void StreetWater::update(float dt, const Vec3& focus, float rainMMH, float tempe
                 float v = m_next[o] * (1.0f - kTick / 14.0f);
                 if (std::fabs(v) < 0.02f) v = 0.0f;
                 m_push[o] = v;
-                if (m_stir[o]) m_stir[o] = (uint8_t)std::max(0, (int)m_stir[o] - 6);
+                if (m_stir[o]) m_stir[o] = (uint8_t)std::max(0, (int)m_stir[o] - 3);
                 if (v != 0.0f || m_stir[o]) {
                     li = std::min(li, i); hi = std::max(hi, i);
                     lj = std::min(lj, j); hj = std::max(hj, j);
@@ -301,7 +301,8 @@ float StreetWater::push(const Vec3& a, const Vec3& b, const Vec3& vel, float wid
                         m_aj = m_bj < m_aj ? qj : std::min(m_aj, qj); m_bj = std::max(m_bj, qj);
                     }
                 }
-            m_stir[o] = std::max<uint8_t>(m_stir[o], (uint8_t)(255.0f * shove));
+            // A film has nothing in it to churn; two millimetres do.
+            m_stir[o] = std::max<uint8_t>(m_stir[o], (uint8_t)(255.0f * shove * saturate(have * 0.5f)));
             m_ai = m_bi < m_ai ? i : std::min(m_ai, i); m_bi = std::max(m_bi, i);
             m_aj = m_bj < m_aj ? j : std::min(m_aj, j); m_bj = std::max(m_bj, j);
         }

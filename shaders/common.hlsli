@@ -978,7 +978,7 @@ float3 underStreetWater(float3 c, float mm, float water)
 void churnedWater(inout float3 c, inout float r, float stir, float water)
 {
     float a = saturate(stir * 1.3 - 0.1) * water;
-    c = lerp(c, float3(0.20, 0.205, 0.20), a * 0.45);
+    c = lerp(c, float3(0.24, 0.245, 0.24), a * 0.60);
     r = lerp(r, 0.30, a);
 }
 
