@@ -18,6 +18,7 @@ const char* const kFirms[] = {
     "HUDSON TEA", "RELIABLE MAPS", "J. TERZI  TAILOR", "NORTHERN WOOL", "BELL & CANDLE BOOKS", "THE CHESS MONTHLY", "UMBER PAINTS", "GOLDFINCH TRAVEL", "OSTRANDER CORSETS", "PLUMB LINE SURVEYS",
 };
 constexpr int kFirmCount = (int)(sizeof kFirms / sizeof kFirms[0]);
+int firstFirm(int storey) { return storey * 5 % kFirmCount; }
 
 void plansOf(const TowerAt&, std::vector<TowerStoreyPlan>& all) {
     const int last = (int)all.size() - 2;
@@ -26,7 +27,9 @@ void plansOf(const TowerAt&, std::vector<TowerStoreyPlan>& all) {
     for (int i = 1; i <= last; ++i) {
         TowerStoreyPlan& p = all[(size_t)i];
         p.use = Suites; p.zone = TowerZone::Visitors;
-        const char* t = "VARIOUS FIRMS";
+        char many[40];                                          // whoever has the first door, as suitesFloor hands them out
+        std::snprintf(many, sizeof many, "%s  AND OTHERS", kFirms[firstFirm(i)]);
+        const char* t = many;
         if (i == 2) { p.use = Canteen; t = "THE HARBINGER LUNCH ROOM"; p.zone = TowerZone::Public; }
         else if (i == 7) { p.use = Plant; t = "PLANT  NO ENTRY"; p.zone = TowerZone::Staff; }
         else if (i == 13) { p.use = Vacant; t = "TO LET"; }
@@ -111,7 +114,7 @@ void business(Storey& k, const Suite& s, const Bay& b, int kind) {
 }
 
 void suitesFloor(Storey& k, const Looks& l, const Ring& r) {
-    int firm = (k.n * 5) % kFirmCount;
+    int firm = firstFirm(k.n);
     for (int w = 0; w < 4; ++w)
         for (const Bay& b : row(k, r, w, w & 1 ? 6.6f : 8.6f)) {
             const char* name = kFirms[firm++ % kFirmCount];

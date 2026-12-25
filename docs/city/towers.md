@@ -11,13 +11,18 @@ Twelve towers can be walked into from the street and from the lifts to the roof.
 | 2 | The Aldergate | grand hotel | Fifth Avenue | `NyTowerHotel`, `HotelBelow`, `HotelRooms` |
 | 3 | Hotel Tarrant | cheap hotel | side street | `NyTowerCheap` |
 | 4 | The Ledgerman | newspaper | Madison Avenue | `NyTowerPaper`, `Press` |
-| 5 | Quarrier House | law firm | Eighth Avenue | `NyTowerLaw` |
+| 5 | Quarrier House | law firm | Eighth Avenue | `NyTowerLaw`, `LawLets` |
 | 6 | Beacon Studios | broadcasting, records | Madison Avenue | `NyTowerStudio`, `Records` |
 | 7 | St Brannoc's | hospital wing | Third Avenue | `NyTowerWard`, `Clinic` |
-| 8 | The Belvoir | grand flats, penthouse | side street | `NyTowerFlat`, `Belvoir*` |
-| 9 | Orchard Court | plain flats | side street | `NyTowerHomes`, `Orchard` |
+| 8 | The Belvoir | grand flats, penthouse | side street | `NyTowerBelvoir`, `BelvoirRooms`, `BelvoirHouse` |
+| 9 | Orchard Court | plain flats | side street | `NyTowerOrchard` |
 | 10 | Needle Trades Hall | garment lofts | side street | `NyTowerLofts`, `Needle` |
 | 11 | One Larch Place | still being built | Third Avenue | `NyTowerSite`, `SiteWork` |
+
+What several of them share: `NyTowerKit` (walls, doors, places, things to do), `Core`, `Ring` (corridors and
+bays), `Rooms` (offices, washrooms, meeting rooms), `Roof`, `Moving` (lifts, cradle), `Flat` and `Homes` (flats
+divided and furnished so that every door and seat stays reachable), `Den.h` and `Wing.h` (a room seen
+from its door). A new kind of house is one `KindRule`: which storey is what, the ground floor, a storey.
 
 ## How hundreds of storeys are had without keeping them
 
@@ -49,6 +54,9 @@ Twelve towers can be walked into from the street and from the lifts to the roof.
   ahead of the price, letters to be sorted by the real board downstairs, a safe, a front page out of what
   really happens in the city today, a case with one false witness, orders over the hot plates, room service that is
   brought, telescope, window cleaners' cradle, rivets, seams, presses, piano, beds, treatment, main switch.
+  What a thing answers is looked up by its words on the screen: `TowerReading` has what can be read,
+  `TowerDeeds` what comes of an act (time, money, health, well or badly done). A thing without a line there gets
+  the general answer of its sort, so a new room works at once and can be given its own words later.
 - **Bad days** (`TowerAlarm`): fire (grows, spreads, sprinklers, extinguisher, firemen, smoke that hurts), the
   bell that empties the house, a power cut with one lamp in four on a battery, a lift that sticks (bell, doors, weight, or wait).
   By themselves about once in an hour inside; by the player's own hand any time.
@@ -58,5 +66,5 @@ Twelve towers can be walked into from the street and from the lifts to the roof.
     -newyork -tower which,storey[,room] -afoot         begins inside
     -newyork -tower 0,0 -afoot -towertour tour.txt     a picture of each line, then ends; tour.log has numbers
 
-A line of a tour: `name tower storey room hour seconds turn [fire|cut|stuck|bell|press]`; the room is a number, -1, or
+A line of a tour: `name tower storey room hour seconds turn [fire|cut|stuck|bell|press|ride|panel|hoist]`; the room is a number, -1, or
 a name with `_` for spaces; storey -1 looks for the first that has that room.

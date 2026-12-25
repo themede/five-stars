@@ -85,6 +85,8 @@ public:
     void scene(EventScene& out) const;
     // Through the telescope: the eye is somewhere else.
     bool view(Vec3& eye, Vec3& target, float& fov) const { return m_doings.view(eye, target, fov); }
+    // Out of the corner of a lift, turned as the view is: a car is too small to follow anybody about in.
+    bool cabView(float yaw, float pitch, Vec3& eye, Vec3& target, float& fov) const;
     void overlay(DevUI& ui, float w, float h) const { m_doings.draw(ui, w, h); }
     void people(const Vec3& eye, std::vector<EventPerson>& out) const;
     // Two men and a bucket on the front of a tower, from eight to four in dry hours: where they hang now.

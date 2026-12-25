@@ -594,8 +594,10 @@ TowerDid TowerDoings::update(const TowerDoingFeed& f, TowerStore& store, TowerFo
         }
     }
     // ---- the cradle ----
+    // Whoever has been fetched out of it - by the police, by a bed in a hospital - is not in it any more.
+    m_aboardFor = m_aboard ? m_aboardFor + f.dt : 0;
+    if (m_aboardFor > 1.0f && lengthXZ(f.player - m_cradle.at) > 4.0f) cradleOut();
     if (m_aboard) {
-        if (page.who() == kWho + 99) {}
         m_cradle.at.y = clampf(m_cradle.at.y + (float)m_cradle.way * .85f * f.dt, m_cradle.y0, m_cradle.y1);
         if (m_cradle.at.y <= m_cradle.y0 || m_cradle.at.y >= m_cradle.y1) m_cradle.way = 0;
     }

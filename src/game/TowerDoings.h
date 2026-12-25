@@ -59,7 +59,7 @@ public:
     const Lift& cradle() const { return m_cradle; }
     bool aboard() const { return m_aboard; }
     void cradleWay(int way) { m_cradle.way = way; }
-    void cradleOut() { m_aboard = false; m_cradle.way = 0; }
+    void cradleOut() { m_aboard = false; m_cradle.way = 0; m_aboardFor = 0; }
 
 private:
     enum class Kind { None, Moment, Hand, Page };
@@ -112,6 +112,7 @@ private:
     Vec3      m_viewAt, m_viewTo;
     float     m_viewFov = .2f;
     Lift      m_cradle;
+    float     m_aboardFor = 0;                                  // seconds he has stood in it
     bool      m_aboard = false;
     uint32_t  m_waiter = 0;
     int       m_waiterStep = 0;

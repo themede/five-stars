@@ -51,7 +51,7 @@ static void day(int tower, int number, bool drill) {
                 seats[o.spot] = o.id;
                 met += f->s->spots[(size_t)o.spot].use == TowerUse::Meet;
             }
-            if (o.doing == TowerDoing::Walking && o.leg > 1 && o.leg + 1 < o.way.size() && number > 0) { ++walked; if (!f->nav.open(o.pos)) ++blocked; }
+            if (o.doing == TowerDoing::Walking && o.leg > 1 && o.leg + 1 < o.way.size() && number > 0) { Vec3 free; ++walked; if (!f->nav.open(o.pos) && !f->nav.nearest(o.pos, .30f, free) && ++blocked % 200 == 1) std::printf("  through things: %s at %.1f %.1f, %.1f s\n", o.what, o.pos.x, o.pos.z, t); }
             auto w = was.find(o.id);
             if (w != was.end() && o.doing != TowerDoing::There && o.doing != TowerDoing::Calling) {
                 const float d = lengthXZ(o.pos - w->second);

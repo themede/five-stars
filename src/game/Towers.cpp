@@ -96,6 +96,19 @@ void Towers::solids(const Vec3& at, std::vector<NewYork::Solid>& near_) const {
     near_.insert(near_.begin(), mine.begin(), mine.end());
 }
 
+bool Towers::cabView(float yaw, float pitch, Vec3& eye, Vec3& target, float& fov) const {
+    if (m_tower < 0 || m_car < 0 || m_doings.aboard()) return false;
+    const auto& plan = towers()[(size_t)m_tower].plan;
+    const float down = clampf(pitch, -.35f, .75f);
+    const Vec3 dir(std::sin(yaw) * std::cos(down), -std::sin(down), std::cos(yaw) * std::cos(down));
+    // As far back as the walls let it, on whichever side that is.
+    const float u = dot(dir, plan.dir(1, 0, 0)), v = dot(dir, plan.dir(0, 0, 1)), room = kCarU - .14f;
+    const float back = room / std::max(.2f, std::max(std::fabs(u), std::fabs(v)));
+    eye = m_lifts.middle(m_car) + plan.dir(clampf(-u * back, -room, room), 0, clampf(-v * back, -room, room)) + Vec3(0, kCarHigh - .42f, 0);
+    target = eye + dir + Vec3(0, -.22f, 0);
+    fov = 1.36f;
+    return true;
+}
 bool Towers::rides(const Vec3& p, float& floor) const {
     if (m_doings.aboard()) { floor = m_doings.cradle().at.y; return true; }
     if (m_tower < 0) return false;
@@ -204,7 +217,7 @@ bool Towers::lights(Renderer& gfx, const Vec3& eye) const {
             if (((int)std::floor(l.pos.x * 1.7f) + (int)std::floor(l.pos.z * 1.7f)) & 3) continue;
             p.color = Vec3(.35f, 1.0f, .55f); p.intensity *= .10f;
         }
-        p.castsShadow = i < 6;                                  // the far ones light a wall one cannot see behind
+        p.castsShadow = i < 6 && all[i].lamp != &cab;                                  // the far ones light a wall one cannot see behind
         gfx.addLight(p);
         // What the floor throws back: without it the ceiling over a lamp is black, and so is whatever stands between two of them.
         if (i < 10 && !dark) {
@@ -473,8 +486,9 @@ bool Towers::visit(int tower, int storey, int room, Vec3& at, float& yaw) {
         const Vec3 size = r.hi - r.lo;                          // a corridor is looked along, not at
         if (std::max(size.x, size.z) > 3 * std::min(size.x, size.z)) (size.x > size.z ? look.z : look.x) = 0;
         if (lengthXZ(look) > .3f) yaw = std::atan2(look.x, look.z);
-    } else if (storey == t.storeys()) f->nav.nearest(t.plan.at(c.x + kStairB1 + 2.0f, f->s->y, c.z), 12.0f, at);
+    } else if (storey == t.storeys() && !f->s->dos.empty()) { at = f->s->dos[0].pos; at.y = f->s->y; yaw = f->s->dos[0].yaw; }
     m_in.player = at; m_in.eye = at + Vec3(0, 1.6f, 0);
+    m_page.close(); m_pressIn = 0; m_doings.cradleOut();
     m_tower = tower; m_storey = storey; m_car = -1;
     m_lifts.reset(tower, 5);
     solidsChanged();
