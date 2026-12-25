@@ -26,7 +26,7 @@ constexpr float kTick = 1.0f / 30.0f;
 void StreetWater::init(const RoadNet* roads, const Ground* ground, uint32_t seed) {
     m_roads = roads; m_ground = ground; m_seed = seed;
     const size_t n = (size_t)kN * kN;
-    m_site.assign(n, Site());
+    m_site.assign(n, Site()); m_kind.assign(n, (uint8_t)Surface::Dirt);
     m_push.assign(n, 0.0f); m_next.assign(n, 0.0f);
     m_stir.assign(n, 0); m_bytes.assign(n * 2, 0);
     m_hits.clear();
@@ -37,13 +37,14 @@ void StreetWater::init(const RoadNet* roads, const Ground* ground, uint32_t seed
 
 // What the ground is like here: how high among its neighbours, and how much
 // water stands in it when it is full.
-StreetWater::Site StreetWater::siteAt(float x, float z) const {
+StreetWater::Site StreetWater::siteAt(int i, int j) const {
+    const float x = ((float)i + 0.5f) * kCell, z = ((float)j + 0.5f) * kCell;
     // Pans metres across, broken by smaller ones; stretched so that a quarter
     // of the ground is hollow and most of it only ever carries a film.
     float n = 0.58f * noise(x * 0.23f, z * 0.23f, m_seed)
             + 0.28f * noise(x * 0.61f, z * 0.61f, m_seed + 7u)
             + 0.14f * noise(x * 1.70f, z * 1.70f, m_seed + 19u);
-    float bed = saturate((n - 0.24f) * 1.85f);
+    float bed = saturate((n - 0.25f) * 2.35f);
     float cap = 0.0f;
 
     // Distance to the nearest kerb face, + is on the roadway.
@@ -68,15 +69,22 @@ StreetWater::Site StreetWater::siteAt(float x, float z) const {
     } else if (inRoad > -0.20f) {
         bed = 1.0f; cap = 1.0f;                        // the kerb itself
     } else {
-        const Surface s = m_ground ? m_ground->surfaceAt(x, z) : Surface::Dirt;
-        switch (s) {
-        case Surface::Concrete: cap = 14.0f; break;
-        case Surface::Stone:    cap = 9.0f;  bed += 0.10f; break;
-        case Surface::Grass:    cap = 12.0f; bed += 0.30f; break;   // it drinks first
-        case Surface::Sand:     cap = 0.0f;  break;
-        case Surface::Water:    cap = 0.0f;  break;
-        default:                cap = 15.0f; bed += 0.06f; break;
+        // One kind of ground runs into the next over a metre or so: sampled at
+        // one point, a puddle would be cut off along the edge of a rectangle.
+        static const int off[5][2] = { { 0, 0 }, { 2, 1 }, { -1, 2 }, { -2, -1 }, { 1, -2 } };   // cells
+        float raise = 0.0f;
+        for (const int* d : off) {
+            const Surface s = (Surface)m_kind[inside(i + d[0], j + d[1]) ? at(i + d[0], j + d[1]) : at(i, j)];
+            switch (s) {
+            case Surface::Concrete: cap += 14.0f; break;
+            case Surface::Stone:    cap += 9.0f;  raise += 0.10f; break;
+            case Surface::Grass:    cap += 12.0f; raise += 0.30f; break;   // it drinks first
+            case Surface::Sand:     break;
+            case Surface::Water:    break;
+            default:                cap += 15.0f; raise += 0.06f; break;
+            }
         }
+        cap *= 0.2f; bed += raise * 0.2f;
     }
     Site out;
     out.bed = (uint8_t)(saturate(bed) * 255.0f + 0.5f);
@@ -102,13 +110,21 @@ void StreetWater::scroll(int ci, int cj, bool all) {
             m_near.push_back(li);
         }
     }
+    // What the ground is, once for every new cell; then the sites, which look two
+    // cells around them - so also those that were at the rim of the old window.
+    auto old = [&](int i, int j, int rim) {
+        return !all && i >= oi + rim && j >= oj + rim && i < oi + kN - rim && j < oj + kN - rim;
+    };
     for (int j = m_j0; j < m_j0 + kN; ++j)
         for (int i = m_i0; i < m_i0 + kN; ++i) {
-            if (!all && i >= oi && j >= oj && i < oi + kN && j < oj + kN) continue;
+            if (old(i, j, 0)) { i = std::max(i, std::min(oi + kN, m_i0 + kN) - 1); continue; }
             const int o = at(i, j);
-            m_site[o] = siteAt(((float)i + 0.5f) * kCell, ((float)j + 0.5f) * kCell);
+            m_kind[o] = (uint8_t)(m_ground ? m_ground->surfaceAt(((float)i + 0.5f) * kCell, ((float)j + 0.5f) * kCell) : Surface::Dirt);
             m_push[o] = 0.0f; m_stir[o] = 0;
         }
+    for (int j = m_j0; j < m_j0 + kN; ++j)
+        for (int i = m_i0; i < m_i0 + kN; ++i)
+            if (!old(i, j, 2)) m_site[at(i, j)] = siteAt(i, j);
     m_dirty = true;
 }
 
