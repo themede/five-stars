@@ -126,6 +126,8 @@ inline GameMesh wear(const Flesh& s) {
         auto toBind = [&] { for (size_t i = 0; i < n; ++i) { float A, B, X, Y; blend(g.w[i],A,B,X,Y); const float D = A*A+B*B, x = O[i].x-X, y = O[i].y-Y; P[i] = Vec3((A*x+B*y)/D, (A*y-B*x)/D, O[i].z); } };
         for (int k = 0; k < 24; ++k) { b = untangle(P, f, at, nullptr, 40+20*k, .03f, k/3); toOpen(); const auto o0 = O; a = untangle(O, f, at, nullptr, 40+20*k, .03f, k/3); bool moved = false; for (size_t i = 0; i < n && !moved; ++i) moved = o0[i].x != O[i].x || o0[i].y != O[i].y || o0[i].z != O[i].z; if (!moved && !b) break; toBind(); }
         toOpen(); ON = normalsOf(O, f); N.resize(n); for (size_t i = 0; i < n; ++i) { float A, B, X, Y; blend(g.w[i],A,B,X,Y); const float D = A*A+B*B; const Vec3 q = ON[i]; N[i] = normalizeSafe(Vec3((A*q.x+B*q.y)/D, (A*q.y-B*q.x)/D, q.z), q); }
+        // deep in the armpit the normal of the open pose can look into a triangle of the bind pose: there the bind pose keeps its own
+        const auto own = normalsOf(P, f); for (int turn = 0; turn < 8; ++turn) { std::vector<uint8_t> bad(n, 0); bool any = false; for (auto& q : f) { const auto x = split(q); for (int k = 0; k < 6; k += 3) { const Vec3 c = cross(P[x[k+1]]-P[x[k]], P[x[k+2]]-P[x[k]]), s = N[x[k]]+N[x[k+1]]+N[x[k+2]]; if (dot(c,s) <= .02f*length(c)*length(s)) { any = true; for (int j = 0; j < 3; ++j) bad[x[k+j]] = 1; } } } if (!any) break; for (size_t i = 0; i < n; ++i) if (bad[i]) N[i] = own[i]; }
         g.tangled += a; g.folded += b;
     };
     for (int l = 1; l < 3; ++l) { Placed& q = g.coarse[l-1]; q.p.assign(g.p.begin(), g.p.begin()+g.count[l]); q.open.assign(g.open.begin(), g.open.begin()+g.count[l]); level(l, q.p, q.n, q.open, q.openN); }
