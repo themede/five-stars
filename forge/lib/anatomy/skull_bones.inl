@@ -27,7 +27,8 @@ struct Head {
             {20,-46,87}, {21,-32,84}, {25,-18,80}, {27,-7,83}, {28,0,88}, {29,-46,69}, {30,-34,69}, {33,-22,71}, {34,-11,81}, {38,-12,73}, {38,-3,79},
             {31,-46,50}, {31,-34,44}, {30.5f,-15,49}, {32,-3,54}, {20,-30,38}, {0,-26,40}, {0,-46,60}, {18,-46,55}, {0,12,60}, {20,7,64}, {12,-5,36} }; }
 
-    explicit Head(bool f) : h(f), vault(Vec3(0,50,5), Vec3(69,71,92), vaultPoints(f), 2e-3f), face(Vec3(0,-18,64), Vec3(34,30,30), facePoints(), 1e-3f, .7f),
+    explicit Head(const Who& w) : Head(w, w.female) {}
+    Head(const Who& w, bool f) : h(w), vault(Vec3(0,50,5), Vec3(69,71,92), vaultPoints(f), 2e-3f), face(Vec3(0,-18,64), Vec3(34,30,30), facePoints(), 1e-3f, .7f),
         // the arch of the lower jaw from above (its middle surface) and its side view
         jaw({{0,86},{7.5f,84.3f},{15,78},{22.5f,67.5f},{30,53},{38,35.5f},{45,18},{f?46.f:47.5f,8},{f?47.f:48.f,0}},
             f ? std::vector<P2>{{110,-95.5f},{88,-95.5f},{82,-95},{70,-91.5f},{56,-86},{42,-79},{30,-72.5f},{20,-67},{12,-61},{5,-52},{1,-38},{0,-20},{2,-9},{7,-6},{12,-9},{17,-16},{23,-16},{28,-8},{31,-3},{33.5f,-10},{33.5f,-25},{35,-40},{39,-51},{46,-56.5f},{60,-60},{75,-62},{88,-63},{110,-63}}
@@ -36,7 +37,7 @@ struct Head {
         brow(f ? std::vector<Knot>{{{2,34,95},4,3},{{16,38,95},4.5f,3},{{28,41,90},4,2.5f}} : std::vector<Knot>{{{0,33,96.5f},7,5},{{9,35,97},6.5f,4.8f},{{21,39.5f,95.5f},6,4.6f},{{33,41.5f,90},4,3}}, Vec3(0,1,0)),
         rim({{{10,26,93},3.5f,3.5f},{{15,33,93},3.6f,3.6f},{{24,37.2f,92.5f},3.3f,3.4f},{{34,37,90.5f},3.2f,3.4f},{{43,33,85.5f},3.4f,3.6f},{{49,25.5f,79.5f},3.8f,3.6f},{{50.5f,19,77},3.6f,3.2f}}, Vec3(0,1,0)),
         temporalLine({{{50,24,78},2.4f,3.4f},{{48.5f,34,75},2.f,3},{{51,46,68},1.8f,3},{{55,62,50},1.f,2.4f},{{54,78,26},.6f,1.4f}}, Vec3(0,0,1)),
-        zygRoot({{{61,4,-14},3,3},{{63.5f,2.5f,-3},3.2f,3},{{64.5f,.5f,8},3.4f,2.8f},{{65.5f,-1,20},3.8f,2.3f}}, Vec3(0,1,0)),
+        zygRoot({{{61,4,-14},3,3},{{63.5f,2.5f,-3},3.2f,3},{{64.f,.5f,8},3.4f,2.8f},{{64.3f,-1,20},3.8f,2.2f}}, Vec3(0,1,0)),
         mast(f ? std::vector<Knot>{{{55,-1,-21},11,11},{{52.5f,-20,-15.5f},5,5}} : std::vector<Knot>{{{56,-1,-22},13,13},{{53.5f,-24,-16},6.2f,6.2f}}),
         styloid({{{46,-8,-5},4.f,4.f},{{44,-22,0},2.6f,2.6f},{{41.5f,-34,5},2.f,2.f}}),
         nuchal(f ? std::vector<Knot>{{{0,3,-75},4,2},{{28,7,-69},4,1.8f},{{50,3,-46},4,2}} : std::vector<Knot>{{{0,3.5f,-75},5,3.2f},{{12,6,-73},4,2},{{30,7.5f,-67.5f},4,2},{{50,3,-46},4,3}}, Vec3(0,1,0)),
@@ -45,11 +46,18 @@ struct Head {
         canineRoot({{{18.8f,-48,85.6f},3.4f,3.4f},{{18.4f,-36,84.4f},3,3},{{17.5f,-26,84.5f},2,2}}),
         cheekUp({{{47,-9,76},9,5},{{48.5f,0,77.5f},6.6f,3.8f},{{49.8f,9,78},4.8f,3.2f},{{50.3f,20,77.5f},3.6f,3.2f}}, Vec3(.6f,0,-.8f)),
         cheekIn({{{30,-5,84},4.5f,1.8f},{{38,-8,80},8,3.6f},{{47,-10,75.5f},9.5f,4.6f}}, Vec3(0,1,0)),
-        arch({{{47,-10,75},9.5f,4.6f},{{54,-9.5f,67},8.f,3.6f},{{61,-6.5f,54},5.6f,2.8f},{{64.8f,-3.5f,40},3.9f,2},{{65.8f,-1.5f,28},3.8f,2.1f},{{65.6f,-1,18},3.8f,2.4f}}, Vec3(0,1,0)),
+        arch({{{47,-10,75},9.5f,4.6f},{{54,-9.5f,67},8.f,3.6f},{{60.2f,-6.5f,54},5.6f,2.7f},{{63.2f,-3.5f,40},3.9f,2},{{64.1f,-1.5f,28},3.8f,2.1f},{{64.3f,-1,18},3.8f,2.3f}}, Vec3(0,1,0)),
         cheekLow({{{36,-18,70},5,5},{{45,-16.5f,70.5f},5,4.4f},{{53,-13,66},3.4f,2.8f}}, Vec3(0,1,0)),
         condyleNeck({{{49,-20,5},5.5f,2.8f},{{49.5f,-12,5},5,3.6f},{{50,-6,6},4.2f,5.5f}}, Vec3(0,0,1)),
         oblique({{{42,-30,30},2.f,1.2f},{{39,-50,38},3,2.8f},{{35,-62,48},3,2.4f},{{31,-72,58},2.4f,1.8f}}, Vec3(0,1,0)),
-        wing({{{47.5f,14,76},14,3.4f},{{45,14,66},15,3.4f},{{43,14,54},16,4},{{42,14,44},14,4}}, Vec3(0,1,0)) {}
+        wing({{{47.5f,14,76},14,3.4f},{{45,14,66},15,3.4f},{{43,14,54},16,4},{{42,14,44},14,4}}, Vec3(0,1,0)) {
+        // what a warp cannot say: the strength of ridges, the thickness of bone
+        const float b = h.v.brow, t = h.v.boneThick; stout = 1 + .06f*t; turned = (f ? .6f : 2.6f) + .9f*h.v.jawAngle;
+        brow.grow(std::max(.55f, 1 + .13f*b), Vec3(0,0,b*(f ? .7f : 1.2f))); rim.grow(1 + .04f*b + .02f*t);
+        for (Rod* r : { &temporalLine, &zygRoot, &arch, &cheekLow, &cheekUp, &oblique, &condyleNeck }) r->grow(1 + .05f*t);
+        nuchal.grow(1 + .08f*t + .05f*b); mast.grow(1 + .06f*t);
+    }
+    float stout = 1, turned = 0;                         // thickness of the jaw, how far its angle turns out
 
     static float cone(const Vec3& p, const Knot& a, const Knot& b, float thin) {        // round cone, flattened in x
         const Vec3 q((p.x-a.p.x)/thin, p.y-a.p.y, p.z-a.p.z), d((b.p.x-a.p.x)/thin, b.p.y-a.p.y, b.p.z-a.p.z); const float t = saturate(dot(q,d)/dot(d,d)); return (length(q-d*t) - lerpf(a.rx,b.rx,t))*thin;
@@ -59,8 +67,8 @@ struct Head {
     float orbit(const Vec3& p) const {
         const Vec3 o(30.8f,18,86), a(12.5f,20,42); const float t = (o.z - p.z)/(o.z - a.z), u = saturate(t); if (t > 1.05f) return length(p - a);
         const Vec3 c = lerp(o, a, t < 0 ? 0.f : t); const float s = std::max(.10f, std::sqrt(std::max(0.f, 1 - u*u))*(1 - .28f*u) + .06f*std::sin(kPi*saturate(u*4))) * (t < 0 ? 1 - .10f*t : 1.f);
-        const float x = p.x - c.x, y = p.y - c.y + x*.14f*(1-u), rx = 19.6f*s, ry = 17.f*s;        // droops to the outside
-        const float k = std::pow(std::pow(std::fabs(x)/rx, 2.7f) + std::pow(std::fabs(y)/ry, 2.7f), 1/2.7f);
+        const float x = p.x - c.x, y = p.y - c.y + x*(.14f - .07f*h.v.eyeTilt)*(1-u), rx = 19.6f*s, ry = 17.f*s;        // droops to the outside
+        const float e = clampf(2.7f + .5f*h.v.brow, 2.05f, 4.f), k = std::pow(std::pow(std::fabs(x)/rx, e) + std::pow(std::fabs(y)/ry, e), 1/e);      // a heavy brow goes with square sockets
         return (k - 1)*std::min(rx,ry)*.85f;
     }
     float noseHole(const Vec3& p) const { const float away = std::max(p.x-13, std::max(p.y-10, -26-p.y)); if (away > 4) return away; const float d = polygon(nose, p.x, p.y); return smax(d, 57 - p.z, 5); }
@@ -106,10 +114,10 @@ struct Head {
     }
     float mandible(const Vec3& w) const {
         const Vec3 p(std::sqrt(w.x*w.x + 1.f) - 1.f, w.y, w.z); const bool f = h.f; const float end = jaw.along(36);
-        auto half = [&](float s, float y) { const float r = sst(end-14, end+8, s), body = lerpf(6.4f, 4.4f, sst(-90,-62,y)); return lerpf(body, lerpf(3.4f, 2.6f, sst(-60,-25,y)), r); };
+        auto half = [&](float s, float y) { const float r = sst(end-14, end+8, s), body = lerpf(6.4f, 4.4f, sst(-90,-62,y)); return stout*lerpf(body, lerpf(3.4f, 2.6f, sst(-60,-25,y)), r); };
         auto lean = [&](float s, float y) {                                       // teeth stand further in than the lower edge, the angle turns out
             const float r = sst(end-20, end+6, s), up = saturate((y+96)/36), chin = 1 - sst(8, 24, s);
-            return lerpf(lerpf(1.6f, -3.6f, up), 0.f, r) + chin*(1.2f + 2.8f*up) + r*(f ? .6f : 2.6f)*(1 - sst(-68,-46,y)); };
+            return lerpf(lerpf(1.6f, -3.6f, up), 0.f, r) + chin*(1.2f + 2.8f*up) + r*turned*(1 - sst(-68,-46,y)); };
         float d = jaw.eval(p, half, lean, 3.2f);
         d = smin(d, blob(p, f ? Vec3(0,-88,87.5f) : Vec3(0,-88,88), f ? Vec3(8,7,5) : Vec3(9,7,6)), 7);
         d = smin(d, f ? blob(p, Vec3(7,-93,85.5f), Vec3(5,3,4)) : blob(p, Vec3(11,-92,84.5f), Vec3(5.5f,4,5)), 6);

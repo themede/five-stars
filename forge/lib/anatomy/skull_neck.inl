@@ -42,15 +42,17 @@ struct Vertebra {
         return smin(o, g, 2.5f);
     }
 };
+// millimetres of the drawing to millimetres of this person's neck bones
+inline float neckSize(const Body& b) { return (b.who.female ? .92f : 1.f)*(1 + .035f*clampf(b.who.v.boneThick, -2.5f, 2.5f)); }
 // where a neck bone stands: its middle in metres and how far its top looks forward (radians)
 struct Seat { Vec3 c; float tilt; };
 inline Seat seat(const Body& b, int n) {
-    const HeadFrame h(b.who.female); static const float y[8] = {0,-40,-57.5f,-76.5f,-94,-111.2f,-128.2f,-145}, z[8] = {0,3,2.6f,3.2f,3.4f,1.6f,-2.4f,-8}, t[8] = {0,-4,-3,-2,4,9,14,17};
+    const HeadFrame h(b.who); static const float y[8] = {0,-40,-57.5f,-76.5f,-94,-111.2f,-128.2f,-145}, z[8] = {0,3,2.6f,3.2f,3.4f,1.6f,-2.4f,-8}, t[8] = {0,-4,-3,-2,4,9,14,17};
     const float top = h.toWorld(Vec3(0,-40,0)).y, u = (y[n]+40)/-105.f; return { Vec3(0, lerpf(top, 1.528f, u), z[n]*.001f), t[n]*kPi/180 };
 }
-inline Vec3 onBone(const Body& b, int n, const Vec3& mm) { const Seat s = seat(b,n); const float k = b.who.female ? .92f : 1.f, c = std::cos(s.tilt), g = std::sin(s.tilt); return s.c + Vec3(mm.x, c*mm.y - g*mm.z, g*mm.y + c*mm.z)*(.001f*k); }
+inline Vec3 onBone(const Body& b, int n, const Vec3& mm) { const Seat s = seat(b,n); const float k = neckSize(b), c = std::cos(s.tilt), g = std::sin(s.tilt); return s.c + Vec3(mm.x, c*mm.y - g*mm.z, g*mm.y + c*mm.z)*(.001f*k); }
 template<class F> inline void seated(Body& b, const std::string& name, Layer l, int bone, int n, F f, Vec3 lo, Vec3 hi) {
-    const Seat s = seat(b,n); const float k = b.who.female ? .92f : 1.f, c = std::cos(s.tilt), g = std::sin(s.tilt); Vec3 a(1e9f,1e9f,1e9f), e = a*-1.f;
+    const Seat s = seat(b,n); const float k = neckSize(b), c = std::cos(s.tilt), g = std::sin(s.tilt); Vec3 a(1e9f,1e9f,1e9f), e = a*-1.f;
     for (int i = 0; i < 8; ++i) { const Vec3 q = onBone(b, n, Vec3(i&1?hi.x:lo.x, i&2?hi.y:lo.y, i&4?hi.z:lo.z)); a = minV(a,q); e = maxV(e,q); }
     b.add(name, l, bone, [s,k,c,g,f](const Vec3& w) { const Vec3 p = (w - s.c)*(1000/k); return f(Vec3(p.x, c*p.y + g*p.z, c*p.z - g*p.y))*.001f*k; }, a, e);
 }
@@ -61,7 +63,7 @@ inline void neck(Body& b) {
     for (int n = 1; n <= 7; ++n) {
         std::shared_ptr<const Vertebra> v(V, &(*V)[n-1]);
         if (n == 7) {                                                                        // its spine is the bump at the root of the neck: it ends at the mark c7
-            const Seat s = seat(b,7); const Vec3 q = (b.at("c7") - s.c)*(1000/(b.who.female ? .92f : 1.f)); const float c = std::cos(s.tilt), g = std::sin(s.tilt), y = c*q.y + g*q.z, z = c*q.z - g*q.y;
+            const Seat s = seat(b,7); const Vec3 q = (b.at("c7") - s.c)*(1000/neckSize(b)); const float c = std::cos(s.tilt), g = std::sin(s.tilt), y = c*q.y + g*q.z, z = c*q.z - g*q.y;
             v = std::make_shared<const Vertebra>(7, 12.2f, 8.6f, 7.f, 36.f, 22.f, -z, -y - 3 , false);
         }
         const float back = n == 1 ? 39 : v->spine + 4;

@@ -92,6 +92,7 @@ struct Rod { std::vector<Knot> k; Vec3 wide, lo, hi;
             k.push_back({Vec3(q(a.p.x,b.p.x,d.p.x,e.p.x), q(a.p.y,b.p.y,d.p.y,e.p.y), q(a.p.z,b.p.z,d.p.z,e.p.z)), std::max(.2f,q(a.rx,b.rx,d.rx,e.rx)), std::max(.2f,q(a.rz,b.rz,d.rz,e.rz))}); }
         k.push_back(c.back()); lo = Vec3(1e9f,1e9f,1e9f); hi = lo*-1.f; for (const Knot& q : k) { const float r = std::max(q.rx,q.rz); lo = minV(lo, q.p-Vec3(r,r,r)); hi = maxV(hi, q.p+Vec3(r,r,r)); }
     }
+    void grow(float t, Vec3 by = Vec3(0,0,0)) { for (Knot& q : k) { q.p += by; q.rx *= t; q.rz *= t; } lo = Vec3(1e9f,1e9f,1e9f); hi = lo*-1.f; for (const Knot& q : k) { const float r = std::max(q.rx,q.rz); lo = minV(lo, q.p-Vec3(r,r,r)); hi = maxV(hi, q.p+Vec3(r,r,r)); } }
     float operator()(const Vec3& p) const {
         const float away = length(maxV(maxV(lo-p, p-hi), Vec3(0,0,0))); if (away > 14) return away;
         float best = 1e9f;

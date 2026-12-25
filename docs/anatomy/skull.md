@@ -6,7 +6,8 @@ Files: `skull.h`, `skull_frame.inl` (the head ruler), `skull_shapes.inl` (drawin
 ## How it is made
 
 * **Ruler.** `HeadFrame`: millimetres, x from the midline, y above the Frankfurt plane (world y 1.673), z forward.
-  `HeadFrame(female).toWorld(...)` gives metres. The man is drawn; the woman goes through a gentle warp (narrower, shorter
+  `HeadFrame(who).toWorld(...)` gives metres, `HeadFrame(female)` the typical person. The man is drawn; `shift()` bends him into this
+  person (below); then the woman goes through a gentle warp (narrower, shorter
   face), and what differs in form is written out separately (list below).
 * **Braincase and upper jaw** (`Star`): the smoothest closed surface through about 55 and 30 given points. Move a point, the
   bone follows. Ridges, sockets, mastoid and openings are added or cut after that.
@@ -21,7 +22,7 @@ Sizes, mm (bone, measured on the meshed parts; 5 to 6 mm of soft tissue on each 
 | --- | --- | --- |
 | braincase length | 188 (head about 199) | 184 (head about 195) |
 | braincase breadth | 141 (head about 151) | 133 (head about 143) |
-| across the cheekbone arches | 136 | 129 |
+| across the cheekbone arches | 133 | 126 |
 | across the jaw joints | 123 | 116 |
 | chin to top of the bone | 219 | 208 |
 
@@ -30,7 +31,51 @@ bones and all points between them are **general craniometry and anatomy from mem
 
 Different in form, man / woman: brow ridge and glabella strong / nearly flat; forehead leans back / upright with two bumps; angle
 of the jaw turned out, sharper / smooth, more open; chin broad with two corners / narrow; mastoid, neck line and shield cartilage
-large / small. `muscle` changes the thickness of chewing and neck muscles, little that of the face. `fat` changes nothing here.
+large / small.
+
+## People differ (`Who::v`, `Who::age`)
+
+`HeadFrame::shift()` moves every point of the head smoothly, so bones, marks and muscles cannot part. Values are clamped to 2.5 spreads.
+One spread (standard deviation) is, on a man:
+
+| | one spread | source |
+| --- | --- | --- |
+| headLength | 6.4 mm of the length | table [1]: 6.4 (women 6.8) |
+| headHeight | 5 mm | table [1]: 5.4 (women 4.8) |
+| cheekWidth | 4.1 mm across the arches, cheekbone 1 mm forward | table [1]: 4.4 (women 3.6) |
+| brow | glabella 1.2 mm, woman .7; ridge heavier, sockets squarer | table [1]: 1.04, women .40; the woman's is too large here |
+| socketHeight | 2.7 mm of the opening | table [1]: 2.7 right, 3.4 left |
+| headWidth, jawWidth, faceLength | 5, 5.6, 6 mm | memory |
+| forehead, chin, bite, jawAngle, eyeSpacing | 4.2 forward, 2.9 forward, 2.3 forward, 3.4 down and 2.4 back, 2.3 between the eyes, mm | memory |
+| noseWidth, noseLength, noseBridge | 7 % of the opening, 1.6, 1.5 mm | memory |
+| eyeTilt | slant of the socket | guess |
+| boneThick | rims, arch and lower jaw stouter, neck bones 3.5 % | guess |
+
+[1] Jantz, Mahfouz, Shirley, Abdel Fatah, NIJ report 240688, table 2 (140 men, 81 women, Americans of European ancestry),
+https://www.ojp.gov/pdffiles1/nij/grants/240688.pdf. Other peoples have other means; nothing here covers that.
+The same table says our arches (man 133, woman 126) now fit (131.6 and 124.2), and that our woman's braincase is long (184, table 177): PLAN's
+head length of 195 mm asks for it.
+
+Four forms have no number of their own and follow the difference of two others: corners of the vault (headWidth - headHeight),
+breadth of the forehead (forehead - jawWidth), breadth of the chin (jawAngle - chin), height of the cheekbones (cheekWidth - faceLength);
+a long low head carries a bun behind. Sizes of these are guesses, chosen by eye.
+
+Age, from 35 on, full at 75: sockets half a spread higher, angle of the jaw half a spread more open, tooth line .4 back. Direction from general knowledge,
+amounts guessed. Lost teeth and the thin jaw after them are not done.
+
+## Muscles follow the build (`Who::shape`)
+
+`kNeckMuscles` rules all: the neck fully, chewing muscles by about half, the face hardly. Past 1 a neck muscle grows a round belly in the middle of its breadth,
+its ends stay thin, its strands run together. Width of the neck at y 1.58 without trapezius and skin against the jaw with the masseters, mm:
+
+| muscle | man: neck, jaw | woman: neck, jaw |
+| --- | --- | --- |
+| .15 (thin) | 111, 113 | 102, 102 |
+| .5 (ordinary) | 113, 115 | 104, 103 |
+| 1 (athlete) | 117, 117 | 107, 103 |
+| 1.6 (bodybuilder) | 131, 119 | 115, 104 |
+
+`fat` changes nothing here; that is the skin's.
 
 ## Marks for the neighbours (`landmarks.inl`)
 
@@ -61,11 +106,11 @@ For a smile: pull `pull_zygomaticus_major_to` towards `_from`. For the two ring 
 
 ## Checks
 
-* `tools\anatomy\test.bat skull` and `skull -f`: 0 failed.
+* `tools\anatomy\test.bat skull`, man and woman: 0 failed for seeds 0 to 6, figures 1 to 7, and seeds 7 to 12 as bodybuilder (women: as thin). 40 runs.
 * Sheet: reads as a skull and neck from front, side and back; proof in `proof/skull/`.
-* Meshing and building in the viewer: 4 s for the bones, 22 s for bones and muscles (busy computer).
-* **Not green on the sheet**, so this done criterion is not met: `mesh` FAIL (flipped edges: bones 348 man, 328 woman; with muscles about 11 200
-  and 13 100) and, with muscles only, `unwrap` FAIL (overlap 2.2 and 2.7 %, thousands of tiny pieces). `frontalis` and `platysma` look
+* Viewer: seed 4, bones: 14 s in all, of it build 8. Figure 5 with muscles: 46 s in all, of it build 10 and levels 14 (busy computer).
+* Looked at: seeds 1 to 6 of both sexes as bones (`people_men.png`, `people_women.png`), figures 1 to 6 as a man (`figures_men.png`), figure 5 as a woman. Seeds with muscles were only tested, not looked at.
+* **Not green on the sheet**, so this done criterion is not met: `mesh` FAIL (flipped edges: bones of seed 4 346; figure 5 with muscles 10 911) and, with muscles only, `unwrap` FAIL (overlap 1.9 %, thousands of tiny pieces). `frontalis` and `platysma` look
   full of holes there; on a finer grid (1 mm) they are whole. Cause and cure: Wiring 1 and 2.
 
 ## Wiring (requests to the lead)
@@ -85,6 +130,8 @@ For a smile: pull `pull_zygomaticus_major_to` towards `_from`. For the two ring 
 
 * The teeth are missing on purpose (anat-face); without them the mouth looks open.
 * No seams between the skull plates, no inside of the braincase, simple base of the skull.
-* The upper inner edge of `orbicularis_oculi` is lumpy where it meets `corrugator`; its outer edge is a little ragged.
+* `orbicularis_oculi` now lies inside the lids of anat-face (10.0 mm before the eye centre 9 mm above it, the lid's skin about 10.3; computed for the typical man only).
+* `splenius` of a bodybuilder is still slightly lumpy at its lower edge, under the trapezius.
+* A man and a woman of one seed share their traits, as `personWho` gives them.
 * The pterygoids, omohyoid and the small muscles under the skull are not built (hidden).
-* Pictures in `proof/skull/` named `man_*`, `woman_*` come from a small CPU viewer in the session's scratch folder, `sheet_*` from `forge look`.
+* In `proof/skull/` `sheet_*` come from `forge look` (bones: seed 4; muscles: figure 5), the others from a small CPU viewer in the session's scratch folder. `people_*`: seeds 1 to 6 from the left.
