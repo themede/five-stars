@@ -52,7 +52,7 @@ index 1468bc1..73f16f5 100644
      int   m_gaitUsed = 1;
      int   m_gaitCap = 2;
 diff --git a/src/game/DevPanel.cpp b/src/game/DevPanel.cpp
-index 2a5c4fd..fbc3d20 100644
+index 2a5c4fd..9028ca1 100644
 --- a/src/game/DevPanel.cpp
 +++ b/src/game/DevPanel.cpp
 @@ -1,4 +1,5 @@
@@ -61,7 +61,7 @@ index 2a5c4fd..fbc3d20 100644
  #include "../world/Weather.h"
  #include "../world/Water.h"
  #include "../render/Renderer.h"
-@@ -132,6 +133,41 @@ void DevPanel::pageWeather(DevUI& ui, DevBindings& b) {
+@@ -132,6 +133,43 @@ void DevPanel::pageWeather(DevUI& ui, DevBindings& b) {
      ui.stat(L"Горит клеток", L"%d", b.fireBurning);
      ui.stat(L"Жар у тела", L"%.2f", b.fireHeat);
      ui.endCard();
@@ -85,8 +85,10 @@ index 2a5c4fd..fbc3d20 100644
 +    }
 +    ui.slider(L"Темп изменений", &f.rules.pace, 1.0f, 100.0f, L"%.0f×", 1.0f);
 +    ui.checkbox(L"Ест и спит сам", &f.selfKept);
-+    bool past = f.body.ceiling > kNaturalCeiling;
-+    if (ui.checkbox(L"Сверх природного", &past)) beyondNature(f.body, past);
++    if (f.body.course > 0) ui.stat(L"Курс", L"ещё %.0f дн. тела", f.body.course);
++    else ui.stat(L"Откат", L"%.0f%%", 100.0f * crashOf(f.body));
++    static const wchar_t* const kCourse[] = { L"Принять курс" };
++    if (ui.buttons(kCourse, 1) == 0) f.takeCourse();
 +    static const wchar_t* const kFood[] = { L"Обед", L"Бургер", L"Белок" };
 +    static const Food kEaten[] = { Food::Dinner, Food::Burger, Food::ProteinShake };
 +    if (const int i = ui.buttons(kFood, 3); i >= 0) eat(f.body, foodOf(kEaten[i]));
@@ -157,7 +159,7 @@ index 7a4adcd..f8551b4 100644
  };
  
 diff --git a/src/main.cpp b/src/main.cpp
-index 436cbc3..bf564b2 100644
+index 436cbc3..681b4bd 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
 @@ -186,6 +186,7 @@

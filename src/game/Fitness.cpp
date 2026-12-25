@@ -46,6 +46,9 @@ constexpr double kGrowDays = 985, kRegainDays = 90, kFadeDays = 365, kIdleDays =
 
 // --- training ---
 constexpr double kSleepMost = 40, kSoreMost = 50, kProteinMost = 650;     // hours, sets, grams a day: more changes nothing
+constexpr double kCourseGrows = 4, kCourseMost = 120;   // chosen so that ten weeks give a beginner about 6 kg (Bhasin 1996: 6.1)
+constexpr double kOwedDays = 140, kPaidDays = 90;       // of courses to owe all; to pay all back
+constexpr double kCrashForce = 0.25, kCrashBreath = 0.35, kCrashMelts = 8;
 constexpr double kSkill = 0.18;                         // more force from the same muscle, trained
 constexpr double kSetsScale = 7, kSoreSets = 25;        // sets a week for 63% of the most; how soon a session tires
 constexpr double kBearing[G] = { .8, .6, .7, 1.1, .6, .5, 1.2, 1.2, 1.15, 1.3 };    // how much of the own weight it carries
@@ -161,7 +164,9 @@ void step(FitBody& b, const FitRules& rules, FitLedger& book) {
     // --- muscle: what training and habit ask for ---
     const double feed = sat(full / 0.4), meat = 0.6 + 0.4 * sat((b.protein / mass - 0.5) / 1.1);
     const double rested = 1 - 0.3 * sat((b.sleepDebt - 12) / 24), old = mix(1, 0.5, sat((f.age - 40) / 40));
-    const double regain = 1 - std::exp(-kStepDays * pace / kRegainDays), grow = 1 - std::exp(-kStepDays * pace / kGrowDays);
+    const double regain = 1 - std::exp(-kStepDays * pace / kRegainDays), helped = b.course > 0 ? 1.0 : 0.0, crash = crashOf(b),
+                 grow = 1 - std::exp(-kStepDays * pace * (1 + (kCourseGrows - 1) * helped) / kGrowDays);
+    const double ceiling = helped > 0 ? std::max(b.ceiling, kHelpedCeiling) : b.ceiling;
     const double fade = 1 - std::exp(-kStepDays * pace * mix((1 + sat((f.age - 40) / 40)) / kIdleDays, 1 / kFadeDays, use));    // the old lose it faster in bed
     double hold[G], room[G];
     for (int g = 0; g < G; ++g) {
@@ -169,18 +174,18 @@ void step(FitBody& b, const FitRules& rules, FitLedger& book) {
         b.train[g] += -b.train[g] * forget + sets * 7 / kTrainDays;
         b.sore[g] = std::min(b.sore[g] - b.sore[g] * heal + n.sets[g], kSoreMost);
         const double did = b.train[g] > 1e-9 ? trained(b.train[g]) : 0, r = b.muscle[g] / f.ref[g];
-        const double usual = f.ordinary(b, g), top = std::max((double)b.ceiling * kGrows[g] * f.keeps, usual);
+        const double usual = f.ordinary(b, g), top = std::max(ceiling * kGrows[g] * f.keeps, usual);
         const double base = usual * mix(kInBed[g], 1, use), aim = bound(base + (top - base) * did, kLeast, kMost);
         hold[g] = 1 - 0.75 * did * meat;
         room[g] = r < std::max(top, usual) ? 1 : 0;
         if (f.growing > 0) continue;
         double d = 0;
         if (r < aim) {
-            const double gate = feed * meat * rested * old;
+            const double gate = feed * meat * rested * old * (1 - crash);
             d = (std::max(base - r, 0.0) * regain +
                  (aim - std::max(r, base)) * grow) * gate;
         } else {
-            d = (aim - r) * fade;
+            d = (aim - r) * std::min(r > top ? fade * (1 + kCrashMelts * crash) : fade, 1.0);
         }
         d *= f.ref[g];
         b.muscle[g] += d;
@@ -239,6 +244,15 @@ void step(FitBody& b, const FitRules& rules, FitLedger& book) {
     const double heartAim = mix(kHeartBed, 1, use) + kHeartMost * (1 - std::exp(-b.cardio / kHeartWork));
     b.heart += (heartAim - b.heart) * (1 - std::exp(-kStepDays * pace / kHeartDays));
 
+    // --- a course, and the bill ---
+    const double days = kStepDays * pace;
+    if (b.course > 0) {
+        b.owed = std::min(b.owed + std::min(days, b.course) / kOwedDays, 1.0);
+        b.course = b.course - days > 1e-6 ? b.course - days : 0.0;     // the sum of the steps is not exact
+    } else {
+        b.owed = std::max(b.owed - days / kPaidDays, 0.0);
+    }
+
     ++b.steps;
     n = FitBody::Pending();
 }
@@ -258,6 +272,12 @@ float eat(FitBody& b, const Meal& m, FitLedger* book) {
 }
 
 void beyondNature(FitBody& b, bool on) { b.ceiling = on ? std::max(b.ceiling, kHelpedCeiling) : kNaturalCeiling; }
+
+bool takeCourse(FitBody& b, float days) {
+    if (!(days > 0) || !std::isfinite(days) || b.age() < 18 || b.course >= kCourseMost - 1) return false;
+    b.course = std::min(b.course + days, kCourseMost);
+    return true;
+}
 
 void live(FitBody& b, double seconds, const Living& l, const FitRules& rules, FitLedger* book) {
     if (!(seconds > 0) || !std::isfinite(seconds)) return;
@@ -410,7 +430,7 @@ double forceOf(const FitBody& b) {
     // With nothing in the blood the lean feel it more: a body lighter by hunger is not a faster one.
     const Frame f(b);
     const double left = b.fat / f.essential - 1, thin = bound(1 - b.fat / std::max(b.usualFat, 0.6 * f.fatRef), 0, 1);
-    return mix(0.90 - 0.45 * thin, 1, sat(b.fuel / fuelMax(b) / 0.25)) * mix(0.65, 1, sat(left / 0.6));
+    return mix(0.90 - 0.45 * thin, 1, sat(b.fuel / fuelMax(b) / 0.25)) * mix(0.65, 1, sat(left / 0.6)) * (1 - kCrashForce * crashOf(b));
 }
 double skillOf(const FitBody& b) {
     // Whoever trains gets stronger long before he gets bigger.
@@ -429,7 +449,7 @@ float staminaOf(const FitBody& b) {
     const Frame f(b);
     const double m = sumOf(b.muscle), fed = f.bones + kFatHolds * b.fat + std::min(m, f.all) + 0.35 * std::max(m - f.all, 0.0);
     const double years = 1 - 0.01 * std::max(f.age - 30, 0.0);
-    return (float)(b.heart * fed / massIn(b, f) / 0.85 * years * mix(1, 0.93, sat(b.female)) * forceOf(b));
+    return (float)(b.heart * fed / massIn(b, f) / 0.85 * years * mix(1, 0.93, sat(b.female)) * forceOf(b) * (1 - kCrashBreath * crashOf(b)) / (1 - kCrashForce * crashOf(b)));
 }
 bool wastingAway(const FitBody& b) { return b.fuel < 0.01 * fuelMax(b) && b.fat <= Frame(b).essential * 1.02; }
 
@@ -750,6 +770,7 @@ template <class F> void fields(F&& io, FitBody& b) {
     io(b.move, 0.0005, 2); io(b.cardio, 0.0005, 2); io(b.heart, 0.0001, 2);
     io(b.now.seconds, 0.01, 2); io(b.now.work, 0.0001, 2); io(b.now.cardio, 0.0001, 2); io(b.now.sleep, 0.01, 2);
     for (double& x : b.now.sets) io(x, 0.05, 1);
+    io(b.course, 0.5, 1); io(b.owed, 1.0 / 255, 1);        // zeros in a save from before there were courses
 }
 
 } // namespace

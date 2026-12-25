@@ -170,8 +170,18 @@ draws a toe at 9.5 to 10.8 m/s (limit 9), and a hand of the thin man leaves its 
 **Food, exercise.** `eat(body, foodOf(Food::Burger))` returns the share that fitted; under a half the item stays. `hungerOf`: over .4 it is time to eat,
 over .7 nothing is left in the blood. `lifting(kPushDay)` and the others for as long as a bench is used; ten to twenty hard sets a week for a group is all a body can use.
 
-**The user chose pace 10**; two years of training are about 58 hours of play. **The player may pass the natural limit**: `beyondNature(body, true)`.
-Its price for health is open and costs nothing now.
+**The user chose pace 10**; two years of training are about 58 hours of play. **The player may pass the natural limit, and pays with a course and
+the crash after it** (the user's choice of three). `FitLife::takeCourse()` when he buys one; false means refused (under 18, or two taken already), keep the money then.
+
+* **While it works**, 70 days of the body = 7 of the clock = 5.6 hours of play at 48 minutes a day, trained muscle grows four times as fast and past the natural limit.
+  A beginner who lifts gains 6.2 kg in ten weeks; published 6.1 +- 0.6 ([Bhasin 1996](https://pubmed.ncbi.nlm.nih.gov/8637535/), own: tuned to it).
+  At pace 10 somebody straight from the couch gets only 3.1 kg: training is remembered for ten days of the clock, so he should be in training first.
+  Without lifting it gives nothing. A real one gives some; here it is a rule of the game.
+* **When it ends**, one course costs an eighth of the strength and about a fifth of the breath, two or more in a row up to a quarter and a third. Nothing grows, and what is over the limit melts:
+  half a year of the body after six courses 39% of the extra is left. It fades in 45 days of the body after one (3.6 hours of play), 90 at most.
+* **The next course hides it**, and the debt grows. That is the trap, on purpose. The size of the crash is **chosen, not measured**.
+* `crashOf(body)`, 0 to 1, is for the screen and for whoever wants the face or the mood to show it. Both numbers are in the save; saves from before load.
+* Open: who sells it and for how much. `beyondNature(body, true)` stays as the free switch for tests and for people who are born into the game that way.
 
 **NPCs, `src/game/Crowd.cpp:123`.** `const FitPerson who = randomFit(m_rng, place); a.phys = who.who.phys;`. Keep `who.shape`, or only
 `nearestFigure(who.shape)` to share eight ready mixes; drop `who.body`. The crowd is chaotic: compare over many seeds. NPCs do not live through `live()`.

@@ -74,10 +74,20 @@ struct FitLife {
     // Another figure at once: the sliders of the panel.
     void become(const FigureShape& f) {
         const float most = body.ceiling;
+        const double course = body.course, owed = body.owed;
         body = fitFromShape(specOf(body, spec), f);
         heartOf(body, nearestFigure(f));
+        body.course = course;
+        body.owed = owed;
         if (most == kHelpedCeiling) beyondNature(body, true);      // the help stays, what another figure needed does not
         remake();
+    }
+
+    // Bought and taken: ten weeks of the body, seven of its days, five and a half hours of play.
+    bool takeCourse() {
+        const bool taken = pm::takeCourse(body);
+        if (taken) remake();                               // a crash is over at once
+        return taken;
     }
 
     // The kilograms move only when a step of ten minutes is full.

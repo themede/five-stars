@@ -65,6 +65,8 @@ struct FitBody {
     double move = 0, cardio = 0;            // kcal per kg and hour above rest, lately; the part that trains the heart
     double usualFat = 11.0;                 // what the body is used to and defends, kg
     double heart = 1;                       // oxygen it can bring, 1 = ordinary
+    double course = 0;                      // days of the body a course still works, see takeCourse()
+    double owed = 0;                        // 0 .. 1: what the body has to pay when it ends
     uint32_t steps = 0;                     // of kFitStep, lived so far
 
     // --- the step that is not full yet ---
@@ -133,6 +135,15 @@ void  live(FitBody& b, double seconds, const Living& doing, const FitRules& rule
 // within a year or two, training or not. The player may (the user, 25 December
 // 2026); what it costs is for the game to say. Saved with the body.
 void beyondNature(FitBody& b, bool on);
+// How the player does it (the user, 25 December 2026): a course and the crash after it.
+// While it works, trained muscle grows four times as fast and past the natural limit.
+// Every day of it is owed: when it ends he is weaker, short of breath, builds nothing,
+// and what is over the limit melts. The next course hides that, and the debt grows.
+// Days of the BODY: 70 are 7 days of the clock at kGamePace. False under 18 or when
+// more would change nothing. The money is the business of who sells it.
+constexpr float kCourseDays = 70.0f;
+bool takeCourse(FitBody& b, float days = kCourseDays);
+inline float crashOf(const FitBody& b) { return b.course > 0 ? 0.0f : (float)b.owed; }   // 0 .. 1, felt now
 
 // ---------------------------------------------------------------------------
 //  Reading a body.
