@@ -63,6 +63,7 @@ struct Part {
     std::string name; Layer layer; int bone;             // bone: rig index it is rigid to (a muscle: the one it moves)
     Field f; Vec3 lo, hi;                                // negative inside; box that holds the whole part
     int side = -1;                                       // -1 on the midline, 0 left (-X), 1 right (+X)
+    float thin = 0;                                      // full thickness of a sheet, metres: the mesh gets a grid of at most half of it (0: grid by the box alone)
 };
 struct Body {
     Who who; HumanRig rig; std::vector<Part> parts; std::map<std::string, Vec3> marks;

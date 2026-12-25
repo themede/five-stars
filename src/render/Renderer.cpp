@@ -4,6 +4,7 @@
 #include "../anim/HairMotion.h"
 #include "../anim/Hands.h"
 #include "../anim/SoftFlesh.h"
+#include "../anim/MuscleWork.h"
 #include "../game/SkinState.h"
 #include "MeshOrient.h"
 #include "Png.h"
@@ -78,10 +79,11 @@ struct CBBonesGPU {
     FacePose face;
     FleshPose flesh;
     SkinLook skin;
+    MusclePose muscle;
 };
 static_assert(sizeof(HairPose) == 2 * 4 * sizeof(float), "CBBones hair must match two float4s");
 static_assert(sizeof(FacePose) == 4 * 4 * sizeof(float), "CBBones face must match four float4s");
-static_assert(sizeof(FleshPose) + sizeof(SkinLook) == 4 * 4 * sizeof(float), "CBBones flesh and skin must match four uint4s");
+static_assert(sizeof(FleshPose) + sizeof(SkinLook) + sizeof(MusclePose) == 6 * 4 * sizeof(float), "CBBones flesh, skin and muscle must match six uint4s");
 struct CBWeatherGPU {
     float wet[4];
     float wind[4];
@@ -1151,12 +1153,13 @@ void Renderer::updateDynamicMesh(GpuMesh& m, const std::vector<SimpleVertex>& v,
 }
 
 void Renderer::setBones(const Mat4* bones, int count, const HairPose* hair, const HandPalette* hands,
-                        const FacePose* face, const FleshPose* flesh, const SkinLook* skin) {
+                        const FacePose* face, const FleshPose* flesh, const SkinLook* skin, const MusclePose* muscle) {
     CBBonesGPU c;
     if (hair) c.hair = *hair;
     if (face) c.face = *face;
     if (flesh) c.flesh = *flesh;
     if (skin) c.skin = *skin;
+    if (muscle) c.muscle = *muscle;
     int n = count < kMaxBones ? count : kMaxBones;
     for (int i = 0; i < n; ++i) c.bones[i] = bones[i];
     for (int i = n; i < kMaxBones; ++i) c.bones[i] = Mat4::identity();

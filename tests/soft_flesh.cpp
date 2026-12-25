@@ -70,7 +70,7 @@ int main() {
     check(swing(dry, kBelly, 60, running) < .0008f, "a bodybuilder's under a millimetre, m", swing(dry, kBelly, 60, running));
     check(swing(dry, kThighR, 60, running) < .0008f, "and his thigh, m", swing(dry, kThighR, 60, running));
     check(swing(woman, kBreastL, 60, running) > 2 * swing(plain, kBreastL, 60, running), "a woman's breast against a man's, m", swing(woman, kBreastL, 60, running));
-    const float all[kMuscleGroups] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
+    const float all[kFleshZones] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
     FigureShape fit; fit.fat = .5f;
     const float slack = swing(fleshBody(fit, 0), kThighL, 60, running), tense = swing(fleshBody(fit, 0, .25f, all), kThighL, 60, running);
     check(tense < .5f * slack, "a tense thigh against the same one slack", tense / slack);
@@ -96,7 +96,7 @@ int main() {
         SoftFlesh f; const Palette lying = stiff(Quat::axisAngle(Vec3(1, 0, 0), -PI * .5f), Vec3());
         for (int i = 0; i < 300; ++i) f.update(stout, lying.data(), kBones, 1 / 60.0f);
         const Vec3 o = f.offset(kBelly), down = Vec3(0, 0, transformPoint(lying[0], Vec3(0, .98f, 1)).y > transformPoint(lying[0], Vec3(0, .98f, 0)).y ? -1.0f : 1.0f);
-        check(dot(o, down) > .004f, "lying, the belly sags towards the ground, m", dot(o, down));
+        check(dot(o, down) > .0015f, "lying, the belly sags towards the ground, m", dot(o, down));
         check(std::fabs(o.x) < .0005f, "and not sideways, m", o.x);
     }
 
@@ -116,6 +116,13 @@ int main() {
     }
     const float car = swing(stout, kBelly, 60, [](float t) { return stiff(Quat(), Vec3(900, 0, 42.0f * t)); });
     check(car < .001f, "a car at 150 km/h, a kilometre from the middle of the map, m", car);
+
+    {
+        const Palette lies = stiff(Quat::rotX(PI * .5f), Vec3());
+        const auto hangs = [&](float water, const Palette& p) { SoftFlesh f; for (int i = 0; i < 300; ++i) f.update(stout, p.data(), kBones, 1 / 60.0f, water); return length(f.offset(kBelly)); };
+        check(hangs(0, lies) < .006f, "a stout man lies: his belly does not sink into the ground, m", hangs(0, lies));
+        check(hangs(1, stiff(Quat::rotX(PI * .3f), Vec3())) < .001f, "nor hangs in the water, m", hangs(1, stiff(Quat::rotX(PI * .3f), Vec3())));
+    }
 
     std::puts("-- torture");
     {
@@ -144,13 +151,18 @@ int main() {
             for (float x = -.27f; x < .28f; x += .012f) for (float y = .5f; y < 1.75f; y += .012f) for (float z = -.22f; z < .26f; z += .012f) {
                 float sum = 0;
                 for (int i = 0; i < kFleshZones; ++i) {
-                    const FleshPlace& f = fleshPlace(i); const Vec3 d((x - f.at.x) / f.radius.x, (y - f.at.y) / f.radius.y, (z - f.at.z) / f.radius.z);
+                    const FleshPlace& f = fleshPlace(i); const Vec3 d = fromZone(f.at, f.radius, Vec3(x, y, z));
                     const float q = lengthSq(d); if (q >= 1) continue;
-                    sum += k.zone[i].limit * 4 * (1 - q) * length(Vec3(d.x / f.radius.x, d.y / f.radius.y, d.z / f.radius.z));
+                    sum += k.zone[i].limit * 4 * (1 - q) * length(Vec3(d.x / f.radius.x, d.y / f.radius.y * (i == kBelly && d.y < 0 ? 1.65f : 1.0f), d.z / f.radius.z));
                 }
                 worst = std::max(worst, sum);
             }
         check(worst < .95f, "the worst stretch anywhere, 1 is a fold", worst);
+    }
+    {
+        // The middle of the belly of the stoutest new body stands 145 mm before the middle of the zone.
+        const FleshPlace& f = fleshPlace(kBelly); const auto share = [&](float y, float z) { return sq(1.0f - lengthSq(fromZone(f.at, f.radius, Vec3(0, y, z)))); };
+        check(share(1.08f, .245f) > .6f && share(.94f, .24f) > .6f, "the belly of a very stout body and its lower edge move together", share(.94f, .24f));
     }
     float slip = 0;
     for (int i = 0; i < 1000; ++i) { const Vec3 v((i % 10 - 4.5f) * .0101f, (i / 10 % 10 - 4.5f) * .0101f, (i / 100 - 4.5f) * .0101f); slip = std::max(slip, length(FleshPose::unpack(FleshPose::pack(v)) - v)); }

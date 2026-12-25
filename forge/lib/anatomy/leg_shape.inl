@@ -113,7 +113,8 @@ struct Rings {
 
 // --------------------------------------------------------------- Baked ---
 // A field sampled once on its own grid and read back as a smooth cubic spline:
-// cheap to mesh and to unite. On the way feathers thinner than 2 * `thin` go
+// cheap to mesh and to unite (simplifying a mesh asks a field some millions of
+// times). On the way feathers thinner than 2 * `thin` go
 // (what stays is the union of all balls of that radius that fit inside), and so
 // do loose crumbs: a mesh of 2.5 mm cells cannot show either.
 struct Baked {
@@ -122,8 +123,9 @@ struct Baked {
     Baked(const Field& f, Vec3 a, Vec3 b, float step, float thin) : h(step) {
         const Vec3 pad(2*h,2*h,2*h); lo = a - pad; nx = (int)std::ceil((b.x-a.x)/h) + 6; ny = (int)std::ceil((b.y-a.y)/h) + 6; nz = (int)std::ceil((b.z-a.z)/h) + 6; std::vector<float> g((size_t)nx*ny*nz);
         auto P = [&](float x, float y, float z) { return lo + Vec3(x*h, y*h, z*h); }; const int B = 4;
-        for (int kz = 0; kz*B < nz; ++kz) { for (int ky = 0; ky*B < ny; ++ky) for (int kx = 0; kx*B < nx; ++kx) { const float d = f(P(kx*B+1.5f, ky*B+1.5f, kz*B+1.5f)); const bool away = std::fabs(d) > h*B*1.7f + thin;
+        for (int kz = 0; kz*B < nz; ++kz) { for (int ky = 0; ky*B < ny; ++ky) for (int kx = 0; kx*B < nx; ++kx) { const float d = f(P(kx*B+1.5f, ky*B+1.5f, kz*B+1.5f)); const bool away = std::fabs(d) > h*B*1.7f + std::max(thin, .002f);
             for (int z = kz*B; z < std::min(nz,kz*B+B); ++z) for (int y = ky*B; y < std::min(ny,ky*B+B); ++y) for (int x = kx*B; x < std::min(nx,kx*B+B); ++x) g[at(x,y,z)] = away ? d : f(P((float)x,(float)y,(float)z)); } }
+        if (thin <= 0) v = g; else {      // thin 0: tendons and thin muscles are only read, not rounded
         const int R = (int)std::ceil((thin + 1.2f*h)/h); struct Ball { int x, y, z; float r; }; std::vector<Ball> near; for (int z = -R; z <= R; ++z) for (int y = -R; y <= R; ++y) for (int x = -R; x <= R; ++x) { const float r = std::sqrt((float)(x*x+y*y+z*z))*h; if (r <= thin + 1.2f*h) near.push_back({x,y,z,r}); }
         // true distances round the surface: from every grid node to the places where the grid lines cross it
         const float band = (R+1)*h; auto measure = [&] { std::vector<float> d(g.size(), band); const int S[3][3] = {{1,0,0},{0,1,0},{0,0,1}};
@@ -135,7 +137,7 @@ struct Baked {
             for (const Ball& q : near) { const int X = x+q.x, Y = y+q.y, Z = z+q.z; if (X < 0 || Y < 0 || Z < 0 || X >= nx || Y >= ny || Z >= nz) continue; const float e = g[at(X,Y,Z)]; if (e <= -thin) o = std::min(o, q.r + e); } v[at(x,y,z)] = std::max(d, o); } }
         // and the other way round: slits narrower than that are closed
         g = v; measure(); v = g; for (int z = 0; z < nz; ++z) for (int y = 0; y < ny; ++y) for (int x = 0; x < nx; ++x) { const float d = g[at(x,y,z)]; if (d > thin || d < -3*h) continue; float o = -.5f*thin + std::min(d,0.f);
-            for (const Ball& q : near) { const int X = x+q.x, Y = y+q.y, Z = z+q.z; if (X < 0 || Y < 0 || Z < 0 || X >= nx || Y >= ny || Z >= nz) { o = 1; break; } const float e = g[at(X,Y,Z)]; if (e >= thin) o = std::max(o, e - q.r); } v[at(x,y,z)] = std::min(d, o); }
+            for (const Ball& q : near) { const int X = x+q.x, Y = y+q.y, Z = z+q.z; if (X < 0 || Y < 0 || Z < 0 || X >= nx || Y >= ny || Z >= nz) { o = 1; break; } const float e = g[at(X,Y,Z)]; if (e >= thin) o = std::max(o, e - q.r); } v[at(x,y,z)] = std::min(d, o); } }
         // crumbs
         std::vector<int> id(v.size(), 0); std::vector<std::vector<size_t>> lumps; std::vector<size_t> todo; size_t most = 0;
         for (size_t s = 0; s < v.size(); ++s) if (v[s] < 0 && !id[s]) { lumps.emplace_back(); auto& l = lumps.back(); const int n = (int)lumps.size(); id[s] = n; todo.assign(1, s);
@@ -197,6 +199,6 @@ struct Flesh {
         return [=](const Vec3& p) { const float ends = std::max(std::max(y0 - p.y, p.y - y1), p.z - front); float d = smax((*s->sleeve)(p) + under, ends, .022f); if (d > .02f) return d;
             for (const Meat& m : s->m) if (boxFar(p, m.lo, m.hi) < .003f) d = smax(d, .0004f - std::min(.05f, raw(m, p, .006f).d), .005f); return smax(d, .0004f - bone(*s, p), .005f); };
     }
-    // Thick bellies go through a grid, thin tendons keep the exact field.
-    std::vector<Baked::Job> jobs() const { static const std::set<std::string> thick = {"rectus_femoris","vastus_lateralis","vastus_medialis","vastus_intermedius","adductors","biceps_femoris","semimembranosus","gastrocnemius","soleus"}; std::vector<Baked::Job> o; for (size_t i = 0; i < a->m.size(); ++i) { const Meat& m = a->m[i]; auto s = a; o.push_back({m.name, m.layer, m.bone, [s,i](const Vec3& p) { return eval(*s, i, p); }, m.lo, m.hi, thick.count(m.name) ? .0015f : 0.f, .0015f}); } return o; }
+    // Thick bellies go through a grid, thin tendons too, but finer and unrounded.
+    std::vector<Baked::Job> jobs() const { static const std::set<std::string> thick = {"rectus_femoris","vastus_lateralis","vastus_medialis","vastus_intermedius","adductors","biceps_femoris","semimembranosus","gastrocnemius","soleus"}; std::vector<Baked::Job> o; for (size_t i = 0; i < a->m.size(); ++i) { const Meat& m = a->m[i]; auto s = a; o.push_back({m.name, m.layer, m.bone, [s,i](const Vec3& p) { return eval(*s, i, p); }, m.lo, m.hi, thick.count(m.name) ? .0015f : .0011f, thick.count(m.name) ? .0015f : 0.f}); } return o; }
 };

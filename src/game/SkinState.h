@@ -14,8 +14,10 @@
 // =============================================================================
 #pragma once
 #include <cstdint>
+#include "../anim/MuscleWork.h"
 #include "../anim/SoftFlesh.h"
 #include "../core/Math.h"
+#include "Physique.h"
 
 namespace pm {
 
@@ -38,7 +40,7 @@ struct SkinDrive {
 // Sixteen bytes for the shader, all 0 .. 255. All zero (`on` is the last one): the skin as it was painted.
 struct SkinLook {
     uint8_t blush = 0, pallor = 0, blue = 0, goose = 0;
-    uint8_t sweat = 0, run = 0, veinArm = 0, veinNeck = 0;
+    uint8_t sweat = 0, run = 0, vein = 0, spare = 0;
     uint8_t tan[kSkinRegions] = {};
     uint8_t face = 0;                     // the part of the blush that only the face has
     uint8_t seed = 0, on = 0;
@@ -63,6 +65,8 @@ public:
     float run() const { return m_run; }
     float veins() const { return m_vein; }
     float tan(int region) const { return m_tan[region]; }
+    bool  tanKnown() const { return m_tanKnown; }                  // a saved tan was put in
+    void setTan(const float share[kSkinRegions]);        // from a saved game; init() after it keeps it
 
     // For pictures and the test: "sweat=1,blush=.6,tan=.9" holds these values. Names as above, and
     // calm, spent, cold, afraid. False: a word it does not know.
@@ -70,9 +74,10 @@ public:
 
 private:
     void publish();
-    float m_blush = 0, m_face = 0, m_pallor = 0, m_blue = 0, m_goose = 0, m_sweat = 0, m_run = 0, m_vein = 0;
+    float m_blush = 0, m_face = 0, m_pallor = 0, m_blue = 0, m_goose = 0, m_sweat = 0, m_run = 0, m_vein = 0, m_heat = 0;    // heat: what work has left in the blood
     float m_tan[kSkinRegions] = { kPaintedTan, kPaintedTan, .15f, .05f, .10f };
     float m_held[9] = {}; uint32_t m_holds = 0;
+    bool m_tanKnown = false;
     uint8_t m_seed = 0;
     SkinLook m_look;
 };
@@ -82,21 +87,33 @@ SkinDrive skinInAir(float airC, float effort, float fear);
 // What an outfit leaves bare, by the names in WardrobeItems.h ("tee_crew", "shorts_chino").
 void skinCover(const char* top, bool outer, const char* legs, float cover[kSkinRegions]);
 
-// A shape for somebody who only has a share of fat (bodyFatShare in Physique.h): ordinary muscle.
-FigureShape shapeFromFat(float fatShare, float female);
+// The figure of somebody of whom only the measures are known (Fitness.h: fat and muscle in kilograms, then the shape).
+// Whoever has a FitBody of their own gives shapeOf(it) instead.
+FigureShape shapeOfBody(const Physique& p, float female);
 
-// Flesh and skin of one person together: what the drawing code keeps beside the bones.
+// Flesh, muscles and skin of one person together: what the drawing code keeps beside the bones.
 struct LivingBody {
     SoftFlesh flesh;
+    MuscleWork work;
+    MuscleLoad load;                      // what the hands hold and the seat carries: set it before move()
     SkinState skin;
     FigureShape shape;
-    FleshBody hang;
+    float female = 0, hold = .3f;         // hold: how firmly the clothes keep him
     bool born = false;
-    void be(const FigureShape& s, float female, float hold, uint32_t seed) {
-        shape = s; hang = fleshBody(s, female, hold);
+    void be(const FigureShape& s, float sex, float clothes, uint32_t seed) {
+        shape = s; female = sex; hold = clothes;
         if (!born) skin.init(seed);
         born = true;
     }
+    void move(const Mat4* bones, int count, float dt) {
+        work.update(shape, bones, count, dt, load);
+        flesh.update(fleshBody(shape, female, hold, work.zones()), bones, count, dt, load.water);
+    }
+    // The skin for the shader, faded out over the last metres before `rest`.
+    SkinLook seen(float metres) const {
+        SkinLook l = skin.look(); l.on = (uint8_t)(255.0f * (1.0f - smoothstep01((metres - 14.0f) / 4.0f))); return l;
+    }
+    void rest() { flesh.reset(); work.reset(); }          // too far away to be seen
 };
 
 } // namespace pm

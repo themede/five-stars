@@ -1,7 +1,7 @@
 // skin_grid.inl - a field kept in a box of samples, and the three things fat
 // needs from it: true distances, filled hollows, softened edges. Part of skin.h.
 struct Grid {
-    Vec3 lo; float h = 0; int nx = 0, ny = 0, nz = 0; std::vector<float> d;
+    Vec3 lo; float h = 0; int nx = 0, ny = 0, nz = 0; int middle = 0; std::vector<float> d;      // middle: the column of samples that lies on x = 0, if the grid begins just beyond it; 0: none
     void size(const Vec3& a, const Vec3& b, float step) { lo = a; h = step; nx = (int)std::ceil((b.x-a.x)/h)+1; ny = (int)std::ceil((b.y-a.y)/h)+1; nz = (int)std::ceil((b.z-a.z)/h)+1; d.assign((size_t)nx*ny*nz, 1.f); }
     size_t id(int x, int y, int z) const { return ((size_t)z*ny + y)*nx + x; }
     Vec3 p(int x, int y, int z) const { return lo + Vec3(x*h, y*h, z*h); }
@@ -18,12 +18,15 @@ struct Item { Field f; Vec3 lo, hi; };                   // a form in the space 
 
 // Union of the items. Bricks no item comes near stay "far outside".
 inline void fill(Grid& g, const std::vector<Item>& items, float k) {
-    const int B = 8, bz = (g.nz+B-1)/B, by = (g.ny+B-1)/B, bx = (g.nx+B-1)/B; const float far_ = g.h*B;
+    const int B = g.h > .003f ? 4 : 8, bz = (g.nz+B-1)/B, by = (g.ny+B-1)/B, bx = (g.nx+B-1)/B; const float far_ = g.h*8, half = .5f*std::sqrt(3.f)*g.h*(B-1);
     forge::parallelFor(bz*by, [&](int job) {
         const int Z = job/by*B, Y = job%by*B; std::vector<const Item*> near_;
         for (int X = 0; X < bx*B; X += B) {
             const Vec3 a = g.p(X,Y,Z), b = a + Vec3(1,1,1)*(g.h*(B-1)); near_.clear();
             for (const Item& i : items) if (length(maxV(maxV(i.lo-b, a-i.hi), Vec3(0,0,0))) < 2*g.h + k) near_.push_back(&i);
+            // what lies much farther from the middle of the brick than the nearest form cannot be felt in it; half as much again, for the forms are not true distances
+            if (near_.size() > 2) { const Vec3 m = (a+b)*.5f; float D = 1e9f; std::vector<float> v(near_.size()); for (size_t i = 0; i < near_.size(); ++i) { const Item& q = *near_[i]; const float o = length(maxV(maxV(q.lo-m, m-q.hi), Vec3(0,0,0))); v[i] = std::max(o, q.f(m)); if (v[i] != v[i]) v[i] = -1; D = std::min(D, v[i]); } size_t n = 0; for (size_t i = 0; i < near_.size(); ++i) if (v[i] <= D + 3*half + 2*k) near_[n++] = near_[i]; near_.resize(n);
+                if (D < -1.8f*half - k) { for (int z = Z; z < std::min(Z+B, g.nz); ++z) for (int y = Y; y < std::min(Y+B, g.ny); ++y) for (int x = X; x < std::min(X+B, g.nx); ++x) g.d[g.id(x,y,z)] = D; continue; } }
             for (int z = Z; z < std::min(Z+B, g.nz); ++z) for (int y = Y; y < std::min(Y+B, g.ny); ++y) for (int x = X; x < std::min(X+B, g.nx); ++x) {
                 const Vec3 p = g.p(x,y,z); float d = far_;
                 for (const Item* i : near_) { const float o = length(maxV(maxV(i->lo-p, p-i->hi), Vec3(0,0,0))); if (o > d + k || o > far_) continue; const float v = i->f(p); if (v == v) d = smin(d, v, k); }
@@ -82,12 +85,12 @@ inline void closeUp(Grid& g, const std::function<float(const Vec3&)>& c, const s
 }
 // One, two, one along every axis, `times` over: a blur of .7 cells times the root of `times`.
 inline void soften(Grid& g, int times) {
-    const int nx = g.nx, ny = g.ny, nz = g.nz; const size_t sz = (size_t)nx*ny;
+    const int nx = g.nx, ny = g.ny, nz = g.nz, mid = g.middle; const size_t sz = (size_t)nx*ny;
     auto line = [times,nx](float* q, size_t step, int n) {              // rows of nx samples, blurred along `step`
         std::vector<float> was(nx), now(nx);
         for (int t = 0; t < times; ++t) { std::copy(q, q+nx, was.begin()); for (int k = 1; k+1 < n; ++k) { float* r = q + k*step, *up = r + step; for (int x = 0; x < nx; ++x) { now[x] = r[x]; r[x] = .25f*was[x] + .5f*r[x] + .25f*up[x]; } was.swap(now); } } };
     forge::parallelFor(nz, [&](int z) { float* q = &g.d[z*sz];
-        for (int y = 0; y < ny; ++y) for (int t = 0; t < times; ++t) { float* r = q + y*nx; float was = r[0]; for (int x = 1; x+1 < nx; ++x) { const float now = r[x]; r[x] = .25f*was + .5f*now + .25f*r[x+1]; was = now; } }
+        for (int y = 0; y < ny; ++y) for (int t = 0; t < times; ++t) { float* r = q + y*nx; float was = r[0]; for (int x = 1; x+1 < nx; ++x) { const float now = r[x]; r[x] = .25f*was + .5f*now + .25f*r[x+1]; was = now; } for (int k = 1; k <= mid; ++k) r[mid-k] = r[mid+k]; }      // the other half is the mirror image: no crease down the middle
         line(q, nx, ny); });
     forge::parallelFor(ny, [&](int y) { line(&g.d[(size_t)y*nx], sz, nz); });
 }
