@@ -82,13 +82,19 @@ Measured with a tape that reads up to .5 cm too much. Skin over a dry bodybuilde
 `tools\anatomy\test.bat arm` with the real leg and trunk: figures 0 to 7, slack and tense, 30 and 75 years, seeds 1 to 6, both sexes: **88 of 88 green**
 (after the last change), and at the edges: 90 years, figure 7, tense figure 4. `carpal_4` was only the sketch of the femur; fingers in the thigh are allowed in the pose of the rig.
 
-The shape of the older pictures in `proof/arm/` (`bones`, `muscles`, `shoulder_hand`, `tense_age`) is from before the two rounds: bones and muscles
-without the pads. `review_before` and `review_after` show the finished skin.
+The shape of the older pictures in `proof/arm/` (`bones`, `muscles`, `tense_age`) is from before the two rounds: bones and muscles
+without the pads. `review_before` and `review_after` show the finished skin (man, woman, figures 4 and 7).
+`bends`: upper two rows with the bones of the game, lower two with the helper bones.
+
+**Bad input.** 22 cases outside the range (variation +-2.5 and 50, muscle and fat -3 and 9, age 5 and 300, tense -4 and 9, both sexes):
+no value that is not a number, no empty part, longest box .39 m, 236 to 238 parts. Not a number as input was not tried.
 
 **Time.** Building the parts takes no time; asking their fields does. A tube now asks its nearest piece first and leaves out the pieces
 that cannot be nearer, a shape leaves out bones too far to cut it. The vertices are the same (checksum over all meshes of one arm).
 Meshing one arm took 5.5 s of processor time before and takes 4.4 to 4.9 s now, with six more parts (179 against 198 thousand vertices): a small gain.
 The clock time of a whole build was not compared, the computer was full (33 to 43 s for one arm).
+These numbers are from before the rounds. After them one arm took 87 s by the clock on a computer still fuller, which says nothing about the code;
+processor time, vertices and memory were not measured again. The game does not draw these parts, only the skin over them.
 
 ## Rounds of review (25 December)
 
@@ -114,7 +120,15 @@ Published sizes: ANSUR II as quoted by secondary sources, not looked up in the r
 | 5 | the very stout have the hand of the thin; the bodybuilder has everybody's hand | fat on fingers 1.7 mm a unit, tendons buried 2.7 mm a unit; balls of the hand grow with training |
 | 5 | round patches on chest and back of figures 5 and 7, hooked hole at the rear armpit | **not the arm**: they stay without the arm's fat, triceps, latissimus and teres. `bothPoses` of the skin |
 | 6 | twelve people, one hand a sex | thick knuckles with thin bones of the finger or the other way (`gnarl`: `boneThick` against `hands`), balls of the hand by `calf`. Lengths stay: they are the game's |
+| 5 | gutters between the rays on a plump back of the hand | one cushion there from fat .55 on |
 | 7 | 75 looks like a leaner 20 | muscle 13% thinner in width (a quarter of the section), tendons stand out more, end joints 27% thicker, soft back of the arm hangs lower |
+| 8 | elbow and wrist change in a step; fist with a hollow | wider zones of the helper bones; closed angles for `Hands.cpp`, a small hole stays when seen from the thumb |
+| 8 | the skin folds through itself in front of the armpit, arm forward | **open**, for the skin or a stored correction |
+| 9 | nothing: 0 of 22 cases bad | |
+
+The user stopped the rounds at four, so 5 to 9 are finished as begun and round 10 was not held.
+After the last merge of the skin the rear armpit of the man is smooth and the round patches of figure 7 are gone;
+puckers stay at the woman's armpit and a slit at the rear armpit of figure 7.
 
 Sizes on the skin, millimetres, breadth x depth (scratch copy of the skin's recipe for the hand):
 
@@ -141,10 +155,24 @@ computed from the pose, nothing stored:
 `armbend::shoulder(u, in)` the share of the arm in a point of the shoulder; there the four shares are v^3, 3uv^2, 3u^2v, u^3, and
 v^3 goes to the bones of the trunk as the skin has them. More than four bones in a point: the four largest, made up to 1.
 
+Slot in the palette: `kArmHelperFirst + side*5 + helper` (`src/anim/Hands.h`; 92 to 101, left first, the order of the enum).
+112 matrices are the ceiling of one constant buffer range, so there will be no further helpers.
+Where a rig bone is asked for (damage, attachments: `rigBone()`), a helper stands for:
+
+| Helper | Rig bone | Left | Right | Why |
+| --- | --- | --- | --- | --- |
+| `kShoulder` | chest | 4 | 4 | a third of the way only: armpit and edge of the chest |
+| `kDeltoid` | upper arm | 9 | 14 | two thirds: the cap of the shoulder |
+| `kElbow` | forearm | 10 | 15 | same pivot as the forearm |
+| `kTurn` | forearm | 10 | 15 | lower half of the forearm, turns but does not bend |
+| `kWrist` | hand | 11 | 16 | same pivot as the hand, all of its turn |
+
+In code: `const int of[5] = { 4, 9 + 5*side, 10 + 5*side, 10 + 5*side, 11 + 5*side };` Not compiled or tried by us.
+
 Seen on a man, a woman and figure 7 (scratch viewer, not the game): arm at 88 and 170 degrees to the side, 165 forward, elbow at 90 and 145,
 wrist +-60, forearm turned +-85, fist, grip.
 
-What it needs: **skin** weights from these functions; **game** ten more matrices: `MAX_BONES` is 96 (`shaders/common.hlsli`, `kMaxBones`), seven are free.
+What it needs: **skin** weights from these functions; **game** ten matrices: room for them is there (112, commit 722709e), nobody fills them yet.
 What is left for a stored correction: the fold in front of the armpit with the arm forward, 88 degrees and more (the skin folds through itself there, longest on the heavy; today's two bones do it too),
 the crease in the elbow past 130 degrees.
 The game's fist (`Hands.cpp`) is open: 76 to 82 / 98 / 62 degrees leave a hollow. Closed: 94 + finger / 112 / 84, thumb 34, 38, 72, spread -26: the thumb lies over the fingers.
@@ -170,9 +198,9 @@ Checked by `forge_test_anatomy_bend` (a second): shares make up one and do not j
 
 ## Left
 
-* Seen on the skin, not in the arm's files: puckers and a hooked hole in the armpit, round patches beside it on the very heavy, no relief of the nails.
+* Seen on the skin, not in the arm's files: puckers in the woman's armpit, a slit at the rear armpit of figure 7, a sharp edge of the web under the raised arm of the stout, no relief of the nails.
   Until the helper bones are in the game: a stem at the raised shoulder, pinched wrist and elbow, and an open fist. List: `anat-arm-skin-faults.md` in the shared notes.
-* Not looked at from 15 m.
+* Not looked at in the game from 15 m, only as whole bodies 280 pixels high: the arms read well there.
 * Palm 5 mm narrower than published (knuckles are the game's joints); little change of the deltoid shows through the skin.
 * Thicker rims where muscles meet bones, to get rid of the last flipped edges.
 * A woman's forearm has no carrying angle (12 to 15 degrees; a man 7 to 10): the rig puts elbow and wrist on one line.

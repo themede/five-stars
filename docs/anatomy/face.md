@@ -1,7 +1,7 @@
 # The soft parts of the face
 
 Session anat-face, 25 December 2026. Files: `forge/lib/anatomy/face.h`, `face_eye.inl`, `face_nose.inl`,
-`face_mouth.inl`, `face_ear.inl`, `face_skin.inl` (soft layer between them), `face_move.inl` (blink, jaw, lips); the viewer `tools/anatomy/face_look.bat`. Everything is drawn from our own curves
+`face_mouth.inl`, `face_ear.inl`, `face_skin.inl` (soft layer between them), `face_move.inl` (blink, jaw, lips), `face_pose.inl` (moods), `face_people.inl` (descent); the viewer `tools/anatomy/face_look.bat`. Everything is drawn from our own curves
 and numbers; no ready-made head was read or measured.
 
 ## What is built
@@ -51,24 +51,27 @@ grown over the eyes cuts a deep hole instead of laying a lid on the ball. A head
 | `lip_slit` | 10, midline to corner | line between the lips |
 | `lip_border_upper`, `lip_border_lower` | 10, same order | border of the red |
 
-## Blink, open mouth, smile: what there is and what is needed
+## The face that moves
 
-The game can already do all three: `moveFace` in `shaders/common.hlsli`, driven by `FaceMotion.h`. It reads three numbers per
-vertex, and those were baked into the old portrait heads. The new head has none yet.
+`face::Mover m(b)`, built after `skull::muscles` and `soft`. `m.posed(p, pose, kind, normal)` says where a point goes; `m.shape(points, pose)`
+gives the ways as a list for storing. The numbering of points never changes, so one mesh carries every shape.
+`Pose` is the game's `pm::FacePose` plus `stretch`, `flare`, `chin`. `face::mood(name)`: rest, blink, down, up, aside, open, wide, oh, smile,
+laugh, anger, fear, pain, effort, surprise, sad.
 
-* **Blink: numbers ready.** `moveOf(b, p).toShut` is the way from the open place to the shut one (`upper` says which lid). The
-  shader mixes directions and distances from the ball's middle and lifts the lid over the cornea. `face_look -moves`
-  walks every lid vertex along that way: edges meet, nothing enters the ball (Checks).
-* **Jaw: numbers ready.** `.jaw` is 0 for the upper lip, 1 for the lower and the chin, .45 at the corner, wide in the cheek. `teeth_lower`,
-  `gum_lower` and `tongue` take 1, the upper ones 0. `.inside` marks what lies behind the lips.
-* **Smile, lips off the teeth: `.lip` ready**; corner and cheek are moved by the shader's own formula, by place.
-* **Needed from the mesh (anat-skin):** loops round lids and lips, two rows of vertices along the slit, and a bag behind the
-  lips back to the last molars. The cut in the field is only .1 mm wide and 20 mm deep: a grid cannot see it, and an opened
-  mouth would show a hole. Write `moveOf` before `uneven()` moves the vertices.
-* **Needed from the shader (lead):** `portraitLocal`, `faceBall`, the height of the slit (-62), the pivot of the jaw and the places of
-  corner, cheek and brow are constants of the two old heads. They have to come per person from the marks `eye`, `stomion`,
-  `cheilion`, `jaw_condyle`. The jaw turns about `jaw_condyle`.
-* **Not done:** no open mouth or smile has been looked at in a picture; that needs the mesh above. A shut eye can be seen: `eyeOpen=0`.
+* Kinds: Skin, Skull, Jaw, Tongue, Ball, Wet (lining of the mouth and the lids).
+* Skin follows the `pull_*` marks of the skull's muscles; lids slide on the ball and follow the gaze; lips and lining stay out of the teeth.
+* The jaw opens .30 rad at 1 and glides 5 mm forward. `skull::Mover` has its own, finer jaw: joining the two is not done.
+* **Pass the normal of the resting skin**: at the slit it alone tells upper from lower lip. Move before `uneven()`.
+* The game mesh has no teeth and tongue yet; the viewer adds the parts `teeth_*`, `gum_*`, `tongue`.
+* Lead: `moveFace` in `shaders/common.hlsli` still has the constants of the two old heads (`portraitLocal`, `faceBall`, slit, pivot).
+* No review and no test of its own yet; looked at in pictures only (`moods.jpg`). The old check `-moves` covers blink and jaw shares.
+
+## Descent
+
+`face::descend(who.v, Descent::African)` before the body is built shifts existing `Variation` numbers; the person's own numbers stay on top.
+Seven values, `Any` changes nothing. Directions (nose width and bridge, lips, fold of the lid, cheek width, bite) are textbook
+knowledge from memory, the amounts are ours and unchecked. A high `lidFold` with a low `noseBridge` draws skin over the inner corner of the eye.
+Some young people get bags under the eyes, from a mixture of their other numbers. Crooked noses come from `noseBend` through `uneven()`.
 
 ## Landmarks added (skin points, owner: face)
 
@@ -133,11 +136,12 @@ It runs on the processor, a few seconds a sheet. `-seed N` and `-figure 1..7` pi
 number of `Variation` can be set by name. The head there is a stand-in made of our own sections, stretched by the same
 `Variation`, only for looking. `-real` puts the face on the skull and muscles of the region instead; `-mesh` meshes
 every part and counts faults; `-skin` puts it on the whole skin with fat and folds, `-sizes` prints depths and
-measures, `-moves` tries blink and jaw; `-uneven` shows the face after `uneven()`; `-lids` measures the gap between lids and ball.
+measures, `-moves` tries blink and jaw; `-pose name,name|all [-close] [-fresh]` draws the game mesh in a mood (`-fresh` after any change of shape); `-descent 1..6`; `-uneven` shows the face after `uneven()`; `-lids` measures the gap between lids and ball.
 
 Proof, `proof/face/`: `before_after` (same cameras, man and woman, middle age and 75; the "before" side has no age folds,
 the viewer did not draw them then), `people_seeds` (seeds 1 to 12 at 20 and 75, figures 1 and 7; made just before the last touch to the tragus),
-`eye` (man, shut, woman, man of 75), `nose_mouth_ear`, `parts_teeth`, `body_mesh` (what `forge look anatomy_skin --set real=1` shows).
+`eye` (man, shut, woman, man of 75), `parts_teeth`; those four are from round 2.
+`rounds_3_4` (game mesh, before and after) and `moods` (moods, faces of different descent) show the last state.
 
 ## Checks
 
@@ -153,7 +157,7 @@ the viewer did not draw them then), `people_seeds` (seeds 1 to 12 at 20 and 75, 
   when last run, before the variation went in; not run since.
 * **Not tested**: face motion in the game; `forge look anatomy` after these rounds.
 
-## Two rounds of review
+## Four rounds of review
 
 Each round was looked at by a fresh reviewer on the varying skull with fat (`-skin`).
 
@@ -167,8 +171,14 @@ Each round was looked at by a fresh reviewer on the varying skull with fat (`-sk
 | 2 | pit at the inner corner, pink wedge at the outer one, double fold, sausage bag | filled, narrowed, fold varies along the lid, bag fades outwards |
 | 2 | woman: a man's distance from nose to mouth; old lips too full; extremes collide | mouth 1.7 mm higher, fuller upper red, shorter nose; lips thin with age; limits |
 | after | small holes before the ear canal and by the lobe | tragus solid behind, foot of the ear lower |
+| 3 borders | band of fat hung over the upper lid, eye in a trench: the head's fat bridged the sockets, 10 mm too thick at the root of the nose | `Soft::room` limits how far the head may come forward round the eye; anat-skin also closes less there |
+| 3 | stout lips drowned; no furrow behind the wing; inner corner an open wedge | `roomMouth`; furrow 1.1 mm; larger caruncle |
+| 4 woman | cheekbone a shelf over a hollow | 2.7 mm under it (man 1.5), one round form |
+| 4 | lower face as wide as a man's, broad flat chin | drawn in up to 2.6 mm a side between jaw angle and chin; narrower chin |
+| 4 | brow one straight bar | glabella 1.3 mm flatter, softer upper edge of the socket |
 
-Still bad, in the face itself: the woman's nose is long and her face stays strong; a very wide old nose (seed 3) is boxy; a line of
+Still bad, in the face itself: seen from three quarters a dark red gap stays between ball and inner corner; the brow of a woman is
+still rather straight; her nose bridge is a sharp ridge; a very wide old nose (seed 3) is boxy; a line of
 light runs round the wing in profile; fine ticks at the corners of the mouth; specks behind the bowl of the ear.
 
 ## Wiring
@@ -183,10 +193,8 @@ light runs round the wing in profile; fine ticks at the corners of the mouth; sp
    `Layer::Skin`, `Eye`, `Cartilage` and `Tooth` need `h = .0007f`. Tried and put back on 25 December, before the teeth
    were freed from their gum core: open edges 308 to 0, flipped edges 3236 to 1551, but still FAIL and the run went from
    3 s to 70 s. Not tried again after the last changes.
-4. **The body mesh loses much of the face** (`body_mesh.jpg`; it did so before these rounds too). `skin_cage.inl`: the ear is crumpled
-   (`ear()` lays six rings with `kNear`), the rim of the nostril is torn (`nostril()`, four points). Skin maps: the red spreads far
-   beyond the lips, up to the nose; `formOf(b)->mouth.red(p)` gives the true border.
-5. The game mesh needs its own loops round lids, lips and nostrils; the slit and the lid edge are finer than any grid.
+4. (done by anat-skin: loops round ear, nostril, lips, a pocket for the mouth) Skin maps: `formOf(b)->mouth.red(p)` gives the true border of the red.
+5. `skin_fat.inl`, `headHollow`: keep the small radius at the socket and the root of the nose. A larger one brings the band over the lid back until `room` cuts it.
 6. Eyeballs after `uneven()`: the shift makes a ball up to .14 mm out of round in seeds 1 to 6 (.30 at 2.5 sd). An eye that
    turns has to stay a true ball: move it whole by `uneven(b, eye)`. Lids then touch it by up to .05 mm in seed 3 (.20 at
    2.5 sd). Taking the whole eye region, lids too, by one shift near the ball would remove both.
@@ -194,8 +202,7 @@ light runs round the wing in profile; fine ticks at the corners of the mouth; sp
    closed mesh. `project` leaves up to 40 points of a lid mesh more than .05 mm off the surface at sharp edges.
 8. `skin_fat.inl`, `hollow()` and `onFace()`: lumpy cheeks, ledges on the temple, bands from eye to ear; few jowls at 75; a seam down the
    midline of forehead and chin, because the slope of the head field is not zero at x = 0.
-9. Skull and neck: woman's jaw is heavy and square, crown and forehead flat, nape a vertical slab, neck thick. These, more than the
-   features, still make her look like a man.
+9. Neck of the athletic woman (figure 4): nearly as wide as the jaw, two sharp cords in front, a dark patch at the angle of the jaw.
 10. Eye muscles are built at the old place of the eye, 2.4 to 2.9 mm further forward.
 11. Skull: the nasal bones should follow `noseBridge`, or a high bridge is all skin.
 
@@ -209,6 +216,6 @@ light runs round the wing in profile; fine ticks at the corners of the mouth; sp
 
 ## Left
 
-* Brows, lashes, wrinkles, an open mouth, a smile (muscles pull, PLAN.md section 7).
+* Brows, lashes, wrinkles. Rounds 5 to 10 (all figures, seeds, ages, movement, cost) were called off by the user.
 * A long, sinking nose (noseTip -2, old) looks a little like a bar from the side; very thin lips leave a hairline gap.
 * Wings of a very wide nose (noseWidth 1.3) look a little like a bar from the front.

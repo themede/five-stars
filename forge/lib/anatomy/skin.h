@@ -26,6 +26,7 @@ namespace anat { namespace skin {
 #include "skin_unwrap.inl"
 #include "skin_mix.inl"
 #include "skin_bend.inl"
+#include "skin_cost.inl"
 // The skin as one field in the bind pose, for looking at a region with the lead's
 // viewer. Arm and trunk lie inside each other there, as they do in the game's mesh.
 inline Field surface(const Body& b) {

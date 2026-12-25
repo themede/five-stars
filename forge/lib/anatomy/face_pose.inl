@@ -62,7 +62,7 @@ struct Mover {
     Vec3 lining(const Vec3& p, float sgn) const {
         const Mouth& M = f->mouth; const float x = std::min(p.x, M.ch.x), back = M.sagZ(x) - p.z, y = p.y - M.slitY(x); if (back < .6f*mm || p.x > M.ch.x + .8f*mm || std::fabs(y) > 12*mm || std::fabs(y) > .3f*mm + 1.6f*back) return p;
         const float v = clampf(sgn*std::fabs(y)/(9*mm), -1, 1), deep = back/mm; const float d1 = deep < 6 ? deep*.72f : deep < 12 ? lerpf(4.3f, 6.0f, (deep-6)/6) : lerpf(6.0f, 54.f, saturate((deep-12)/21)) + std::max(0.f, deep-33)*.6f;
-        const float grow = step01(2, 11, deep), tall = lerpf(1.f, sgn > 0 ? gumUp/(9*mm) : gumLow/(9*mm), grow), across = lerpf(1.f, 34*mm/M.ch.x, step01(6, 24, deep));
+        const float grow = step01(2, 11, deep), tall = lerpf(1.f, sgn > 0 ? gumUp/(9*mm) : gumLow/(9*mm), grow), across = lerpf(1.f, 33*mm/M.ch.x, step01(14, 27, deep));      // widens only behind the corner, where the cheek is thick
         return Vec3(p.x*across, M.slitY(x) + y*tall, M.sagZ(x)*0 + (M.sagZ(x) - d1*mm) - .6f*mm*grow*std::fabs(v)*5*step01(12,6,deep)); }
     // Out of the teeth and gums, wherever the jaw has taken them.
     Vec3 keepOff(Vec3 q, const Pose& e, float gap) const {

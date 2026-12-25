@@ -19,15 +19,15 @@ Its own cost was not separated from the rest.
 
 ## Soft flesh
 
-Eleven zones: belly, two each of breast, buttock, thigh, upper arm, cheek. Each is a mass on a damped spring, hung on one
+Eleven zones that grow with the body (thick limbs move whole, a stout belly over its whole width): belly, two each of breast, buttock, thigh, upper arm, cheek. Each is a mass on a damped spring, hung on one
 bone and driven only by how that point moves in the world, so steps, landings, falls and blows need no code of their own.
 
-* **How much.** From `FigureShape` (fat, muscle group), sex, how firmly clothes hold (`hold`) and optionally `tense` per
+* **How much.** From `FigureShape` (fat, muscle group), sex, age, how firmly clothes hold (`hold`) and optionally `tense` per
   muscle group. 3 Hz is a heavy belly, 9 Hz a muscle. The `Kind` table in `SoftFlesh.cpp` holds the numbers. `ride` there
   (belly and breast 1, buttock .9, thigh .55, arm .40, cheek .14) is there because limbs and head are thrown about harder
   than the trunk: without it arms and cheeks sat at their limit during a run.
 * **Steady.** The step is the exact solution of the spring, not an integration. A jump of more than 18 m/s in one frame, a
-  frame longer than .25 s or the first frame resets it. Travel is softly limited (belly 34 mm); the packed range is 48 mm.
+  frame longer than .25 s or the first frame resets it. Travel is softly limited (belly 34 mm, breast 39 mm); the packed range is 48 mm.
 * **One place for every pass.** `skin()` in `common.hlsli` applies it, so scene, prepass, shadow, cloth and ray tracing
   agree and clothes move with the skin. Zones are found from the bind position; no new vertex data.
 
@@ -38,7 +38,9 @@ bone and driven only by how that point moves in the world, so steps, landings, f
 | tense against slack muscle | .17 |
 | still after | 2.6 s |
 | 200 000 wild uneven frames | always a number, never past .97 of the limit |
-| worst stretch of the surface (1 is a fold) | .73 |
+| a woman's breast in a run, T-shirt and bra | 15 mm each way |
+| a strongman's belly against an untrained stout one | .40 |
+| worst stretch of the surface (1 is a fold), flesh alone / with muscles | .84 / .93 |
 | landing recorded in the game, stout belly | 25 mm down, 19 mm back, almost still in .5 s |
 
 ## Living skin
@@ -54,6 +56,11 @@ Hits are not an input: nobody flashes red.
 | goosebumps, in the normal only | cold skin, fear |
 | tan, five regions, paler under clothes, saved with the game | sun, shade, `skinCover(outfit)`; browns in weeks, fades in weeks |
 | veins on the arms | little fat (`FigureShape`) first, then trained arms, work and heat |
+| mottled violet net, cold hands | cold; more on the legs of a woman |
+
+Everybody has a nature of their own (`setNature(seed, age, female)`): how easily they blush, sweat and show veins. At 75 less blush and sweat, more
+veins, softer flesh. A woman sweats less at the most. A heavy body sweats more, a trained one sooner. The tan ends in a ring round the neck.
+In shaders use whole-number hashes (`lvHash`): `frac(sin())` differs between cells and draws boxes.
 
 The maps were painted with a tan of .35 (`kPaintedTan`), so at that value the shader changes nothing. Colour is absorbed
 (`exp(-soak)`), not painted over, and scaled by how light the skin is, so that dark skin should not turn grey or pink.
@@ -67,7 +74,7 @@ a pixel, runs that follow the slope of the surface and never go uphill. Skin get
 Twenty bellies (`BellyPlace`), each with a pull of 0 .. 1 found from the pose: the moment that weight, load and acceleration put on
 the joint, over what such a person can hold. `m_open` and `m_bend` add what throws a limb (Hill), the shank's own inertia drives the
 thigh in the air. Thickness follows the pull along a saturating curve, tense muscles also tremble less as flesh. Strength and size of
-the swelling come from `FigureShape`; body mass and height scale the legs.
+the swelling come from `FigureShape` and sex (`kHers`: a woman has .63 to .88 of his strength by group, and more fat over it); body mass and height scale the legs.
 
 | Measured in `muscle_work` | |
 |---|---|
@@ -119,6 +126,8 @@ Windows logged no crash, and it did not happen again in the ten or more runs aft
 
     -figure 0..7          the player's flesh hangs like that Figure's (the mesh does not change)
     -living spent         or cold, afraid, calm, or blush=1,sweat=.5,veins=1,tan=.8 : holds the skin so
+    -skinwho N            whose nature (seed)
+    -skinage N            age for skin and flesh alone
     -noliving             both off for everybody
 
 ## Wiring
@@ -138,7 +147,7 @@ Still open for whoever joins the branches:
 * **Passers-by** have no `BodyHeat`: `skinInAir()` guesses from air, effort and `fleeTimer`.
 * `shame` has no source yet. No sliders were added to `DevPanel`.
 
-## Two rounds of review (25 December)
+## Rounds of review (25 December)
 
 Each round: frames of the game, a reviewer who knew nothing of this file, corrections from the most visible down, tests.
 
@@ -153,12 +162,17 @@ square patches; white dashes at the edge of an arm; fear turned skin to marble a
 counted as hanging, swimming did not use the back; runs on legs were hair thin; thighs worked twice too hard in a step; flesh of somebody
 who lies sank into the ground; goosebumps on palms; undefined `smoothstep` order; one broken number stayed in the skin for good.
 
+**Round 3, borders.** Tan ended level across the shoulders, a line across the neck when flushed, runs cut at borders, boxes in the noise, chalky cold skin.
+**Round 4, the woman.** Muscle and skin rules did not know her sex. **Round 5, figures.** Zones did not grow with the body, the strongman was softer than
+a stout man, sweat did not know weight. A round about different people was begun and stopped; it has no result.
+
 **Still bad or not there**
 
-* A breast moves about 9 mm in a run. Without a bra published figures are several times that; a bra is assumed for everyone.
 * Flesh that lies is only held back, it is not pressed flat.
-* Tan borders are straight, by region and not by the garment.
-* Seen in frames of the final code: man, woman, figures 1, 2, 4 and 7, age 75, seeds 3 and 5, 15 m, dark skin, rain, fear, cold, night,
+* The crowd: `main.cpp` gives a passer-by the number of the slot as seed, and a slot that gets a new person keeps the old shape (`if (!l.born)`).
+  Take the seed of the person and call `be()` again when it changes.
+* The cost above was measured before rounds 3 to 5. Never looked at in frames: the mesh of the strongman, ages 20 and 45, and a jump after the zones began to grow except for figure 7.
+* Seen in frames after round 2: man, woman, figures 1, 2, 4 and 7, age 75, seeds 3 and 5, 15 m, dark skin, rain, fear, cold, night,
   a blow, a landing of the very stout man, a driver. Hanging and the squat were last seen in round 1.
 * Never seen in a frame: swimming, stepping on a bench, flesh of somebody who lies, runs on bare legs near by, other players in a
   joined game. Those rest on the code and, for swimming and lying, on tests.
