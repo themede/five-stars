@@ -165,6 +165,61 @@ For a smile: pull `pull_zygomaticus_major_to` towards `_from`. For the two ring 
 
 `sternocleidomastoid` has two heads: a cord from the breastbone and a flat sheet from the collarbone, one belly from the middle of the neck up.
 
+## Movement
+
+`skull_move.inl`. One set of rules moves bones, muscles and skin, so they cannot part.
+
+```
+skull::Motion m; m.jaw = .5f;                        // 0 shut .. 1 as wide as it goes; also swallow, neck, pull[...]
+m = skull::moodOf(skull::Mood::Smile);               // Smile, Anger, Fear, Pain, Effort; second argument: strength
+skull::pose(body, m);                                // bones, teeth, tongue, muscles of a finished Body
+skull::Mover M(body, m); p = M.onSkin(p);            // one place of the skin, .05 to .08 microseconds
+skull::swallowAt(seconds)                            // the throat over time
+```
+
+`Mover` must be made from the body at rest. Lids are not moved: that is `face::moveOf().toShut`. A mesh needs an open slit between the lips.
+
+**Jaw.** It turns about `jaw_condyle` while its head slides forward and down. Only the opening is given; the turn follows from it and agrees with people:
+
+| | Here, man / woman | Published |
+| --- | --- | --- |
+| between the front teeth, more than when shut | 51 / 44.5 mm | 51.3 +- 8.3 / 44.3 +- 6.7 (Khare 2012, PMC3428458, 463 and 431 people) |
+| turn at the widest | 33.5 / 30.3 degrees | 34 / 32 (Ferrario 2005, pubmed 15777532, abstract) |
+| head of the jaw forward, down | 13.5, 4.2 / 13.5, 3.1 mm | 15.2 +- 3.4; 4.4 / 3.1 (Ingervall 1972, X-ray, 5.6% too large) |
+
+Muscles go with it strand by strand: `temporalis` and `masseter` from bone to jaw, the ring of the mouth and `buccinator` stretch, `platysma` and the floor of the mouth follow the chin. A strand that gets longer gets thinner.
+
+**Pulls.** Fourteen, named in `pullName()`. Each draws the place where the muscle ends towards where it starts, most there and less around it (the way of Waters 1987, from memory).
+
+| Pull | mm at full | From where |
+| --- | --- | --- |
+| `smile`, corner of the mouth | 11.5; way 49 degrees over level, and back | closed smile 9.4 man, 9.3 woman; out 4.9, up 5.7, back 3.9 (Schutte 2023, PMC9911205). Ours at full is wider than a closed smile, `moodOf` uses .85 |
+| `brow_in`, `brow_out` | 8, 7 | 7.9 +- 3.2 / 7.4 +- 3.0 (pubmed 36149617) |
+| `frown` | 6 | brow down 4.8 at the outer edge of the iris, women (PMC5300927); inward not found |
+| the others | 2 to 9 | by eye |
+
+Moods follow the action units of FACS (secondary source) and for pain the PSPI (PMC3296481: 4, 6 or 7, 9 or 10, 43). For effort nothing whole is published: brow, chewing muscle and `zygomaticus` rise (pubmed 20832447, 25435786, PMC6298643), the rest is by eye.
+
+**Swallowing.** Tongue bone 14.5 up and 12.5 forward (woman 12.5, 10.5), larynx 23 up. Published means of studies: tongue bone up 5.8 to 25, forward 7.6 to 18, larynx up 21 to 34 (Molfenter and Steele 2011, PMC3756522). Up in .35 s (published .39), the whole second by eye.
+
+**Neck under effort.** `Motion::neck` tightens the muscles like `Who::tense` and lifts the skin over the sternomastoid (3.2 mm) and the bands of `platysma` (2.2 mm). By eye; no measurement of `platysma` in strain was found.
+
+Test: `forge/tests/skull_move.cpp`, 7 seeds of both sexes, among them a bodybuilder, a person of 80 and the four descents. It checks the opening, the turn, jaw in skull (at most .84% of its surface deeper than 1.5 mm), jaw in cheekbone,
+parts out of their box, folds of the skin (volume left at the worst place .28), and jaw through skin 8 mm thick (at least 1.1 mm left).
+
+## Descent
+
+`skull::descend(who.v, skull::Descent::EastAsia, share)` moves the means of fourteen numbers of `Variation` by parts of a standard deviation; Europe is the zero, and the person's own numbers stay on top. Shares can be mixed. Call it after `personWho`.
+It touches numbers that anat-face reads too: `noseLength`, `noseWidth`, `noseBridge`, `eyeTilt`. Lids and lips (`lidFold`, `lips`) are left to anat-face.
+
+| | Basis |
+| --- | --- |
+| EastAsia | Thai series, 126 men and 126 women (PMC13878193), against Brazilians of European ancestry (59, PMC10785597): length -2.3 sd, halved here; nose opening +.9; jaws +.5. Flat root of the nose: Howells 1990, in words only. **It is a South-East Asian series**; brow, cheekbones and slant from memory |
+| Africa | Brazilians of African ancestry (35, same paper): length -.7, breadth -.6, height -.5, jaws forward 7 mm (here 1.4 sd, 3.2 mm), nose opening +.5. Root of the nose from memory |
+| SouthAsia, America | from memory. No table found |
+
+The differences between two people of one descent are larger than these. Howells' own measurements (28 peoples) would replace the guesses; they are a file to download, which needs the user's word.
+
 ## Checks
 
 * `tools\anatomy\test.bat skull`, man and woman: 0 failed for seeds 0 to 6, figures 1 to 7, seeds 7 to 12 as bodybuilder (women: as thin); seeds 0 to 6 tense and at 75 years, figures 1, 3, 4, 5, 7 tense, a thin tense person of 90. 80 runs.

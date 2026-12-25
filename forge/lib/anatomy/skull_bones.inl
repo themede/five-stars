@@ -30,8 +30,8 @@ struct Head {
     explicit Head(const Who& w) : Head(w, w.female) {}
     Head(const Who& w, bool f) : h(w), vault(Vec3(0,50,5), Vec3(69,71,92), vaultPoints(f), 2e-3f), face(Vec3(0,-18,64), Vec3(34,30,30), facePoints(), 1e-3f, .7f),
         // the arch of the lower jaw from above (its middle surface) and its side view
-        jaw({{0,86},{f?6.8f:7.5f,84.3f},{f?13.6f:15.f,f?77.3f:78.f},{f?20.8f:22.5f,f?66.5f:67.5f},{f?28.6f:30.f,f?52.f:53.f},{f?37.f:38.f,35.5f},{45,18},{f?46.f:47.5f,8},{f?47.f:48.f,0}},
-            f ? std::vector<P2>{{110,-93},{88,-93},{82,-92.5f},{70,-89},{56,-83.5f},{42,-76.5f},{30,-69.5f},{20,-63.5f},{12,-57},{5.5f,-48},{1.5f,-36},{0,-20},{2,-9},{7,-6},{12,-9},{17,-16},{23,-16},{28,-8},{31,-3},{33.5f,-10},{33.5f,-25},{35,-40},{39,-51},{46,-56.5f},{60,-60},{75,-62},{88,-63},{110,-63}}
+        jaw({{0,86},{f?5.6f:7.5f,f?84.4f:84.3f},{f?11.4f:15.f,f?78.f:78.f},{f?18.4f:22.5f,f?66.5f:67.5f},{f?27.6f:30.f,f?51.f:53.f},{f?37.f:38.f,35.5f},{45,18},{f?46.f:47.5f,8},{f?47.f:48.f,0}},
+            f ? std::vector<P2>{{110,-93},{88,-93},{82,-91.8f},{70,-87.4f},{56,-82.2f},{42,-76.5f},{30,-69.5f},{20,-63.5f},{12,-57},{5.5f,-48},{1.5f,-36},{0,-20},{2,-9},{7,-6},{12,-9},{17,-16},{23,-16},{28,-8},{31,-3},{33.5f,-10},{33.5f,-25},{35,-40},{39,-51},{46,-56.5f},{60,-60},{75,-62},{88,-63},{110,-63}}
               : std::vector<P2>{{110,-96},{88,-96},{80,-95.5f},{68,-92.5f},{55,-87.5f},{42,-81},{31,-74.5f},{22,-71},{14,-68.5f},{7,-63},{2.5f,-53},{.5f,-38},{0,-20},{2,-9},{7,-6},{12,-9},{17,-17},{23,-17},{28,-8},{31,-1},{34,-9},{34,-25},{36,-40},{40,-51},{47,-56.5f},{60,-60},{75,-62},{88,-63},{110,-63}}),
         nose(curve({{0,9},{4.2f,6.5f},{6.8f,0},{10.2f,-9},{12.4f,-16.5f},{11,-22},{6.5f,-24.6f},{2.5f,-23},{0,-22.5f},{-4,-22},{-4,9}}, true, 5)),
         brow(f ? std::vector<Knot>{{{2,34,93.5f},3.5f,2.5f},{{16,38,93.5f},3.5f,2.4f},{{28,41,89},3.4f,2.2f}} : std::vector<Knot>{{{0,33,96.5f},7,5},{{9,35,97},6.5f,4.8f},{{21,39.5f,95.5f},6,4.6f},{{33,41.5f,90},4,3}}, Vec3(0,1,0)),
@@ -54,7 +54,7 @@ struct Head {
         // what a warp cannot say: the strength of ridges, the thickness of bone
         const float b = h.v.brow, t = h.v.boneThick; stout = 1 + .06f*t; turned = (f ? .6f : 2.6f) + .9f*h.v.jawAngle;
         brow.grow(std::max(.55f, 1 + .13f*b), Vec3(0,0,b*(f ? .7f : 1.2f))); rim.grow(1 + .04f*b + .02f*t);
-        for (Rod* r : { &temporalLine, &zygRoot, &arch, &cheekLow, &cheekUp, &oblique, &condyleNeck }) r->grow((1 + .05f*t)*(f ? .93f : 1.f)); if (f) rim.grow(.88f);
+        for (Rod* r : { &temporalLine, &zygRoot, &arch, &cheekLow, &cheekUp, &oblique, &condyleNeck }) r->grow((1 + .05f*t)*(f ? .93f : 1.f)); if (f) { rim.grow(.88f, Vec3(-.5f,0,-1.5f)); oblique.grow(1, Vec3(-1.9f,0,-.4f)); }
         nuchal.grow(1 + .08f*t + .05f*b); mast.grow(1 + .06f*t);
     }
     float stout = 1, turned = 0;                         // thickness of the jaw, how far its angle turns out
@@ -121,8 +121,8 @@ struct Head {
             const float r = sst(end-20, end+6, s), up = saturate((y+96)/36), chin = 1 - sst(8, 24, s);
             return lerpf(lerpf(1.6f, -3.6f, up), 0.f, r) + chin*(1.2f + 2.8f*up - (f ? 1.8f : 2.4f)*HeadFrame::bump((y+72)/13)) + r*turned*(1 - sst(-68,-46,y)); };
         float d = jaw.eval(p, half, lean, 3.2f);
-        d = smin(d, blob(p, f ? Vec3(0,-85,87) : Vec3(0,-88,88), f ? Vec3(7,6.5f,5) : Vec3(9,7,6)), 7);
-        d = smin(d, f ? blob(p, Vec3(5,-90,85), Vec3(5,3,4)) : blob(p, Vec3(11,-92,84.5f), Vec3(5.5f,4,5)), 6);
+        d = smin(d, blob(p, f ? Vec3(0,-85,87) : Vec3(0,-88,88), f ? Vec3(6,6,4.6f) : Vec3(9,7,6)), 7);
+        d = smin(d, f ? blob(p, Vec3(3.5f,-90,85), Vec3(5,3,4)) : blob(p, Vec3(11,-92,84.5f), Vec3(5.5f,4,5)), 6);
         d = smin(d, condyleNeck(p), 4); d = smin(d, blob(p, Vec3(50.5f,-4.5f,7), Vec3(10,3.6f,4.4f)), 4); d = smin(d, oblique(p), 6);
         return smax(d, -sdCapsule(p, Vec3(30,-76,74), Vec3(26,-76.6f,71.6f), 1.8f), 2.5f);
     }
