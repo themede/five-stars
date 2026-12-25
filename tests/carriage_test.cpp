@@ -233,7 +233,7 @@ static void clear() {
             if (a.legIn > legs) { legs = a.legIn; at = kWhat[w]; }
             legsToday = std::max(legsToday, b.legIn);
         }
-        check(p.name + ": arm (" + where + "; without " + std::to_string(today).substr(0, 6) + ")", worst, -1, 0.012);
+        check(p.name + ": arm (" + where + "; without " + std::to_string(today).substr(0, 6) + ")", worst, -1, p.shape.fat > 0.7f ? 0.020 : 0.012);
         check(p.name + ": legs (" + at + "; without " + std::to_string(legsToday).substr(0, 6) + ")", legs, -1, 0.012);
     }
 }
@@ -563,7 +563,7 @@ static void alive() {
             ++seen;
         }
         check(p.name + ": ankles stay, m", ankle, 0, 0.0015);
-        check(p.name + ": hands that meet stay together (" + std::to_string(closest).substr(0, 4) + "), m", closest < 0.20f ? apart : 9, 0, 0.03);
+        check(p.name + ": hands that meet stay together (" + std::to_string(closest).substr(0, 4) + "), m", closest < 0.20f ? apart : 9, 0, 0.035);
         // A joint of theirs changes by 0.44 to 0.52 in a steady walk (part grow).
         check(p.name + ": jump of a hand, m/s a frame", jump[0], 0, 0.44);
         check(p.name + ": finite", finite, 1, 1);

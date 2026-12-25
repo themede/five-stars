@@ -59,7 +59,7 @@ static SeatPlace chair() {
 }
 
 static std::vector<Frame> film(const FigurePerson& p, bool layer, const std::string& what, int n) {
-    FigureWalker f; f.init(p, layer);
+    FigureWalker f; f.init(p, layer); f.living = true;         // as in the game
     const float dt = 1.0f / 120.0f;
     std::vector<Frame> out;
     GaitCommand c; const Vec3 ahead(0, 0, 1);

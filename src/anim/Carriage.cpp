@@ -47,7 +47,7 @@ Manner mannerOf(const FigureShape& shape, const Physique& who) {
     m.leanBack = 0.010f * stout * (1.0f - 0.6f * belly);
     m.bend     = 0.003f * old;
     m.spring   = 0.011f * springy;
-    m.armOut   = 0.150f * broad + 0.028f * stout + 0.030f * old + 0.015f * light;
+    m.armOut   = 0.150f * broad + 0.010f * stout + 0.030f * old + 0.015f * light;
     m.girdle   = 0.700f * broad + 0.150f * female * (1.0f - broad);
     // Her pelvis tips and turns more with every step, her chest does not lean any more than his.
     m.hipDrop  = 0.018f * female * (1.0f - 0.4f * old) - 0.008f * old;
@@ -64,9 +64,9 @@ Manner mannerOf(const FigureShape& shape, const Physique& who) {
     const auto thick = [&](float exponent, float muscle) { return std::exp(exponent * grown) * (1.0f + muscle) - 1.0f; };
     const float trunk = over(0.5f * (g[kChestMuscles] + g[kBackMuscles]));
     m.hipsX    = thick(0.46f + 0.10f * place, 0.0f);
-    m.hipsZ    = thick(1.40f - 0.10f * place, 0.05f * over(g[kGluteMuscles]));
+    m.hipsZ    = thick(1.40f - 0.10f * place, 0.12f * over(g[kGluteMuscles]));
     m.bellyX   = thick(0.74f - 0.12f * place - 0.10f * slim, 0.04f * over(g[kCoreMuscles]));
-    m.bellyZ   = thick(1.48f - 0.20f * place - 0.20f * slim, 0.06f * over(g[kCoreMuscles]));
+    m.bellyZ   = thick(1.48f - 0.20f * place - 0.20f * slim, 0.13f * over(g[kCoreMuscles]));
     m.chestX   = thick(0.45f - 0.05f * place - 0.10f * slim, 0.11f * trunk);
     m.chestZ   = thick(0.67f - 0.08f * place - 0.15f * slim, 0.16f * trunk);
     m.upperArm = thick(0.90f, 0.35f * over(g[kUpperArmMuscles]));
@@ -228,7 +228,7 @@ void Carriage::arms(float w, float low, float dt, Pose& pose) {
     const float ru = 0.050f * std::max(rig.plan.at(BodyZone::UpperArm).x, rig.scale * (1.0f + m.upperArm));
     const float rf = 0.044f * std::max(rig.plan.at(BodyZone::Forearm).x, rig.scale * (1.0f + m.forearm));
     const float rh = 0.032f * rig.plan.at(BodyZone::Hand).x;
-    const float soft = 0.005f * rig.scale * std::min(std::max(m.bellyZ, 0.0f), 1.0f);
+    const float soft = 0.022f * rig.scale * std::min(std::max(m.bellyZ, 0.0f), 1.0f);
     for (int i = 0; i < 2; ++i) {
         const float s = sideOf(i);
         const size_t u = (size_t)rig.upperarm[i], l = (size_t)rig.lowerarm[i], h = (size_t)rig.hand[i];
@@ -242,7 +242,10 @@ void Carriage::arms(float w, float low, float dt, Pose& pose) {
             r = rh; return e + rotate(f, F + H * (k == 5 ? 0.5f : 1.0f));
         };
         const float held = m.armOut * w * low, heldFore = held * 0.5f;
-        float need = 0.0f, fore = 0.0f;
+        // An elbow the trunk has pushed aside lets the hand hang back in: the upper arm turns
+        // inwards in its socket and the bent forearm goes across, until something is there.
+        const float in01 = 0.70f, backMost = 0.22f;
+        float need = 0.0f, fore = 0.0f, back = 0.0f;
         for (int it = 0; it < 14 && asks > 0.0f; ++it) {
             float up = 0.0f, down = 0.0f;
             for (int k = 0; k < 7; ++k) {
@@ -255,7 +258,11 @@ void Carriage::arms(float w, float low, float dt, Pose& pose) {
             }
             if (up <= 0.002f && down <= 0.002f) break;
             // The elbow first: it takes the forearm along, and what is left is the forearm's own.
-            if (up > 0.002f && need < 0.50f) { need = std::min(need + up * 1.1f, 0.50f); continue; }
+            if (up > 0.002f && need < 0.50f) {
+                need = std::min(need + up * 1.1f, 0.50f);
+                fore -= std::min(in01 * need, backMost) - back; back = std::min(in01 * need, backMost);
+                continue;
+            }
             fore += down * 0.8f;
             // A forearm does not point further out than its upper arm: then the elbow goes.
             const float over = heldFore + fore - (held + need);
@@ -269,7 +276,7 @@ void Carriage::arms(float w, float low, float dt, Pose& pose) {
         // The widest of the last step or two is kept, and one spring goes there: two springs of
         // different haste would hand each other their speed and throw the arm out.
         const float fades = std::exp(-0.5f * dt);
-        m_most[i] = std::max(need, m_most[i] * fades); m_mostFore[i] = std::max(fore, m_mostFore[i] * fades);
+        m_most[i] = std::max(need, m_most[i] * fades); m_mostFore[i] = std::max(fore, lerpf(fore, m_mostFore[i], fades));
         m_open[i].step(m_most[i], 3.0f, dt);
         m_fore[i].step(m_mostFore[i], 3.0f, dt);
         const Quat upper = Quat::axisAngle(forward, s * (held + m_open[i].x * w * low)) * pose.worldRot[u];
