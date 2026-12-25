@@ -410,6 +410,7 @@ void Vegetation::draw(Renderer& r, bool shadowPass, const Vec3& viewPos) const {
     if (!shadowPass) r.setSurface(m_leafSurf);
     for (const Plant& p : m_plants) {
         if (p.kind != PlantKind::Hedge && p.kind != PlantKind::Sapling) continue;
+        if (p.color.x < 0.0f) continue;                                    // bare in winter
         const float dx = p.base.x - viewPos.x;
         const float dz = p.base.z - viewPos.z;
         const float d2 = dx * dx + dz * dz;
