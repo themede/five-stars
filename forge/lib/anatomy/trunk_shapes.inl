@@ -60,7 +60,7 @@ struct Plate {
     }
     Field field(Vec3& lo, Vec3& hi) const {
         struct Tri { Vec3 a, b, c; float ta, tb, tc; };
-        struct Cells { std::vector<Tri> t; std::vector<uint32_t> start, list; Vec3 lo; int nx, ny, nz; float c; };
+        struct Cells { std::vector<Tri> t; std::vector<uint32_t> start; std::vector<std::pair<float,uint32_t>> list; Vec3 lo; int nx, ny, nz; float c; };
         auto g = std::make_shared<Cells>(); const float band = .024f; g->c = .010f; float tm = 0; lo = Vec3(1e9f,1e9f,1e9f); hi = lo*-1.f;
         for (size_t i = 0; i < P.size(); ++i) { const float r = std::max(T[i], 0.f)+.004f; tm = std::max(tm, T[i]); lo = minV(lo, P[i]-Vec3(r,r,r)); hi = maxV(hi, P[i]+Vec3(r,r,r)); }
         for (int j = 0; j < nv; ++j) for (int i = 0; i < nu; ++i) { const int a = at(i,j), b = at(i+1,j), c = at(i+1,j+1), d = at(i,j+1); if (std::max(std::max(T[a],T[b]),std::max(T[c],T[d])) <= 0) continue; g->t.push_back({P[a],P[b],P[c],T[a],T[b],T[c]}); g->t.push_back({P[a],P[c],P[d],T[a],T[c],T[d]}); }
@@ -79,12 +79,13 @@ struct Plate {
             for (int z = std::max(0,(int)(l.z/g->c)); z <= std::min(g->nz-1,(int)(h.z/g->c)); ++z) for (int y = std::max(0,(int)(l.y/g->c)); y <= std::min(g->ny-1,(int)(h.y/g->c)); ++y) for (int x = std::max(0,(int)(l.x/g->c)); x <= std::min(g->nx-1,(int)(h.x/g->c)); ++x)
                 in[(z*g->ny+y)*g->nx+x].push_back({k, one(t, g->lo + Vec3(x+.5f,y+.5f,z+.5f)*g->c)});
         }
-        g->start.push_back(0); for (auto& l : in) { float m = 1e9f; for (auto& q : l) m = std::min(m, q.second); for (auto& q : l) if (q.second <= m + 2.3f*half) g->list.push_back(q.first); g->start.push_back((uint32_t)g->list.size()); }
+        g->start.push_back(0); for (auto& l : in) { float m = 1e9f; for (auto& q : l) m = std::min(m, q.second); const size_t s0 = g->list.size(); for (auto& q : l) if (q.second <= m + 2.3f*half) g->list.push_back({q.second, q.first}); std::sort(g->list.begin()+s0, g->list.end()); g->start.push_back((uint32_t)g->list.size()); }
         const Vec3 LO = lo, HI = hi;
         return [g, one, band, LO, HI](const Vec3& p) {
             const float away = length(maxV(maxV(LO-p, p-HI), Vec3(0,0,0))); if (away > band) return away;
             const Vec3 q = (p - g->lo)*(1/g->c); const int x = std::clamp((int)q.x,0,g->nx-1), y = std::clamp((int)q.y,0,g->ny-1), z = std::clamp((int)q.z,0,g->nz-1); const int i = (z*g->ny+y)*g->nx+x;
-            float d = band; for (uint32_t k = g->start[i]; k < g->start[i+1]; ++k) d = std::min(d, one(g->t[g->list[k]], p)); return d;
+            const float slip = 1.15f*length(p - g->lo - Vec3(x+.5f,y+.5f,z+.5f)*g->c);     // nearest to the middle of the cell first: stop when none can be nearer
+            float d = band; for (uint32_t k = g->start[i]; k < g->start[i+1]; ++k) { if (g->list[k].first - slip > d) break; d = std::min(d, one(g->t[g->list[k].second], p)); } return d;
         };
     }
 };
@@ -100,8 +101,8 @@ struct Hull {
     bool fem;
     struct Row { float y, W, F, B; };
     static const std::vector<Row>& rows(bool f) {
-        static const std::vector<Row> m = { {.90f,.070f,.055f,-.050f}, {.95f,.100f,.072f,-.056f}, {1.00f,.114f,.082f,-.060f}, {1.05f,.114f,.088f,-.060f}, {1.10f,.114f,.091f,-.064f}, {1.14f,.122f,.094f,-.073f}, {1.19f,.133f,.096f,-.085f}, {1.24f,.138f,.094f,-.094f},
-            {1.29f,.136f,.089f,-.099f}, {1.34f,.129f,.081f,-.099f}, {1.38f,.120f,.073f,-.095f}, {1.42f,.106f,.063f,-.086f}, {1.45f,.090f,.053f,-.073f}, {1.48f,.066f,.040f,-.055f}, {1.51f,.045f,.028f,-.036f} };
+        static const std::vector<Row> m = { {.90f,.070f,.055f,-.050f}, {.95f,.100f,.072f,-.056f}, {1.00f,.114f,.082f,-.060f}, {1.05f,.107f,.085f,-.058f}, {1.10f,.105f,.087f,-.061f}, {1.14f,.115f,.092f,-.071f}, {1.19f,.132f,.098f,-.086f}, {1.24f,.140f,.098f,-.096f},
+            {1.29f,.139f,.093f,-.101f}, {1.34f,.132f,.084f,-.101f}, {1.38f,.120f,.073f,-.095f}, {1.42f,.106f,.063f,-.086f}, {1.45f,.090f,.053f,-.073f}, {1.48f,.066f,.040f,-.055f}, {1.51f,.045f,.028f,-.036f} };
         static const std::vector<Row> w = { {.90f,.072f,.055f,-.050f}, {.95f,.102f,.070f,-.056f}, {1.00f,.112f,.078f,-.060f}, {1.05f,.104f,.080f,-.060f}, {1.10f,.095f,.079f,-.062f}, {1.14f,.101f,.082f,-.070f}, {1.19f,.114f,.086f,-.080f}, {1.24f,.121f,.087f,-.088f},
             {1.29f,.121f,.084f,-.092f}, {1.34f,.116f,.078f,-.092f}, {1.38f,.108f,.071f,-.089f}, {1.42f,.096f,.062f,-.081f}, {1.45f,.083f,.053f,-.070f}, {1.48f,.062f,.040f,-.054f}, {1.51f,.043f,.028f,-.036f} };
         return f ? w : m;

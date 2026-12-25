@@ -77,7 +77,7 @@ struct Cage {
     float drop[13], endX[13], t0[13], t1[13], y0[13];
     explicit Cage(bool f) : hull{f}, spine(f), fem(f) {
         static const float D[13] = { 0, .046f,.066f,.080f,.090f,.099f,.108f,.120f,.130f,.133f,.132f,.108f,.058f };
-        static const float X[13] = { 0, .034f,.046f,.055f,.062f,.069f,.077f,.087f,.100f,.110f,.117f,0,0 };
+        static const float X[13] = { 0, .034f,.046f,.055f,.062f,.069f,.077f,.087f,.100f,.108f,.111f,0,0 };
         const float w = f ? .90f : 1.f;
         for (int i = 1; i <= 12; ++i) { const Spine::V& q = spine.v[i-1]; drop[i] = D[i]*(f ? .95f : 1.f); endX[i] = X[i]*w; y0[i] = (q.c + q.up*(q.h*.6f)).y - (i < 3 ? .003f : .005f); const float ys = y0[i] - drop[i]*.06f;
             t0[i] = hull.side(i == 1 ? .044f*w : i == 2 ? .052f*w : .056f*w, ys); t1[i] = i <= 10 ? hull.front(endX[i], y0[i]-drop[i]) : i == 11 ? 112.f : 74.f; }

@@ -9,4 +9,9 @@ namespace anat { namespace trunk {
 #include "trunk_muscles.inl"
 inline void bones(Body& b) { spineAndRibs(b); pelvis(b); }
 inline void muscles(Body& b) { Meat m(b); deepMuscles(m); backMuscles(m); chestAndBelly(m); outerBack(m); hipMuscles(m); }
+// What fills chest, belly and the ring of the pelvis: for the skin, which must not have a hollow under it. Not a part of the Body.
+inline Field inside(const Body& b) {
+    const Hull h{b.who.female}; const float neck = 1.49f, x = b.at("j_hip").x;
+    return [h,neck,x](const Vec3& p) { const float up = p.y - neck, bowl = ellipsoid(p - Vec3(0,.935f,-.012f), Vec3(x-.030f,.060f,.052f)); return smin(smax(h.dist(p) + .008f, smax(up, .985f - p.y, .01f), .01f), bowl, .02f); };
+}
 }} // namespace anat::trunk
