@@ -115,7 +115,8 @@ float3 hairLight(float3 T, float3 V, float3 L, float3 colour, float rough, float
     {
         const float a = 1.0/n1, h = ch*(1.0 + a*(0.6 - 0.8*cp)), f = skinOfHair(cd*sqrt(saturate(1.0 - h*h)));
         const float3 tint = pow(colour, 0.5*sqrt(saturate(1.0 - h*a*h*a))/cd);
-        s += bell(max(0.5*b, 0.02), sl + sv - shift)*exp(-3.65*cp - 3.98)*(1.0 - f)*(1.0 - f)*tint*gHairLook.y*through;
+        // A single hair keeps this lobe narrow; the hairs before it have already spread it.
+        s += (0.35*bell(max(0.5*b, 0.02), sl + sv - shift) + 0.65*bell(0.30, sl + sv - shift))*exp(-3.65*cp - 3.98)*(1.0 - f)*(1.0 - f)*tint*gHairLook.y*through;
     }
     // TRT: in, off the back wall, out; coloured, towards the tip
     {
@@ -126,6 +127,7 @@ float3 hairLight(float3 T, float3 V, float3 L, float3 colour, float rough, float
     const float3 N = normalize(V - T*sv + 1e-4);
     const float wrap = saturate((dot(N, L) + 1.0)*0.25), y = max(dot(colour, float3(0.2126, 0.7152, 0.0722)), 1e-4);
     s += sqrt(colour)*(wrap/3.14159)*pow(max(colour/y, 1e-3), 1.0 - through)*0.75;
+    s += pow(colour, 0.7)*(0.24*gHairLook.y*through*saturate(-vl)*saturate(1.0 - sl*sl));          // against the light it glows
     return max(s, 0.0);
 }
 
@@ -153,7 +155,7 @@ float4 shade(HairV i)
     const float3 R = normalize(reflect(-V, N) + float3(0, 0.35, 0) + N*0.3);
     const float3 mirror = gSpecular.SampleLevel(gIblSamp, R, 0.62*max(gIblParams.x - 1.0, 0.0)).rgb;
     const float3 deep = pow(max(sqrt(colour), 1e-3), 1.0 + 1.3*(1.0 - sky));
-    c += (round_*deep*1.15*sky + mirror*(0.075*gHairLook.x)*sky*sky)*gIblParams.y;
+    c += (round_*deep*(1.7*(0.12 + 0.88*sky)) + mirror*(0.070*gHairLook.x)*sky)*gIblParams.y;
 
     // Lamps
     const int n = min((int)gLightCount.x, PM_MAX_LIGHTS);

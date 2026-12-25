@@ -24,8 +24,8 @@ struct Style {
     float lift = .021f;                     // how high the hair from the crown lies over the lowest layer
     float rise = .007f;                     // how high the lowest layer stands off the skin
     float cutY = 1.52f;                     // height of the ends, world, bind pose
-    float cutSpread = .012f;                // uneven ends
-    float frontLonger = .018f;              // towards the face the ends hang lower
+    float cutSpread = .016f;                // uneven ends
+    float frontLonger = .010f;              // towards the face the ends hang lower
     float curlIn = .9f;                     // the ends turn in to the neck
     float wave = .0035f, wavesPerM = 13;    // soft wave of a lock
     float lockSize = .016f, lock = .42f;    // guides gather into locks this wide, this much at the ends
@@ -87,16 +87,19 @@ inline HairAsset grow(const HairSkin& skin, const Scalp& scalp, const Marks& m, 
     std::vector<int> chief, lockOf(G, 0); for (int g = 0; g < G; ++g) { bool free = true; for (int c : chief) if (lengthSq(root[c] - root[g]) < st.lockSize*st.lockSize || false) { free = false; break; } if (free) chief.push_back(g); }
     for (int g = 0; g < G; ++g) { rootSide[g] = root[g].x >= st.partX + .0015f*std::sin(root[g].z*310.f) ? 1.f : -1.f; a.phase[g] = dice()*6.2831853f; }
     for (int g = 0; g < G; ++g) { float best = 9; for (size_t c = 0; c < chief.size(); ++c) { const float d = length(root[chief[c]] - root[g]) + (rootSide[chief[c]] != rootSide[g] && root[g].z > m.ear.z + st.partBack ? .5f : 0.f); if (d < best) { best = d; lockOf[g] = (int)c; } } }
+    for (int g = 0; g < G; ++g) a.phase[g] = a.phase[chief[lockOf[g]]] + .5f*(a.phase[g]/6.2831853f - .5f);      // a lock flutters as one
     struct Lock { float cut, wave, phase, lift; Vec3 lean; }; std::vector<Lock> lk(chief.size()); for (Lock& l : lk) l = { dice.in(-1,1)*st.cutSpread, dice.in(.4f,1.4f)*st.wave, dice()*6.28f, dice.in(-.0012f,.0030f), Vec3(dice.in(-1,1), 0, dice.in(-1,1))*.10f };
     forge::parallelFor(G, [&](int g) {
         const Lock& l = lk[lockOf[g]]; const float step = .004f, side = rootSide[g]; Vec3 p = root[g] - H; const Vec3 up = head.out(p);
         const bool front = root[g].z > m.ear.z + .045f; const float top = saturate((root[g].y - (m.ear.y - .02f))/(m.vertex.y - m.ear.y + .02f)); high[g] = top;
-        Vec3 dir = unit(comb(p + H, m, st, side, front) + up*(front ? .85f : .55f)); auto& w = way[g]; w.push_back(p); float gone = 0;
+        // At the crown and the parting it leaves flat and rises later: locks that part ways there would stand up.
+        const float rx = root[g].x - st.partX*.8f, rz = root[g].z - (m.ear.z + st.partBack), flat = std::max(saturate(1.3f - std::sqrt(rx*rx + rz*rz)/.045f), rz > 0 ? .7f*saturate(1.2f - std::fabs(root[g].x - st.partX)/.022f) : 0.f);
+        Vec3 dir = unit(comb(p + H, m, st, side, front) + up*((front ? .85f : .42f)*(1 - .75f*flat))); auto& w = way[g]; w.push_back(p); float gone = 0;
         const float cut = st.cutY - H.y + l.cut - st.frontLonger*saturate((root[g].z - m.ear.z)/.07f);
         while (gone < st.most) {
             const Vec3 q = p + H; const float d = head.at(p); const Vec3 n = head.out(p);
             // Layers: what came from higher up, and has come a longer way, lies further out.
-            const float want = st.rise + l.lift*saturate(gone/.03f) + st.lift*top*smoothstep01(gone/.09f)*(1 - .25f*smoothstep01((gone - .16f)/.12f))
+            const float want = st.rise + l.lift*(1 - flat)*saturate(gone/.03f) + st.lift*top*smoothstep01(gone/(.09f + .07f*flat))*(1 - .25f*smoothstep01((gone - .16f)/.12f))
                              + .017f*std::exp(-(sq(q.y - m.ear.y) + sq(q.z - m.ear.z + .012f))/sq(.034f))*smoothstep01((std::fabs(q.x) - .045f)/.02f);      // over the ear
             const float fall = smoothstep01((m.ear.y + .060f - q.y)/.055f);
             Vec3 to = lerp(comb(q, m, st, side, front), Vec3(0,-1,0) + l.lean, fall);

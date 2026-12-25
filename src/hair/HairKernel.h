@@ -40,7 +40,7 @@ namespace {
 #pragma warning(pop)
 
 // How hair behaves, one set for the forge, the test and the card: HairMove::bend and ::loss.
-inline float4 hairBendDefault() { return float4(5200, 700, 900, 6); }
-inline float4 hairLossDefault() { return float4(2.6f, 3.4f, 1.1f, 6); }
+inline float4 hairBendDefault() { return float4(5200, 1000, 900, 6); }
+inline float4 hairLossDefault() { return float4(4.2f, 2.9f, 1.0f, 6); }
 
 }} // namespace pm::hairk

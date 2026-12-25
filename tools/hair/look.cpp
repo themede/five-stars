@@ -43,7 +43,7 @@ struct Person {
                 for (int k = 0; k < 4; ++k) if (s.weight[k]) { const Mat4& m = b[(size_t)rigBone(s.bone[k])]; const float w = s.weight[k]/255.f; at = at + transformPoint(m, s.pos)*w; auto dir = [&](const Vec3& d) { return Vec3(d.x*m.m[0][0] + d.y*m.m[1][0] + d.z*m.m[2][0], d.x*m.m[0][1] + d.y*m.m[1][1] + d.z*m.m[2][1], d.x*m.m[0][2] + d.y*m.m[1][2] + d.z*m.m[2][2]); }; n = n + dir(s.nrm)*w; t = t + dir(t0)*w; }
                 SimpleVertex& q = posed[p].verts[i]; q.pos = at; q.nrm = normalizeSafe(n, Vec3(0,1,0)); t = normalizeSafe(t, Vec3(1,0,0)); q.tan[0] = (int8_t)(t.x*127); q.tan[1] = (int8_t)(t.y*127); q.tan[2] = (int8_t)(t.z*127); }
             gfx.updateDynamicMesh(mesh[p], posed[p].verts, posed[p].idx); } }
-    void draw(Renderer& gfx, bool depth) { Material m; m.roughness = .8f; gfx.setMaterial(m); for (int p = 0; p < 2; ++p) { gfx.setSurface(&maps[p]); gfx.drawStatic(mesh[p], Mat4::identity(), Vec3(1,1,1), depth); } gfx.setSurface(nullptr); }
+    void draw(Renderer& gfx, bool depth) { Material m; m.roughness = .8f; gfx.setMaterial(m); for (int p = 0; p < 2; ++p) { gfx.setSurface(p ? &maps[p] : nullptr); gfx.drawStatic(mesh[p], Mat4::identity(), Vec3(1,1,1), depth); } gfx.setSurface(nullptr); }
     void release() { for (int p = 0; p < 2; ++p) { mesh[p].release(); maps[p].release(); } }
 };
 

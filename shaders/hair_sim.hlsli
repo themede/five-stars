@@ -132,7 +132,8 @@ void hairStep(HairMove m, HAIR_ARRAY(float3, p), HAIR_ARRAY(float3, v), HAIR_ARR
         // Gusts travel with the wind and are not the same for two locks.
         float w1 = sin(dot(p[i], wind)*1.7f - m.air.w*5.3f + phase), w2 = sin(m.air.w*11.9f + phase*2.7f - (float)i*0.5f);
         float speed = length(wind);
-        float3 air = wind * (1.0f + m.gravity.w*(0.45f*w1 + 0.25f*w2)) + cross(wind, float3(0.0f, 1.0f, 0.0f)) * (m.gravity.w*0.22f*w2) + float3(0.0f, m.gravity.w*0.12f*speed*w1, 0.0f);
+        float w3 = sin(m.air.w*2.1f + 1.3f*sin(m.air.w*0.83f));                                       // the squall itself, the same for all
+        float3 air = wind * (1.0f + m.gravity.w*(0.45f*w3 + 0.40f*w1 + 0.30f*w2)) + cross(wind, float3(0.0f, 1.0f, 0.0f)) * (m.gravity.w*(0.30f*w2 + 0.22f*w1)) + float3(0.0f, m.gravity.w*0.30f*speed*w1*s, 0.0f);
         // Behind the head there is little of it.
         float3 rel = air - headV; float rl = length(rel);
         float3 out_ = p[i] * (1.0f / max(length(p[i]), 1e-4f));

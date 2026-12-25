@@ -19,13 +19,13 @@
 namespace pm {
 
 struct StrandHairLook {
-    Vec3  colour = Vec3(.150f, .070f, .034f);   // what a hair lets through, linear: chestnut
+    Vec3  colour = Vec3(.205f, .104f, .054f);   // what a hair lets through, linear: chestnut
     float rough = .30f;
-    float shine = 2.2f, through = 1.0f;
+    float shine = 2.2f, through = 2.6f;
     float grey = 0.0f;                          // share of hairs without pigment
     float width = .00015f;                      // metres at the root, with all hairs drawn
     float frizz = .0022f, frizzWild = .0085f;   // how far a tame and an unruly hair swing off, at the tip
-    float lock = .72f;                          // how far a lock closes towards its ends
+    float lock = .90f;                          // how far a lock closes towards its ends
 };
 
 struct StrandHairFrame {

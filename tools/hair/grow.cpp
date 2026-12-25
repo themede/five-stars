@@ -21,7 +21,7 @@ int main(int argc, char** argv) {
         makeScalp(f, seed, s, sc.tri, line, m);
         if (!fopen_s(&h, kept.c_str(), "wb") && h) { pass(h, false); fclose(h); }
     }
-    const double t1 = forge::now(); st.cutY = m.chin.y + .012f;
+    const double t1 = forge::now(); st.cutY = m.chin.y + .030f;
     sc.at = [&](const pm::HairRoot& r) { const uint32_t* i = &s.tri[r.tri*3]; return line[i[0]]*(1 - r.u - r.v) + line[i[1]]*r.u + line[i[2]]*r.v; };
     printf("chest from head %.3f %.3f %.3f, ", s.chest.x - s.head.x, s.chest.y - s.head.y, s.chest.z - s.head.z); printf("head bone y %.3f, ear %.3f %.3f %.3f, chin y %.3f, top y %.3f, %zu scalp triangles\n", s.head.y, m.ear.x, m.ear.y, m.ear.z, m.chin.y, m.vertex.y, sc.tri.size());
     pm::HairAsset a; std::string err;
