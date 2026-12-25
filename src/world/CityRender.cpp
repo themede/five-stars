@@ -9,7 +9,7 @@ namespace {
 
 const Vec3 up(0,1,0);
 const Vec3 rail(.055f,.067f,.075f);
-const Vec3 limestone(.425f,.375f,.30f);
+const Vec3 limestone(.415f,.382f,.325f);
 const Vec3 granite(.250f,.236f,.217f);
 const Vec3 walnut(.128f,.058f,.030f);
 
@@ -360,7 +360,8 @@ bool CityRender::create(Renderer& gfx, const City& city, const std::vector<CityL
                         const SurfaceTexture& stone, const SurfaceTexture& windows,
                         const SurfaceTexture& door, const SurfaceTexture& wood,
                         const SurfaceTexture& metal, const SurfaceTexture& shopSigns,
-                        const SurfaceTexture& wayfinding, const Facades* houses) {
+                        const SurfaceTexture& wayfinding, const Facades* houses,
+                        const SurfaceTexture* awnings) {
     release();
     Batches data;
     int id=0;
@@ -388,6 +389,7 @@ bool CityRender::create(Renderer& gfx, const City& city, const std::vector<CityL
         release();
         return false;
     }
+    awningTile = awnings && awnings->valid() ? awnings : nullptr;
     stoneTile = stone.valid() ? &stone : nullptr;
     woodTile = wood.valid() ? &wood : nullptr;
     metalTile = metal.valid() ? &metal : nullptr;
@@ -428,7 +430,7 @@ void CityRender::draw(Renderer& gfx, bool depthOnly, float lampDim) const {
         gfx.drawStatic(mesh, Mat4::identity(), Vec3(1), depthOnly);
     };
     drawBatch(masonry, Materials::stone(), stoneTile);
-    drawBatch(fabric, Materials::polymer(), nullptr);
+    drawBatch(fabric, Materials::polymer(), awningTile);
     drawBatch(timber, Materials::wood(), woodTile);
     drawBatch(hardware, Materials::gunmetal(), metalTile);
     // Flat panes cannot cast a useful shadow against a solid wall.
@@ -464,7 +466,7 @@ void CityRender::release() {
     lenses.release();
     woodTile = metalTile = signTile = directionTile = nullptr;
     shopfronts.clear();
-    stoneTile = windowTile = doorTile = nullptr;
+    stoneTile = windowTile = doorTile = awningTile = nullptr;
 }
 
 } // namespace pm

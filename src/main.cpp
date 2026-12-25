@@ -2370,7 +2370,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // stays brick, as it was.
     SurfaceTexture brownstoneSurface, paintedSurface, castSurface, terracottaSurface;
     SurfaceTexture barkSurface, stoneSurface, windowSurface, doorSurface;
-    SurfaceTexture shopSigns, wayfinding;
+    SurfaceTexture shopSigns, wayfinding, awningSurface;
     {
         std::string serr;
         auto warn = [&](const std::string& e) {
@@ -2441,6 +2441,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             loadSigns(wayfinding, "wayfinding.png");
         }
         loadTile(doorSurface, tiles::door, false, true);
+        loadTile(awningSurface, tiles::awning, true);
         fallback(paintSurface, "paintedmetal012", .70f, false, true);
         fallback(rubberSurface, "rubber004", 2.2f);
         if (paintSurface.valid()) paintSurface.setNormalStrength(1.80f);
@@ -2477,7 +2478,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     CityRender cityRender;
     if (!cityRender.create(gfx, village, lamps, stoneSurface, windowSurface, doorSurface,
                            woodSurface, metalSurface, shopSigns, wayfinding,
-                           houses.valid() ? &houses : nullptr)) {
+                           houses.valid() ? &houses : nullptr, &awningSurface)) {
         // Keep the original geometry visible if the static buffers failed to upload.
         for (Prop& p : props) p.batched = false;
     }
@@ -6649,7 +6650,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 auto wear = [&](const SurfaceTexture& t, const Vec3& c) {
                     if (t.valid()) { scan = &t; wallTint = c * shade; }
                 };
-                if      (pick < 0.17f) wear(brownstoneSurface, Vec3(0.250f, 0.268f, 0.285f));
+                if      (pick < 0.17f) wear(brownstoneSurface, Vec3(0.196f, 0.222f, 0.246f));
                 else if (pick < 0.33f) wear(terracottaSurface, Vec3(0.480f, 0.465f, 0.440f));
                 else if (pick < 0.52f) wear(castSurface,       Vec3(0.400f, 0.395f, 0.385f));
                 else if (pick < 0.62f) wear(paintedSurface,    Vec3(0.560f, 0.550f, 0.530f));
@@ -7288,7 +7289,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     grassSurface.release();
     asphaltSurface.release();
     brickSurface.release();
-    brownstoneSurface.release(); paintedSurface.release();
+    brownstoneSurface.release(); paintedSurface.release(); awningSurface.release();
     castSurface.release(); terracottaSurface.release();
     screens.release();
     cityRender.release();

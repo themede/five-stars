@@ -2,6 +2,7 @@
 #pragma once
 #include "walls_openings.h"
 #include "walls_modern.h"
+#include "walls_awning.h"
 
 namespace materials {
 // ao: reach of the occlusion, reach: of the drips, metres; even: how flat the
@@ -27,6 +28,7 @@ inline void addWalls(std::vector<TileRecipe>& out) {
         kit::built<Corrugated>(corrugated, wall(.030f, .16f)),
         kit::built<BrushedSteel>(brushedsteel, wall(.002f)),
         kit::built<RollGate>(rollgate, wall(.016f, .06f)),
+        kit::built<AwningCanvas>(awning, wall(.006f, .20f, Vec3(.62f,.615f,.60f), .85f)),
     });
 }
 } // namespace materials
