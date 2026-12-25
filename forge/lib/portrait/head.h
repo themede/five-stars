@@ -6,6 +6,8 @@
 #include "../../../src/render/Png.h"
 #include <array>
 #include <filesystem>
+#include <fstream>
+#include <map>
 #include <stdexcept>
 namespace portrait {
 static PngImage plate, lateral;
@@ -353,6 +355,7 @@ inline void paint(const S& s,M& m,bool f,const PngImage* front_=nullptr) {
 
 #include "groom.inl"
 #include "live.inl"
+#include "base.inl"
 
 // Weld the apex geometrically while preserving the seam's UVs.
 inline void sealCrown(int segments,int rows) {
@@ -454,6 +457,14 @@ inline void build(bool f,const HumanRig& rig,int atlas=1) {
         float jaw=sst(3,62,q.z)*sst(-121,-102,q.y);
         return base(p+Vec3(0,jaw*.080f,0));
     };
+    if (iparam("tubehead",0,0,1,"1 = the old lofted head")==0) {
+        buildBase(f);
+        G.w=rigid(rig.head);
+        buildBaseParts(f);
+        groom(f);
+        return;
+    }
+    scalpSkin.clear();
     // Inside the eye windows the grid is only seen from afar: painted lashes and all.
     G.paint=[f](const S& s,M& m){ paint(s,m,f,lead && std::abs(s.P.x)>.0425f ? &clean : nullptr); };
     addGrid(352,226,.59f,.52f,true,[f](float u,float v){return point(u,v,f);},nullptr);

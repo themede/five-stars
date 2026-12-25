@@ -3,6 +3,7 @@
 // fibres (strandCover in common.hlsli), so a thousand cards read as a head of
 // hair and not as a cap. Everything is in local millimetres around C, a point
 // inside the skull the whole scalp is visible from.
+static std::vector<std::array<Vec3,3>> scalpSkin;               // triangles of the skull in metres, ears left out; empty for the lofted head
 struct Scalp {
     static constexpr int NP=192, NT=96;
     std::vector<float> r;
@@ -10,13 +11,15 @@ struct Scalp {
     void init(bool f) {
         r.assign(NP*NT,0);
         std::vector<float> w(NP*NT,0);
-        for (int j=0;j<560;++j) for (int i=0;i<720;++i) {
-            Vec3 q=local(point(i/720.f,lerpf(.40f,1.f,j/559.f),f),f)-centre();
+        auto take=[&](const Vec3& at) {
+            Vec3 q=local(at,f)-centre();
             float d=length(q); Vec3 n=q*(1/std::max(d,.01f));
             float x=(std::atan2(n.x,n.z)/(2*kPi)+.5f)*NP, y=(std::asin(clampf(n.y,-1,1))/kPi+.5f)*(NT-1);
             int a=int(x)%NP, b=int(y+.5f);
             r[a+b*NP]+=d; w[a+b*NP]+=1;
-        }
+        };
+        if (scalpSkin.empty()) for (int j=0;j<560;++j) for (int i=0;i<720;++i) take(point(i/720.f,lerpf(.40f,1.f,j/559.f),f));
+        for (auto& t:scalpSkin) for (int a=0;a<=8;++a) for (int b=0;a+b<=8;++b) take(t[0]+(t[1]-t[0])*(a/8.f)+(t[2]-t[0])*(b/8.f));
         for (size_t i=0;i<r.size();++i) if (w[i]>0) r[i]/=w[i];
         for (int pass=0;pass<60;++pass) {                       // fill what no sample hit, then settle
             std::vector<float> o=r;

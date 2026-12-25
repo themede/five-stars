@@ -211,6 +211,51 @@ inline Vec3 turnTo(const Vec3& v,const Vec3& a,const Vec3& b) {  // the shortest
     Vec3 c=cross(a,b); float d=dot(a,b); return v*d+cross(c,v)+c*(dot(c,v)/(1+d));
 }
 
+struct Root { Vec3 p,n,m,m1; };                              // of a lash: place, way out, and the edge of the lid open and shut, all from the ball
+// What sits in the opening of an eye. co and ci are its corners, outer and inner.
+inline void addEyeParts(const Vec3& ball,const Vec3& corner,const std::array<float,2>& co,const std::array<float,2>& ci,const std::vector<Root> (&roots)[2],bool f,float sg) {
+    // the pink corner by the nose
+    {
+        const Vec3 c=corner+Vec3((co[0]-ci[0])*.10f,.25f,-1.0f); const float a=std::atan2(co[1]-ci[1],std::abs(co[0]-ci[0]))*(co[0]>ci[0]?1:-1)*.3f;
+        With z; G.group=64; G.dens=.6f; G.paint=[](const S& s,M& m){ m.c=Vec3(.77f,.53f,.49f)*(1+.10f*noise(s.P*1500.f)); m.r=.24f; m.h=.00006f*noise(s.P*1700.f); };
+        addGrid(18,10,.010f,.005f,true,[=](float u,float v){ float p=2*kPi*u,q=kPi*(v-.5f); Vec3 d(std::cos(q)*std::cos(p)*2.3f,std::sin(q)*1.25f,std::cos(q)*std::sin(p)*1.1f); d=Vec3(d.x*std::cos(a)-d.y*std::sin(a),d.x*std::sin(a)+d.y*std::cos(a),d.z); return metres(c+d); },nullptr);
+        for (Vtx& v:PCS.back().v) { v.motion=Vec3(0,0,0); v.n=normalizeSafe(mm(v.p)-c,Vec3(0,0,1)); }
+    }
+
+    // the ball itself, looking straight ahead; the shader turns it and paints it
+    {
+        With z; G.shade=f?kShadeBallWoman:kShadeBallMan; G.group=64; G.dens=.25f; G.paint=[](const S&,M& m){ m.c=Vec3(.78f,.74f,.72f); m.r=.1f; };
+        addGrid(40,26,.03f,.02f,true,[=](float u,float v){ float th=2.0f*(v<.45f?v*1.2f:.54f+(v-.45f)*.8364f),a=2*kPi*u; Vec3 d(std::sin(th)*std::cos(a),std::sin(th)*std::sin(a),std::cos(th)); return metres(ball+d*(kBall+cornea(d))); },nullptr);
+        for (Vtx& v:PCS.back().v) v.n=normalizeSafe(mm(v.p)-ball,Vec3(0,0,1));   // the shader works out the cornea's own
+    }
+
+    // lashes: tapered blades in small bundles, stuck to the lid by the root
+    {
+        With z; G.group=64; G.dens=.3f; const Vec3 ink=f?Vec3(.075f,.045f,.035f):Vec3(.115f,.075f,.055f); G.paint=[=](const S&,M& m){ m.c=ink; m.r=.78f; };
+        Piece P; P.W=.012f; P.H=.012f;
+        for (int low=0;low<2;++low) {
+            const auto& r=roots[low]; const int count=LOD>0||r.size()<2?0:low?(f?30:0):(f?112:74);
+            for (int i=0;i<count;++i) {
+                float h1=hf(i,low,sg>0?3:5),h2=hf(i,low+7,sg>0?11:13),h3=hf(i,low+3,sg>0?17:19);
+                const float tufts=low?9.f:f?24.f:19.f; float s=(i+1.1f*h1)/count, bundle=(std::floor(s*tufts)+.5f)/tufts, lead_=lerpf(s,bundle,1.6f);
+                float place=lerpf(.03f,low?.80f:.86f,lerpf(s,bundle,.35f)), at=place*(r.size()-1); int a=std::min((int)r.size()-2,(int)at); float b=at-a;
+                Vec3 p=lerp(r[a].p,r[a+1].p,b), out=normalize(lerp(r[a].n,r[a+1].n,b)), m0=normalize(lerp(r[a].m,r[a+1].m,b)), m1=normalize(lerp(r[a].m1,r[a+1].m1,b));
+                float len=(low?3.4f:f?8.0f:4.9f)*(.50f+.65f*h2)*lerpf(.55f,1.f,sst(0,.45f,1-place))*lerpf(.75f,1,sst(0,.08f,place));
+                float fan=sg*(lerpf(.85f,-.45f,lead_)+.42f*(h3-.5f));
+                Vec3 up_=low?Vec3(0,-1,0):Vec3(0,1,0), d0=normalize(out*1.f+Vec3(fan*.55f,0,0)+up_*(low?.30f:.18f)), d1=normalize(up_*(low?.95f:1.f)+Vec3(fan,0,low?.55f:.35f));
+                const int N=6; Vec3 c=p-out*.35f; const uint32_t first=(uint32_t)P.v.size(); const float wide=(low?.055f:f?.082f:.070f)*(.8f+.4f*h1);
+                for (int j=0;j<=N;++j) {
+                    float t=j/float(N); Vec3 dir=normalize(lerp(d0,d1,sst(-.15f,1.05f,t))); if (j) c=c+dir*(len/N);
+                    Vec3 side=normalizeSafe(cross(dir,Vec3(0,0,1)),Vec3(1,0,0)); float r_=wide*std::pow(1-t*.97f,.7f);
+                    for (int k=0;k<2;++k) { Vtx q; Vec3 a_=c+side*(k?r_:-r_); q.p=metres(ball+a_); q.motion=turnTo(a_,m0,m1)-a_; q.n=normalizeSafe(out*.6f+up_*.5f,out); q.u=(i%16+.2f+.6f*k)/16; q.v=(i/16%16+.1f+.8f*t)/16; q.a=q.u*P.W; q.b=q.v*P.H; P.v.push_back(q); }
+                    if (j) { uint32_t a_=first+2*j-2; P.ix.insert(P.ix.end(),{a_,a_+1,a_+3,a_,a_+3,a_+2}); }
+                }
+            }
+        }
+        finalizePiece(P);
+    }
+}
+
 inline void addEye(const HeadSkin& H,const Window& win,bool f,float sg) {
     const Vec3 ball=ballAt(f,sg); const EyeLines& e=eyeLines(f,sg);
     const Trace up(e.up,f),lo(e.lo,f),fold(e.crease,f);
@@ -226,7 +271,7 @@ inline void addEye(const HeadSkin& H,const Window& win,bool f,float sg) {
     };
     enum { BACK=2, PLATE=17, SKIN=9 }; const int R=BACK+PLATE+SKIN, RC=BACK+PLATE;     // ring RC is the crease
     Rings g(K,R); std::vector<Vec3> under(K+1),tone(K+1); std::vector<float> rowLen(R+1,0);
-    struct Root { Vec3 p,n,m,m1; }; std::vector<Root> roots[2];
+    std::vector<Root> roots[2];
     for (int k=0;k<K;++k) {
         const bool lower=k>n; const float s=(lower?2*n-k:k)/(float)n, mid=std::sin(kPi*s);
         const float t=lerpf(s,.5f-.5f*std::cos(kPi*s),.55f), x=lerpf(co[0],ci[0],t), xc=lerpf(eo[0],ei[0],t);
@@ -309,49 +354,47 @@ inline void addEye(const HeadSkin& H,const Window& win,bool f,float sg) {
         }
     });
 
-    // the pink corner by the nose
-    {
-        const Vec3 c=ball+seat(ci[0],ci[1])+Vec3((co[0]-ci[0])*.10f,.25f,-1.0f); const float a=std::atan2(co[1]-ci[1],std::abs(co[0]-ci[0]))*(co[0]>ci[0]?1:-1)*.3f;
-        With z; G.group=64; G.dens=.6f; G.paint=[](const S& s,M& m){ m.c=Vec3(.77f,.53f,.49f)*(1+.10f*noise(s.P*1500.f)); m.r=.24f; m.h=.00006f*noise(s.P*1700.f); };
-        addGrid(18,10,.010f,.005f,true,[=](float u,float v){ float p=2*kPi*u,q=kPi*(v-.5f); Vec3 d(std::cos(q)*std::cos(p)*2.3f,std::sin(q)*1.25f,std::cos(q)*std::sin(p)*1.1f); d=Vec3(d.x*std::cos(a)-d.y*std::sin(a),d.x*std::sin(a)+d.y*std::cos(a),d.z); return metres(c+d); },nullptr);
-        for (Vtx& v:PCS.back().v) { v.motion=Vec3(0,0,0); v.n=normalizeSafe(mm(v.p)-c,Vec3(0,0,1)); }
-    }
-
-    // the ball itself, looking straight ahead; the shader turns it and paints it
-    {
-        With z; G.shade=f?kShadeBallWoman:kShadeBallMan; G.group=64; G.dens=.25f; G.paint=[](const S&,M& m){ m.c=Vec3(.78f,.74f,.72f); m.r=.1f; };
-        addGrid(40,26,.03f,.02f,true,[=](float u,float v){ float th=2.0f*(v<.45f?v*1.2f:.54f+(v-.45f)*.8364f),a=2*kPi*u; Vec3 d(std::sin(th)*std::cos(a),std::sin(th)*std::sin(a),std::cos(th)); return metres(ball+d*(kBall+cornea(d))); },nullptr);
-        for (Vtx& v:PCS.back().v) v.n=normalizeSafe(mm(v.p)-ball,Vec3(0,0,1));   // the shader works out the cornea's own
-    }
-
-    // lashes: tapered blades in small bundles, stuck to the lid by the root
-    {
-        With z; G.group=64; G.dens=.3f; const Vec3 ink=f?Vec3(.075f,.045f,.035f):Vec3(.115f,.075f,.055f); G.paint=[=](const S&,M& m){ m.c=ink; m.r=.78f; };
-        Piece P; P.W=.012f; P.H=.012f;
-        for (int low=0;low<2;++low) {
-            const auto& r=roots[low]; const int count=low?(f?30:0):(f?112:74);
-            for (int i=0;i<count;++i) {
-                float h1=hf(i,low,sg>0?3:5),h2=hf(i,low+7,sg>0?11:13),h3=hf(i,low+3,sg>0?17:19);
-                const float tufts=low?9.f:f?24.f:19.f; float s=(i+1.1f*h1)/count, bundle=(std::floor(s*tufts)+.5f)/tufts, lead_=lerpf(s,bundle,1.6f);
-                float place=lerpf(.03f,low?.80f:.86f,lerpf(s,bundle,.35f)), at=place*(r.size()-1); int a=std::min((int)r.size()-2,(int)at); float b=at-a;
-                Vec3 p=lerp(r[a].p,r[a+1].p,b), out=normalize(lerp(r[a].n,r[a+1].n,b)), m0=normalize(lerp(r[a].m,r[a+1].m,b)), m1=normalize(lerp(r[a].m1,r[a+1].m1,b));
-                float len=(low?3.4f:f?8.0f:4.9f)*(.50f+.65f*h2)*lerpf(.55f,1.f,sst(0,.45f,1-place))*lerpf(.75f,1,sst(0,.08f,place));
-                float fan=sg*(lerpf(.85f,-.45f,lead_)+.42f*(h3-.5f));
-                Vec3 up_=low?Vec3(0,-1,0):Vec3(0,1,0), d0=normalize(out*1.f+Vec3(fan*.55f,0,0)+up_*(low?.30f:.18f)), d1=normalize(up_*(low?.95f:1.f)+Vec3(fan,0,low?.55f:.35f));
-                const int N=6; Vec3 c=p-out*.35f; const uint32_t first=(uint32_t)P.v.size(); const float wide=(low?.055f:f?.082f:.070f)*(.8f+.4f*h1);
-                for (int j=0;j<=N;++j) {
-                    float t=j/float(N); Vec3 dir=normalize(lerp(d0,d1,sst(-.15f,1.05f,t))); if (j) c=c+dir*(len/N);
-                    Vec3 side=normalizeSafe(cross(dir,Vec3(0,0,1)),Vec3(1,0,0)); float r_=wide*std::pow(1-t*.97f,.7f);
-                    for (int k=0;k<2;++k) { Vtx q; Vec3 a_=c+side*(k?r_:-r_); q.p=metres(ball+a_); q.motion=turnTo(a_,m0,m1)-a_; q.n=normalizeSafe(out*.6f+up_*.5f,out); q.u=(i%16+.2f+.6f*k)/16; q.v=(i/16%16+.1f+.8f*t)/16; q.a=q.u*P.W; q.b=q.v*P.H; P.v.push_back(q); }
-                    if (j) { uint32_t a_=first+2*j-2; P.ix.insert(P.ix.end(),{a_,a_+1,a_+3,a_,a_+3,a_+2}); }
-                }
-            }
-        }
-        finalizePiece(P);
-    }
+    addEyeParts(ball,ball+seat(ci[0],ci[1]),co,ci,roots,f,sg);
 }
 
 // -------------------------------------------------------------------- the mouth
+// Teeth and tongue behind mid, the middle of the line between the lips.
+inline void addTeeth(const Vec3& mid,bool f) {
+    // teeth: one strip per jaw, bent round the arch, each crown its own swell
+    static const float wide[]={8.6f,6.7f,7.8f,7.0f,6.8f,10,10}; static const float small[]={5.4f,5.9f,6.8f,7.0f,7.1f,10.5f,10};
+    const float front=mid.z-(f?8.6f:9.2f), sy=mid.y;
+    for (int low=0;low<2;++low) {
+        const float* tw=low?small:wide; float total=0; for (int i=0;i<7;++i) total+=tw[i];
+        const float hx=(low?23.5f:26.f)*(f?.93f:1.f), deep=low?30.f:33.f, dir=low?-1.f:1.f, edge=sy+(low?-1.1f:-1.7f), z0=front-(low?2.6f:0), size=f?.93f:1.f;
+        auto arch=[=](float a) { a*=1.30f; return Vec3(hx*std::sin(a),0,z0-deep*(1-std::cos(a))); };
+        auto crown=[=](float a,int& i) { float d=std::abs(a)*total; i=0; while (i<6&&d>tw[i]) d-=tw[i++]; return 2*d/tw[i]-1; };       // -1..1 across one tooth
+        With z; G.group=64; G.dens=1.2f;
+        G.paint=[=](const S& s,M& m) {
+            int i; float a=2*s.u-1,c=crown(a,i), gum=.30f+.05f*c*c-.02f*(i==2), n1=noise(s.P*500.f);
+            Vec3 enamel=lerp(Vec3(.86f,.80f,.71f),Vec3(.78f,.68f,.55f),sst(.68f,.30f,s.v)+.10f*(i>1)); if (s.v>.70f) enamel=enamel*.93f;
+            enamel=enamel*(1+.03f*n1); enamel=enamel*(1-.45f*sst(.86f,1.f,std::abs(c)));
+            float g=sst(gum+.015f,gum-.015f,s.v); m.c=lerp(enamel,Vec3(.63f,.31f,.29f)*(1+.08f*n1),g); m.r=lerpf(.24f,.34f,g); m.h=0;
+            m.ao=(.90f-.66f*sst(.12f,.80f,std::abs(a)))*(1-.6f*sst(.72f,.9f,s.v))/std::max(.06f,s.ao);
+        };
+        addGrid(168,20,.110f*size,.020f,false,[=](float u,float v) {
+            int i; float a=2*u-1,c=crown(a,i); Vec3 p=arch(a),q=arch(a+.01f),o=normalizeSafe(Vec3((q.z-p.z)*-1,0,(q.x-p.x)),Vec3(0,0,1)); if (o.z<0&&std::abs(a)<.3f) o=o*-1.f; if (dot(o,Vec3(p.x,0,p.z-(z0-deep)))<0) o=o*-1.f;
+            float tall=(low?8.2f:9.6f)*(i==0?1.f:i==1?.93f:i==2?1.02f:.86f)*size, cusp=i==2?.9f*std::abs(c):i>4?.35f*std::cos(c*9.f):.45f*std::pow(std::abs(c),4.f);
+            float isCrown=sst(.27f,.36f,v), gap=std::pow(std::abs(c),6.f)*isCrown, y,off;
+            if (v<.70f) { float t=(.70f-v)/.70f; y=cusp*sst(.35f,0,t)+t*tall*1.55f; off=-.9f*sst(.12f,0,t)+.55f*std::sin(kPi*saturate(t*1.3f))*isCrown+.35f*(1-isCrown)-1.0f*gap; }
+            else { float t=(v-.70f)/.30f; y=cusp*(1-t)+t*tall*.9f; off=-.9f-(i>2?6.5f:2.4f)*sst(0,.55f,t)+.6f*gap; }
+            return metres(Vec3(p.x,edge+dir*(y+(low?2.2f:.8f)*sst(.35f,1,std::abs(a))),p.z)+o*off); },nullptr);
+        for (Vtx& v:PCS.back().v) v.motion=Vec3(low?1.f:0.f,0,1);
+        Piece& P=PCS.back(); if (dot(P.v[P.v.size()/2].n,Vec3(0,0,1))<0) flipPiece(P);
+    }
+    // the tongue
+    {
+        With z; G.group=64; G.dens=.8f; const Vec3 c(0,sy-8.5f,front-28.5f); 
+        G.paint=[](const S& s,M& m){ m.c=Vec3(.66f,.33f,.31f)*(1+.10f*noise(s.P*900.f)+.06f*noise(s.P*2200.f)); m.r=.34f; m.h=.00010f*noise(s.P*1500.f); m.ao=lerpf(.12f,.60f,sst(.050f,.092f,s.P.z))/std::max(.06f,s.ao); };
+        addGrid(32,18,.09f,.045f,true,[=](float u,float v){ float p=2*kPi*u,q=kPi*(v-.5f); Vec3 d(std::cos(q)*std::cos(p),std::sin(q),std::cos(q)*std::sin(p)); float groove=1.1f*bell(d.x/.16f)*saturate(d.y); return metres(c+Vec3(d.x*19.5f,d.y*6.5f-groove,d.z*24.f)); },nullptr);
+        for (Vtx& v:PCS.back().v) { v.motion=Vec3(1,0,1); v.n=normalizeSafe(mm(v.p)-c,Vec3(0,1,0)); }
+    }
+}
+
 inline void addMouth(const HeadSkin& H,const Window& win,bool f) {
     const Trace seam(lipLine(f),f); const float xa=seam.x.back(),xb=seam.x.front(); const int n=win.half(),K=2*n;
     enum { IN=9, OUT=15 }; const int R=IN+OUT;
@@ -388,39 +431,7 @@ inline void addMouth(const HeadSkin& H,const Window& win,bool f) {
     };
     g.emit(.150f,len);
 
-    // teeth: one strip per jaw, bent round the arch, each crown its own swell
-    static const float wide[]={8.6f,6.7f,7.8f,7.0f,6.8f,10,10}; static const float small[]={5.4f,5.9f,6.8f,7.0f,7.1f,10.5f,10};
-    const float front=mid.z-(f?8.6f:9.2f), sy=mid.y;
-    for (int low=0;low<2;++low) {
-        const float* tw=low?small:wide; float total=0; for (int i=0;i<7;++i) total+=tw[i];
-        const float hx=(low?23.5f:26.f)*(f?.93f:1.f), deep=low?30.f:33.f, dir=low?-1.f:1.f, edge=sy+(low?-1.1f:-1.7f), z0=front-(low?2.6f:0), size=f?.93f:1.f;
-        auto arch=[=](float a) { a*=1.30f; return Vec3(hx*std::sin(a),0,z0-deep*(1-std::cos(a))); };
-        auto crown=[=](float a,int& i) { float d=std::abs(a)*total; i=0; while (i<6&&d>tw[i]) d-=tw[i++]; return 2*d/tw[i]-1; };       // -1..1 across one tooth
-        With z; G.group=64; G.dens=1.2f;
-        G.paint=[=](const S& s,M& m) {
-            int i; float a=2*s.u-1,c=crown(a,i), gum=.30f+.05f*c*c-.02f*(i==2), n1=noise(s.P*500.f);
-            Vec3 enamel=lerp(Vec3(.86f,.80f,.71f),Vec3(.78f,.68f,.55f),sst(.68f,.30f,s.v)+.10f*(i>1)); if (s.v>.70f) enamel=enamel*.93f;
-            enamel=enamel*(1+.03f*n1); enamel=enamel*(1-.45f*sst(.86f,1.f,std::abs(c)));
-            float g=sst(gum+.015f,gum-.015f,s.v); m.c=lerp(enamel,Vec3(.63f,.31f,.29f)*(1+.08f*n1),g); m.r=lerpf(.24f,.34f,g); m.h=0;
-            m.ao=(.90f-.66f*sst(.12f,.80f,std::abs(a)))*(1-.6f*sst(.72f,.9f,s.v))/std::max(.06f,s.ao);
-        };
-        addGrid(168,20,.110f*size,.020f,false,[=](float u,float v) {
-            int i; float a=2*u-1,c=crown(a,i); Vec3 p=arch(a),q=arch(a+.01f),o=normalizeSafe(Vec3((q.z-p.z)*-1,0,(q.x-p.x)),Vec3(0,0,1)); if (o.z<0&&std::abs(a)<.3f) o=o*-1.f; if (dot(o,Vec3(p.x,0,p.z-(z0-deep)))<0) o=o*-1.f;
-            float tall=(low?8.2f:9.6f)*(i==0?1.f:i==1?.93f:i==2?1.02f:.86f)*size, cusp=i==2?.9f*std::abs(c):i>4?.35f*std::cos(c*9.f):.45f*std::pow(std::abs(c),4.f);
-            float isCrown=sst(.27f,.36f,v), gap=std::pow(std::abs(c),6.f)*isCrown, y,off;
-            if (v<.70f) { float t=(.70f-v)/.70f; y=cusp*sst(.35f,0,t)+t*tall*1.55f; off=-.9f*sst(.12f,0,t)+.55f*std::sin(kPi*saturate(t*1.3f))*isCrown+.35f*(1-isCrown)-1.0f*gap; }
-            else { float t=(v-.70f)/.30f; y=cusp*(1-t)+t*tall*.9f; off=-.9f-(i>2?6.5f:2.4f)*sst(0,.55f,t)+.6f*gap; }
-            return metres(Vec3(p.x,edge+dir*(y+(low?2.2f:.8f)*sst(.35f,1,std::abs(a))),p.z)+o*off); },nullptr);
-        for (Vtx& v:PCS.back().v) v.motion=Vec3(low?1.f:0.f,0,1);
-        Piece& P=PCS.back(); if (dot(P.v[(P.v.size()/21)*5+84].n,Vec3(0,0,1))<0) flipPiece(P);
-    }
-    // the tongue
-    {
-        With z; G.group=64; G.dens=.8f; const Vec3 c(0,sy-8.5f,front-28.5f); 
-        G.paint=[](const S& s,M& m){ m.c=Vec3(.66f,.33f,.31f)*(1+.10f*noise(s.P*900.f)+.06f*noise(s.P*2200.f)); m.r=.34f; m.h=.00010f*noise(s.P*1500.f); m.ao=lerpf(.12f,.60f,sst(.050f,.092f,s.P.z))/std::max(.06f,s.ao); };
-        addGrid(32,18,.09f,.045f,true,[=](float u,float v){ float p=2*kPi*u,q=kPi*(v-.5f); Vec3 d(std::cos(q)*std::cos(p),std::sin(q),std::cos(q)*std::sin(p)); float groove=1.1f*bell(d.x/.16f)*saturate(d.y); return metres(c+Vec3(d.x*19.5f,d.y*6.5f-groove,d.z*24.f)); },nullptr);
-        for (Vtx& v:PCS.back().v) { v.motion=Vec3(1,0,1); v.n=normalizeSafe(mm(v.p)-c,Vec3(0,1,0)); }
-    }
+    addTeeth(mid,f);
 }
 
 // Called with the finished head as the last piece.
