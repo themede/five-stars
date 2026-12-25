@@ -32,7 +32,7 @@ VSOut VSSkin(SkinIn i)
     VSOut o;
     float3 bindPos = i.pos;
     float3 bindNrm = i.nrm;
-    applyFaceMotion(bindPos, bindNrm, i.mat.w);
+    applyFaceMotion(bindPos, bindNrm, i.mat.w, i.col);
     applyHairMotion(bindPos, i.mat.w, i.col);
     float3 dummy = bindNrm;
     applyFingerCurl(bindPos, bindNrm, dummy, i.mat.w);

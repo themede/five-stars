@@ -35,7 +35,7 @@ public:
     bool valid() const { return m_lod[0].body.indexCount > 0; }
 
     // Bones have to be set already. Leaves no surface bound.
-    void drawBody(Renderer& gfx, float cameraDist, bool depthOnly, bool hideHead = false, float speech = 0) const;
+    void drawBody(Renderer& gfx, float cameraDist, bool depthOnly, bool hideHead = false) const;
     static constexpr int kPedestrianLooks = 12;
     void drawPedestrian(Renderer& gfx, float cameraDist, bool depthOnly,
                         int outfit, int complexion, float flinch) const;

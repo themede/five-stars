@@ -296,11 +296,11 @@ static void plainFor(Scene& s, int woman) {
     std::vector<uint8_t> px = png.rgba;
     const std::vector<uint8_t> was = png.rgba;
     const HeadMarks& mk = l.cpu.marks;
-    const float k = woman ? 0.958f : 1.0f;
+    const float kx = woman ? 0.900f : 0.950f, k = woman ? 1.030f : 1.085f;     // stretch() in forge/lib/portrait/head.h
     const SkinMeshData& d = l.cpu.head;
     for (size_t t = 0; t + 2 < d.idx.size(); t += 3) {
         const SkinVertex* v[3] = { &d.verts[d.idx[t]], &d.verts[d.idx[t + 1]], &d.verts[d.idx[t + 2]] };
-        if (v[0]->mat[3] != 104 && v[0]->mat[3] != 105) continue;
+        if (v[0]->mat[3] != 104 && v[0]->mat[3] != 105 && v[0]->mat[3] != 107 && v[0]->mat[3] != 108) continue;
         float x[3], y[3];
         for (int i = 0; i < 3; ++i) { x[i] = v[i]->uv[0] * (float)png.width - 0.5f; y[i] = v[i]->uv[1] * (float)png.height - 0.5f; }
         const float area = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]);
@@ -313,7 +313,7 @@ static void plainFor(Scene& s, int woman) {
             const float b2 = 1.0f - b0 - b1;
             if (std::min({ b0, b1, b2 }) < -0.6f) continue;
             const Vec3 p = v[0]->pos * b0 + v[1]->pos * b1 + v[2]->pos * b2;
-            const Vec3 q((std::fabs(p.x)) * 1000.0f / k, (p.y - mk.eyeY) * 1000.0f / k, p.z * 1000.0f / k);     // mm from the eye line
+            const Vec3 q((std::fabs(p.x)) * 1000.0f / kx, (p.y - mk.eyeY) * 1000.0f / k, p.z * 1000.0f / k);     // mm from the eye line
             const size_t o = ((size_t)py * (size_t)png.width + (size_t)pxl) * 4;
             const Vec3 old((float)was[o], (float)was[o + 1], (float)was[o + 2]);
             const float dx = (q.x - 31.7f) / 17.0f, dy = q.y / 8.0f;

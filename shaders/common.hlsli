@@ -61,6 +61,11 @@ cbuffer CBBones : register(b2)
     row_major float4x4 gBones[MAX_BONES];
     float4 gHairOffset;  // xyz head-local tip travel, w flutter energy
     float4 gHairTurn;    // xyz head-local angular lag, w wind exposure
+    // FacePose, src/anim/FaceMotion.h
+    float4 gFaceEyes;    // x lids of the eye at +x, y at -x (1 shut), z gaze yaw, w pitch
+    float4 gFaceMouth;   // x jaw, y lips round, z smile, w lips off the teeth
+    float4 gFaceBrow;    // x inner raise, y outer raise, z frown, w squint
+    float4 gFaceMore;    // x pupil, y sneer, z convergence
 };
 
 // Weather. All zero = fair weather, so every shader behaves exactly as it did
@@ -231,11 +236,19 @@ void applyBlink(inout float3 pos, inout float3 nrm, float sliceByte)
     nrm = normalize(nrm);
 }
 
-// The two portrait surfaces have their own eye lines, lip seams and scale.
-// All distances in the local expression profile are measured in millimetres.
+// ----------------------------------------------------------------- the face --
+// Slices of a forge head: 104 man, 105 woman - the head as one painted surface;
+// 107, 108 - the parts of it that open: lids, lashes, lips, teeth; 109, 110 the
+// eyeballs. Shapes and vertex data: forge/lib/portrait/live.inl. Weights:
+// src/anim/FaceMotion.h. Distances are millimetres in the bind pose.
+bool faceIsWoman(int tag) { return tag == 105 || tag == 108 || tag == 110; }
+bool faceIsLive(int tag)  { return tag == 107 || tag == 108; }
+bool faceIsBall(int tag)  { return tag == 109 || tag == 110; }
+bool faceIsHead(int tag)  { return tag == 104 || tag == 105 || faceIsLive(tag); }
+
 float3 portraitLocal(float3 p, int tag) {
     // forge/lib/portrait/head.h stretch(): the proportions of the two portraits
-    return (p - float3(0,1.678,0)) * 1000.0 / (tag == 105 ? float3(.900,1.030,1.030) : float3(.950,1.085,1.085));
+    return (p - float3(0,1.678,0)) * 1000.0 / (faceIsWoman(tag) ? float3(.900,1.030,1.030) : float3(.950,1.085,1.085));
 }
 // Pores of the face, for the lens that comes close: small pits scattered in
 // head millimetres. Returns the slope in head space, w the depth (0..1).
@@ -249,45 +262,115 @@ float4 portraitPores(float3 p, float cell) {
     }
     return r;
 }
-float blinkWeight(float time) {
-    float t = frac((time+1.75)/7.37)*7.37;
-    float phase = min(abs(t-2.75),min(abs(t-5.34),abs(t-5.67)));
-    return 1-smoothstep(.018,.112,phase);
-}
-float jawAmount(float time) {
-    float syllable = .49 + .34*sin(time*19.4) + .25*sin(time*26.1+.7);
-    return saturate(gDetailParams.w)*saturate(syllable);
-}
+// live.inl ballAt() and cornea()
+float3 faceBall(int tag, float side) { return faceIsWoman(tag) ? float3(29.0*side,1.0,70.2) : float3(30.0*side,.6,72.6); }
+float corneaRise(float3 n, float3 gaze) { return 1.04*saturate(1.0 - 2.0*(1.0 - dot(n,gaze))/.24); }
 
-void movePortrait(inout float3 pos, inout float3 nrm, int tag) {
+// The eye's own frame to the head's: pitch, then yaw. Column vectors.
+float3 gazeTurn(float3 v, float side) {
+    float yaw = gFaceEyes.z - side*gFaceMore.z, s, c;
+    sincos(gFaceEyes.w, s, c); v = float3(v.x, c*v.y + s*v.z, c*v.z - s*v.y);
+    sincos(yaw, s, c);         return float3(c*v.x + s*v.z, v.y, c*v.z - s*v.x);
+}
+float3 gazeUnturn(float3 v, float side) {
+    float yaw = gFaceEyes.z - side*gFaceMore.z, s, c;
+    sincos(yaw, s, c);         v = float3(c*v.x - s*v.z, v.y, c*v.z + s*v.x);
+    sincos(gFaceEyes.w, s, c); return float3(v.x, c*v.y - s*v.z, c*v.z + s*v.y);
+}
+// How far the upper and the lower lid have come together, 1 = they touch. The
+// upper one rides on the gaze: it goes down with it and lifts a little with it.
+float2 lidClosure(float side) {
+    float shut = saturate(side > 0 ? gFaceEyes.x : gFaceEyes.y), narrow = gFaceBrow.w;
+    float up = clamp(-1.45*gFaceEyes.w, -.22, .72) + .26*max(narrow,0) + .24*min(narrow,0);
+    float lo = 1.1*gFaceEyes.w + 2.1*max(narrow,0) + .9*min(narrow,0);
+    return lerp(float2(up, clamp(lo,-1.2,2.4)), 1.0, shut);
+}
+// live.inl jawShare()
+float jawShare(float2 p) {
+    float b = 4.0 + .95*max(0.0, abs(p.x)-26.0);
+    return smoothstep(-b, b, -62.0-p.y);
+}
+float faceBell(float2 d) { return exp(-dot(d,d)); }
+
+void moveFace(inout float3 pos, inout float3 nrm, int tag, float3 data) {
     float3 p = portraitLocal(pos,tag);
-    if (p.z<18 || p.y>40 || p.y< -116) return;
-    float x = abs(p.x), t = gCamPos.w, front = smoothstep(18,59,p.z);
-    float blink = blinkWeight(t);
-    float lip = -62.0;
-    float talk = jawAmount(t);
-    float lower = (1-smoothstep(lip-2,lip+1.1,p.y))*(1-smoothstep(17,45,x));
-    float opening = smoothstep(-116,-102,p.y)*front*(.005 + .004*sin(t*1.7) + talk*.091);
-    float a = opening * lerp(lower,1-smoothstep(-98,-45,p.y),.31);
-    float3 pivot = float3(0,1.65,.015);
-    float3 d = pos-pivot;
-    float sn=sin(a), cs=cos(a);
-    pos = pivot + float3(d.x,d.y*cs-d.z*sn,d.y*sn+d.z*cs);
-    nrm.yz = float2(nrm.y*cs-nrm.z*sn,nrm.y*sn+nrm.z*cs);
-    float mouth = exp(-.0019*(p.y-lip)*(p.y-lip)) * (1-smoothstep(24,47,x));
-    pos.x += sign(p.x)*mouth*front*.0019*sin(t*13)*gDetailParams.w*smoothstep(0,18,x);
-    float dx = x-(tag==105 ? 32.2:31.7);
-    float orbit = exp(-.004*dx*dx-.009*p.y*p.y)*front;
-    pos.z += .00145*blink*orbit;
-    pos.y -= .0018*blink*orbit*smoothstep(1,6,p.y);
-    float brow = exp(-.0022*dx*dx-.014*(p.y-14)*(p.y-14))*front;
-    pos.y += brow*(.00062*sin(1.61*t+sign(p.x)*.42) + .0019*talk - .001*blink);
+    float side = p.x < 0 ? -1.0 : 1.0;
+    if (faceIsBall(tag)) {
+        float3 ball = float3(0,1.678,0) + faceBall(tag,side)*.001;
+        pos = ball + gazeTurn(pos-ball,side);
+        nrm = gazeTurn(nrm,side);
+        return;
+    }
+    if (p.y > 62 || p.y < -140 || p.z < 0) return;
+    bool live = faceIsLive(tag), woman = faceIsWoman(tag);
+    bool lids = live && p.y > -25;
+    float x = abs(p.x), front = smoothstep(8,50,p.z);
+    float held = 0;                              // what sits on the eyeball does not follow the brow or the cheek
+    if (lids) {
+        float2 shut = lidClosure(side);
+        float far = length(data), t = data.y < 0 ? shut.x : shut.y;
+        held = saturate(far*.5 - .3);
+        if (far > .001) {
+            // Over the ball, not through it: directions and distances are mixed apart.
+            float3 ball = faceBall(tag,side), a = (pos-float3(0,1.678,0))*1000.0 - ball, b = a + data;
+            float3 dir = normalize(lerp(normalize(a),normalize(b),t));
+            float3 gaze = gazeTurn(float3(0,0,1),side);
+            float away = lerp(length(a),length(b),t) + saturate(far*.6)*(corneaRise(dir,gaze) - corneaRise(dir,float3(0,0,1)));
+            pos = float3(0,1.678,0) + (ball + dir*away)*.001;
+            nrm = normalize(lerp(nrm, dir, saturate(t*1.4)*saturate(far*.35-.25)));
+        }
+    }
+
+    // The jaw turns about a line through both ears. What the lower lip and the
+    // teeth take of it is on the vertex; the rest of the face follows from where
+    // it is, and the throat gives way.
+    float inside = 0, lip = 0, share;
+    if (live && !lids) { share = data.x; lip = data.y; inside = data.z; }
+    else share = jawShare(p.xy);
+    share *= lerp(smoothstep(-137,-103,p.y)*smoothstep(-8,46,p.z), 1.0, saturate(inside*1.25));
+    float a = .30*gFaceMouth.x*share, sn, cs;
+    sincos(a,sn,cs);
+    float3 pivot = float3(0,1.655,.012), d = pos-pivot;
+    pos = pivot + float3(d.x, d.y*cs-d.z*sn, d.y*sn+d.z*cs);
+    nrm = float3(nrm.x, nrm.y*cs-nrm.z*sn, nrm.y*sn+nrm.z*cs);
+
+    float outer = front*(1.0-smoothstep(.82,.96,inside));
+    float3 move = 0;
+    float my = p.y+62.0;
+    float smile = gFaceMouth.z, pucker = gFaceMouth.y, bare = gFaceMouth.w + .22*max(smile,0);
+    float corner = faceBell(float2((x-27.0)/14.0, my/13.0));
+    float cheek  = faceBell(float2((x-41.0)/16.0, (p.y+25.0)/16.0));
+    float band   = faceBell(float2(0,my/15.0))*(1.0-smoothstep(24,50,x));
+    move += corner*(smile > 0 ? float3(side*4.8,5.4,-2.8)*smile : float3(-side*2.2,4.4,0)*smile);
+    move += cheek*(max(smile,0)*float3(side*.8,3.6,3.0) + max(gFaceBrow.w,0)*float3(0,1.5,.9));
+    move.x += p.x*band*(.07*max(smile,0) - .30*pucker);
+    move.z += band*pucker*4.6*(1.0-saturate(x*x/1100.0));
+    move.y += lip*bare*(lip > 0 ? 4.0 : 3.4);
+    float nose = faceBell(float2((x-15.0)/9.0, (p.y+36.0)/12.0));
+    move.y += nose*gFaceMore.y*2.3;
+    move.y += faceBell(float2((x-14.0)/12.0, (p.y+50.0)/8.0))*gFaceMore.y*1.6;
+
+    // Brows: the ridge they lie on goes with them, the forehead gives way above.
+    float dy = p.y - (woman ? 14.5 : 9.5), tall = dy > 0 ? dy/26.0 : dy/(woman ? 7.5 : 5.5);
+    float inner = faceBell(float2((x-13.0)/13.0, tall)), tail = faceBell(float2((x-42.0)/17.0, tall));
+    move.y += (inner*gFaceBrow.x*5.2 + tail*gFaceBrow.y*5.0)*(1.0-held);
+    move += inner*gFaceBrow.z*float3(-side*2.6*smoothstep(0,9,x), -3.2, 1.2)*(1.0-held);
+    move.y -= tail*gFaceBrow.z*1.4*(1.0-held);
+    pos += move*outer*(1.0-held*.6)*.001;
+
+    if (!live) {
+        // The painted eye of the far levels still shuts by a fold of its skin.
+        float blink = saturate(side > 0 ? gFaceEyes.x : gFaceEyes.y), dx = x-(woman ? 32.2 : 31.7);
+        float orbit = exp(-.004*dx*dx-.009*p.y*p.y)*front*blink;
+        pos.z += .00145*orbit;
+        pos.y -= .0018*orbit*smoothstep(1,6,p.y);
+    }
 }
 
-void applyFaceMotion(inout float3 pos, inout float3 nrm, float sliceByte)
+void applyFaceMotion(inout float3 pos, inout float3 nrm, float sliceByte, float3 data)
 {
     int tag = (int)round(sliceByte*255.0);
-    if (tag==104 || tag==105) { movePortrait(pos,nrm,tag); return; }
+    if (faceIsHead(tag) || faceIsBall(tag)) { moveFace(pos,nrm,tag,data); return; }
     applyEyeGaze(pos, nrm, sliceByte);
     applyJaw(pos, nrm, sliceByte);
     applyBlink(pos, nrm, sliceByte);
