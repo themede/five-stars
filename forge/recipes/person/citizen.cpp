@@ -716,6 +716,7 @@ static void gloves() {
 
 #include "resident_body.h"
 #include "hands.h"
+#include "mesh_body.h"
 
 // ------------------------------------------------------------- preview pose ---
 static void setPose(Pose& p, int kind) {
@@ -844,8 +845,11 @@ static Recipe citizen() {
                SW_KNIT.Nx, SW_KNIT.Ny, k.c.x, k.c.y, k.c.z, widen(k.r, k.var), k.ao, SW_DENIM.Nx, SW_DENIM.Ny, d.k, SW_LEATHER.Nx, SW_LEATHER.Ny, SW_SKIN.Nx, SW_SKIN.Ny);
     };
     r.build = [] {
+        const bool mesh = BASE && iparam("fieldbody", 0, 0, 1, "1 = прежнее тело из овалов") == 0;
+        if (mesh) { hands::setup(FEMALE); meshBody::prepare(); }
         if (RESIDENT) portrait::build(FEMALE,RIG); else head();
-        if (BASE) residentBody::build();
+        if (mesh) { meshBody::build(); hands::build(FEMALE); }
+        else if (BASE) residentBody::build();
         else { jumper(); jeans(); boots(); if (GLOVES) gloves(); else hands::build(FEMALE); }
         if (RESIDENT) finishResidentSurface();
     };
