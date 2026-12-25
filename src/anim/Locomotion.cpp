@@ -336,6 +336,8 @@ void Locomotion::updateGaitTiming(const CharacterState& cs, float dt) {
         m_phase = wrap01(m_duty - m_legs[trail].phaseOffset);
         // Out of a stand there is no old step for the hips and the arms to finish.
         if (stood) m_beat = m_hop = m_phase;
+        m_firstStep = stood ? trail : -1;
+        m_firstSpeed = cs.speed;
         float dur = (1.0f - m_duty) / std::max(m_cadence, 0.7f);
         dur = clampf(dur, 0.18f, 0.36f);
         // With a turn to make, the first step is a quick one.
@@ -364,11 +366,25 @@ void Locomotion::updateGaitTiming(const CharacterState& cs, float dt) {
         }
     }
 
-    if (m_moving) m_phase = wrap01(m_phase + m_cadence * dt);
+    // The first step is quicker than the walk it begins, and the clock goes with it: left
+    // to the speed of a man hardly moving, it kept the other foot waiting a third of a
+    // second and then sent it off in a hurry, flat, with the first one behind it again.
+    m_tick = m_cadence;
+    if (m_firstStep >= 0) {
+        const Leg& leg = m_legs[m_firstStep];
+        if (!m_moving || !leg.swinging) m_firstStep = -1;
+        // (How hard he sets off tells after a twentieth of a second: thrown into a run
+        // he is past all this before the foot is down.)
+        else if (const float gone = leg.swingT * leg.swingDur; gone > 0.05f) {
+            if (cs.speed - m_firstSpeed > 4.0f * m_vk * gone) m_firstStep = -1;
+            else m_tick = clampf((1.0f - wrap01(m_phase + leg.phaseOffset)) / std::max(leg.left, dt), m_cadence, 1.6f / m_b.vel);
+        }
+    }
+    if (m_moving) m_phase = wrap01(m_phase + m_tick * dt);
     // A foot that has to step early sets the clock on; the hips and the arms may
     // not jump with it.
     const auto chase = [&](float& clock, float period, float share) {
-        clock += m_cadence * dt;
+        clock += m_tick * dt;
         float late = (m_phase - clock) / period;
         late = (late - std::floor(late + 0.5f)) * period;
         const float most = share * m_cadence * dt;
@@ -1018,7 +1034,7 @@ void Locomotion::updateLegs(const CharacterState& cs, float dt) {
             const float duty = std::max(0.001f, dutyFor(leg));
             // (A walk that is only just gathering speed is counted step by step: the clock
             // of the moment, held against all the time he stood before, says "done".)
-            leg.stood = !m_moving ? 0.5f : saturate(m_walk > m_run ? leg.stood + m_cadence * dt / duty : leg.plantedTime * m_cadence / duty);
+            leg.stood = !m_moving ? 0.5f : saturate(m_walk > m_run ? leg.stood + m_tick * dt / duty : leg.plantedTime * m_cadence / duty);
             const float u = leg.stood;
             const float rolled = leg.pitch;
             leg.pitch = footPitchStance(u) * m_gaitIntensity * lerpf(1.f,.56f,cs.crouch);

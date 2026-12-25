@@ -329,6 +329,9 @@ private:
     float m_run = 0.0f;            // 0 = walks, 1 = runs
     // The walk forward, worked out by planWalk().
     float m_walkIn = 0.0f, m_walk = 0.0f;         // how much of one there is; the second is what a run leaves of it
+    float m_tick = 0.0f;         // cycles a second the clock runs at: the cadence, but for the first step
+    int   m_firstStep = -1;      // the leg that sets off out of a stand, while it is in the air
+    float m_firstSpeed = 0.0f;   // ... and how fast he was already
     float m_walkHip = 0.0f, m_walkLift = 0.0f;    // hip joint over the ground at its lowest, and the rise from there
     float m_runBody = 0.0f;        // the same for the trunk and the arms, which take their time
     float m_runLead = 0.0f;        // touchdown ahead of the hips, metres
