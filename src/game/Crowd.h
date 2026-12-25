@@ -89,6 +89,8 @@ struct PushConfig {
     float aside   = 0.70f;      // m/s: pressed on, they step out of his way this fast
     float again   = 0.70f;      // s before they can be run into anew: one meeting is one push
     float player  = 0.70f;      // of his own share the player really loses
+    float barge   = 0.62f;      // of his pace the player keeps through whoever he has pushed, from a jog on
+    float past    = 0.75f;      // ... and how far aside he sends them, of the way ahead
     float cross   = 0.45f;      // m/s of push they still have something to say about
 };
 

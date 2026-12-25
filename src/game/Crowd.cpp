@@ -1362,6 +1362,12 @@ void Crowd::pushes(Character& player, float playerMass, Knockdown* playerFall) {
             const float is = dot(on.c->state().pos - by.c->state().pos, across);
             n = normalizeSafe(n + across * ((is > 0.03f || (is > -0.03f && (on.a->entity & 1))) ? 0.9f : -0.9f), n);
         }
+        // The player runs past them, not behind them: they go off to the side they are on.
+        else if (on.a && !by.a && closing > push.runs) {
+            const Vec3 go = normalizeSafe(Vec3(by.c->state().velocity.x, 0, by.c->state().velocity.z), n0), across(go.z, 0, -go.x);
+            const float is = dot(on.c->state().pos - by.c->state().pos, across);
+            n = normalizeSafe(n + across * ((is > 0.03f || (is > -0.03f && (on.a->entity & 1))) ? push.past : -push.past), n);
+        }
         const Vec3 at = t->at.point;
         const Vec3 faceBy = by.c->state().pos + Vec3(0, by.c->physique().height * 0.92f, 0);
         const Vec3 faceOn = on.c->state().pos + Vec3(0, on.c->physique().height * 0.92f, 0);
@@ -1552,6 +1558,8 @@ void Crowd::resolve(Character& player, float playerRadius, float dt,
                                      player, playerFall && playerFall->active(), 0);
         m_bodies.weigh(who, playerMass, playerRadius);
         m_bodies.ram(who);
+        if (player.state().hasInput && player.gaitUsed() > 0 && !(playerFall && playerFall->active()))
+            m_bodies.barge(who, push.barge * (player.gaitUsed() > 1 ? player.config.sprintSpeed : player.config.jogSpeed));
         if (playerLow) m_bodies.leave(who);
     }
     m_bodies.solve(dt);
@@ -1641,12 +1649,14 @@ void Crowd::animate(float dt) {
             {
                 const float yaw = a.ctrl.state().yaw;
                 Vec3 look(std::sin(yaw), 0.0f, std::cos(yaw));
+                // A direction: what counts is how much higher the other face is.
+                const float up = 1.65f - 0.92f * a.phys.height;
                 if (a.glanceT > 0.0f) {
                     a.glanceT = std::max(0.0f, a.glanceT - dt);
-                    look = normalizeSafe(Vec3(a.glanceAt.x - a.pos().x, 1.50f,
+                    look = normalizeSafe(Vec3(a.glanceAt.x - a.pos().x, up,
                                               a.glanceAt.z - a.pos().z), look);
                 } else if (a.foe >= 0) {
-                    look = normalizeSafe(Vec3(a.goal.x - a.pos().x, 1.45f,
+                    look = normalizeSafe(Vec3(a.goal.x - a.pos().x, up,
                                               a.goal.z - a.pos().z), look);
                 } else if (a.lookTraffic) {
                     // At a kerb: the head is on the road, the body is not.
@@ -1656,7 +1666,7 @@ void Crowd::animate(float dt) {
                                    m_playerPos.z - a.pos().z);
                     const float d = lengthXZ(toP);
                     if (d > 0.40f && d < 4.80f && dot(toP, look) > -0.35f * d) {
-                        look = normalizeSafe(Vec3(toP.x, 1.55f, toP.z), look);
+                        look = normalizeSafe(Vec3(toP.x, up, toP.z), look);
                     } else if (a.ctrl.state().speed < 0.20f) {
                         // Standing about, nobody in particular: the eyes wander.
                         // Two slow sines per person, so nobody looks round in

@@ -45,6 +45,7 @@ struct Run {
     float went = 0.0f;          // m he was moved altogether
     float along = 1.0f;         // cosine between that and the push
     float heroLost = 0.0f;      // m/s
+    float held = 0.0f;          // s the player, stick forward, was under half his pace after it
     float past = 0.0f;          // m, how far the player is beyond him in the end
     int   steps = 0;
     bool  fell = false, heroFell = false, staggered = false, up = false, bad = false;
@@ -126,6 +127,7 @@ static Run run(int gait, float faceDeg, float fps, float height, float walks, bo
             // Walking off afterwards is his own doing.
             if (a.fall.active() || t < touchT + 1.0f) r.top = std::max(r.top, lengthXZ(v));
             r.jerk = std::max(r.jerk, length(head - wasHead) / dt);
+            if (lengthSq(dir) > 0.0f && t < touchT + 1.3f && lengthXZ(me.state().velocity) < 0.5f * pace[gait]) r.held += dt;
             if (t - touchT < 0.5f) r.heroLost = std::max(r.heroLost, stepOf - lengthXZ(me.state().velocity));
         }
         if (a.fall.shoved()) {
@@ -206,6 +208,7 @@ int main(int argc, char** argv) {
             most = std::max(most, r.steps); least = std::min(least, r.steps);
             farthest = std::max(farthest, r.went);
             slowest = std::min(slowest, r.heroLost);
+            if (h.walks == 0.0f) w.held = std::max(w.held, r.held);
             over = std::max(over, r.top - (fair * 1.15f * 1.35f + pre + 0.3f));
             // In one frame no more than that frame's part of the push.
             jumpOver = std::max(jumpOver, r.jump - (fair * 1.15f * 1.35f * std::min(1.0f, (1.0f / f) / 0.11f) + 0.45f + 30.0f / f * 0.4f));
@@ -229,6 +232,7 @@ int main(int argc, char** argv) {
         check(w.lies >= -0.2f, "and falls that way or aside, not back onto who pushed", w.lies, -0.2);
         check(!w.heroFell, "the player keeps his feet", w.heroFell, 0);
         check(slowest >= (g ? 0.35f : 0.10f), "and feels it, m/s lost", slowest, g ? 0.35 : 0.10);
+        if (g) check(w.held <= 0.35f, "and runs on through him: under half his pace, s", w.held, 0.35);
         check(notUp == 0, "he is up again in the end", notUp, 0);
         if (g < 2) check(past * 10 >= stood * 9, "nobody blocks the way: the player is past him", past, stood);
         if (g == 0) { check(falls == 0, "nobody falls from a walk", falls, 0);
