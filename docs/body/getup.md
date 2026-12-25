@@ -46,7 +46,8 @@ Everything is off with `-oldrise`; a `Knockdown` with no hook set behaves as bef
 4. Demos: `-risedemo <deg>[,<m/s>]`, `-tripdemo <gait>[,<stick held>[,<ice>]]`.
 
 **Outside my files.** `Knockdown.*` and `Crowd.*` belong to `people-bump`. I changed them on this branch without an
-answer to my proposal, so the merge needs their eye:
+answer to my proposal, so the merge needs their eye. A trial merge with `claude/people-bump-eb184c` (52caf95) has no conflict,
+and `touch_bump`, `fall_and_rise`, `crowd_motion` pass in it; the game was not built from it. What changed:
 
 - `src/anim/Knockdown.*`: `RiseHook` with `setRise`/`rise`, `StepHook` with `setSteps`; the hand-over in `update`,
   `loseFeet` and `reset`.
