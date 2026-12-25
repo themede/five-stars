@@ -40,7 +40,7 @@ ok / FAIL. The start is dbefb47, measured by this session on the same machine, o
 | --- | --- | --- | --- |
 | `body_fall` | 79 / 14 | 88 / 5 | hands first in 77 / 87 / 87 % of falls at 30 / 60 / 144 fps (30 fps was 80); the 46 kg body in 57 %; 22.9 mm into a stair edge, 20 allowed |
 | `body_core_director` | 24 FAIL | 17 FAIL | drawn joints past the limit in the stagger, two runs not identical |
-| `body_core_many` | 3 FAIL | 3 FAIL | cost, see below; the last body asleep after 8 s |
+| `body_core_many` | 3 FAIL | 1 FAIL | the last body asleep after 8.0 s; the two cost lines were red only on a busy machine |
 | `body_hits` | 74 / 14 | 75 / 13 | the car, not this session's |
 | `body_acro` | same lines | same lines | diffed against the start: identical |
 | `body_balance` | 38 / 18 | 38 / 18 | the same count, diffed identical earlier on the branch |
@@ -50,8 +50,8 @@ ok / FAIL. The start is dbefb47, measured by this session on the same machine, o
 `body_fall_hand` runs the game's order of a frame at 15, 20, 30, 60 and 144 fps, for 1.55, 1.79 and 1.96 m, at the origin
 and 1 km from it. `body_fall -far` has the same five red lines as at the origin.
 
-**Cost.** Sixteen bodies kept awake: 2.8, 3.1 and 3.2 ms a frame in three runs beside other sessions, the limit is 3.0;
-3.6 to 4.1 with both hands reaching, the limit is 3.5; 0.1 asleep. Not measured on a quiet machine.
+**Cost.** Sixteen bodies kept awake, the machine quiet: 2.7 ms a frame (limit 3.0), 3.2 with both hands reaching (limit
+3.5), 0.1 asleep. Beside other sessions 2.8 to 3.2 and 3.6 to 4.1.
 
 ## Wiring
 
@@ -77,6 +77,9 @@ running the director's own `GetUp`.
 `--view side|wide|front|back|top|player`, `--hz 30`, `--args "-tall 1.55"`. The kinds are listed in `FallDemo.h`. One game at a
 time: on a full card a kind takes about a minute.
 
+Before and after: `proof/round2/fall/ground.jpg`, `sides.jpg`, `stairs.jpg`; heights, 20 fps and the player's camera:
+`sizes.jpg`. Filmed at 20, 30, 60 and 144 fps.
+
 ## Not done
 
 - People nearby still fall with the pendulum. What it takes, about 60 lines in files of `people-bump` and one new one:
@@ -90,3 +93,6 @@ time: on a full card a kind takes about a minute.
 - Until the seam is in, a second blow while the player is falling or lying does not reach the parts.
 - Loose crates are not solid to a falling body; cars are, and are not moved by it.
 - The steps after his balance before the fall belong to get-up's `StepHook`; this branch does not have it.
+- Not filmed: a kerb, `-touchdemo 5`, `-walldemo -walltrip` (kinds 16 and 17 of `-falldemo` are the falls at a wall). The game
+  itself was not filmed 1 km from the origin; the tests were run there.
+- A sliding palm was not measured against the 2 cm of ROUND2.md.
