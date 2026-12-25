@@ -75,7 +75,7 @@ void CityEventsDraw::update(const EventScene& s, double seconds, const FolkFrust
         b.town = !town ? -1 : p.member ? town->named(p.member, p.seed) : town->grown(p.seed, moment);
         b.place = matFromQuatPos(Quat::rotY(p.yaw), p.pos);
         eventPose(p, seconds, m_pose, m_held);
-        b.bones.resize((size_t)m_mesh.skel.count());
+        b.bones.resize((size_t)m_mesh.skel.skinCount());      // no sockets: with them the fingers are not placed
         folkBones(m_pose, m_mesh, b.place, b.bones.data());
         if (o.first > 45.0f) continue;                                         // a cup is nothing at that distance
         for (int i = 0; i < m_pose.items; ++i) m_props->add(m_pose.item[i].prop, matFromQuatPos(m_pose.item[i].rot, m_pose.item[i].pos) * b.place);

@@ -72,7 +72,7 @@ void NySeasonsLifeDraw::update(const SeasonScene& s, double seconds, const FolkF
         b.town = town ? dressed(p) : -1;
         b.place = matFromQuatPos(Quat::rotY(p.body.yaw), p.body.pos);
         seasonPose(p, seconds, m_pose, m_heldEvents, m_held);
-        b.bones.resize((size_t)m_mesh.skel.count());
+        b.bones.resize((size_t)m_mesh.skel.skinCount());      // no sockets: with them the fingers are not placed
         folkBones(m_pose, m_mesh, b.place, b.bones.data());
         // A cup is nothing at forty-five metres; a dragon's pole, a flag and a cape are.
         if (o.first < 45.0f || p.pose == SeasonPose::Pole || p.pose == SeasonPose::WaveUp || p.pose == SeasonPose::HoldUp ||
@@ -87,7 +87,7 @@ void NySeasonsLifeDraw::rider(const SeasonRide& r, double seconds, const HumanRi
     p.body.pos = r.pos; p.body.yaw = r.yaw;
     const Mat4 place = matFromQuatPos(Quat::rotY(r.yaw), r.pos);
     seasonPose(p, seconds, m_pose, m_heldEvents, m_held);
-    bones.resize((size_t)rig.skel.count());
+    bones.resize((size_t)rig.skel.skinCount());
     folkBones(m_pose, rig, place, bones.data());
     hold(place);
 }

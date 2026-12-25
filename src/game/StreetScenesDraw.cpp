@@ -54,7 +54,7 @@ void StreetScenesDraw::update(const StreetScenes& s, double seconds, const FolkF
         b.town = town ? dressed(a) : -1;
         b.place = matFromQuatPos(Quat::rotY(a.yaw), a.pos);
         scenePose(a, s.sites()[(size_t)o.site], seconds, m_pose, m_held);
-        b.bones.resize((size_t)m_mesh.skel.count());
+        b.bones.resize((size_t)m_mesh.skel.skinCount());      // no sockets: with them the fingers are not placed
         folkBones(m_pose, m_mesh, b.place, b.bones.data());
         if (o.away > 45.0f) continue;                                          // a cup is nothing at that distance
         for (int i = 0; i < m_pose.items; ++i) m_props->add(m_pose.item[i].prop, matFromQuatPos(m_pose.item[i].rot, m_pose.item[i].pos) * b.place);

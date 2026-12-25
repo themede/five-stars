@@ -45,7 +45,7 @@ void CityPoliceDraw::update(const CityPolice& police, double seconds, const Folk
         b.away = o.first; b.woman = f.woman; b.outfit = f.outfit; b.skin = f.skin; b.flinch = f.flinch;
         const Mat4 place = matFromQuatPos(Quat::rotY(f.body.yaw), f.body.pos);
         policePose(f, seconds, m_pose, m_held, m_dress);
-        b.bones.resize((size_t)m_mesh.skel.count());
+        b.bones.resize((size_t)m_mesh.skel.skinCount());      // no sockets: with them the fingers are not placed
         folkBones(m_pose, m_mesh, place, b.bones.data());
         for (const PolicePieceAt& p : m_dress) {
             // A button is nothing at thirty metres; a helmet, a vest and a stretcher are.
