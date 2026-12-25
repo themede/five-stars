@@ -786,6 +786,7 @@ bool Device::init(const Desc& d) {
         f.chunks.push_back(c); f.chunk = 0; f.offset = kCBRange;
     }
     m_ready = true;
+    m_load.start();
     {
         char v[8] = {};
         m_prof.on = GetEnvironmentVariableA("PM_GFX_PROFILE", v, sizeof(v)) > 0 && v[0] == '1';
@@ -1078,6 +1079,7 @@ void Device::present(bool vsync) {
         if (m_prof.last > 0.0) { m_prof.frameMs += now - m_prof.last; ++m_prof.frames; }
         m_prof.last = now;
     }
+    m_load.frame();
 }
 
 void Device::writeProfile() {
