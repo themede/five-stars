@@ -14,7 +14,7 @@ $cases = [ordered]@{
     jog_group    = @("-touchdemo 6 -bump 1,0,0,0,9 -herocam", 2.6, 0.2);    sprint_group = @("-touchdemo 6 -bump 2,0,0,0,9 -herocam", 2.6, 0.2)
     lying        = @("-touchdemo 4 -wallgait 2 -herocam", 2.0, 0.12)
     wall         = @("-walldemo 0 -wallgait 2 -wallview 60", 1.6, 0.12)
-    blow         = @("-touchdemo 3", 1.6, 0.1)
+    blow         = @("-touchdemo 3", 2.55, 0.1)
 }
 Add-Type -AssemblyName System.Drawing
 $todo = @($cases.Keys | Where-Object { $Only.Count -eq 0 -or $Only -contains $_ })
