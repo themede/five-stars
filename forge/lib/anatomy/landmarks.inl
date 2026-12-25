@@ -23,7 +23,8 @@ inline void landmarks(Body& b) {
     m("acromion", f ? .180f : .190f, 1.484f, -.008f); m("coracoid", .143f, 1.456f, .032f); m("scapula_low", .095f, 1.305f, -.096f); m("scapula_top", .072f, 1.450f, -.080f); m("scapula_spine", .080f, 1.425f, -.092f);
     m("deltoid_tuberosity", .188f, 1.325f, .004f); m("humerus_lat", .205f, elbow+.006f, 0); m("humerus_med", .143f, elbow+.006f, -.004f); m("olecranon", .173f, elbow+.008f, -.026f);
     m("radial_styloid", .177f, wrist+.004f, .025f); m("ulnar_styloid", .173f, wrist+.006f, -.025f);
-    // leg (owner: leg)
-    m("trochanter", f ? .158f : .153f, .932f, -.014f); m("femur_lat", .136f, .512f, -.002f); m("femur_med", .054f, .512f, -.002f); m("patella", .095f, .518f, .046f);
-    m("tibial_tuberosity", .095f, .455f, .036f); m("fibula_head", .131f, .468f, -.016f); m("malleolus_lat", .127f, .080f, -.010f); m("malleolus_med", .062f, .092f, .004f); m("heel", .095f, .032f, -.052f);
+    // leg (owner: leg; docs/anatomy/leg.md says what changed). Marks lie on the surface of the bone, `patella` in the middle of it.
+    m("trochanter", f ? .158f : .153f, .932f, -.014f); m("femur_lat", f ? .132f : .136f, .512f, -.002f); m("femur_med", f ? .058f : .054f, .512f, -.002f); m("patella", .095f, .518f, .046f);
+    m("tibial_tuberosity", .095f, .452f, .034f); m("fibula_head", f ? .127f : .131f, .468f, -.016f); m("malleolus_lat", f ? .1252f : .1275f, .080f, -.010f); m("malleolus_med", f ? .0643f : .062f, .092f, .004f); m("heel", .095f, .032f, -.054f);
+    m("trochanter_minor", .110f, .872f, -.021f); m("gluteal_tuberosity", f ? .142f : .138f, .842f, -.011f); m("gerdy", f ? .117f : .120f, .463f, .018f); m("pes_anserinus", .075f, .444f, .013f);
 }

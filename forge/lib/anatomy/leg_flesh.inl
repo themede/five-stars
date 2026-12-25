@@ -1,0 +1,89 @@
+// leg_flesh.inl - muscles and tendons of thigh, calf and foot. Included by leg.h inside anat::leg.
+// Origins, insertions and the order round the bone follow the anatomy books; the
+// thickness is fitted to the girths of docs/anatomy/PLAN.md section 6.
+// The sleeve: outline of the flesh of thigh and calf without fat. y, middle x z,
+// radius outwards, inwards, front, back; `m` how much of the muscle knob it takes.
+struct Cuff { float y, x, z, out, in, front, back, m; };
+inline float brawn(const Body& b) { return lerpf(.90f, 1.10f, b.who.muscle)*(b.who.female ? .955f : 1.f); }
+inline Rings sleeveOf(const Body& b) {
+    const bool f = b.who.female; const float s = brawn(b);
+    static const Cuff man[] = {
+        {900, 90,-6,   76,  69,  86, 94, 1}, {830, 90,-5, 76, 73, 88, 95, 1}, {760, 94,-3, 74, 76, 85, 87, 1}, {700, 96,-1, 71, 73, 79, 78, 1}, {640, 96,1, 63, 65, 68, 67, .9f},
+        {580, 95.5f,1, 56.5f,58.5f,58,58,.6f}, {540, 95,1, 51, 53, 55, 51, .3f}, {500, 95,-1, 47, 47, 56, 48, .2f}, {460, 95,-6, 47, 45, 46, 51, .3f}, {420, 95.5f,-14, 52, 50, 48, 58, .8f},
+        {370, 95.5f,-18, 56, 54, 51, 59, 1}, {320, 94.5f,-17, 51, 50.5f, 48, 56, 1}, {270, 94,-13, 41.5f,41.5f,42,46,.9f}, {210, 93,-8.5f, 35, 34, 36, 39, .5f}, {150, 93,-5, 30.5f,30,32,37.5f,.2f}, {110, 94,-4, 31.5f,31.5f,33,40,.1f}, {80, 94.5f,-4, 34,33.5f,35,42,.1f} };
+    std::vector<Ring> r; for (const Cuff& c : man) {
+        const float up = saturate((c.y - 560)/300.f), k = 1 + (s-1)*c.m - (f ? (1-c.m)*.035f : 0); Ring q{c.y, c.x + (f ? 4*up : 0), c.z, {}};
+        for (int i = 0; i < 12; ++i) { const float a = i*kPi/6, x = std::sin(a), z = std::cos(a); q.r[i] = k/std::sqrt(sq(x/(x > 0 ? c.out : c.in)) + sq(z/(z > 0 ? c.front : c.back))); }
+        r.push_back(q); }
+    return Rings(r, 8.f);
+}
+
+inline void flesh(Body& b) {
+    const bool fem = b.who.female; const float s = brawn(b); Flesh F; F.a->sleeve = std::make_unique<Rings>(sleeveOf(b)); F.a->sleeve->endless = true; F.a->top = .885f; F.a->low = .115f; const Rings& C = *F.a->sleeve;
+    static const std::set<std::string> own = [] { std::set<std::string> o = {"femur","patella_bone","tibia","fibula","talus","calcaneus","navicular","cuboid"}; return o; }();
+    for (const Part& p : b.parts) if (p.side == 1 && p.layer == Layer::Bone && (own.count(p.name) || !p.name.compare(0,4,"toe_") || !p.name.compare(0,10,"metatarsal") || !p.name.compare(0,9,"cuneiform") || p.name == "hip_bone")) F.a->bones.push_back(p);
+    // W: a place on the limb by height, angle round the sleeve's middle and distance from it, broad side along the skin.
+    auto W = [&](float y, float deg, float r, float wide, float thick) { const Vec3 c = C.middle(y*.001f); const float a = deg*kPi/180; return Bead{ c + Vec3(std::sin(a),0,std::cos(a))*(r*.001f*s), wide*.001f*s, thick*.001f*s, Vec3(std::cos(a),0,-std::sin(a)) }; };
+    // D: the same by its depth under the sleeve.
+    auto D = [&](float y, float deg, float depth, float wide, float thick) { return W(y, deg, (C.reach(y*.001f, deg)*1000 - depth)/s, wide/s, thick/s); };
+    // P: a place in space (millimetres); E: at a landmark plus a step.
+    auto P = [&](float x, float y, float z, float wide, float thick, Vec3 w = kX) { return Bead{ mm(95+(x-95)*(fem ? .95f : 1.f),y,z), wide*.001f*s, thick*.001f*s, w }; };
+    auto E = [&](const char* m, float x, float y, float z, float wide, float thick, Vec3 w = kX) { return Bead{ b.at(m) + mm(x,y,z), wide*.001f, thick*.001f, w }; };
+    const int *thigh = b.rig.thigh, *calf = b.rig.calf, *foot = b.rig.foot, *toe = b.rig.toe; const Vec3 side(0,0,1), slant = normalize(Vec3(1,0,1)), slantB = normalize(Vec3(1,0,-1)), slantUp = normalize(Vec3(0,1,1));
+
+    // ---------------------------------------------------- front of the thigh
+    F.add("rectus_femoris", calf, { Rope({ E("asis",0,-30,-12,6,4), W(910,14,62,14,10), W(850,8,70,21,13), W(780,4,68,26,15), W(700,2,62,25,15), W(630,0,54,19,11), W(580,0,48,14,5), E("patella",0,24,0,14,3), E("patella",0,12,7,13,2.4f) }) }, 7);
+    F.add("vastus_lateralis", calf, { Rope({ E("trochanter",-4,-28,10,8,6,side), W(850,72,62,22,11), W(780,68,58,34,18), W(700,58,52,38,20), W(630,52,47,31,17), W(580,45,43,20,11), E("patella",19,16,0,8,4) }),
+                                      Rope({ E("gluteal_tuberosity",3,0,-1,6,5,side), W(780,102,56,22,14), W(700,100,50,24,15), W(630,92,44,20,13), W(585,76,42,14,9) }) }, 12);
+    F.add("vastus_medialis", calf, { Rope({ P(120,868,4,7,5), W(790,-14,38,16,11), W(700,-36,48,21,16), W(630,-48,47,24,18), W(585,-52,44,24,17), W(550,-48,42,18,13), E("patella",-19,2,0,9,4) }) }, 12);
+    F.add("vastus_intermedius", calf, { Rope({ P(134,882,12,9,5), P(130,800,28,24,10), P(120,720,33,27,11), P(108,640,31,23,10), P(98,585,25,17,7), E("patella",0,22,-7,13,2.5f) }) }, 9);
+    F.add("patellar_ligament", calf, { Rope({ E("patella",0,-12,6,11,2.6f), E("patella",0,-24,4,12,2.8f), E("tibial_tuberosity",0,18,4,12,2.8f), E("tibial_tuberosity",0,0,1,10,2.6f) }) }, 0, false, Layer::Tendon);
+    F.add("iliotibial_tract", calf, { Rope({ D(890,92,2,7,2.2f), D(868,92,1,14,2.6f), D(800,90,1,16,2.6f), D(700,88,1,15,2.6f), D(610,84,1,12,2.6f), D(550,76,1,9.5f,2.7f), D(505,64,1,8,2.7f), P(125,480,18,7,2.6f,slantB), E("gerdy",0,0,1,6,2.6f,slantB) }) }, 0, false, Layer::Tendon);
+    F.add("sartorius", calf, { Rope({ E("asis",0,-4,0,6,4), W(940,8,78,12,6), W(880,-14,80,17,8), W(810,-36,78,20,8), W(740,-58,73,20,9), W(670,-80,66,19,9), W(600,-98,58,18,9), W(540,-108,52,15,8), P(52,500,-15,10,4.5f,side), P(54,480,-7,8,3.4f,slantUp), P(60.5f,464,5,7,2.8f,slantUp), P(68.5f,453,12.5f,6,2.4f,kY), E("pes_anserinus",0,2,1,5,2.2f,kY) }) }, 5);
+    // ---------------------------------------------------- inner thigh
+    F.add("gracilis", calf, { Rope({ E("pubis",3,-12,-8,12,4,side), W(860,-94,66,20,7), W(800,-100,69,19,8), W(720,-106,67,16,8), W(640,-114,61,12,8), W(570,-120,55,7,6), P(51,510,-22,4.4f,3.6f,side), P(54,482,-17,4,3,side), P(59,462,-5,4,2.6f,slantUp), P(67,447,7,4.4f,2.4f,kY), E("pes_anserinus",-1,-6,0,5,2.2f,kY) }) }, 5);
+    F.add("adductors", thigh, { Rope({ E("pubis",4,-3,0,8,6), W(860,-46,56,22,14), W(800,-58,44,26,16), P(108,735,2,18,7,side), P(113,690,1,16,4,side) }),                                   // longus
+                                Rope({ E("pubis",3,-10,-10,8,6), W(850,-70,36,24,15), P(112,800,0,16,8,side), P(121,790,-4,14,4,side) }),                                     // brevis
+                                Rope({ E("ischium",-10,14,24,12,7,side), W(840,-112,46,28,18), W(780,-116,38,28,18), P(104,730,-8,22,14,slant), P(112,690,-4,16,6,side) }),             // magnus, the fan
+                                Rope({ E("ischium",-3,3,8,9,7), W(820,-134,48,22,16), W(740,-118,46,22,16), W(660,-108,42,18,13), W(590,-104,40,9,7), E("femur_med",4,18,-7,4,3.4f) }) }, 12);         // magnus, down to its tubercle
+    // ---------------------------------------------------- back of the thigh
+    F.add("biceps_femoris", calf, { Rope({ E("ischium",3,0,-2,6,5), W(820,166,64,18,15), W(750,154,60,23,18), W(670,146,55,22,17), W(600,138,51,17,13), W(550,131,49,11,9), W(510,122,48,6,5), E("fibula_head",3,8,-5,4.6f,3.6f,side), E("fibula_head",0,-2,-1,4,3,side) }),
+                                    Rope({ P(114,730,-8,8,6), W(660,138,34,15,10), W(600,134,42,15,11), W(550,130,46,10,8) }) }, 12);
+    F.add("semitendinosus", calf, { Rope({ E("ischium",0,-2,-5,6,5), W(820,192,68,19,14), W(750,190,67,19,14), W(680,192,62,16,12), W(620,198,58,9,8), D(565,206,5,4.4f,4), D(520,222,4.5f,4,3.6f), P(54,484,-27,4,3.2f,side), P(56,462,-16,4,3,side), P(61.5f,445,-3,4,2.6f,slantUp), P(68,435,7,4.4f,2.4f,kY), E("pes_anserinus",-2,-13,-1,5,2.2f,kY) }) }, 8);
+    F.add("semimembranosus", calf, { Rope({ E("ischium",3,1,2,6,4), W(820,206,50,16,9), W(750,212,50,21,14), W(680,212,52,25,17), W(610,212,50,25,17), W(560,214,48,18,13), W(520,219,46,10,8), P(69,484,-27,7,5), P(70,466,-23,6,3.4f) }) }, 12);
+
+    // ---------------------------------------------------- calf
+    F.add("gastrocnemius", foot, { Rope({ P(76,528,-29,8,4), W(490,202,42,13,9), W(440,210,46,21,14), W(390,212,47,27,16), W(340,210,45,26,14), W(300,204,43,18,9), P(92,258,-52,11,3) }),                                  // inner head, the lower one
+                                   Rope({ P(114,528,-29,8,4), W(490,160,41,12,9), W(445,152,45,19,13), W(400,148,47,24,15), W(355,150,46,21,12), W(320,160,44,13,7), P(98,274,-52,9,3) }) }, 8);
+    F.add("soleus", foot, { Rope({ E("fibula_head",-4,-10,-8,7,5), P(116,420,-31,17,10), P(113,360,-39,23,12), P(110,300,-37,21,12), P(104,240,-33,16,10), P(98,180,-31,9,7), P(96,140,-31,5,4) }),
+                            Rope({ P(84,436,-16,9,5), P(78,390,-31,17,10), P(76,330,-37,21,12), P(80,270,-34,18,11), P(87,215,-32,13,9), P(93,165,-31,7,5) }) }, 9);
+    F.add("achilles", foot, { Rope({ P(95,285,-55,17,2.2f), P(94.5f,240,-50.5f,13,2.8f), P(94.5f,190,-45.5f,9.5f,3.6f), P(94.5f,130,-41.5f,6.8f,4.2f), P(95,85,-46,7.5f,3.8f), P(95.5f,57,-54,9,3), E("heel",0,3,-1.5f,10,2.8f) }) }, 0, false, Layer::Tendon);
+    F.add("tibialis_anterior", foot, { Rope({ P(114,458,14,6,4), P(114,425,16,13,10), P(110,370,16,15,13), P(106,310,16,13,12), P(100,250,17,10,9), P(91,190,21,6.4f,5.4f), P(83,130,25,4.6f,3.2f), P(76,96,33,4.6f,2.8f), P(66,64,51,4,2.6f), P(59,42,64,4,2.6f,side), P(60,30,70,3.6f,2.4f,side) }) }, 7);
+    F.add("extensor_digitorum_longus", toe, [&] { std::vector<Rope> r = { Rope({ E("fibula_head",-3,-8,11,4,4), P(125,420,6,9,9,side), P(124,360,5,10,10,side), P(120,290,5,10,10,side), P(113,220,9,9,8), P(106,160,17,8,5.4f), P(102,120,25,7,3.4f), P(99,90,35,6,2.6f) }),
+                                                                       Rope({ P(113,300,6,6,5,side), P(106,230,8,7,6), P(98,170,18,6,4), P(90,120,27,4,3), P(85,92,35,3.4f,2.4f), P(74,63,64,3,2.1f), P(66,43.5f,108,2.8f,2), P(66,35.5f,147,3.4f,1.9f), P(68.5f,29.5f,170,4,1.8f), P(70,24,186,3.6f,1.7f) }) };      // the last one: extensor of the big toe
+        for (int i = 1; i < 5; ++i) { const Vec3 *t = kToe[i], h = kMeta[i].b, m = kMeta[i].a; r.push_back(Rope({ P(97+i,92,34,2.8f,2.2f), P(lerpf(m.x,98,.4f),lerpf(m.y,70,.36f)+9,m.z-8,2.6f,2), P((m.x+h.x)*.5f,(m.y+h.y)*.5f+10.5f,(m.z+h.z)*.5f,2.3f,1.9f), P(h.x,h.y+11,h.z-6,2.5f,1.9f), P(t[1].x,t[1].y+5.8f,t[1].z,2.6f,1.7f), P(t[2].x,t[2].y+4.8f,t[2].z+1,2.4f,1.6f) })); }
+        return r; }(), 6);
+    F.add("peroneus", foot, { Rope({ E("fibula_head",0,-8,1,5,4,side), P(132,420,-13,9,7,side), P(131,350,-15,11,8,side), P(127.5f,280,-16,10,7,side), P(124,210,-18,8,6,side), P(121.5f,150,-20,6,4.4f,side), P(120,105,-23,4.6f,3.6f,side), P(121.5f,72,-20,3.8f,3.2f,side), P(123.5f,50,-4,3.4f,2.8f,kY), P(128,36,22,3.2f,2.6f,kY), P(132.5f,30,47,3.4f,2.6f,kY) }),
+                              Rope({ P(121.5f,72,-20,3,2.8f,side), P(121,38,-2,3,2.6f,kY), P(125.5f,25,30,3,2.6f,kY), P(117,18.5f,45,3.6f,2.2f), P(95,20,56,3.6f,2.1f), P(74,22,70,4,2.2f) }) }, 6);           // the long one, under the foot
+    F.add("tibialis_posterior", foot, { Rope({ P(108,440,-12,7,4), P(108,380,-14,14,9), P(106,310,-16,14,9), P(103,250,-17,14,9), P(99,200,-19,13,9), P(94,150,-21,11,8), P(86,115,-23,7,5), P(73,95,-16,4.4f,3.4f,slantB), P(66.5f,75,-6,4,3,side), P(63.5f,58,14,4,2.8f,kY), P(59,45,34,4,2.6f,kY), P(58.5f,41,46,4,2.4f,kY) }),
+                                       Rope({ P(82,400,-10,6,4), P(80,330,-12,10,6), P(80,260,-14,11,8), P(80,200,-17,10,7), P(78,150,-19,8,6), P(76,110,-21,5,4.4f), P(77,85,-24,4,3.4f), P(77,60,-15,4,3.2f), P(77,36,8,5,3.6f), P(84,29,40,6,3.6f) }) }, 7);              // the long flexors of the toes beside it, on into the sole
+
+    // ---------------------------------------------------- foot
+    F.add("extensor_brevis", toe, [&] { std::vector<Rope> r = { Rope({ P(109,46,16,6,3), P(109,51,30,11,5), P(104,53,48,12,4.5f), P(98,53,64,10,3) }) };
+        for (int i = 0; i < 4; ++i) { const Vec3 h = kMeta[i].b, t = kToe[i][0], m = kMeta[i].a; r.push_back(Rope({ P(101-2.f*(3-i),54,58,4,2.4f), P(lerpf(m.x,h.x,.3f)+4,lerpf(m.y,h.y,.3f)+(i ? 11.f : 14.f),lerpf(m.z,h.z,.3f),2.8f,2.1f), P(h.x+(i ? 4.f : 6.f),h.y+(i ? 10.f : 11.f),h.z-8,2.2f,2), P(t.x+(i ? 3.f : 5.f),t.y+(i ? 7.f : 9.5f),t.z+7,2.2f,1.9f) })); }
+        return r; }(), 3, false);
+    F.add("foot_sole", toe, [&] { std::vector<Rope> r = {
+            Rope({ P(94,13,-38,9,2.6f), P(95,17,-12,11,5), P(97,20,22,15,7), P(98,18.5f,60,18,6), P(98,13,100,20,3.6f), P(97,9.5f,130,22,2) }),                        // short flexor and the tough sheet over it
+            Rope({ P(84,17,-40,5,4), P(76,24,-16,8,8), P(68,26,18,8,8.5f), P(63,23,55,7.5f,7), P(60,18.5f,95,6.5f,5.5f), P(58,17,130,4,4), P(59,16,152,3.6f,3.4f) }),       // along the inner edge to the big toe
+            Rope({ P(106,16,-40,5,4), P(114,18,-12,7,6), P(122,17,22,7,6.5f), P(130,15.5f,60,6,5.5f), P(134,13.5f,95,5,4.5f), P(135,14,122,3.4f,3.6f) }),                // along the outer edge to the little toe
+            Rope({ P(95,30,-14,8,6), P(94,31,18,11,7), P(93,29,45,12,6), P(94,24,75,14,6) }),                                                                    // quadratus, deep
+            Rope({ P(82,30,72,7,5), P(76,23,96,10,8), P(74,18,122,7,5), P(72,16,146,4,3.4f) }) };                                                                // short flexor and adductor of the big toe
+        for (int i = 0; i < 4; ++i) { const Vec3 a = lerp(kMeta[i].a, kMeta[i+1].a, .5f), c = lerp(kMeta[i].b, kMeta[i+1].b, .5f); auto at = [&](float t, float up, float w, float h) { const Vec3 q = lerp(a,c,t); return P(q.x,q.y+up,q.z,h,w,kY); }; r.push_back(Rope({ at(.18f,-2,3,5), at(.4f,0,5,7.5f), at(.62f,0,5,7), at(.86f,0,3,4) })); }        // between the metatarsals
+        return r; }(), 3.5f, false);
+    F.into(b);
+    // ---------------------------------------------------- pads of fat that belong to the joints: behind the kneecap and in the hollow of the knee, before the achilles
+    const Rings& c = C; auto pad = [&](const char* n, const int bone[2], float y0, float y1, float under, float front = 1.f) { Vec3 lo(1e9f,y0-.004f,1e9f), hi(-1e9f,y1+.004f,-1e9f); for (int i = 0; i <= 8; ++i) { const float y = lerpf(y0,y1,i/8.f); const Vec3 m = c.middle(y); float r = 0; for (int k = 0; k < 12; ++k) r = std::max(r, c.reach(y,k*30.f)); r += .004f; lo.x = std::min(lo.x,m.x-r); lo.z = std::min(lo.z,m.z-r); hi.x = std::max(hi.x,m.x+r); hi.z = std::max(hi.z,m.z+r); }
+        b.pair(n, Layer::Fat, bone, Flesh::rest(F.a, y0, y1, under, front), lo, hi); };
+    pad("knee_pad", calf, .462f, .600f, .005f); pad("achilles_pad", foot, .060f, .230f, .007f, -.012f);
+    pad("thigh_septa", thigh, .600f, .865f, .007f); pad("calf_septa", calf, .230f, .462f, .007f, -.002f);                    // and the fat with the vessels between the bellies
+}
