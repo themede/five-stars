@@ -41,7 +41,7 @@ ok / FAIL. The start is dbefb47, measured by this session on the same machine, o
 | `body_fall` | 79 / 14 | 88 / 5 | hands first in 77 / 87 / 87 % of falls at 30 / 60 / 144 fps (30 fps was 80); the 46 kg body in 57 %; 22.9 mm into a stair edge, 20 allowed |
 | `body_core_director` | 24 FAIL | 24 FAIL | 17 before main was merged in; origin/main alone has 24 as well (walk, air and landing work). Not the same 24: the two "asleep" lines are green here, the two "hardest landing told" (9.8 m/s) red; 8.7 without the rule about the knee |
 | `body_core_many` | 3 FAIL | 1 FAIL | the last body asleep after 8.0 s; the two cost lines were red only on a busy machine |
-| `body_hits` | 74 / 14 | 74 / 14 | the car, not this session's; 75 / 13 before the merge |
+| `body_hits` | 74 / 14 | 74 / 14 | the car, not this session's; since the merge also "the place that was hit has moved 4 mm" (0.067 s, 0.05 allowed), cause not looked for |
 | `body_acro` | same lines | same lines | diffed against the start: identical |
 | `body_balance` | 38 / 18 | 38 / 18 | the same count, diffed identical earlier on the branch |
 | `body_types`, `body_fall_logic`, `body_core` | green | green | |
@@ -52,7 +52,7 @@ ok / FAIL. The start is dbefb47, measured by this session on the same machine, o
 and 1 km from it. `body_fall -far` has the same five red lines as at the origin.
 
 **Cost.** Sixteen bodies kept awake, the machine quiet: 2.7 ms a frame (limit 3.0), 3.2 with both hands reaching (limit
-3.5), 0.1 asleep. Beside other sessions 2.8 to 3.2 and 3.6 to 4.1.
+3.5), 0.1 asleep. Beside other sessions 2.8 to 3.3 and 3.3 to 4.1; not measured again on a quiet machine since the merge.
 
 ## Wiring
 
