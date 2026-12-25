@@ -126,7 +126,7 @@ bool Device::allocate(const VkMemoryRequirements& r, VkMemoryPropertyFlags want,
     Block nb; nb.size = dedicated ? r.size : kBlockSize; nb.type = type; nb.linear = linear; nb.dedicated = dedicated;
     VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; ai.allocationSize = nb.size; ai.memoryTypeIndex = type;
     VkMemoryAllocateFlagsInfo af = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO }; af.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
-    if (linear && m_ctx.rayQuery()) ai.pNext = &af;
+    if (linear && m_ctx.addresses()) ai.pNext = &af;
     if (vkAllocateMemory(m_ctx.device(), &ai, nullptr, &nb.mem) != VK_SUCCESS) return false;
     const auto& mp = m_ctx.memoryProperties();
     if (localHeap(mp, type)) {
@@ -170,7 +170,8 @@ int Device::newChunk(VkDeviceSize size) {
     Chunk c; c.size = size;
     VkBufferCreateInfo bc = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO }; bc.size = size;
     bc.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-    if (m_ctx.rayQuery()) bc.usage |= VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
+    if (m_ctx.addresses()) bc.usage |= VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    if (m_ctx.rayQuery()) bc.usage |= VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
     if (vkCreateBuffer(m_ctx.device(), &bc, nullptr, &c.buf) != VK_SUCCESS) return -1;
     VkMemoryRequirements mr; vkGetBufferMemoryRequirements(m_ctx.device(), c.buf, &mr);
     // Prefer memory the GPU reads fast and the CPU can still write (resizable BAR);
@@ -180,7 +181,7 @@ int Device::newChunk(VkDeviceSize size) {
         vkDestroyBuffer(m_ctx.device(), c.buf, nullptr); return -1;
     }
     vkBindBufferMemory(m_ctx.device(), c.buf, c.alloc.mem, c.alloc.offset);
-    if (m_ctx.rayQuery()) { VkBufferDeviceAddressInfo da = { VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO }; da.buffer = c.buf; c.address = vkGetBufferDeviceAddress(m_ctx.device(), &da); }
+    if (m_ctx.addresses()) { VkBufferDeviceAddressInfo da = { VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO }; da.buffer = c.buf; c.address = vkGetBufferDeviceAddress(m_ctx.device(), &da); }
     memset(c.alloc.map, 0, (size_t)kCBRange);        // the zero block unbound constant slots point at
     VkDescriptorSetAllocateInfo da = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; da.descriptorPool = m_pool; da.descriptorSetCount = 1; da.pSetLayouts = &m_set0;
     if (vkAllocateDescriptorSets(m_ctx.device(), &da, &c.set) != VK_SUCCESS) return -1;
@@ -362,10 +363,10 @@ DeviceBuffer* Device::createBuffer(VkDeviceSize bytes, uint32_t usage, const voi
     bc.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     if (usage & BufVertex) bc.usage |= VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
     if (usage & BufIndex)  bc.usage |= VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
-    const bool byAddress = m_ctx.rayQuery() && (usage & (BufVertex | BufIndex | BufStorage | BufAccel));
+    const bool byAddress = m_ctx.addresses() && (usage & (BufVertex | BufIndex | BufStorage | BufAccel));
     if (byAddress) {
         bc.usage |= VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
-        if (usage & (BufVertex | BufIndex | BufStorage)) bc.usage |= VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
+        if (usage & (BufVertex | BufIndex | BufStorage)) bc.usage |= VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | (m_ctx.rayQuery() ? VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR : 0);
         if (usage & BufAccel) bc.usage |= VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR;
     }
     if (vkCreateBuffer(m_ctx.device(), &bc, nullptr, &b->m_buf) != VK_SUCCESS) { delete b; return nullptr; }

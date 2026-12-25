@@ -119,6 +119,8 @@ public:
     // Acceleration structures, ray queries in any stage, and everything they
     // lean on (buffer addresses, 64 bit integers, bindless textures): all or none.
     bool rayQuery() const { return m_rayQuery; }
+    // Shaders may read buffers by address: every Vulkan 1.3 card with 64 bit integers, rays or not.
+    bool addresses() const { return m_addresses; }
     uint32_t rayScratchAlign() const { return m_rayScratchAlign; }
 
     // Memory type with all of `want` among the bits of `typeBits`; UINT32_MAX if none.
@@ -141,7 +143,7 @@ private:
     bool m_validation = false; int m_vmsgs = 0; std::vector<std::string> m_vlog; std::string m_error;
     bool m_pushDesc = false; uint32_t m_maxPush = 0; VkPhysicalDeviceFeatures m_feat = {};
     bool m_memoryBudget = false;
-    bool m_rayQuery = false; uint32_t m_rayScratchAlign = 256;
+    bool m_rayQuery = false, m_addresses = false; uint32_t m_rayScratchAlign = 256;
 };
 
 // ---------------------------------------------------------- platform seam ---
