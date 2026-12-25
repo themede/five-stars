@@ -117,6 +117,7 @@
 //                 -wallgait 0..2 is how fast)
 //                -walldemo [deg off square] -wallkind 0..4 (building, post, bench end, low and broad, planter)
 //                 -wallgait 0..2 -wallview <deg> -walltrip (run into it, stand, back away; a fall)
+//                -falldemo <1..17,...> (every kind of fall, game/FallDemo.h)  -shotas <prefix> -shotfrom <s> -shotfast
 //                -entrydemo <from>[,<view>[,<kind>[,<height>]]] (into the car and out, game/EntryDemo.h)
 //                -crouchdemo (lower, walk low, stop, rise)
 //                -keys <w2,fwa1.5,l0.5,s2> (a timetable for the keys, input/FootInput.h)
@@ -178,6 +179,7 @@
 #include "anim/Knockdown.h"
 #include "game/WallMeet.h"
 #include "game/WallDemo.h"
+#include "game/FallDemo.h"
 #include "anim/Melee.h"
 #include "game/Character.h"
 #include "game/BodyHeat.h"
@@ -1289,7 +1291,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const int  jumpPeople = hasFlag(L"-jumppeople") ? (int)flagValue(L"-jumppeople", 1.0f) : 0;
     const float kJumpMeet[3] = { 1.6f, 0.4f, 6.2f }, kJumpLand[3] = { 2.2f, -1.0f, 8.8f };
     const bool jumpDemo = hasFlag(L"-jumpdemo") || stairDemo;
-    const bool walkDemo = crouchDemo || touchDemo > 0 || runDemo || wallDemo || jumpDemo || aliveDemo || hasFlag(L"-walkdemo");
+    FallDemo fallDemo;
+    if (hasFlag(L"-falldemo")) fallDemo.read(flagText(L"-falldemo"));
+    if (hasFlag(L"-fallpush")) fallDemo.push = flagValue(L"-fallpush", 3.4f);
+    fallDemo.lasts = flagValue(L"-falllong", 5.0f);
+    fallDemo.late = 0.01f * flagValue(L"-fallseed", 0.0f);
+    const bool walkDemo = fallDemo.kind > 0 || crouchDemo || touchDemo > 0 || runDemo || wallDemo || jumpDemo || aliveDemo || hasFlag(L"-walkdemo");
     // For pictures: `-aim` holds the aim without a mouse, `-weapon <1..6>`
     // starts with that gun in the hands.
     const bool aimPose = hasFlag(L"-aim");
@@ -2391,6 +2398,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     float savedDofCoc = 0.009f;
     bool  savedDof = true;
     int shotIndex = 0;
+    // Several runs side by side, each with names of its own.
+    const std::string shotAs = hasFlag(L"-shotas") ? flagText(L"-shotas") : "shot";
+    const float shotFrom = flagValue(L"-shotfrom", 0.0f);
+    const bool  shotFast = sequence && hasFlag(L"-shotfast");
 
     // Hours. Fixed by default so a screenshot is reproducible; N runs the clock.
     float timeOfDay = hasFlag(L"-night") ? 21.5f : 15.0f;
@@ -3018,6 +3029,32 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (at(30.0f)) heroAlive.play(Alive::Idle::Sleeve);
             if (at(35.0f)) heroAlive.play(Alive::Idle::Neck);
             if (at(39.5f)) heroAlive.play(Alive::Idle::LookRound);
+        } else if (demo && fallDemo.kind > 0 && !selecting) {
+            const Vec3 fwd(std::sin(spawnYaw), 0, std::cos(spawnYaw));
+            if (walkTime >= fallDemo.lasts && fallDemo.next()) {
+                walkTime = 0.0f;
+                heroFall.reset();
+                hero.setDown(false);
+                hero.setVelocity(Vec3());
+                heroHealth = 100.0f;
+            }
+            if (walkTime <= 0.0f) {
+                const Vec3 from = fallDemo.start(spawnPos, fwd), way = fallDemo.way(fwd);
+                hero.setGroundHeight(ground.heightAt(from.x, from.z));
+                hero.teleport(Vec3(from.x, ground.heightAt(from.x, from.z), from.z));
+                hero.setYaw(std::atan2(way.x, way.z));
+                loco.reset(hero.state());
+                float c[6];
+                if (sscanf_s(flagText(L"-fallcam").c_str(), "%f,%f,%f,%f,%f,%f", &c[0], &c[1], &c[2], &c[3], &c[4], &c[5]) == 6) {
+                    const Quat q = Quat::rotY(std::atan2(way.x, way.z));
+                    const Vec3 spot = fallDemo.spot(spawnPos);
+                    cam.setFixedView(spot + rotate(q, Vec3(c[0], c[1], c[2])), spot + rotate(q, Vec3(c[3], c[4], c[5])), 50.0f * DEG2RAD);
+                }
+            }
+            if (walkTime < FallDemo::kAt && walkTime + dt >= FallDemo::kAt) fallDemo.strike(heroFall, hero, fwd);
+            walkTime += dt;
+            gait = fallDemo.gait();
+            moveDir = fallDemo.move(walkTime, fwd);
         } else if (demo && wallDemo && !selecting) {
             static Vec3 start, into;
             if (walkTime <= 0.0f && wallDemoSpot(obstacles, spawnPos, (int)flagValue(L"-wallkind", 0.0f),
@@ -5442,6 +5479,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             face.update(head, faceIn, dt);
         }
 
+        // `-shotfast`: only the frames that are kept are drawn, for long films
+        // on a busy card. A few before the first of them settle the exposure.
+        const float filmTime = fallDemo.kind > 0 ? walkTime : totalTime;
+        if (shotFast && totalTime < shotAt && filmTime > shotFrom - 0.1f) {
+            if (filmTime >= shotFrom && (shotFrame + 1) % sequenceEvery != 0) { ++shotFrame; continue; }
+            gfx.postfx().resetHistory();
+        } else if (shotFast && totalTime < shotAt && totalTime > 0.3f) continue;
+
         // ---- frame constants ----------------------------------------------
         float aspect = (float)win.width() / (float)std::max(1, win.height());
         Mat4 viewProj = cam.view() * cam.proj(aspect);
@@ -6356,11 +6401,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // F12 any time, or `-shot <seconds>` for a picture a script can wait
         // for: the frame is read back off the swap chain, so nothing on top of
         // the window ends up in it.
-        if ((sequence && (++shotFrame % sequenceEvery == 0)) || win.keyPressed(VK_F12) || devBind.screenshot ||
+        if ((sequence && filmTime >= shotFrom && (++shotFrame % sequenceEvery == 0)) || win.keyPressed(VK_F12) || devBind.screenshot ||
             (shotAt > 0.0f && totalTime >= std::max(shotAt, nextShot))) {
             devBind.screenshot = false;
-            wchar_t shotPath[64];
-            swprintf_s(shotPath, L"shot%03d.bmp", shotIndex++);
+            wchar_t shotPath[260];
+            swprintf_s(shotPath, L"%hs%03d.bmp", shotAs.c_str(), shotIndex++);
             gfx.saveScreenshot(shotPath);
             if (shotAt > 0.0f && totalTime >= std::max(shotAt, nextShot)) {
                 if (++camViewAt >= camViews.size()) break;
