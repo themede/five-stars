@@ -144,7 +144,7 @@ where the group lies, fat by sex and `fatPlace`; both tables of places are **cho
 Obese people: more trunk, less shank, hand and forearm, as Chambers 2010 (from a search excerpt).
 
 The volume of the skin was measured against the weight for 20 people. Today 12 are off by more than 5%, with
-[wiring/skin_girths.patch](wiring/skin_girths.patch) 2 (`proof/fitness/volume_*.txt`). The patch is a request to anat-skin; the picture was not looked at.
+[wiring/skin_girths.patch](wiring/skin_girths.patch) 1, the obese woman at 5.0 (`proof/fitness/volume_*.txt`). The patch is a request to anat-skin; the picture was not looked at.
 
 ## Wiring
 
