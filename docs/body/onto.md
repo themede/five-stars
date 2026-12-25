@@ -71,8 +71,6 @@ each kind is read off the mesh that is drawn (`CarTop`). It also gives `Vault` i
 
 - `air-land`: `tests/jump_game.h` now has a floor on top of its boxes, as the game has. A roll (X) reads the same floor and
   the static boxes only (`StandOn::square`): it knows no turned box, so it does not see cars.
-- `gait-crooked`: walking down from 0.35 m, a hair under `kEdge`, `HeroMotion` drops the foot 14 cm in one frame at 144 fps
-  (hips 6.4, knee 32 m/s). The limits in `jump_feel vault` stand there until it is mended.
 
 ## Numbers
 

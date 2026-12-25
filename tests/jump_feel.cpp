@@ -369,11 +369,10 @@ static void testVault() {
                     th.name, th.h, th.thick, kGait[gait], deg, did, time, down, gait ? kept : 0, hips, hand, foot, deep, inside);
         check(did == 3, "taken", did, 3);
         most("off his feet, s", down, 0);
-        // Down from a thing of 0.35 m, a hair under what still counts as a step, the gait
-        // drops the foot 14 cm in a frame at 144 fps. The line stands where that is today.
-        most("hips jolt, m/s", hips, stops ? 6.5 : 5.0);
+        // On to a crate at a sprint, 35 degrees aslant, it is 5.51 today.
+        most("hips jolt, m/s", hips, stops ? 5.6 : 5.0);
         most("a hand jolts, m/s (at 30 fps x 0.6)", hand, 10);
-        most("a knee jolts, m/s", knee, stops ? 33 : 25);
+        most("a knee jolts, m/s", knee, 25);
         most("a knee bent backwards, m", bent, 0.08);
         most("deepest sole, m", deep, 0.05);
         most("leg through the box, m", inside, 0.10);
