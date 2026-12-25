@@ -34,6 +34,11 @@ stand he gets on to it if his feet have room there, and otherwise goes over.
 - `Vault::floorY()` is the lowest ground of the move and has to be given to `HeroMotion::floorUnder` while it runs.
   With the height of the feet instead, `HeroMotion` takes the climb for a stair and lifts the legs.
 
+## The player does not fall
+
+A landing he would have tripped on (wet ground, a bad leg, speed) is `heroAir.slip`: arms, a dip, short strides, and the stick
+stays his. No climb or vault calls `heroFall` any more. What he keeps of a run on top is what he can stop on there.
+
 ## Standing up there
 
 `StandOn` is rebuilt round the player every frame. Its floors are static boxes up to 2.55 m (the height from which
@@ -65,9 +70,10 @@ each kind is read off the mesh that is drawn (`CarTop`). It also gives `Vault` i
 ## For the other sessions
 
 - `climb-wall`: the offer with `move == Hang` has `lip`, `normal` and `height` filled in. Standing on top works up to 2.55 m only.
-- `air-land`: `tests/jump_feel.cpp vault` was written when every climb ended on the ground behind. It now fails, because
-  its world has no floor on top of its boxes. With a floor there and `floorY()` passed on, what is left is `speed kept`
-  (he stops on a bench now) and the push of its own `collide()` at an edge, which `overEdge` and `offEdge` do in the game.
+- `air-land`: `tests/jump_game.h` now has a floor on top of its boxes, as the game has. A roll (X) reads the same floor and
+  the static boxes only (`StandOn::square`): it knows no turned box, so it does not see cars.
+- `gait-crooked`: walking down from 0.35 m, a hair under `kEdge`, `HeroMotion` drops the foot 14 cm in one frame at 144 fps
+  (hips 6.4, knee 32 m/s). The limits in `jump_feel vault` stand there until it is mended.
 
 ## Numbers
 

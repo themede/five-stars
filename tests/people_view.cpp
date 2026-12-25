@@ -19,6 +19,7 @@
 #include "../src/anim/Skeleton.h"
 #include "../src/core/Window.h"
 #include "../src/game/Soldier.h"
+#include "../src/game/Wardrobe.h"
 #include "../src/render/Lighting.h"
 #include "../src/render/MeshBuilder.h"
 #include "../src/render/Renderer.h"
@@ -107,6 +108,13 @@ static std::vector<std::string> split(const std::string& s) {
     while (a <= s.size()) { size_t b = std::min(s.find(',', a), s.size()); if (b > a) o.push_back(s.substr(a, b - a)); a = b + 1; }
     return o;
 }
+// WEAR="tee_crew:2,jeans_straight" dresses the person from the wardrobe in
+// WARDROBE (assets/character/wardrobe); a list with | between is one outfit per column.
+static Outfit outfit(const std::string& text) {
+    Outfit o; for (const std::string& w : split(text)) { const size_t c = w.find(':'); const int i = findWearItem(w.substr(0, c).c_str()); if (i < 0) { std::printf("no item %s\n", w.c_str()); continue; } o.item[wearItem(i).slot] = (int16_t)i; o.dye[wearItem(i).slot] = (uint8_t)(c == std::string::npos ? 0 : std::atoi(w.c_str() + c + 1)); }
+    return o;
+}
+static std::string envOr(const char* k, const char* d) { char* v = nullptr; size_t n = 0; std::string r = d; if (!_dupenv_s(&v, &n, k) && v) r = v; free(v); return r; }
 static std::wstring wide(const std::string& s) { return std::wstring(s.begin(), s.end()); }
 
 int main(int argc, char** argv) {
@@ -132,7 +140,13 @@ int main(int argc, char** argv) {
         for (size_t w = 0; w < who.size(); ++w) {
             Soldier person; std::string err; ForgeLook look; const bool ped = who[w].compare(0, 3, "ped") == 0; look.crowd = ped;
             if (!person.load(gfx, dir + "\\" + who[w], err, look)) { std::printf("%s\n", err.c_str()); ++bad; continue; }
+            Wardrobe wear; std::vector<std::string> outfits; const std::string wearing = envOr("WEAR", "");
+            if (!wearing.empty()) {
+                size_t a = 0; while (a <= wearing.size()) { const size_t b = std::min(wearing.find('|', a), wearing.size()); outfits.push_back(wearing.substr(a, b - a)); a = b + 1; }
+                if (!wear.load(gfx, envOr("WARDROBE", "assets/character/wardrobe"), who[w], dir + "\\" + who[w], err)) { std::printf("%s\n", err.c_str()); ++bad; continue; }
+            }
             for (size_t v = 0; v < views.size(); ++v) {
+                if (!outfits.empty()) { if (!wear.wear(gfx, outfit(outfits[v % outfits.size()]), err)) { std::printf("%s\n", err.c_str()); ++bad; } std::printf("%s: %u/%u/%u triangles, %.1f MB, fitted in %.0f ms\n", who[w].c_str(), wear.triangles(0), wear.triangles(1), wear.triangles(2), wear.gpuBytes()/1048576.f, wear.fitMs()); }
                 const size_t cut = views[v].find_first_of("@+"); const std::string name = views[v].substr(0, cut);
                 auto num = [&](const char* k, float d) { size_t a = views[v].find(k); return a == std::string::npos ? d : (float)std::atof(views[v].c_str() + a + strlen(k)); };
                 const float hour = num("@", 13.6f), time = num("+t", 1.7f), speech = num("+s", 0), range = num("+d", 0);
@@ -176,7 +190,8 @@ int main(int argc, char** argv) {
                     CascadeView cv; cv.camPos = eye; cv.camFwd = fw; cv.camRight = rg; cv.camUp = up; cv.tanHalfFovY = th; cv.aspect = asp; cv.nearZ = .1f; cv.farZ = 16;
                     cv.lightDir = Vec3(fc.lightDir[0], fc.lightDir[1], fc.lightDir[2]); gfx.fitShadowCascades(cv);
                     auto body = [&](bool depth) { gfx.setBones(now.data(), (int)now.size(), nullptr, &hands, &face);
-                        if (ped) person.drawPedestrian(gfx, far_, depth, (int)num("+o", 1), (int)num("+c", 0), 0); else person.drawBody(gfx, far_, depth); };
+                        if (wear.valid()) { wear.draw(gfx, far_, depth); const GpuMesh* h[3] = { wear.hair(0), wear.hair(1), wear.hair(2) }; person.drawHead(gfx, far_, depth, h); }
+                        else if (ped) person.drawPedestrian(gfx, far_, depth, (int)num("+o", 1), (int)num("+c", 0), 0); else person.drawBody(gfx, far_, depth); };
                     auto set = [&](bool depth) {
                         Material m; m.roughness = .85f; m.detailStrength = 0; gfx.setMaterial(m);
                         gfx.drawStatic(box, matScale(Vec3(24,.1f,24)) * matTranslate(Vec3(0,-.05f,0)), Vec3(.30f,.30f,.31f), depth);
@@ -193,10 +208,10 @@ int main(int argc, char** argv) {
                 if (!gfx.device()->readPixels(gfx.device()->backbuffer(), px)) { ++bad; continue; }
                 for (size_t i = 0; i + 3 < px.size(); i += 4) { std::swap(px[i], px[i + 2]); px[i + 3] = 255; }
                 Gdiplus::Bitmap im(W, H, W * 4, PixelFormat32bppRGB, px.data());
-                im.Save(wide(out + "\\" + who[w] + "_" + views[v] + ".png").c_str(), &png, nullptr);
+                im.Save(wide(out + "\\" + who[w] + "_" + (outfits.size() > 1 ? std::to_string(v) + "_" : std::string()) + views[v] + ".png").c_str(), &png, nullptr);
                 g.DrawImage(&im, Gdiplus::Rect((INT)(v * T), (INT)(w * T), T, T));
             }
-            person.release();
+            person.release(); wear.release();
         }
         sheet.Save(wide(out + "\\sheet.png").c_str(), &png, nullptr);
     }

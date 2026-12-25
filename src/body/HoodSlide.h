@@ -89,7 +89,7 @@ private:
 
     const HumanRig* m_rig = nullptr;
     Physique  m_phys;
-    BodyShape m_shape;
+    BodyBalls m_shape;
     Pose      m_from, m_work;
     float     m_k = 1, m_hipUp = 0.93f, m_ankle = 0.08f, m_ball = 0.12f;
     HoodStage m_stage = HoodStage::None;

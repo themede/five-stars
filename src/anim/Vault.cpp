@@ -306,13 +306,14 @@ bool Vault::begin(const VaultOffer& o, const Vec3& feet, float yaw, float speed,
     m_t = m_u = m_clear = 0.0f;
     m_finished = false;
     m_stage = VaultStage::Plant;
-    // A runner keeps most of his way, and on top as much as he can stop on.
+    // A runner keeps most of his way, and on top as much as he can stop on: without
+    // the stick Character brakes a walk at 5.5 m/s^2.
     float keep = 0.0f;
     if (o.move == SpaceMove::Over) {
         const float own = 0.55f + 0.45f * saturate(m_speed);
         keep = std::max(own, (o.kind == VaultKind::Step ? 0.92f : 0.80f) * m_speed);
     } else if (m_speed > 0.8f) {
-        keep = std::min((o.kind == VaultKind::Climb ? 0.25f : 0.62f) * m_speed, 0.5f + std::sqrt(7.0f * o.room));
+        keep = std::min((o.kind == VaultKind::Climb ? 0.25f : 0.62f) * m_speed, 0.35f + std::sqrt(4.0f * o.room));
     }
     m_leftover = m_ahead * keep;
     plan(now && (int)now->worldPos.size() > m_rig->foot[1] ? now : nullptr);

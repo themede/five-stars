@@ -57,6 +57,8 @@ public:
     float carSpeedMax = 1.2f;       // m/s
 
     const std::vector<VaultBox>& boxes() const { return m_boxes; }
+    // The first so many of them stand along the axes; the cars come after.
+    int square() const { return m_square; }
     // How fast the thing with this VaultBox::id moves at a point.
     Vec3 velocityOf(int id, const Vec3& at) const;
     static int carOf(int id) { return id <= -2 ? -2 - id : -1; }
@@ -86,6 +88,7 @@ private:
     std::vector<int> m_near;        // static boxes with a top to stand on
     std::vector<Car> m_cars;
     std::vector<VaultBox> m_boxes;
+    int m_square = 0;
 };
 
 } // namespace pm

@@ -5,7 +5,7 @@
 //  a PATH, not as a clip. What is scripted is how far round the trunk has
 //  turned, how tightly it is curled and where the limbs want to be. What is
 //  NOT scripted is how high the body is: that comes from the body's own
-//  outside (BodyShape), laid on whatever ground is under it. So the trunk is
+//  outside (BodyBalls), laid on whatever ground is under it. So the trunk is
 //  on the ground at every angle by construction, at any height of person, on a
 //  slope and over a kerb, and it can neither float nor sink.
 //
@@ -72,7 +72,7 @@ struct BodyBall {
     bool  trunk = false;             // may carry the body in a roll
 };
 
-class BodyShape {
+class BodyBalls {
 public:
     void build(const HumanRig& rig);
     const std::vector<BodyBall>& balls() const { return m_balls; }
@@ -192,6 +192,8 @@ struct RollStart {
     bool  useEndYaw = false;         // ... when it is not the heading
     bool  prone = false;             // stay down on the front (Hands only)
     bool  low = false;               // come up into a crouch
+    bool  drawn = false;             // nothing physical follows the path, it is what the eye sees:
+                                     // legs with weight, no step in front, palms and knees kept tighter
     float vigour = 1.0f;             // 1 fresh .. 0.6 spent: slower off the ground
 };
 
@@ -246,6 +248,7 @@ private:
     void  settle();
     float restingCom(float t, float* gapBall = nullptr);
     void  legs(float t, Pose& p, const AcroWorld& w);
+    void  legsWithin(float dt, Pose& p);
     void  arms(float t, Pose& p, const AcroWorld& w);
     void  clear(Pose& p, const AcroWorld& w) const;
     float standCom() const;
@@ -263,7 +266,7 @@ private:
 
     const HumanRig* m_rig = nullptr;
     Physique  m_phys;
-    BodyShape m_shape;
+    BodyBalls m_shape;
     float     m_k = 1.0f;            // stature over the reference
 
     RollStart m_in;
@@ -308,6 +311,9 @@ private:
     bool      m_palmsSet = false;
     acro::LimbSet m_hold[2];             // the arm as it let go of the ground
     bool      m_held[2] = { false, false };
+    acro::LimbSet m_legWas[2];           // the legs of the frame before: a joint turns only so fast
+    Vec3      m_legSpin[2][3];           // ... and how fast each is turning, rad/s
+    bool      m_haveLegs = false;
 
     RollPhase m_phase = RollPhase::None;
     RollEnd   m_end = RollEnd::None;

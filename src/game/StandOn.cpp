@@ -113,6 +113,7 @@ void StandOn::begin(const std::vector<Obstacle>* obstacles, const LooseWorld* lo
     m_near.clear();
     m_cars.clear();
     m_boxes.clear();
+    m_square = 0;
     if (!m_obs) return;
     for (int i = 0; i < (int)m_obs->size(); ++i) {
         const Obstacle& o = (*m_obs)[(size_t)i];
@@ -124,6 +125,7 @@ void StandOn::begin(const std::vector<Obstacle>* obstacles, const LooseWorld* lo
         // is no wall, but it is a floor.
         if (o.center.y - o.half.y < 1.20f && 2.0f * o.half.y < kTallest && !(m_loose && m_loose->isMovableSlot(i))) m_near.push_back(i);
     }
+    m_square = (int)m_boxes.size();
 }
 
 void StandOn::car(int id, CarKind kind, const Vec3& at, const Vec3& fwd, const Vec3& vel, float yawRate) {
