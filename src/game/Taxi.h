@@ -122,6 +122,12 @@ public:
     // straight line to the dest - enough for a yard, not a city.
     void setWaypoints(const Vec3* pts, int n);
 
+    // Where the cab will really stop, when that is a lane and not the kerb the
+    // passenger stands on.
+    void setHailPoint(const Vec3& p) { m_hailAt = p; }
+    // Metres of road left, from whoever drives. Below zero: as the crow flies.
+    void setRouteLeft(float m) { m_routeLeft = m; }
+
     // One frame. `cabPos` is where the hired cab actually is. `moving`
     // is "the wheels are turning" - a jam ticks waiting time.
     void update(float dt, const Vec3& cabPos, bool moving);
@@ -181,6 +187,8 @@ private:
     Vec3 m_wp[kMaxWp];
     int  m_nWp = 0;
     int  m_atWp = 0;
+
+    float m_routeLeft = -1.0f;
 
     char m_prompt[64] = {};
 };

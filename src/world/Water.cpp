@@ -111,7 +111,18 @@ float Water::shoreDistance(float x, float z) const {
     const float wobble = m_shore.wobbleAmp *
                          (std::sin(along / std::max(m_shore.wobbleLen, 1.0f)) * 0.7f +
                           std::sin(along / std::max(m_shore.wobbleLen * 0.37f, 1.0f)) * 0.3f);
-    return (x * n.x + z * n.z) - m_shore.distance + wobble;
+    const float d = (x * n.x + z * n.z) - m_shore.distance + wobble;
+    if (!m_shore.twoBanks()) return d;
+    float quay, beach;
+    farShore(x, z, quay, beach);
+    return std::min(d, std::max(quay, beach));
+}
+
+void Water::farShore(float x, float z, float& quay, float& beach) const {
+    const Vec3 n = m_shore.normal;
+    const float* b = m_shore.basin;
+    quay = std::max(m_shore.farBank - (x * n.x + z * n.z), std::min(b[2] - x, std::min(z - b[1], b[3] - z)));
+    beach = (x * n.z - z * n.x) - m_shore.headland;
 }
 
 float Water::bedHeight(float x, float z) const {
@@ -119,6 +130,14 @@ float Water::bedHeight(float x, float z) const {
     if (d <= 0.0f) return 0.0f;                     // dry land, the flat world
     const float slope = std::max(m_shore.slopeLen, 1.0f);
     float y = -m_shore.maxDepth * (1.0f - std::exp(-d / slope));
+    if (m_shore.twoBanks()) {
+        // Whichever way out is the deeper: a quay drops at once, a beach slowly.
+        float quay, beach;
+        farShore(x, z, quay, beach);
+        const float fall = std::max(1.0f - std::exp(-std::max(quay, 0.0f) / slope),
+                                    1.0f - std::exp(-std::max(beach, 0.0f) / std::max(m_shore.beachLen, 1.0f)));
+        y = std::max(y, -m_shore.maxDepth * fall);
+    }
     // A little relief so the floor is not a drawing. Faded in from the shore so
     // the waterline itself stays exactly where the profile says it is.
     const float fade = saturate(d / 6.0f);
@@ -156,11 +175,21 @@ Water::LocalWave Water::localise(const GerstnerWave& w, float depth) const {
     o.k = w.k; o.amp = w.amp; o.breaking = 0.0f;
 
     const float g = settings.gravity;
-    const float d = std::max(depth, 0.02f);
+    // Between two banks the waves keep the shape the channel's depth gives them and
+    // are only cut down in the shallows: the coast has more than one side to turn to,
+    // and a wave number that changed along it would tear the surface.
+    const float d = m_shore.twoBanks() ? m_shore.maxDepth + settings.level : std::max(depth, 0.02f);
 
     // Deep water: nothing to do. kd > 3 is the usual cut, the error there is
     // under a percent.
-    if (w.k * d > 3.0f) return o;
+    const float hCut = 0.5f * settings.breakRatio * std::max(depth, 0.0f);
+    if (w.k * d > 3.0f) {
+        if (m_shore.twoBanks() && o.amp > 0.62f * hCut) {
+            o.breaking = saturate((o.amp / std::max(hCut, 1e-4f) - 0.62f) * 2.2f);
+            o.amp = std::min(o.amp, hCut);
+        }
+        return o;
+    }
 
     // w^2 = g k tanh(k d), by fixed point from the deep water k.
     float k = w.k;

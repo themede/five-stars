@@ -1,5 +1,7 @@
 #include "CarPlay.h"
 #include "CrashCar.h"
+#include "RouteDriver.h"
+#include "../world/Highway.h"
 #include "CarBody.h"
 #include "CarCockpit.h"
 #include "CarAsset.h"
@@ -256,6 +258,7 @@ void CarPlay::setKind(CarKind k) {
     const Vec3 p = m_car.position();
     const float yaw = quatYawOf(m_car.rotation());
     m_kind = k;
+    m_look = nullptr;
     m_customPaint = false;
     m_paint = carPaint(k);
     if (m_crash) m_crash->make(m_gfx, k == m_namedFor ? m_named : std::string(), k, m_error, m_paint, m_assetRoot, Vec3(p.x, 0.0f, p.z), yaw);
@@ -268,6 +271,26 @@ void CarPlay::setKind(CarKind k) {
     m_loc.evaluate(m_car);
 }
 
+void CarPlay::setOwn(CarKind k, const CarSetup& s, const Vec3& ground, float yaw, const Vec3& paint,
+                     std::function<void(Renderer&, const CarPlay&, bool)> look) {
+    m_walk.stop();
+    if (m_crash) {                             // the crash engine has bodies of its own: the nearest of them, in this paint
+        setKind(k);
+        m_crash->place(ground, yaw);
+        setPaint(paint);
+        return;
+    }
+    m_kind = k;
+    m_customPaint = true;
+    m_paint = paint;
+    m_car.init(s.pt, s.ch, true);
+    m_car.place(ground, yaw);
+    if (m_gfx) buildMeshes(*m_gfx);
+    else m_loc.bind(m_car.spec);
+    repair();
+    m_loc.evaluate(m_car);
+    m_look = std::move(look);
+}
 void CarPlay::setBlocks(const std::vector<SolidBox>* b) { m_blocks = b; if (m_crash) m_crash->setBlocks(b); else m_car.setBlocks(b); }
 void CarPlay::setBarriers(IBarrier* b) { if (m_crash) m_crash->setBarriers(b); else m_car.setBarriers(b); }
 void CarPlay::setMovers(const MovingHull* hulls, int count) { m_movers.assign(hulls, hulls + count); if (m_crash) m_crash->setMovers(hulls, count); }
@@ -281,6 +304,11 @@ void CarPlay::setGround(const Ground* g) {
     if (m_crash) { m_crash->setGround(g); return; }
     if (g) m_car.setGroundHeightFn(&Ground::heightCb, const_cast<Ground*>(g));
     else   m_car.setGroundHeightFn(nullptr, nullptr);
+}
+
+void CarPlay::setDecks(GroundProbe* p) {
+    m_decks = p;
+    if (p) m_car.setGroundHeightFn(&GroundProbe::cb, p);
 }
 
 void CarPlay::attachToWorld(TestWorld& world) {
@@ -321,7 +349,10 @@ void CarPlay::update(float dt, const CarInput& in, float grip, const Vec3& wind)
             const WheelState& w = m_car.wheel(i);
             const Vec3 p = w.contact ? w.contactPoint
                                      : o + rotate(q, m_car.wheelRestLocal(i));
-            const GroundFeel feel = m_ground->sample(p.x, p.z).feel;
+            DeckHit deck;
+            const bool onDeck = m_decks && m_decks->decks &&
+                                m_decks->decks->below(p.x, p.z, m_decks->refY + m_decks->reach, deck);
+            const GroundFeel feel = onDeck ? groundFeel(Surface::Concrete) : m_ground->sample(p.x, p.z).feel;
             m_car.setWheelGrip(i, feel.traction);
             m_car.setWheelRoll(i, feel.roll);
             m_car.setWheelSink(i, feel.sink);
@@ -875,8 +906,11 @@ Doorway CarPlay::makeDoorway(bool leftSide) const {
     }
     const float side = leftSide ? -1.0f : 1.0f;
     const Vec3 stand = W(Vec3(door.grip.x + side * 0.42f, -s.cgHeight, door.grip.z - 0.30f));
-    d.groundY = m_ground ? m_ground->heightAt(stand.x, stand.z) : o.y - s.cgHeight;
-    if (m_ground) {
+    d.groundY = m_decks ? m_decks->height(stand.x, stand.z) : m_ground ? m_ground->heightAt(stand.x, stand.z) : o.y - s.cgHeight;
+    if (m_decks) {
+        d.ground = &GroundProbe::cb;
+        d.groundUser = m_decks;
+    } else if (m_ground) {
         d.ground = &Ground::heightCb;
         d.groundUser = const_cast<Ground*>(m_ground);
     }
@@ -1107,7 +1141,8 @@ void CarPlay::handOver(float dt, Pose& pose) {
 CharacterState CarPlay::cameraState() const {
     CharacterState cs;
     const Vec3 p = m_car.position();
-    cs.pos = Vec3(p.x, 0.0f, p.z);          // the arm expects feet level
+    // The arm expects feet level: the street, or the bridge the car is on.
+    cs.pos = Vec3(p.x, m_decks ? std::max(p.y - m_car.spec.cgHeight, 0.0f) : 0.0f, p.z);
     cs.yaw = quatYawOf(m_car.rotation());
     cs.velocity = Vec3(m_car.velocity().x, 0.0f, m_car.velocity().z);
     cs.speed = lengthXZ(cs.velocity);
@@ -1582,6 +1617,7 @@ void CarPlay::drawInstruments(Renderer& gfx, const Mat4& body, float clockHours)
 }
 
 void CarPlay::draw(Renderer& gfx, bool shadowPass, float clockHours) const {
+    if (m_look) { m_look(gfx, *this, shadowPass); return; }
     const Mat4 body = m_car.bodyMatrix();
     if (m_crash) {
         m_crash->draw(gfx, shadowPass);

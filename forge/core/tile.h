@@ -11,7 +11,7 @@ struct TileRecipe {
     // before returning it. The same seed should reproduce the same tile.
     std::function<Swatch(int size, int seed)> build;
     // Metres from black to white of an extra tile_Height.png, white being the
-    // highest point; 0: no such map. The game does not read it yet.
+    // highest point; 0: no such map. The game reads it for walls (tiles::Tile::deep).
     float depth = 0;
 };
 

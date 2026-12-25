@@ -49,6 +49,8 @@ struct MinimapSettings {
     float revealR   = 22.0f;    // how far a visit lights the fog
     float cell      = 8.0f;     // fog cell, metres
     bool  rotate    = true;     // true: view yaw is "up"; false: world +Z is up
+    bool  fog       = true;     // false: a district with a printed map hides nothing
+    bool  classes   = false;    // draw roads by what they are, at their own width
 };
 
 class Minimap {
@@ -91,8 +93,13 @@ public:
 
     // Road segments that survive the disc clip, in world space. Rebuilt when
     // the view or the graph changes.
-    struct RoadSeg { Vec3 a, b; };
+    // `cls` is a RoadClass; `half` its half width in metres.
+    struct RoadSeg { Vec3 a, b; int cls = 0; float half = 0.0f; };
     int  gatherRoads(std::vector<RoadSeg>& out) const;
+
+    // The way to the marker, in world space, and the marker itself. Not owned;
+    // null for none. A marker off the disc sits on its rim, in its direction.
+    void setRoute(const std::vector<Vec3>* route, const Vec3* marker) { m_route = route; m_marker = marker; }
 
     // Convenience: pull every traffic car as a Traffic or Wreck mark.
     void addTraffic(const Traffic& traffic);
@@ -107,6 +114,8 @@ private:
     bool clipToDisc(Vec3 a, Vec3 b, Vec3& oa, Vec3& ob) const;
 
     const RoadNet* m_roads = nullptr;
+    const std::vector<Vec3>* m_route = nullptr;
+    const Vec3* m_marker = nullptr;
     Vec3  m_origin;
     float m_yaw = 0.0f;
     std::vector<MapMark> m_marks;

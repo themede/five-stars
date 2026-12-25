@@ -67,6 +67,23 @@ struct HudFeed {
     bool  wantedWasted    = false;
 
     const char* placeName = "";
+    const char* district  = "";      // the line under it
+    float clockHours = -1.0f;        // negative: no clock
+
+    // The way to the marker on the map. turnSide: -1 left, +1 right, 0 none ahead.
+    bool  navOn = false;
+    float navLeft = 0.0f, turnDistance = 0.0f;
+    int   turnSide = 0;
+    const char* turnOnto = "";
+
+    // Things other systems have to say this frame, one line each, newest last.
+    static const int kNotes = 5;
+    const char* notes[kNotes] = {};
+    int   noteCount = 0;
+    void  note(const char* s) { if (s && *s && noteCount < kNotes) notes[noteCount++] = s; }
+
+    // The minimap's side in pixels, 0 when it is off: the health bar goes under it.
+    float mapSide = 0.0f;
 
     // Session readout. Peers includes you. The string is the session's own
     // status line - joining, host address, timed out - not invented here.

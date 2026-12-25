@@ -1,5 +1,5 @@
 // =============================================================================
-//  radio.cpp - do two cars on Coast FM hear the same chorus?
+//  radio.cpp - do two cars on the first station hear the same chorus?
 //
 //  A playlist that starts when you sit is a cassette. These checks are why
 //  the radio is a clock: the same world time is the same title, leaving the
@@ -41,7 +41,7 @@ int main() {
     std::printf("[catalogue]\n");
     check(Radio::stationCount() >= 5, "enough stations to flip through",
           (double)Radio::stationCount());
-    check(Radio::stationLoop(0) > 60.0f, "Coast FM is a minute-plus loop",
+    check(Radio::stationLoop(0) > 60.0f, "the first station is a minute-plus loop",
           Radio::stationLoop(0));
     check(!same(Radio::stationCallsign(0), Radio::stationCallsign(1)),
           "callsigns differ", 1.0);
@@ -83,11 +83,11 @@ int main() {
     tune.reset();
     tune.setStation(0);
     tune.next();
-    check(tune.station() == 1, "next from Coast is Vice Rock",
+    check(tune.station() == 1, "next from the first is the second",
           (double)tune.station());
     tune.setStation(Radio::stationCount() - 1);
     tune.next();
-    check(tune.station() == 0, "next wraps to Coast", (double)tune.station());
+    check(tune.station() == 0, "next wraps to the first", (double)tune.station());
     tune.prev();
     check(tune.station() == Radio::stationCount() - 1, "prev wraps the other way",
           (double)tune.station());
@@ -177,7 +177,7 @@ int main() {
     p.setStation(0);
     p.setClock(0.0f);
     step(p, 0.6f, true, 0);
-    check(p.prompt()[0] == 'C', "playing prompt names Coast",
+    check(p.prompt()[0] == 'T', "playing prompt names The Fire Escape",
           (double)p.prompt()[0]);
     p.update(0.02f, true, 1);
     check(p.prompt()[0] == 'N', "a flash prompt says NEWS",

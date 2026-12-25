@@ -1,0 +1,250 @@
+// PsychePlaysTwo.cpp - plays with a stranger. Who the stranger is decides the ending.
+#include "PsychePlays.h"
+
+namespace pm {
+using D = PsyDo;
+using H = PsyHand;
+using K = PsyKind;
+using T = PsyTrait;
+using At = PsyAt;
+using namespace psywho;
+using namespace psyplay;
+
+const std::vector<PsyPlay>& psyPlaysTwo() {
+    static const std::vector<PsyPlay> s = {
+    { "asks the way", bit(K::WideEyed, K::Shy, K::Lonely, K::Dreamer, K::StarGazer, K::Romantic), 1, false, {
+        go(At::Other, 1.5f),
+        ask(say("Excuse me. Which way is the park?", H::Shrug), T::Kind, 0.45f, 5),
+        re("Up there, four blocks, then you'll smell it.", H::Point),
+        ask(say("Four blocks. Is it nice?"), T::Sociable, 0.5f, 6),
+        end(re("It's trees. People go mad for it.", H::Shrug)),
+        end(re("Do I look like a map?", H::Hips)),
+        end(say("Thank you! Four blocks!", H::Wave)) } },
+    { "asks the time, and is told", any, 1, false, {
+        go(At::Other, 1.6f),
+        ask(say("Have you got the time?"), T::Hurried, 0.6f, 3),
+        end(re("No! Nobody has! Not a minute of it!", H::Watch)),
+        ask(re("Ten past, I think.", H::Watch), T::Playful, 0.55f, 5),
+        end(re("Or it was. It's later now.", H::Shrug)),
+        end(say("Thanks. That's worse than I hoped.", H::Facepalm)) } },
+    { "wants to say hello, and it takes a while", bit(K::Shy), 1, false, {
+        act(D::Look, 2.0f, At::Other),
+        say("Go on. Just say hello.", H::None, At::Low),
+        go(At::Other, 2.2f),
+        ask(say("Hel... lo."), T::Sociable, 0.45f, 6),
+        re("Hello! Do we know each other?"),
+        end(say("No! No. Sorry. Lovely day. Goodbye!", H::Wave)),
+        re("What?"),
+        end(say("Nothing! I was talking to the lamp.", H::Facepalm, At::Up)) } },
+    { "tries his luck", bit(K::Charmer), 1, false, {
+        go(At::Other, 1.5f),
+        ask(say("Has anybody told you today that you light up this corner?", H::Hips), T::Vain, 0.5f, 4),
+        re("Not since breakfast. Go on.", H::Cap),
+        end(say("I'd need a longer street.", H::Shrug)),
+        ask(re("Does that ever work?"), T::Playful, 0.5f, 6),
+        end(say("One in forty. You're thirty-eight.", H::Shrug)),
+        end(re("I'm waiting for my mother.", H::Watch)) } },
+    { "sells a watch", bit(K::Hustler), 1, false, {
+        go(At::Other, 1.5f),
+        ask(say("Friend! A watch. Gold. For you, thirty.", H::Beckon), T::Honest, 0.5f, 5),
+        re("Whose was it before it was mine?", H::Chin),
+        say("My grandfather's.", H::Pray),
+        end(re("He's in the window across the road, twelve dollars.", H::Point)),
+        re("Ten."),
+        say("Ten! He'd turn in his grave. Fifteen."),
+        end(re("It's stopped.", H::Facepalm)) } },
+    { "has a hand near a pocket", bit(K::Thief), 1, false, {
+        go(At::Other, 1.1f),
+        ask(act(D::Look, 2.0f, At::Low), T::Nervy, 0.45f, 5),
+        re("Hey! What are you doing there?", H::Scold),
+        say("You dropped... nothing. My mistake.", H::Calm),
+        end(act(D::Hurry, 4.0f, At::Ahead)),
+        act(D::Look, 1.6f, At::Low),
+        end(say("A tram ticket. From nineteen ninety-one.", H::Facepalm, At::Low)) } },
+    { "creeps up behind somebody", bit(K::Prankster), 1, false, {
+        go(At::Other, 1.7f),
+        ask(say("BOO!", H::Beckon), T::Playful, 0.5f, 4),
+        re("Aah! ...oh, you little devil.", H::HandsToMouth),
+        end(say("You jumped THIS high!", H::Clap)),
+        ask(re("What was that supposed to be?", H::Hips), T::Hot, 0.45f, 6),
+        end(act(D::Flee, 3.5f, At::Other, "Run!")),
+        end(say("You were supposed to jump.", H::Shrug)) } },
+    { "points at nothing", bit(K::Prankster, K::Joker), 1, true, {
+        act(D::Stop, 3.0f, At::Up, "Oh my. Look at THAT.", H::Point),
+        ask(by(act(D::Look, 2.2f, At::Up)), T::Curious, 0.5f, 5),
+        re("What? Where? I don't see it."),
+        say("Third cloud from the left."),
+        end(re("There's only... oh, very funny.", H::Facepalm)),
+        end(re("I've lived here thirty years. I don't look up.", H::Shrug)) } },
+    { "tells it to a stranger", bit(K::Gossip), 1, false, {
+        go(At::Other, 1.2f),
+        say("You didn't hear this from me.", H::Calm),
+        ask(say("The man on the second floor? Two wives."), T::Curious, 0.5f, 5),
+        re("No! Which second floor?", H::HandsToMouth),
+        end(say("Any of them, dear. Take your pick.", H::Shrug)),
+        ask(re("I AM the man on the second floor."), T::Playful, 0.4f, 7),
+        end(say("Then you'll know if it's true!", H::Beckon)),
+        end(say("...lovely building.", H::Facepalm)) } },
+    { "sees something about the coat", bit(K::Busybody, K::MotherHen, K::Tidy), 1, false, {
+        go(At::Other, 1.4f),
+        ask(say("Your coat's buttoned wrong, dear.", H::Point), T::Hot, 0.55f, 4),
+        re("It's MY coat! It can be wrong!", H::Fist),
+        end(say("Suit yourself. Catch your death.", H::Scold)),
+        re("Oh! Since when?", H::HandsToMouth),
+        end(say("Since this morning, I should think.", H::Shrug)) } },
+    { "has only five minutes for a stranger", bit(K::Lonely), 1, false, {
+        go(At::Other, 1.6f),
+        ask(say("It was colder last year, wasn't it?"), T::Patient, 0.5f, 6),
+        re("Much colder. I had to buy a second hat."),
+        say("My wife knitted hats. Terrible hats."),
+        re("I bet you still wear them."),
+        end(say("Every one. Well. Good talking to you.", H::Wave)),
+        re("Yes. Sorry, I've got to...", H::Watch),
+        end(say("Of course. Of course you do.", H::Wave)) } },
+    { "asks a stranger to stand in a picture", bit(K::Filmer, K::WideEyed), 1, false, {
+        go(At::Other, 2.6f),
+        ask(say("Can you stand just there? For the size of it."), T::Vain, 0.45f, 5),
+        re("Like this? Or with the chin?", H::Hips),
+        act(D::Film, 3.4f, At::Other, "Perfect. Hold that. Hold it..."),
+        end(re("My good side's the other one!", H::Cap)),
+        ask(re("The size of what?"), T::Playful, 0.5f, 7),
+        end(say("...of the building. It came out wrong.", H::Facepalm)),
+        end(re("No pictures. I'm not here today.", H::Calm)) } },
+    { "takes somebody for somebody famous", bit(K::StarGazer), 1, false, {
+        act(D::Look, 1.8f, At::Other, "It can't be."),
+        go(At::Other, 1.6f),
+        ask(say("It's you! From the thing with the boat!", H::HandsToMouth), T::Honest, 0.5f, 5),
+        re("I'm a dentist.", H::Shrug),
+        end(say("You were WONDERFUL in it.", H::Clap)),
+        re("Shh. Not so loud.", H::Calm),
+        end(say("I knew it. I KNEW it.", H::Fist)) } },
+    { "looks for a quarrel", bit(K::Brawler), 1, false, {
+        act(D::Stop, 1.6f, At::Other, "What are YOU looking at?", H::Hips),
+        ask(go(At::Other, 1.5f), T::Bold, 0.55f, 4),
+        re("At you. You've got mustard on your chin.", H::Point),
+        end(say("...where? Here? Is it gone?", H::Facepalm)),
+        re("Nothing! The bus! I was looking at the bus!", H::Calm),
+        end(say("That's what I thought.", H::Hips)) } },
+    { "stands in somebody's way, twice", any, 1, false, {
+        go(At::Other, 1.6f),
+        say("After you."),
+        re("No, after you."),
+        ask(say("I insist.", H::Calm), T::Hurried, 0.55f, 5),
+        end(re("Fine! Somebody has to go!", H::Watch)),
+        ask(re("So do I.", H::Hips), T::Playful, 0.5f, 7),
+        end(say("We live here now, I think.", H::Shrug)),
+        end(re("...together, then. On three.", H::Beckon)) } },
+    { "warns of a bad day", bit(K::Superstitious), 1, false, {
+        go(At::Other, 1.6f),
+        ask(say("Don't go down that side. Not on a Thursday.", H::Calm), T::Nervy, 0.5f, 4),
+        re("Why? What happens on a Thursday?", H::HandsToMouth),
+        end(say("Nothing yet. That's how you know.", H::Pray)),
+        re("It's Friday."),
+        end(say("Already? Then it's worse.", H::Facepalm)) } },
+    { "has a question for the ages", bit(K::Philosopher), 1, false, {
+        go(At::Other, 1.6f),
+        ask(say("If nobody were in this street, would it still be late?", H::Chin), T::Curious, 0.5f, 5),
+        re("Late for whom?", H::Chin),
+        say("Exactly."),
+        end(re("I'll be thinking about that all day now. Thank you.", H::Facepalm)),
+        end(re("Ask the parking meter.", H::Point)) } },
+    { "gives his lunch away", bit(K::Generous, K::Samaritan), 1, false, {
+        go(At::Other, 1.3f),
+        ask(say("Have you eaten? I've got half a sandwich.", H::Beckon), T::Sociable, 0.4f, 4),
+        re("What's in it?"),
+        end(say("Honestly? I've been afraid to look.", H::Shrug)),
+        re("I'm all right. Thank you, though."),
+        end(say("If you change your mind, I'm the one with the crumbs.", H::Wave)) } },
+    { "reads somebody from the shoe up", bit(K::Sleuth), 1, false, {
+        act(D::Look, 2.0f, At::Other, "Mud on the left shoe only."),
+        go(At::Other, 1.5f),
+        ask(say("You've been in the park. Alone. Before nine."), T::Nervy, 0.5f, 5),
+        re("How do you know that? Who sent you?", H::Calm),
+        end(say("The shoe, my friend. It's always the shoe.", H::Point)),
+        ask(re("I came by bus."), T::Playful, 0.4f, 7),
+        end(re("But do go on. What did I have for breakfast?", H::Hips)),
+        end(say("A muddy bus. Of course.", H::Chin)) } },
+    { "collects signatures", bit(K::Preacher, K::Patriot, K::AnimalLover), 1, false, {
+        go(At::Other, 1.5f),
+        ask(say("One minute for the plane trees! Just your name.", H::Beckon), T::Kind, 0.5f, 4),
+        re("What's wrong with the plane trees?"),
+        end(say("People. People are wrong with them.", H::Shrug)),
+        ask(re("I'm allergic to them."), T::Honest, 0.5f, 6),
+        end(re("Truly. Look at my eyes.", H::Point)),
+        end(say("Nobody's allergic to signing.", H::Hips)) } },
+    { "has a splinter looked at", bit(K::Hypochondriac), 1, false, {
+        go(At::Other, 1.5f),
+        ask(say("Does this look red to you? Be honest."), T::Kind, 0.55f, 5),
+        re("It's a bit red. Is it a splinter?", H::Chin),
+        say("Is that what they call it now?", H::HandsToMouth),
+        end(re("You'll live.", H::Calm)),
+        end(re("I'd say goodbye to it.", H::Shrug)) } },
+    { "finds somebody very pale", bit(K::Healer, K::MotherHen, K::Samaritan), 1, false, {
+        go(At::Other, 1.4f),
+        ask(say("You're very pale. When did you last drink something?"), T::Stubborn, 0.55f, 4),
+        re("I'm not pale. I'm from the north.", H::Hips),
+        end(say("Water. Doctor's orders.", H::Scold)),
+        re("Yesterday? Is coffee something?"),
+        end(say("Coffee is an apology for water. Go and drink.", H::Scold)) } },
+    { "makes a bad joke", bit(K::Joker), 1, false, {
+        go(At::Other, 1.7f),
+        say("What's yellow and never comes when you call it?"),
+        ask(re("I don't know. What?"), T::Playful, 0.5f, 5),
+        say("A taxi!", H::Clap),
+        end(re("That's terrible. I'm telling everyone.", H::Clap)),
+        say("A taxi!", H::Clap),
+        end(re("I drive a taxi.", H::Hips)) } },
+    { "asks for a light, gets a lecture", bit(K::NightBird, K::Weary, K::Hustler), 1, false, {
+        go(At::Other, 1.6f),
+        ask(say("Got a light?"), T::Stubborn, 0.5f, 4),
+        re("I had. Then I gave up, and look at me now.", H::Hips),
+        end(say("I asked for a light, not a sermon.", H::Shrug)),
+        re("Somewhere. No. Other pocket. No.", H::Shrug),
+        end(say("Never mind. It's a sign.", H::Wave)) } },
+    { "breaks it up before it begins", bit(K::Peacemaker), 1, false, {
+        go(At::Other, 1.8f),
+        ask(say("You look angry. Do you want to count to ten together?", H::Calm), T::Hot, 0.55f, 4),
+        re("I'm NOT angry! One! Two!", H::Fist),
+        end(say("See? Eight to go.", H::Clap)),
+        re("This is just my face.", H::Shrug),
+        end(say("And a fine face it is. Forgive me.", H::Calm)) } },
+    { "wants to be a hero a little", bit(K::Hero), 1, false, {
+        go(At::Other, 1.6f),
+        ask(say("Is that heavy? Let me take that."), T::Bold, 0.6f, 4),
+        re("I carried a piano up six floors once.", H::Hips),
+        end(say("Right. Then could you help ME one day?", H::Shrug)),
+        re("It's only a bag of... all right, thank you."),
+        end(say("What have you got in there? Bricks?", H::Facepalm)) } },
+    { "has been doubted", bit(K::Sceptic), 1, false, {
+        go(At::Other, 1.8f),
+        ask(say("That sign says best coffee in the world. Who measured?", H::Point), T::Playful, 0.5f, 4),
+        re("The man who painted the sign.", H::Shrug),
+        end(say("Finally. An honest answer.", H::Clap)),
+        re("It's all right, the coffee."),
+        end(say("That's not what the sign says. That's my point.", H::Scold)) } },
+    { "asks where the good soup is", bit(K::OldSoldier, K::Miser, K::Weary, K::Generous), 1, false, {
+        go(At::Other, 1.6f),
+        ask(say("Is there still soup at the corner place?"), T::Honest, 0.5f, 4),
+        re("There is. It's still the same soup, I'm afraid.", H::Shrug),
+        end(say("Then nothing has changed. Good.", H::Salute)),
+        re("Best in town. My cousin makes it.", H::Clap),
+        end(say("Then I'll have the bread.", H::Calm)) } },
+    { "reads a poem to a stranger", bit(K::Poet), 1, false, {
+        go(At::Other, 1.8f),
+        ask(say("Eleven words. May I?"), T::Patient, 0.45f, 5),
+        say("The rain forgot us. We stood there, dry, and missed it."),
+        re("...that's my whole marriage.", H::HandsToMouth),
+        end(say("I'll put you in the second verse.", H::Calm)),
+        end(re("Is it going to cost me something?", H::Watch)) } },
+    { "asks why", kids, 1, false, {
+        go(At::Other, 1.6f),
+        say("Why are you so big?"),
+        re("I ate my dinner."),
+        ask(say("Why?"), T::Patient, 0.5f, 5),
+        end(re("Because it was soup. Go and ask your mother why.", H::Shrug)),
+        end(re("Because. BECAUSE. Off you go.", H::Scold)) } },
+    };
+    return s;
+}
+
+} // namespace pm

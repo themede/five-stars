@@ -48,6 +48,8 @@ cbuffer CBObject : register(b1)
     // set is painted for it, see applyUniqueSurface), y normal strength,
     // z 0 = off, 1 = replace colour, 2+mean = modulate by colour/mean,
     // w which of its maps exist as a bit field (1 colour, 2 normal,
+    // 256 relief: normal.a is a height and gDetailParams.xyz are the units
+    // across, the rows and the depth in metres, see tiles::Tile;
     // 4 material), 8 fit a panel onto a unit box, 16 world weathering.
     float4 gSurface;
     // One per material slice, for the scans the character wears:
@@ -101,11 +103,22 @@ cbuffer CBWater : register(b6)
     float4 gWaterAbsorb;   // rgb = extinction per metre, w = foam amount
     float4 gShore;         // xy = shore normal (xz), z = distance, w = max depth
     float4 gShoreB;        // x = slope length, y = wobble amp, z = wobble length, w = bed relief
+    float4 gShoreC;        // x = far bank along the normal (0 none), y = headland, z = beach slope length
+    float4 gShoreBasin;    // a dock cut into the far bank: x0 z0 x1 z1
     float4 gWaveA[8];      // x dirX, y dirZ, z amplitude, w wave number
     float4 gWaveB[8];      // x omega, y phase, z steepness
 };
 
 bool waterExists() { return gWaterParams.w > 0.5; }
+
+// Out into the water from the land on the other bank: x past its quays, y past its
+// beach. Mirrors Water::farShore.
+float2 waterFarShore(float2 p)
+{
+    float2 n = gShore.xy;
+    float quay = max(gShoreC.x - dot(p, n), min(gShoreBasin.z - p.x, min(p.y - gShoreBasin.y, gShoreBasin.w - p.y)));
+    return float2(quay, p.x * n.y - p.y * n.x - gShoreC.y);
+}
 
 // Signed distance out to sea from the shore line. Mirrors Water::shoreDistance.
 float waterShoreDist(float2 p)
@@ -114,7 +127,13 @@ float waterShoreDist(float2 p)
     float along = p.x * n.y - p.y * n.x;
     float wob = gShoreB.y * (sin(along / max(gShoreB.z, 1.0)) * 0.7 +
                              sin(along / max(gShoreB.z * 0.37, 1.0)) * 0.3);
-    return dot(p, n) - gShore.z + wob;
+    float d = dot(p, n) - gShore.z + wob;
+    if (gShoreC.x > 0.0)
+    {
+        float2 o = waterFarShore(p);
+        d = min(d, max(o.x, o.y));
+    }
+    return d;
 }
 
 // The sea bed, and zero on dry land - so it is also the terrain height the
@@ -124,6 +143,11 @@ float waterBed(float2 p)
     float d = waterShoreDist(p);
     if (d <= 0.0) return 0.0;
     float y = -gShore.w * (1.0 - exp(-d / max(gShoreB.x, 1.0)));
+    if (gShoreC.x > 0.0)
+    {
+        float2 o = max(waterFarShore(p), 0.0);
+        y = max(y, -gShore.w * max(1.0 - exp(-o.x / max(gShoreB.x, 1.0)), 1.0 - exp(-o.y / max(gShoreC.z, 1.0))));
+    }
     y += gShoreB.w * saturate(d / 6.0) * sin(p.x * 0.21 + 1.3) * sin(p.y * 0.17 - 0.7);
     return y;
 }

@@ -2,6 +2,7 @@
 #pragma once
 #include "walls_openings.h"
 #include "walls_modern.h"
+#include "walls_awning.h"
 
 namespace materials {
 // ao: reach of the occlusion, reach: of the drips, metres; even: how flat the
@@ -13,7 +14,7 @@ inline kit::Finish wall(float ao, float reach = 0, Vec3 mean = Vec3(0,0,0), floa
 inline void addWalls(std::vector<TileRecipe>& out) {
     using namespace pm::tiles;
     out.insert(out.end(), {
-        kit::built<Brickwork>(brick, wall(.018f, 0, Vec3(.588f,.416f,.333f), .7f)),
+        kit::built<Brickwork>(brick, wall(.018f, 0, Vec3(.560f,.402f,.338f), .7f)),
         kit::built<Limestone>(stone, wall(.016f, .22f, Vec3(.718f,.686f,.608f), .9f)),
         kit::built<Brownstone>(brownstone, wall(.016f, .25f, Vec3(0,0,0), .9f)),
         kit::built<Render>(plaster, wall(.012f, 0, Vec3(.792f,.753f,.682f), .8f)),
@@ -27,6 +28,7 @@ inline void addWalls(std::vector<TileRecipe>& out) {
         kit::built<Corrugated>(corrugated, wall(.030f, .16f)),
         kit::built<BrushedSteel>(brushedsteel, wall(.002f)),
         kit::built<RollGate>(rollgate, wall(.016f, .06f)),
+        kit::built<AwningCanvas>(awning, wall(.006f, .20f, Vec3(.62f,.615f,.60f), .85f)),
     });
 }
 } // namespace materials

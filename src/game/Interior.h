@@ -105,8 +105,11 @@ public:
     void update(float dt, const Vec3& actor);
 
     int   current() const { return m_room; }
-    bool  indoors() const { return m_room != kStreet; }
-    const Room& here() const { return room(m_room); }
+    bool  indoors() const { return m_open || m_room != kStreet; }
+    // A room that has real walls and an open way in needs no portal: whoever knows
+    // the player is inside its box says so each frame. Null: the rooms above.
+    void  setOpenRoom(const Room* r) { m_open = r; }
+    const Room& here() const { return m_open ? *m_open : room(m_room); }
     const char* name() const { return here().name; }
     float ambient() const { return here().ambient; }
     float muffle() const { return here().muffle; }
@@ -136,6 +139,7 @@ private:
     int    m_room = 0;
     int    m_from = 0;
     bool   m_changed = false;
+    const Room* m_open = nullptr;
     Vec3   m_lastActor;
     bool   m_haveLast = false;
 };

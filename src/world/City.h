@@ -64,6 +64,9 @@ struct CityFacade {
     int variant;
     bool detail;
     Kind kind = Brownstone;
+    unsigned char faces = 15;      // front, rear, right, left: one bit each
+    bool upper = false;            // stands on another part of the building:
+                                   // no door, no shops, windows from the bottom
 };
 
 enum class CityPlantKind : int { Grass = 0, Hedge, Sapling };
@@ -84,6 +87,7 @@ struct CityLamp {
     float range = 20.0f;
     float outerDeg = 58.0f;
     float fixture = 22.0f;
+    bool  always = false;          // in a room: lit at noon too
 };
 
 struct CityPad {
@@ -95,6 +99,9 @@ class City {
 public:
     void buildGreenwichVillage();
     void buildTimesSquare();
+    // The large district's roads, names and spawn. Its buildings are not boxes in
+    // this list: NewYork.h holds and streams them.
+    void buildNewYork();
     void connectPlazas(WalkNet& walk) const;
 
     void installRoads(RoadNet& net) const;

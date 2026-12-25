@@ -83,9 +83,6 @@ public:
     // The mouse, kept in the same file because it is the same page.
     float mouseSpeed = 1.0f;       // times the camera's own sensitivity
     bool  invertY = false;
-    // At the wheel: counter-steer for the player as the tail comes round
-    // (game/DriveInput.h), and shake the pad.
-    bool  steerHelp = true, rumble = true;
     // 0 English, 1 Russian, -1 never chosen: the launcher or Windows decides.
     // Not a key either, and "default keys" leaves it alone.
     int   language = -1;
@@ -95,16 +92,17 @@ public:
     void reset() {
         for (int i = 0; i < kKeyActionCount; ++i) m_key[i] = (uint8_t)kKeyActions[i].key;
         mouseSpeed = 1.0f; invertY = false;
-        steerHelp = rumble = true;
         rebuild();
     }
     bool isDefault() const {
         for (int i = 0; i < kKeyActionCount; ++i) if (m_key[i] != kKeyActions[i].key) return false;
-        return mouseSpeed == 1.0f && !invertY && steerHelp && rumble;
+        return mouseSpeed == 1.0f && !invertY;
     }
 
     // The key to look at when the game asks for `name`. 0 is never held.
     int physical(int name) const { return m_table[name & 0xFF]; }
+    // The table of somebody else's settings: map[name] = the key.
+    void follow(const uint8_t* map) { for (int i = 0; i < 256; ++i) m_table[i] = map[i]; }
     int keyOf(int action) const { return m_key[action]; }
 
     // Escape has to lead out of the menu and F1..F12 and ` are the tools'.
@@ -132,7 +130,6 @@ public:
         FILE* f = nullptr;
         if (fopen_s(&f, tmp.c_str(), "wb") != 0 || !f) return false;
         bool ok = std::fprintf(f, "person-controls 1\nmouse %.3f\ninvert %d\n", mouseSpeed, invertY ? 1 : 0) > 0;
-        ok = std::fprintf(f, "steerhelp %d\nrumble %d\n", steerHelp ? 1 : 0, rumble ? 1 : 0) > 0 && ok;
         if (language >= 0) ok = std::fprintf(f, "language %d\n", language) > 0 && ok;
         for (int i = 0; i < kKeyActionCount; ++i)
             ok = std::fprintf(f, "%s %d\n", kKeyActions[i].id, m_key[i]) > 0 && ok;
@@ -156,8 +153,6 @@ public:
             if (!(v >= 0.0f && v < 256.0f)) continue;
             if (!std::strcmp(name, "mouse"))  { mouseSpeed = v < kSlowest ? kSlowest : v > kFastest ? kFastest : v; continue; }
             if (!std::strcmp(name, "invert")) { invertY = v != 0.0f; continue; }
-            if (!std::strcmp(name, "steerhelp")) { steerHelp = v != 0.0f; continue; }
-            if (!std::strcmp(name, "rumble")) { rumble = v != 0.0f; continue; }
             if (!std::strcmp(name, "language")) { language = v != 0.0f ? 1 : 0; continue; }
             for (int i = 0; i < kKeyActionCount; ++i)
                 if (!std::strcmp(name, kKeyActions[i].id)) assign(i, (int)v);

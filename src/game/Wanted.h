@@ -106,6 +106,12 @@ public:
     void setPursuit(const Vec3& player, const Vec3& vel, float yaw, bool driving);
 
     void update(float dt, bool hidden);
+    // Where CityPolice decides, instead of the two above: this only shows what they know.
+    void follow(int stars, bool seen, bool searching, const Vec3& known) {
+        if (ending()) return;
+        if (m_nCops) clearCops();
+        m_stars = stars; m_heat = (float)stars; m_seen = seen; m_searching = searching; m_lastKnown = known;
+    }
 
     int   stars() const { return m_stars; }
     float heat() const { return m_heat; }

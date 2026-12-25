@@ -18,6 +18,7 @@
 //  numbers to keep in sync.
 // =============================================================================
 #pragma once
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -41,6 +42,7 @@ namespace pm {
 
 class TestWorld;
 class CrashCar;
+struct GroundProbe;
 class Water;
 class StreetWater;
 
@@ -69,6 +71,9 @@ public:
     // What the tyres and the springs stand on. Height per wheel (a beach is
     // a slope, not a plane) and a Surface per corner (sand vs tarmac).
     void setGround(const Ground* g);
+    // Roads above the ground. The probe holds this car's own height, so a car on
+    // a bridge stands on the bridge and one under it does not. Set after setGround.
+    void setDecks(GroundProbe* p);
     // The same basin the walker swims in. Height, density and leftover
     // transport go to the chassis each frame; splash and wake come back.
     void setWater(Water* w) { m_water = w; }
@@ -82,6 +87,12 @@ public:
     void queueRain(CarRain& layer, const Vec3& eye, const Renderer& gfx) const;
     void attachToWorld(TestWorld& world);      // so rounds hit the bodywork
     void setKind(CarKind k);                   // swap the car, keep the spot
+    // A car from somewhere else, where it stands: its own physics, and drawn by whoever
+    // knows its looks. `k` is the kind it sounds and breaks like. setKind() ends it.
+    void setOwn(CarKind k, const CarSetup& s, const Vec3& ground, float yaw, const Vec3& paint,
+                std::function<void(Renderer&, const CarPlay&, bool)> look);
+    bool own() const { return (bool)m_look; }
+    float braking() const { return m_brakeLight; }
 
     // ---- damage ------------------------------------------------------------
     // Where the bits that come off end up. Without one the car still deforms,
@@ -233,7 +244,7 @@ private:
     void    poseDriver(float dt, const CarInput& use);
     void    beginOut();
 
-    Vehicle    m_own;                      // the chassis, unless a CrashCar brings its own
+    Vehicle    m_own;                       // the chassis, unless a CrashCar brings its own
     std::unique_ptr<CrashCar> m_crash;     // -newcar
     std::string m_named, m_error;          // -newcar's value; what was wrong with it
     CarKind m_namedFor = CarKind::Sports;
@@ -293,6 +304,7 @@ private:
     float m_baseDrag = 0.68f;                 // before the bodywork was folded
     float m_engineSmoke = 0.0f;               // emitter phase, not a state
     bool  m_lightsOn = false;
+    std::function<void(Renderer&, const CarPlay&, bool)> m_look;
     float m_brakeLight = 0.0f;                // 0..1, what the pedal is doing
 
     void applyDamage(float dt, CarInput& use);
@@ -306,6 +318,7 @@ private:
     Renderer*  m_gfx = nullptr;
     TestWorld* m_world = nullptr;
     const Ground* m_ground = nullptr;
+    GroundProbe*  m_decks = nullptr;
     Water*        m_water = nullptr;
     float         m_prevWaterFrac = 0.0f;
     StreetWater*  m_street = nullptr;

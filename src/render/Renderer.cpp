@@ -94,6 +94,8 @@ struct CBWaterGPU {
     float absorb[4];
     float shore[4];
     float shoreB[4];
+    float shoreC[4];
+    float basin[4];
     float waveA[kMaxWaves][4];
     float waveB[kMaxWaves][4];
 };
@@ -264,10 +266,10 @@ bool Renderer::reloadShaders() {
     };
     static const E simpleLayout[] = {
         { "POSITION", 0, VK_FORMAT_R32G32B32_SFLOAT,  0 },
-        { "NORMAL",   0, VK_FORMAT_R32G32B32_SFLOAT, 12 },
-        { "COLOR",    0, VK_FORMAT_R32G32B32_SFLOAT, 24 },
-        { "TEXCOORD", 1, VK_FORMAT_R32G32_SFLOAT,    36 },
-        { "TANGENT",  0, VK_FORMAT_R8G8B8A8_SNORM,   44 },
+        { "NORMAL",   0, VK_FORMAT_A2B10G10R10_SNORM_PACK32, 12 },
+        { "COLOR",    0, VK_FORMAT_R32G32B32_SFLOAT, 16 },
+        { "TEXCOORD", 1, VK_FORMAT_R32G32_SFLOAT,    28 },
+        { "TANGENT",  0, VK_FORMAT_R8G8B8A8_SNORM,   36 },
     };
     static const E lineLayout[] = {
         { "POSITION", 0, VK_FORMAT_R32G32B32_SFLOAT,     0 },
@@ -339,10 +341,10 @@ bool Renderer::compileModule(ModuleProgram& m) {
 int Renderer::registerProgram(const ShaderProgramDesc& d) {
     static const gpu::VertexElement simple[] = {
         { "POSITION", 0, VK_FORMAT_R32G32B32_SFLOAT,  0 },
-        { "NORMAL",   0, VK_FORMAT_R32G32B32_SFLOAT, 12 },
-        { "COLOR",    0, VK_FORMAT_R32G32B32_SFLOAT, 24 },
-        { "TEXCOORD", 1, VK_FORMAT_R32G32_SFLOAT,    36 },
-        { "TANGENT",  0, VK_FORMAT_R8G8B8A8_SNORM,   44 },
+        { "NORMAL",   0, VK_FORMAT_A2B10G10R10_SNORM_PACK32, 12 },
+        { "COLOR",    0, VK_FORMAT_R32G32B32_SFLOAT, 16 },
+        { "TEXCOORD", 1, VK_FORMAT_R32G32_SFLOAT,    28 },
+        { "TANGENT",  0, VK_FORMAT_R8G8B8A8_SNORM,   36 },
     };
     if (!d.file) { m_lastError = "registerProgram: no file"; return -1; }
     const gpu::VertexElement* layout = d.layout ? d.layout : simple;
@@ -484,6 +486,13 @@ void Renderer::setNoCull() {
     gpu::RasterState r; r.cull = VK_CULL_MODE_NONE;
     m_gpu.setRaster(r);
 }
+void Renderer::setDecal(bool on) {
+    if (!on) { setSolid(); return; }
+    gpu::RasterState r;
+    if (m_wireframe) { r.fill = VK_POLYGON_MODE_LINE; r.cull = VK_CULL_MODE_NONE; }
+    r.depthBias = -14.0f; r.slopeBias = -0.5f;
+    m_gpu.setRaster(r);
+}
 void Renderer::setShadowRaster() {
     // Much smaller than it used to be: the normal offset in the shader does
     // most of the work now, and a large depth bias is what detaches a shadow
@@ -526,7 +535,8 @@ void Renderer::fillSurfaceConstants(float out[4]) const {
     if (m_surface->fitsBox()) maps |= 8;
     if (m_surface->weathering()) maps |= 16;
     if (m_surface->foliage())    maps |= 32;
-    if (m_surface->worn())       maps |= 64;
+    if (m_surface->worn() && !m_clean)      maps |= 64;
+    if (m_surface->deep() > 0)   maps |= 256;
     out[3] = (float)maps;
 }
 
@@ -572,6 +582,7 @@ void Renderer::fillSliceConstants(float out[(int)Detail::Count][4]) const {
 void Renderer::setFrameConstants(const FrameConstants& fc) {
     CBFrameGPU c;
     c.viewProj = fc.viewProj;
+    m_cameraViewProj = m_passViewProj = fc.viewProj;
 
     // TAA's sub-pixel jitter goes in HERE, as a translation in clip space, so
     // that the scene pass and the depth prepass are offset by the same amount
@@ -667,6 +678,8 @@ void Renderer::setWaterConstants(const WaterConstants& wc) {
     memcpy(c.absorb,  wc.absorb,  sizeof(c.absorb));
     memcpy(c.shore,   wc.shore,   sizeof(c.shore));
     memcpy(c.shoreB,  wc.shoreB,  sizeof(c.shoreB));
+    memcpy(c.shoreC,  wc.shoreC,  sizeof(c.shoreC));
+    memcpy(c.basin,   wc.basin,   sizeof(c.basin));
     memcpy(c.waveA,   wc.waveA,   sizeof(c.waveA));
     memcpy(c.waveB,   wc.waveB,   sizeof(c.waveB));
     m_cbWater->update(&c, sizeof(c));
@@ -703,7 +716,7 @@ void Renderer::beginShadowPass(int cascade) {
     beginPass(RenderPass::Shadow, GpuPass::Shadow, m_cascades.viewProj(cascade), m_cascades.texelWorld(cascade));
 
     CBShadowPassGPU sp = {};
-    sp.viewProj = m_cascades.viewProj(cascade);
+    sp.viewProj = m_passViewProj = m_cascades.viewProj(cascade);
     m_cbShadowPass->update(&sp, sizeof(sp));
     m_gpu.setCB(7, m_cbShadowPass);
 
@@ -718,6 +731,7 @@ void Renderer::beginShadowPass(int cascade) {
 
 void Renderer::beginDepthPrepass() {
     beginPass(RenderPass::Prepass, GpuPass::Prepass, m_frameViewProj, 0.0f);
+    m_passViewProj = m_cameraViewProj;
     m_gpu.clearTextures(0, 6);
 
     gpu::View* rtv = m_ssao.prepassRTV();
@@ -890,7 +904,7 @@ void Renderer::beginSpotShadowPass(int slot) {
     m_gpu.clearTextures(0, 8);
 
     CBShadowPassGPU sp = {};
-    sp.viewProj = m_spotViewProj[slot];
+    sp.viewProj = m_passViewProj = m_spotViewProj[slot];
     m_cbShadowPass->update(&sp, sizeof(sp));
     m_gpu.setCB(7, m_cbShadowPass);
 
@@ -975,7 +989,7 @@ void Renderer::beginPointShadowPass(int slot, int face) {
     m_gpu.clearTextures(0, 10);
 
     CBShadowPassGPU sp = {};
-    sp.viewProj = m_pointViewProj[slot * 6 + face];
+    sp.viewProj = m_passViewProj = m_pointViewProj[slot * 6 + face];
     m_cbShadowPass->update(&sp, sizeof(sp));
     m_gpu.setCB(7, m_cbShadowPass);
 
@@ -992,6 +1006,7 @@ void Renderer::beginPointShadowPass(int slot, int face) {
 
 void Renderer::beginScenePass() {
     beginPass(RenderPass::Scene, GpuPass::Scene, m_frameViewProj, 0.0f);
+    m_passViewProj = m_cameraViewProj;
     // Linear radiance from here on: nothing in the scene shaders tone maps or
     // clamps, they just write light into a float target.
     gpu::View* hdr = m_postfx.sceneRTV();
@@ -1080,6 +1095,16 @@ void Renderer::drawSky() {
     setSolid();
 }
 
+void Renderer::presentOverlay(bool vsync) {
+    gpu::View* bb = m_gpu.backbuffer()->target();
+    const float black[4] = { 0, 0, 0, 1 };
+    m_gpu.setRenderTargets(&bb, 1, nullptr);
+    m_gpu.clearColor(bb, black);
+    m_gpu.setViewport(0, 0, (float)m_width, (float)m_height);
+    if (m_overlayFn) m_overlayFn(m_overlayUser, m_width, m_height);
+    m_gpu.present(vsync);
+}
+
 void Renderer::present(bool vsync, float dt) {
     m_pass = RenderPass::None;
     gpu::View* bb = m_gpu.backbuffer()->target();
@@ -1116,16 +1141,30 @@ GpuMesh Renderer::createSkinMesh(const std::vector<SkinVertex>& v, const std::ve
     return m;
 }
 
+static std::vector<PackedVertex> packed(const std::vector<SimpleVertex>& v) {
+    std::vector<PackedVertex> out(v.size());
+    auto ten = [](float x) { return (uint32_t)(int32_t)std::lround(clampf(x, -1.0f, 1.0f) * 511.0f) & 1023u; };
+    for (size_t i = 0; i < v.size(); ++i) {
+        const SimpleVertex& a = v[i];
+        PackedVertex& b = out[i];
+        b.pos = a.pos; b.col = a.col;
+        b.nrm = ten(a.nrm.x) | ten(a.nrm.y) << 10 | ten(a.nrm.z) << 20;
+        b.uv[0] = a.uv[0]; b.uv[1] = a.uv[1];
+        std::memcpy(b.tan, a.tan, 4);
+    }
+    return out;
+}
+
 GpuMesh Renderer::createSimpleMesh(const std::vector<SimpleVertex>& v, const std::vector<uint32_t>& idx) {
     GpuMesh m;
     if (v.empty() || idx.empty()) return m;
     std::vector<uint32_t> i = idx;
     m_orient.add(orientToNormals(v.data(), v.size(), i.data(), i.size()));
-    m.vb = m_gpu.createBuffer(v.size() * sizeof(SimpleVertex), gpu::BufVertex, v.data());
+    m.vb = m_gpu.createBuffer(v.size() * sizeof(PackedVertex), gpu::BufVertex, packed(v).data());
     m.ib = m_gpu.createBuffer(i.size() * sizeof(uint32_t), gpu::BufIndex, i.data());
     if (!m.vb || !m.ib) { m.release(); return m; }
     m.indexCount = (uint32_t)i.size();
-    m.stride = sizeof(SimpleVertex);
+    m.stride = sizeof(PackedVertex);
     return m;
 }
 
@@ -1134,7 +1173,7 @@ void Renderer::updateDynamicMesh(GpuMesh& m, const std::vector<SimpleVertex>& v,
     if (v.empty() || idx.empty()) { m.indexCount = 0; return; }
     std::vector<uint32_t> i = idx;
     orientToNormals(v.data(), v.size(), i.data(), i.size());
-    const uint32_t vb = (uint32_t)(v.size() * sizeof(SimpleVertex));
+    const uint32_t vb = (uint32_t)(v.size() * sizeof(PackedVertex));
     const uint32_t ib = (uint32_t)(i.size() * sizeof(uint32_t));
     if (!m.vb || !m.ib || vb > m.vbBytes || ib > m.ibBytes) {
         m.release();
@@ -1145,9 +1184,9 @@ void Renderer::updateDynamicMesh(GpuMesh& m, const std::vector<SimpleVertex>& v,
         if (!m.vb || !m.ib) { m.release(); return; }
         m.vbBytes = vb + vb / 2;
         m.ibBytes = ib + ib / 2;
-        m.stride = sizeof(SimpleVertex);
+        m.stride = sizeof(PackedVertex);
     }
-    m_gpu.updateBuffer(m.vb, v.data(), vb);
+    m_gpu.updateBuffer(m.vb, packed(v).data(), vb);
     m_gpu.updateBuffer(m.ib, i.data(), ib);
     m.indexCount = (uint32_t)i.size();
 }
@@ -1213,6 +1252,11 @@ void Renderer::drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& ti
     o.detail[1] = detailTilesPerMetre(m_material.detail);
     o.detail[2] = m_material.detailStrength;
     o.detail[3] = m_material.emissive;
+    if (m_surface && m_surface->deep() > 0) {       // no procedural detail under a scan
+        o.detail[0] = (float)m_surface->across();
+        o.detail[1] = (float)m_surface->rows();
+        o.detail[2] = m_surface->deep();
+    }
     fillSurfaceConstants(o.surface);
     fillSliceConstants(o.slice);
     m_cbObject->update(&o, sizeof(o));
@@ -1258,7 +1302,7 @@ void Renderer::drawGround(const GpuMesh& mesh) {
 }
 
 // ---------------------------------------------------------------- water -----
-void Renderer::drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep) {
+void Renderer::drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep, float cellGrowth) {
     if (!mesh.vb || !m_progWater.prog) return;
 
     // The grid follows the camera, snapped to its own spacing. Without the snap
@@ -1272,6 +1316,7 @@ void Renderer::drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep
     CBObjectGPU o;
     o.world = matTranslate(Vec3(sx, 0.0f, sz));
     o.tint[0] = o.tint[1] = o.tint[2] = 1.0f; o.tint[3] = 0.0f;
+    o.tint[3] = cellGrowth;                           // cell width per root metre: gridCell in water.hlsl
     o.material[0] = 0.04f; o.material[1] = 0.0f;      // water is very smooth
     o.material[2] = 1.0f;  o.material[3] = 0.5f;      // and a plain dielectric
     o.detail[0] = 0.0f; o.detail[1] = 1.0f; o.detail[2] = 0.0f; o.detail[3] = 0.0f;

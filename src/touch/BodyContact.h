@@ -71,6 +71,9 @@ public:
     // the two do about the speed is somebody else's (Crowd::pushes). One of the
     // pair is enough. A contact is reported from `kNear` off the skin then.
     void ram(int who) { m_men[(size_t)who].rams = true; }
+    // Runs on through whoever he has just pushed: they are no wall to him, the two
+    // bodies part mostly by the other one, and he keeps up to `pace` m/s into them.
+    void barge(int who, float pace) { Man& m = m_men[(size_t)who]; m.barge = pace; m.share *= 0.35f; }
     // Has just been run into: for a moment nobody rams this one again, whoever
     // did is held up by the body in front of him.
     void spare(int who) { m_men[(size_t)who].spared = true; }
@@ -97,7 +100,7 @@ private:
     struct Man {
         const HumanRig* rig; Pose* pose;
         Vec3  pos, vel, shift, push;    // shift: travelled since the pose was made
-        float turn, mass, share, radius, height;
+        float turn, mass, share, radius, height, barge;
         bool  off, low, posed, shaped, out, rams, spared;  // low: not upright
         int   stops, id;
         Stop  stop[6];

@@ -52,7 +52,9 @@ ok / FAIL. The start is dbefb47, measured by this session on the same machine, o
 and 1 km from it. `body_fall -far` has the same five red lines as at the origin.
 
 **Cost.** Sixteen bodies kept awake, the machine quiet: 2.7 ms a frame (limit 3.0), 3.2 with both hands reaching (limit
-3.5), 0.1 asleep. Beside other sessions 2.8 to 3.3 and 3.3 to 4.1; not measured again on a quiet machine since the merge.
+3.5), 0.1 asleep. Beside other sessions 2.8 to 3.3 and 3.3 to 4.1. After the merges, with the
+processor at 100%: 2.75 and 3.1 in `body_core_many`; in the game, thirty people shoved over at once, 3.0 (median) and 3.7 (nine frames of
+ten) while sixteen are awake.
 
 ## Wiring
 
@@ -94,11 +96,15 @@ time: on a full card a kind takes about a minute.
 Before and after: `proof/round2/fall/ground.jpg`, `sides.jpg`, `stairs.jpg`; heights, 20 fps and the player's camera:
 `sizes.jpg`; somebody run into at a sprint: `people.jpg` (`-touchdemo 6 -bump 2,90,0,0,1`, with and without `-nobody`). Filmed at 20, 30, 60 and 144 fps.
 
+Kinds 18 to 23 (2026-12-25): a held key brings him up in half the time; sixteen of thirty fall with the parts and the rest with the pendulum;
+a dead man stays down. They found two mistakes. A man who had died and come back fell dead the next time and never got up: he is told he is
+alive before the fall takes him, and `mend()` goes with a new life. A shove at somebody lying went into one shin and threw him round by it:
+`BodyDirector::push` gives the hips 0.8 m/s of it and the whole of him the rest.
+
 ## Not done
 
-- More than 16 people falling at once, a death, a blow to somebody lying: in the code and the tests of the parts, not filmed in the crowd.
+- Nobody in the crowd dies for good: at no health he falls, heals and gets up. That was so before the parts.
 - Loose crates are not solid to a falling body; cars are, and are not moved by it.
 - The steps after his balance before the fall belong to get-up's `StepHook`; this branch does not have it.
-- Not filmed: a kerb. The game
-  itself was not filmed 1 km from the origin; the tests were run there.
+- No kerb to fall over: the city has none that is solid (no box of 8 to 45 cm within 200 m of the start). The game itself was not filmed 1 km from the origin; the tests were run there.
 - A sliding palm was not measured against the 2 cm of ROUND2.md.

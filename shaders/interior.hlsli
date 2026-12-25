@@ -50,8 +50,9 @@ float3 furnishedRoom(float2 aperture, float2 uv, float2 slope, float4 seed,
     bool store = kind>3.5, bookseller = store && kind<4.5;
     bool cafe = kind>4.5 && kind<5.5;
     float H = max(2.80,aperture.y+.70);
-    float W = 1.65+.68*seed.x;
-    float D = 2.75+1.55*seed.y;
+    // An office floor is open: it runs back past the light of the window.
+    float W = office ? 3.1+2.2*seed.x : 1.65+.68*seed.x;
+    float D = office ? 5.2+3.6*seed.y : 2.75+1.55*seed.y;
     float3 origin = float3((uv-.5)*aperture + float2(0,.5*H),0);
     // Mirror the entire layout, including the camera ray, in some units.
     if (seed.z<.5) { origin.x=-origin.x; slope.x=-slope.x; }
@@ -65,7 +66,10 @@ float3 furnishedRoom(float2 aperture, float2 uv, float2 slope, float4 seed,
     float3 accent = seed.z<.34 ? float3(.085,.095,.115) : seed.z<.67 ? float3(.30,.215,.145) : float3(.21,.235,.20);
     bool boutique = store && !bookseller && !cafe;
     if (store) plaster = lerp(float3(.40,.39,.37),float3(.52,.47,.40),seed.y);
-    float3 wood = float3(.35,.175,.095);
+    // Oak, walnut or grey laminate; never the orange of a toy.
+    float woodKind = frac(seed.w*5.3);
+    float3 wood = woodKind<.36 ? float3(.215,.135,.080) : woodKind<.70 ? float3(.105,.062,.040) : float3(.200,.190,.175);
+    if (office) wood = lerp(wood,float3(.23,.23,.225),.55);
     float3 surface;
     float3 lamp = float3(.26,H-.49,1.36);
     if (times.y<hit+.0001 && times.y<D)
@@ -130,32 +134,44 @@ float3 furnishedRoom(float2 aperture, float2 uv, float2 slope, float4 seed,
         }
         else
         {
-            // Framed landscape on the far or side wall.
-            float3 printColor = art.y>.08*sin(art.x*7+seed.y*5) ? float3(.42,.68,.80) : accent;
-            if (length(art-float2(.28,.12))<.104) printColor=float3(1,.73,.34);
-            if (seed.x<.28 || kind>5.5) {
-                printColor = lerp(plaster,accent,step(0,sin(art.y*12+art.x*5)));
-                if (length(art+float2(.20,.03))<.19) printColor=float3(.08,.14,.21);
-            }
-            float3 frame = lerp(wood*.4,printColor,roomRect(art,float2(.57,.31),feather));
-            surface = lerp(surface,frame,roomRect(art,float2(.63,.37),feather));
+            // A faded print behind a card mount, on some of the walls only.
+            float2 fade = art*float2(2.6,4.4)+seed.xy*37;
+            float tone = finishFbm(fade)*.75+finishNoise(fade*3.7)*.25;
+            float3 printColor = lerp(float3(.060,.066,.072),float3(.40,.375,.33),smoothstep(.25,.72,tone+.25*art.y));
+            printColor = lerp(printColor,printColor*(accent*2.2+.45),.5);
+            float2 pictureSize = seed.z<.5 ? float2(.44,.30) : float2(.27,.38);
+            float3 frame = lerp(float3(.50,.485,.45),printColor,roomRect(art,pictureSize-.075,feather));
+            frame = lerp(wood*.3,frame,roomRect(art,pictureSize-.02,feather));
+            surface = lerp(surface,frame,roomRect(art,pictureSize,feather)*step(.42,frac(seed.x*7.1+seed.y*3.3)));
         }
     }
 
     if (cafe)
     {
-        // A small table with a potted plant between the glass and the art.
+        // Small tables with chairs, crockery, and on every other one a plant.
+        float3 cloth = frac(seed.w*3.1)<.5 ? float3(.46,.44,.40) : wood*1.25;
         roomBox(origin,invRay,float3(0,.42,1.16),float3(.084,.42,.084),wood,hit,surface);
-        roomBox(origin,invRay,float3(0,.86,1.16),float3(.62,.045,.45),wood,hit,surface);
-        roomBox(origin,invRay,float3(0,1.02,1.16),float3(.12,.12,.12),
-                float3(.82,.32,.18),hit,surface);
-        if (hit>1.16)
+        roomBox(origin,invRay,float3(0,.86,1.16),float3(.46,.022,.36),cloth,hit,surface);
+        for (int c=-1;c<=1;c+=2)
         {
-            float2 q = origin.xy+slope*1.16-float2(0,1.10);
-            float2 leaf = float2(abs(q.x)-q.y*.55,q.y);
-            float a = length((leaf-float2(0,.24))*float2(10,5));
-            float b = length((q-float2(0,.30))*float2(11,3.7));
-            surface = lerp(surface,float3(.068,.26,.105),1-smoothstep(.89,1.02,min(a,b)));
+            roomBox(origin,invRay,float3(c*.78,.45,1.22),float3(.20,.022,.20),wood*.8,hit,surface);
+            roomBox(origin,invRay,float3(c*.96,.72,1.22),float3(.018,.26,.19),wood*.8,hit,surface);
+            roomBox(origin,invRay,float3(c*.78,.22,1.22),float3(.022,.22,.022),float3(.03,.03,.03),hit,surface);
+            roomEgg(origin,ray,float3(c*.22,.905,1.10),float3(.045,.040,.045),float3(.56,.55,.52),hit,surface);
+        }
+        roomBox(origin,invRay,float3(0,.42,2.45),float3(1.15,.50,.16),wood*.6,hit,surface);
+        bool planted = frac(seed.x*9.7)>.5;
+        if (planted) roomBox(origin,invRay,float3(0,.94,1.16),float3(.055,.060,.055),float3(.17,.155,.14),hit,surface);
+        if (planted && hit>1.16)
+        {
+            // Leaves on stems: a fan of narrow blades, each its own green.
+            float2 q = origin.xy+slope*1.16-float2(0,.985);
+            float turn = atan2(q.x,max(q.y,.001))*4.6+seed.y*9, blade = floor(turn);
+            float own = weatherHash(float2(blade,seed.x*91)), across = abs(frac(turn)-.5);
+            float r = length(q), reach = .13+.15*own;
+            float width = .46*sin(saturate(r/reach)*3.0)+.03;
+            float leaf = step(0,q.y)*smoothstep(width,width-.12,across)*smoothstep(reach,reach-.012,r);
+            surface = lerp(surface,lerp(float3(.018,.040,.014),float3(.060,.095,.030),own)*(.6+1.6*r/.28),leaf);
         }
     }
     else if (boutique)
@@ -179,15 +195,24 @@ float3 furnishedRoom(float2 aperture, float2 uv, float2 slope, float4 seed,
     else if (bookseller || office || (!store && seed.x>.70))
     {
         // Counter or work desk, screen and display stand.
-        float desk = store ? 1.02 : .79;
-        roomBox(origin,invRay,float3(0,.5*desk,1.62),float3(1.02,.5*desk,.36),
+        float desk = store ? 1.02 : .74, aside = office ? (seed.y-.5)*2.2 : 0;
+        float3 screen = store ? accent*.7 : float3(.022,.024,.027);
+        roomBox(origin,invRay,float3(aside,.5*desk,1.62),float3(.78,.5*desk,.33),
                 wood,hit,surface);
-        roomBox(origin,invRay,float3(0,desk,1.62),float3(1.11,.055,.44),
-                plaster*.85,hit,surface);
-        roomBox(origin,invRay,float3(-.22,desk+.17,1.57),float3(.045,.17,.04),
-                wood*.3,hit,surface);
-        roomBox(origin,invRay,float3(-.22,desk+.43,1.57),float3(.39,.23,.056),
-                store ? accent : float3(.065,.16,.23),hit,surface);
+        roomBox(origin,invRay,float3(aside,desk,1.62),float3(.84,.018,.40),
+                office ? wood*1.25 : plaster*.75,hit,surface);
+        roomBox(origin,invRay,float3(aside-.22,desk+.10,1.57),float3(.030,.10,.03),
+                float3(.03,.03,.03),hit,surface);
+        roomBox(origin,invRay,float3(aside-.22,desk+.32,1.57),float3(.27,.16,.018),
+                screen,hit,surface);
+        if (office)
+        {
+            // The chair, and the next row of desks with its low partition.
+            roomBox(origin,invRay,float3(aside+.15,.80,2.25),float3(.22,.30,.05),float3(.035,.036,.040),hit,surface);
+            roomBox(origin,invRay,float3(-aside*.6,.60,3.70),float3(1.55,.60,.03),lerp(float3(.17,.18,.19),accent,.4),hit,surface);
+            roomBox(origin,invRay,float3(-aside*.6+.55,1.16,3.95),float3(.27,.16,.02),screen,hit,surface);
+            roomBox(origin,invRay,float3(W*.55,.5*H,4.60),float3(.19,.5*H,.19),plaster*.8,hit,surface);
+        }
     }
     else
     {
@@ -221,9 +246,17 @@ float3 furnishedRoom(float2 aperture, float2 uv, float2 slope, float4 seed,
     float2 clothUV = uv + slope*.115/aperture;
     if (office)
     {
-        float edgeY = 1.03-.57*seed.z;
-        float stripe = .75+.18*cos(clothUV.y*145);
-        surface = lerp(surface,plaster*stripe,smoothstep(edgeY-.015,edgeY+.015,clothUV.y));
+        // Slats of 45 mm, each lit along its upper edge and dark where it tucks
+        // under the next, with ladder tapes and a rail at the bottom.
+        float edgeY = 1.03-.57*seed.z*seed.z-.04*seed.x;
+        float low = (clothUV.y-edgeY)*aperture.y, slat = frac(low/.045);
+        float crisp = 1-smoothstep(.30,.95,feather/.045);
+        float tone = lerp(.80,(.58+.44*slat)*lerp(.30,1,smoothstep(.02,.20,slat)),crisp);
+        float tape = abs(abs(clothUV.x-.5)*aperture.x-.30*aperture.x);
+        tone *= 1-.22*(1-smoothstep(.010,.010+feather,tape));
+        if (low<.035) tone = .70;
+        float3 vinyl = lerp(float3(.52,.51,.48),float3(.40,.37,.32),frac(seed.y*3.7));
+        surface = lerp(surface,vinyl*tone,smoothstep(-.5*feather,.5*feather,low));
     }
     else if (!store)
     {
@@ -266,13 +299,17 @@ float3 interiorThroughGlass(float3 reflection, float3 wpos, float3 normal, float
     float3 paneN = normalize(normal + tangent*((seed.y-.5)*.050) + up2*((seed.z-.5)*.042));
     float3 mirror = reflect(incident,paneN);
     // Office glass is coated to keep the sun out, a shop window is not.
-    float f0 = office ? .17+.10*seed.x : store ? .085 : .095;
+    float f0 = office ? .11+.07*seed.x : store ? .085 : .095;
     float F = f0 + (1-f0)*pow(1-saturate(-dot(incident,paneN)),5);
     float3 sky = streetMirror(wpos,mirror,.6,.6)*gIblParams.y;
+    // A pane that looks down mirrors the street, not the pale horizon under the sky.
+    float down = wpos.y + mirror.y/max(length(mirror.xz),.02)*23;
+    float3 street = .115*(gSky.rgb*.42 + gLightColor.rgb*.07)*gIblParams.y;
+    sky = lerp(sky,street*(.8+.4*finishNoise(wpos.xz*.6+mirror.xz*9)),(1-smoothstep(.2,2.4,down))*saturate(gCamFwd.w));
     float3 L = gLightDir.xyz;
     float glint = pow(saturate(dot(mirror,L)),1800)*90 + pow(saturate(dot(mirror,L)),160)*1.1;
     float facing = saturate(dot(normal,L));
-    float lee = shadowFactor(wpos,normal,facing)*smoothstep(.03,.15,facing);
+    float lee = shadowFactor(wpos,normal,facing)*smoothstep(.03,.15,facing)*gReliefSun;
     float3 pane = irradiance*room*(1-F)*lerp(1,.80,office) + sky*F*lerp(.45,1,ao)
                 + gLightColor.rgb*glint*F*lee;
     // All pane or all sash: a trace of the wall's own shading is enough to put

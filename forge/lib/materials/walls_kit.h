@@ -197,7 +197,7 @@ template<class M> TileRecipe built(Tile spec, Finish f) {
         }
         s.finish(f.ao);
         return s;
-    }};
+    }, spec.deep};
 }
 
 // ------------------------------------------------------------- masonry ---

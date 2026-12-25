@@ -212,6 +212,21 @@ bool gapAccepted(const PedWorld& w, const Vec3& from, const Vec3& to,
     return slack > margin;
 }
 
+// Does a car stand before this crossing that would drive if it were empty? One
+// stopped for whoever crosses against its light is no gap for the next in line:
+// taken for one, the crossing never empties and the avenue stands on its green.
+bool carWaits(const PedWorld& w, const Crossing& x) {
+    if (!w.cars) return false;
+    for (const VehicleSense& c : *w.cars) {
+        const Vec3 e(x.mid.x - c.pos.x, 0.0f, x.mid.z - c.pos.z);
+        const Vec3 f(c.fwd.x, 0.0f, c.fwd.z);
+        const float along = dot(e, f);
+        if (along > 0.0f && along < 16.0f && std::fabs(dot(f, x.axis)) < 0.5f && lengthXZ(c.vel) < 1.5f &&
+            std::fabs(dot(e, rightOf(f))) < x.halfRoad + 1.0f) return true;
+    }
+    return false;
+}
+
 // Somebody is in the road here. The drivers do not read people, they read
 // crossings, so a body off its route still has to say where it is - whoever is
 // coming should be braking for the nearest one to it.
@@ -624,12 +639,17 @@ void pedestrianStep(Ped& p, PedWorld& w, const Vec3& pos, float radius,
         // whole cycle. So it is only set when this person has the right to go.
         if (turn) x.waiting = std::max(x.waiting, kMarkLife);
 
+        // Seconds the drivers still have to stand; past them those who wait here go.
+        const float redLeft = !x.signalled || !w.net ? 1e9f
+                            : w.net->light(x.node, x.link) == Light::Red ? w.net->lightRemaining(x.node, x.link) : 0.0f;
+        const bool carsNext = redLeft < 1e8f && carWaits(w, x);
         const bool trots = p.traits.haste > 0.45f || impatience > 0.35f || herd;
         bool mayGo = false;
         for (int k = 0; k < (trots ? 2 : 1) && looked && !mayGo; ++k) {
             const float mult = (k == 0) ? walkPace : 1.9f;
             const float pace = std::max(speed, 0.6f) * mult;
             if (!follows && (!byLight || left < span / pace * 0.85f)) continue;
+            if (carsNext && redLeft < span / pace) continue;
             float slack = 0.0f;
             if (!gapAccepted(w, p.fromKerb, p.toKerb, clearance, pace, margin, slack)) continue;
             mayGo = true;

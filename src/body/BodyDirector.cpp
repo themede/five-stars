@@ -707,7 +707,15 @@ FallPhase BodyDirector::carry(float dt, Character& body, Pose& pose) {
 
 void BodyDirector::push(Character& body, const Vec3& dv, float height) {
     if (!active()) return;
-    hit(body, dv * m_phys.mass, height);
+    const float v = lengthXZ(dv), first = 0.8f;             // m/s of the whole of him one place can take
+    if (!physical() || m_fresh || m_sense.up.y > 0.55f || v < 1.0e-4f) { hit(body, dv * m_phys.mass, height); return; }
+    // Lying, a height says nothing of where: all of it into the shin it named
+    // threw him round by one leg. The hips are pushed, and he goes along.
+    BodyEvent e = eventAt(body, dv * (std::min(v, first) / v * m_phys.mass), height, BodyEventKind::Push);
+    e.part = Part::Pelvis;
+    e.point = m_sense.at(Part::Pelvis).pos - flatOf(dv) * (0.06f / v);
+    event(body, e);
+    if (v > first) m_near->blows.push_back({ Part::Pelvis, Vec3(), Vec3(), flatOf(dv) * (1.0f - first / v) });
 }
 
 // ------------------------------------------------- for whoever has the skills ----

@@ -1061,21 +1061,22 @@ bool DevUI::choice(int* v, const wchar_t* const* names, int count, int columns) 
 
 // -------------------------------------------------------- free drawing ------
 void DevUI::fillRect(float x, float y, float w, float h, const UiColor& c) {
-    quad(Rect{ x, y, w, h }, c);
+    quad(Rect{ x, y, w, h }, tint(c));
 }
 void DevUI::fillRound(float x, float y, float w, float h, float radius, const UiColor& c) {
-    shape(Rect{ x, y, w, h }, radius, c);
+    shape(Rect{ x, y, w, h }, radius, tint(c));
 }
 void DevUI::strokeRect(float x, float y, float w, float h, const UiColor& c, float t) {
-    shape(Rect{ x, y, w, h }, 0.0f, c, t);
+    shape(Rect{ x, y, w, h }, 0.0f, tint(c), t);
 }
 void DevUI::strokeRound(float x, float y, float w, float h, float radius, const UiColor& c, float t) {
-    shape(Rect{ x, y, w, h }, radius, c, t);
+    shape(Rect{ x, y, w, h }, radius, tint(c), t);
 }
 
 // A box turned to lie along the line. The quad is a pixel wider than the box,
 // which is the room its smooth edge needs.
-void DevUI::line2(float x0, float y0, float x1, float y1, const UiColor& c, float t) {
+void DevUI::line2(float x0, float y0, float x1, float y1, const UiColor& colour, float t) {
+    const UiColor c = tint(colour);
     const float dx = x1 - x0, dy = y1 - y0;
     const float len = std::sqrt(dx * dx + dy * dy);
     if (len < 0.25f || t <= 0.0f || c.a <= 0.0f) return;
@@ -1089,9 +1090,9 @@ void DevUI::line2(float x0, float y0, float x1, float y1, const UiColor& c, floa
                                     c.r, c.g, c.b, c.a, sx[i], sy[i], hw, hh, 0.0f, 0.0f, 0.0f, 0.0f });
 }
 
-void DevUI::textAt(float x, float y, const wchar_t* s, const UiColor& c) { drawText(x, y, s, c); }
-void DevUI::textAt(UiFont f, float x, float y, const wchar_t* s, const UiColor& c) { drawText(f, x, y, s, c); }
-void DevUI::textRight(float right, float y, const wchar_t* s, const UiColor& c) { drawTextRight(right, y, s, c); }
+void DevUI::textAt(float x, float y, const wchar_t* s, const UiColor& c) { drawText(x, y, s, tint(c)); }
+void DevUI::textAt(UiFont f, float x, float y, const wchar_t* s, const UiColor& c) { drawText(f, x, y, s, tint(c)); }
+void DevUI::textRight(float right, float y, const wchar_t* s, const UiColor& c) { drawTextRight(right, y, s, tint(c)); }
 float DevUI::measureText(const wchar_t* s) const { return textWidth(s); }
 float DevUI::measureText(UiFont f, const wchar_t* s) const { return textWidth(f, s); }
 

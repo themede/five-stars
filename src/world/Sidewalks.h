@@ -148,6 +148,12 @@ private:
     // point projects - the way a position joins the graph at either end.
     int  nearestEdge(const Vec3& p, float& t, float& dist) const;
     void addEdge(int a, int b, WalkKind kind, int crossing);
+    // Edges by cell, only for a net too large to scan.
+    void indexEdges();
+    void edgesNear(const Vec3& p, float radius, std::vector<int>& out) const;
+    std::vector<std::vector<int>> m_cells;
+    float m_cx = 0.0f, m_cz = 0.0f;
+    int   m_cw = 0, m_ch = 0;
 
     const RoadNet* m_net = nullptr;
     float m_pavement = 1.7f;

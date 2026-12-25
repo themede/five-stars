@@ -52,6 +52,49 @@ void WalkNet::clear() {
     m_plazaEdges.clear();
     m_cross.clear();
     m_adj.clear();
+    m_cells.clear();
+    m_cw = m_ch = 0;
+}
+
+constexpr float kEdgeCell = 64.0f;
+
+void WalkNet::indexEdges() {
+    m_cells.clear();
+    m_cw = m_ch = 0;
+    if (m_edges.size() < 700) return;
+    Vec3 lo(1e9f, 0, 1e9f), hi(-1e9f, 0, -1e9f);
+    for (const WalkEdge& e : m_edges)
+        for (int k : { e.a, e.b }) {
+            const Vec3& p = m_nodes[(size_t)k].pos;
+            lo.x = std::min(lo.x, p.x); lo.z = std::min(lo.z, p.z);
+            hi.x = std::max(hi.x, p.x); hi.z = std::max(hi.z, p.z);
+        }
+    m_cx = lo.x; m_cz = lo.z;
+    m_cw = (int)((hi.x - lo.x) / kEdgeCell) + 1;
+    m_ch = (int)((hi.z - lo.z) / kEdgeCell) + 1;
+    m_cells.resize((size_t)m_cw * (size_t)m_ch);
+    for (int i = 0; i < (int)m_edges.size(); ++i) {
+        const WalkEdge& e = m_edges[(size_t)i];
+        if (e.kind == WalkKind::Crossing) continue;
+        const Vec3 a = m_nodes[(size_t)e.a].pos, b = m_nodes[(size_t)e.b].pos;
+        const int x0 = (int)((std::min(a.x, b.x) - m_cx) / kEdgeCell);
+        const int x1 = (int)((std::max(a.x, b.x) - m_cx) / kEdgeCell);
+        const int z0 = (int)((std::min(a.z, b.z) - m_cz) / kEdgeCell);
+        const int z1 = (int)((std::max(a.z, b.z) - m_cz) / kEdgeCell);
+        for (int z = z0; z <= z1; ++z)
+            for (int x = x0; x <= x1; ++x) m_cells[(size_t)z * m_cw + x].push_back(i);
+    }
+}
+
+void WalkNet::edgesNear(const Vec3& p, float radius, std::vector<int>& out) const {
+    out.clear();
+    const int x0 = std::max(0, (int)std::floor((p.x - radius - m_cx) / kEdgeCell));
+    const int x1 = std::min(m_cw - 1, (int)std::floor((p.x + radius - m_cx) / kEdgeCell));
+    const int z0 = std::max(0, (int)std::floor((p.z - radius - m_cz) / kEdgeCell));
+    const int z1 = std::min(m_ch - 1, (int)std::floor((p.z + radius - m_cz) / kEdgeCell));
+    for (int z = z0; z <= z1; ++z)
+        for (int x = x0; x <= x1; ++x)
+            for (int i : m_cells[(size_t)z * m_cw + x]) out.push_back(i);
 }
 
 void WalkNet::addEdge(int a, int b, WalkKind kind, int crossing) {
@@ -101,7 +144,7 @@ void WalkNet::build(const RoadNet& net, float pavement) {
 
     // ---- 2. the pavement down each side ------------------------------------
     for (int li = 0; li < links; ++li)
-        for (int s = 0; s < 2; ++s)
+        for (int s = 0; s < 2 && !net.link(li).fast(); ++s)
             addEdge(cornerId(li, 0, s), cornerId(li, 1, s), WalkKind::Pavement, -1);
 
     // ---- 3. a crossing over every leg --------------------------------------
@@ -111,6 +154,7 @@ void WalkNet::build(const RoadNet& net, float pavement) {
     // one rule.
     for (int li = 0; li < links; ++li) {
         const RoadLink& L = net.link(li);
+        if (L.fast()) continue;                   // nobody walks on a highway
         for (int end = 0; end < 2; ++end) {
             const int nodeId = (end == 0) ? L.a : L.b;
             const int a = cornerId(li, end, 0), b = cornerId(li, end, 1);
@@ -145,6 +189,7 @@ void WalkNet::build(const RoadNet& net, float pavement) {
         for (int k = 0; k < N.legs; ++k) {
             const int li = N.leg[k];
             const RoadLink& L = net.link(li);
+            if (L.fast()) continue;
             const int end = (L.a == n) ? 0 : 1;
             const Vec3 u = (end == 0) ? L.dir : L.dir * -1.0f;
             // Side 0 is +right. Anticlockwise from `u` is -right at the a end
@@ -156,6 +201,7 @@ void WalkNet::build(const RoadNet& net, float pavement) {
             leg.cw  = cornerId(li, end, 1 - ccwIdx);
             legs.push_back(leg);
         }
+        if (legs.size() < 2) continue;
         std::sort(legs.begin(), legs.end(),
                   [](const Leg& a, const Leg& b) { return a.ang < b.ang; });
         for (size_t i = 0; i < legs.size(); ++i) {
@@ -186,6 +232,7 @@ void WalkNet::build(const RoadNet& net, float pavement) {
             addEdge(bend, nxt.cw, WalkKind::Corner, -1);
         }
     }
+    indexEdges();
 }
 
 bool WalkNet::addPlazaLink(const Vec3& start, const Vec3& end, WalkKind joinKind) {
@@ -236,6 +283,7 @@ bool WalkNet::addPlazaLink(const Vec3& start, const Vec3& end, WalkKind joinKind
     const int from = join(a), to = join(b);
     m_plazaEdges.push_back(edgeCount());
     addEdge(from, to, WalkKind::Plaza, -1);
+    indexEdges();
     return true;
 }
 
@@ -252,8 +300,11 @@ float WalkNet::roadwayDepth(const Vec3& p, Vec3& escape) const {
     if (!m_net) return 0.0f;
     float deepest = 0.0f;
 
-    for (int li = 0; li < m_net->linkCount(); ++li) {
+    thread_local std::vector<int> close;
+    m_net->linksNear(p, 14.0f, close);
+    for (int li : close) {
         const RoadLink& L = m_net->link(li);
+        if (L.fast()) continue;
         const Vec3 a = m_net->node(L.a).pos;
         const Vec3 rel = p - a;
         const float along = dot(rel, L.dir);
@@ -267,14 +318,20 @@ float WalkNet::roadwayDepth(const Vec3& p, Vec3& escape) const {
 
     // The middle of a junction belongs to every leg at once, so no leg's
     // rectangle covers it - it has to be its own test.
-    for (int n = 0; n < m_net->nodeCount(); ++n) {
+    auto middle = [&](int n) {
         const RoadNode& N = m_net->node(n);
+        if (N.freeFlow) return;
         const Vec3 d = p - N.pos;
         const float dist = lengthXZ(d);
         const float depth = N.radius - dist;
-        if (depth <= 0.0f || depth <= deepest) continue;
+        if (depth <= 0.0f || depth <= deepest) return;
         deepest = depth;
         escape = normalizeSafe(Vec3(d.x, 0.0f, d.z), Vec3(1, 0, 0));
+    };
+    if ((int)close.size() == m_net->linkCount()) {
+        for (int n = 0; n < m_net->nodeCount(); ++n) middle(n);
+    } else {
+        for (int li : close) { middle(m_net->link(li).a); middle(m_net->link(li).b); }
     }
     return deepest;
 }
@@ -283,15 +340,26 @@ int WalkNet::nearestEdge(const Vec3& p, float& t, float& dist) const {
     int best = -1;
     t = 0.0f;
     dist = 1e9f;
-    for (int i = 0; i < (int)m_edges.size(); ++i) {
+    auto look = [&](int i) {
         const WalkEdge& e = m_edges[(size_t)i];
-        if (e.kind == WalkKind::Crossing) continue;      // not a place to stand
+        if (e.kind == WalkKind::Crossing) return;        // not a place to stand
         const Vec3& a = m_nodes[(size_t)e.a].pos;
         const Vec3& b = m_nodes[(size_t)e.b].pos;
         const float u = projectOnSegment(p, a, b);
         const float d = lengthXZ(p - (a + (b - a) * u));
         if (d < dist) { dist = d; t = u; best = i; }
+    };
+    if (!m_cells.empty()) {
+        // Whatever is within `r` is certainly in these cells, so a hit closer
+        // than that is the answer.
+        thread_local std::vector<int> close;
+        for (float r : { 12.0f, 60.0f, 200.0f }) {
+            edgesNear(p, r, close);
+            for (int i : close) look(i);
+            if (dist <= r) return best;
+        }
     }
+    for (int i = 0; i < (int)m_edges.size(); ++i) look(i);
     return best;
 }
 
@@ -318,8 +386,11 @@ bool WalkNet::acrossRoad(const Vec3& pos, Vec3& from, Vec3& to) const {
     float bestAlong = 0.0f;
     float bestSide = 0.0f;
 
-    for (int li = 0; li < m_net->linkCount(); ++li) {
+    thread_local std::vector<int> close;
+    m_net->linksNear(pos, 20.0f, close);
+    for (int li : close) {
         const RoadLink& L = m_net->link(li);
+        if (L.fast()) continue;
         const Vec3 a = m_net->node(L.a).pos;
         const Vec3 rel = pos - a;
         const float along = dot(rel, L.dir);
@@ -353,14 +424,18 @@ bool WalkNet::acrossRoad(const Vec3& pos, Vec3& from, Vec3& to) const {
 bool WalkNet::randomSpot(const Vec3& around, float minR, float maxR,
                          uint32_t& rng, Vec3& out) const {
     if (m_edges.empty()) return false;
-    const int count = (int)m_edges.size();
+    thread_local std::vector<int> close;
+    if (!m_cells.empty()) edgesNear(around, maxR, close);
+    const bool local = !m_cells.empty() && !close.empty();
+    const int count = local ? (int)close.size() : (int)m_edges.size();
     // Plazas attract walkers from the adjoining pavements. Bound the local
     // search so actors outside this part of town still find regular streets.
     const bool plaza = !m_plazaEdges.empty() && rnd01(rng) < 0.42f;
     for (int tries = 0; tries < 96; ++tries) {
-        const int index = (plaza && tries < 6)
+        int index = (plaza && tries < 6)
             ? m_plazaEdges[nextRnd(rng) % m_plazaEdges.size()]
             : ((int)(rnd01(rng) * (float)count)) % count;
+        if (local && !(plaza && tries < 6)) index = close[(size_t)index];
         const WalkEdge& e = m_edges[index];
         if (e.kind == WalkKind::Crossing) continue;
         const Vec3& a = m_nodes[(size_t)e.a].pos;
@@ -405,11 +480,17 @@ bool WalkNet::route(const Vec3& from, const Vec3& to, std::vector<WalkStep>& out
         open.push(Entry(dist[(size_t)id], id));
     }
 
-    while (!open.empty()) {
+    // Once both ends of the destination pavement are final, nothing further out
+    // can change the answer.
+    const int goalA = m_edges[(size_t)end].a, goalB = m_edges[(size_t)end].b;
+    bool doneA = false, doneB = false;
+    while (!open.empty() && !(doneA && doneB)) {
         const Entry top = open.top();
         open.pop();
         const int at = top.second;
         if (top.first > dist[(size_t)at] + 1e-4f) continue;
+        if (at == goalA) doneA = true;
+        if (at == goalB) doneB = true;
         for (int ei : m_adj[(size_t)at]) {
             const WalkEdge& e = m_edges[(size_t)ei];
             const int other = (e.a == at) ? e.b : e.a;

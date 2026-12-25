@@ -63,6 +63,7 @@ float2 rtF2(uint64_t a) { return vk::RawBufferLoad<float2>(a, 4); }
 float3 rtF3(uint64_t a) { return vk::RawBufferLoad<float3>(a, 4); }
 float4 rtUnorm8(uint v) { return float4(uint4(v, v >> 8, v >> 16, v >> 24) & 255u) / 255.0; }
 float3 rtSnorm8(uint v) { return float3((int3)uint3(v << 24, v << 16, v << 8) >> 24) / 127.0; }
+float3 rtSnorm10(uint v) { return max(float3((int3)uint3(v << 22, v << 12, v << 2) >> 22) / 511.0, -1.0); }
 float3 rtSnorm16(uint2 v) { return float3((int3)uint3(v.x << 16, v.x, v.y << 16) >> 16) / 32767.0; }
 float3 rtOct(uint v)
 {
@@ -78,6 +79,7 @@ uint rtStride(uint format)
     if (format == RTF_FACADE) return 44;
     if (format == RTF_TREE) return 36;
     if (format == RTF_ROAD) return 52;
+    if (format == RTF_SIMPLE || format == RTF_TERRAIN) return 40;      // PackedVertex
     return 48;
 }
 uint rtUvAt(uint format)
@@ -85,7 +87,7 @@ uint rtUvAt(uint format)
     if (format == RTF_SKIN) return 48;
     if (format == RTF_FACADE) return 28;
     if (format == RTF_PROPS) return 24;
-    if (format == RTF_SIMPLE || format == RTF_TERRAIN) return 36;
+    if (format == RTF_SIMPLE || format == RTF_TERRAIN) return 28;
     return 20;
 }
 float3 rtNormal(RtRecord r, uint64_t v, uint i)
@@ -94,6 +96,7 @@ float3 rtNormal(RtRecord r, uint64_t v, uint i)
     if (r.format == RTF_FACADE) return rtSnorm8(rtU(v + 20));
     if (r.format == RTF_PROPS)  return rtSnorm16(rtU2(v + 12));
     if (r.format == RTF_TREE || r.format == RTF_ROAD) return rtSnorm8(rtU(v + 12));
+    if (r.format == RTF_SIMPLE || r.format == RTF_TERRAIN) return rtSnorm10(rtU(v + 12));
     return rtF3(v + 12);
 }
 
@@ -271,7 +274,8 @@ RtSurf rtSurface(RtHit h, float3 o, float3 d, float cone)
 
     if (r.format == RTF_SIMPLE || r.format == RTF_SKIN)
     {
-        float3 c = rtF3(v0 + 24) * w.x + rtF3(v1 + 24) * w.y + rtF3(v2 + 24) * w.z;
+        const uint colAt = r.format == RTF_SIMPLE ? 16 : 24;
+        float3 c = rtF3(v0 + colAt) * w.x + rtF3(v1 + colAt) * w.y + rtF3(v2 + colAt) * w.z;
         const int maps = (int)(r.uv.z + 0.5);
         const bool interior = r.format == RTF_SIMPLE && (maps & 8) && uv.x > 1.5;
         bool ball = false;                                  // an eyeball: painted by its own shader, not by the atlas

@@ -39,6 +39,7 @@ const char* const kAlbedoKeys[]    = { "basecolor", "base_color", "albedo", "dif
 const char* const kNormalKeys[]    = { "normaldx", "normal_dx", "normalgl", "normal" };
 const char* const kRoughnessKeys[] = { "roughness", "_rough", "gloss" };
 const char* const kOcclusionKeys[] = { "ambientocclusion", "occlusion", "_ao", "-ao" };
+const char* const kHeightKeys[]    = { "tile_height" };   // ours only: a library's scale is unknown
 const char* const kMetallicKeys[]  = { "metallic", "metalness", "_metal" };
 
 } // namespace
@@ -53,12 +54,13 @@ bool findSurfaceMaps(const std::string& folder, SurfaceMaps& out, std::string& e
         return false;
     }
 
-    Slot slots[5] = {
+    Slot slots[6] = {
         { &out.albedo,    kAlbedoKeys,    (int)(sizeof(kAlbedoKeys)    / sizeof(char*)) },
         { &out.normal,    kNormalKeys,    (int)(sizeof(kNormalKeys)    / sizeof(char*)) },
         { &out.roughness, kRoughnessKeys, (int)(sizeof(kRoughnessKeys) / sizeof(char*)) },
         { &out.occlusion, kOcclusionKeys, (int)(sizeof(kOcclusionKeys) / sizeof(char*)) },
         { &out.metallic,  kMetallicKeys,  (int)(sizeof(kMetallicKeys)  / sizeof(char*)) },
+        { &out.height,    kHeightKeys,    (int)(sizeof(kHeightKeys)    / sizeof(char*)) },
     };
 
     for (const fs::directory_entry& e : fs::directory_iterator(folder, ec)) {
@@ -116,6 +118,7 @@ float linearMean(const std::vector<uint8_t>& rgba) {
 struct SurfaceImages {
     int width = 0, height = 0;
     float albedoMean = 1.0f;
+    bool relief = false;             // the alpha of `normal` is a height
     std::vector<uint8_t> albedo, normal, orm;
 };
 
@@ -170,6 +173,13 @@ bool prepareSurface(const SurfaceMaps& maps, SurfaceImages& out, std::string& er
         if (maps.flipGreen)
             for (size_t i = 1; i < normal.rgba.size(); i += 4)
                 normal.rgba[i] = (uint8_t)(255 - normal.rgba[i]);
+        // The height travels in the alpha of the normal map, which was unused.
+        PngImage height;
+        if (maps.deep > 0 && !maps.height.empty() && loadPng(maps.height, height, err) &&
+            height.width == out.width && height.height == out.height) {
+            for (size_t i = 0; i < normal.rgba.size(); i += 4) normal.rgba[i + 3] = height.rgba[i];
+            out.relief = true;
+        }
         out.normal = std::move(normal.rgba);
     }
     return true;
@@ -318,6 +328,9 @@ bool SurfaceTexture::load(gpu::Device* dev, gpu::Device* /*ctx*/,
     m_width = img.width;
     m_height = img.height;
     m_albedoMean = img.albedoMean;
+    m_deep = img.relief ? maps.deep : 0.0f;
+    m_across = maps.across;
+    m_rows = maps.rows;
     m_name = maps.albedo.empty() ? maps.normal : maps.albedo;
 
     if (!img.albedo.empty()) {
@@ -342,6 +355,8 @@ void SurfaceTexture::release() {
     m_width = m_height = 0;
     m_albedoMean = 1.0f;
     m_modulate = false;
+    m_deep = 0;
+    m_across = m_rows = 0;
     m_fitBox = m_weathering = false;
     m_name.clear();
 }

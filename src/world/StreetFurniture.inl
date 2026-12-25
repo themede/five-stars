@@ -2,6 +2,7 @@
 // metres facing +Z, then transformed once into the district's static batches.
 void signPanel(SimpleMeshData& mesh, Vec3 p, Vec3 normal, float width, float height,
                int row, int rows) {
+    if (unwanted(mesh)) return;
     const size_t first=mesh.verts.size();
     face(mesh,p,cross(up,normal)*(width*.5f),up*(height*.5f),Vec3(1));
     // In the left-handed view the wall's positive local X is screen-left.
@@ -52,7 +53,7 @@ void tube(SimpleMeshData& mesh, Vec3 a, Vec3 b, float radius, Vec3 color, int si
 const Vec3 cream(.92f,.83f,.63f), safetyRed(.78f,.028f,.012f), brass(.92f,.50f,.055f);
 const Vec3 silver(.46f,.52f,.55f), darkGreen(.018f,.12f,.069f);
 
-void parasol(Batches& m, const Wall& w, float radius, Vec3 tint) {
+void parasol(CityBatches& m, const Wall& w, float radius, Vec3 tint) {
     tube(m.hardware,w.at(0,.14f,0),w.at(0,2.92f,0),.028f,silver);
     const int n=12;
     for (int i=0;i<n;++i) {
@@ -72,7 +73,7 @@ void parasol(Batches& m, const Wall& w, float radius, Vec3 tint) {
     }
 }
 
-void cafe(Batches& m,const Wall& w,int variant) {
+void cafe(CityBatches& m,const Wall& w,int variant) {
     const Vec3 tints[]={safetyRed,Vec3(.015f,.32f,.26f),Vec3(.94f,.37f,.025f),Vec3(.03f,.24f,.64f)};
     const Vec3 tint=tints[variant%4];
     parasol(m,w,1.54f,tint);
@@ -96,7 +97,7 @@ void cafe(Batches& m,const Wall& w,int variant) {
     }
 }
 
-void foodCart(Batches& m, const Wall& w, int brand) {
+void foodCart(CityBatches& m, const Wall& w, int brand) {
     const bool hot=brand==3;
     parasol(m,w,1.65f,hot?brass:darkGreen);
     w.box(m.hardware,0,.655f,0,1.13f,.393f,.51f,silver);
@@ -135,7 +136,7 @@ void foodCart(Batches& m, const Wall& w, int brand) {
     }
 }
 
-void newsstand(Batches& m,const Wall& w) {
+void newsstand(CityBatches& m,const Wall& w) {
     w.box(m.hardware,0,1.25f,-.20f,1.5f,1.25f,.58f,darkGreen);
     w.box(m.hardware,0,2.57f,0,1.65f,.08f,1.01f,rail);
     w.box(m.hardware,0,2.23f,.65f,1.55f,.28f,.28f,darkGreen);
@@ -162,7 +163,7 @@ void newsstand(Batches& m,const Wall& w) {
     }
 }
 
-void bikeRack(Batches& m,const Wall& w) {
+void bikeRack(CityBatches& m,const Wall& w) {
     for (int i=-1;i<=1;++i) {
         const float z=i*.68f;
         for (int s : {-1,1}) {
@@ -197,7 +198,7 @@ void bikeRack(Batches& m,const Wall& w) {
     }
 }
 
-void subway(Batches& m,const Wall& w) {
+void subway(CityBatches& m,const Wall& w) {
     // A closed stair enclosure with a louvred security gate. The street
     // surface underneath stays intact and there is no underground level.
     w.box(m.masonry,0,.105f,0,1.32f,.105f,2.1f,granite);
@@ -234,7 +235,7 @@ void subway(Batches& m,const Wall& w) {
     }
 }
 
-void flowers(Batches& m,const Wall& w,bool bed,int variant) {
+void flowers(CityBatches& m,const Wall& w,bool bed,int variant) {
     const float width=bed?.78f:1.12f, depth=bed?.78f:.40f;
     const float h=bed?.57f:.49f;
     w.box(m.masonry,0,h*.5f,0,width,h*.5f,depth,bed?granite:limestone);
@@ -270,7 +271,7 @@ void flowers(Batches& m,const Wall& w,bool bed,int variant) {
     }
 }
 
-void waterTower(Batches& m,const Wall& w) {
+void waterTower(CityBatches& m,const Wall& w) {
     for (int s : {-1,1}) {
         for (int t : {-1,1}) {
             const float x=s*1.28f, z=t*1.28f;
@@ -293,7 +294,7 @@ void waterTower(Batches& m,const Wall& w) {
     for (int i=0;i<22;++i) w.box(m.hardware,0,.32f*(i+1),1.93f,.25f,.021f,.031f,rail);
 }
 
-void streetFurniture(Batches& m,const CityFixture& f) {
+void streetFurniture(CityBatches& m,const CityFixture& f) {
     const Wall w{f.base,cross(up,f.out),f.out};
     auto& metal=m.hardware;
     auto post=[&](float bottom,float top,float r,Vec3 color) {

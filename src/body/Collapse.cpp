@@ -223,6 +223,8 @@ void Collapse::begin(const BodySense& s, const BodyEvent& why) {
     // Standing, and slow enough for the legs to have a say?
     const float speed = length(flat(s.comVel));
     m_standing = s.feetDown > 0 && s.comAbove > 0.62f * 0.95f * m_k && s.up.y > 0.70f && speed < 2.6f;
+    // Dead and thrown already: nothing to stay up for, or he comes down a plank.
+    if (!m_standing && !s.alive) m_fade *= 0.4f;
 
     // Which way: with what they had, else with what hit them, else as it falls.
     const Quat q = Quat::rotY(s.yaw);

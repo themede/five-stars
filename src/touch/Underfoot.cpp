@@ -234,8 +234,10 @@ void FloorPeople::falling(const LowBody& b, Man& who, Man& w, float dt) {
     const float step = std::min(in, 5.0f * dt);
     // Whoever falls is stopped by what they fall on; they do not slide through.
     const float on = std::max(dot(who.m.ctrl->state().velocity - w.m.ctrl->state().velocity, n), 0.0f) * dt;
-    w.m.ctrl->pushOut(out * (step * 0.6f), out);
-    who.m.ctrl->pushOut(out * (step * -0.4f) - n * on, Vec3());
+    // The player runs on: whoever comes down in front of him is shouldered aside.
+    const bool runs = w.m.fall && w.m.fall->cfg.peopleProof && w.m.ctrl->state().hasInput && lengthXZ(w.m.ctrl->state().velocity) > 1.8f;
+    w.m.ctrl->pushOut(out * (step * (runs ? 0.15f : 0.6f)), runs ? Vec3() : out);
+    who.m.ctrl->pushOut(out * (step * (runs ? -0.85f : -0.4f)) - n * on, Vec3());
 }
 
 // Coming up takes room. Whoever stands on the spot walks off it while the

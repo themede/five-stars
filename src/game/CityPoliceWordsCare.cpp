@@ -1,0 +1,82 @@
+// Medics and firemen, and those they come for. See CityPoliceWords.h.
+#include "CityPoliceWords.h"
+
+namespace pm {
+using namespace policetemper;
+typedef PoliceSay S;
+
+void policeWordsCare(std::vector<PoliceLine>& all) {
+    static const PoliceLine lines[] = {
+        { S::MedicHere, any, "Medics! Make a little room, please." },
+        { S::MedicHere, any, "Coming through. Everybody take two steps back." },
+        { S::MedicHere, kind, "Hello, my name's {name}. I'm going to help you, all right?" },
+        { S::MedicHere, tired, "Okay. Who's lying down? Ah. You." },
+        { S::MedicHere, funny, "Somebody order an ambulance? Extra bandage?" },
+        { S::MedicHere, strict, "Nobody touch him. We've got it from here." },
+        { S::MedicAsk, any, "Can you hear me? Squeeze my hand." },
+        { S::MedicAsk, any, "What day is it? Do you know where you are?" },
+        { S::MedicAsk, any, "Where does it hurt? Don't point with that arm." },
+        { S::MedicAsk, kind, "Look at me. Just at me. You're doing fine." },
+        { S::MedicAsk, funny, "How many fingers? No, that's my thumb, that one doesn't count." },
+        { S::MedicAsk, dry, "Did you hit your head? Did your head hit anything? It's a different question." },
+        { S::MedicWork, any, "Pulse is good. Pressure's a bit low." },
+        { S::MedicWork, any, "Hold this here. Tight. Tighter." },
+        { S::MedicWork, any, "Collar on. Don't nod." },
+        { S::MedicWork, any, "Breathing's fine. Let's splint that." },
+        { S::MedicWork, kind, "You'll feel a little prick, and then you'll feel much better." },
+        { S::MedicWork, tired, "Scissors. The other scissors. Those are my sandwich scissors." },
+        { S::MedicWork, funny, "Sorry about the trousers. They were going anyway." },
+        { S::MedicLift, any, "On three. One, two, three." },
+        { S::MedicLift, any, "Straps on? Up we go." },
+        { S::MedicLift, any, "Mind the kerb. Feet first." },
+        { S::MedicLift, funny, "Lift with the knees. My mother says. Her knees are terrible." },
+        { S::MedicGood, any, "He'll be all right. We're taking him in to be sure." },
+        { S::MedicGood, any, "Nothing broken but the bicycle." },
+        { S::MedicGood, kind, "You were very brave. Don't get up too fast." },
+        { S::MedicGood, tired, "Drink some water. Eat some breakfast. Every day, not just today." },
+        { S::MedicGood, dry, "You'll live. Most people do, until they don't." },
+        { S::MedicJoke, any, "Harbor Hill, or the other place with the good vending machine?" },
+        { S::MedicJoke, funny, "Next one buys lunch." },
+        { S::MedicJoke, tired, "Eleven calls today. Four of them were cats." },
+        { S::HurtSay, any, "Ow. Ow. I'm fine. Ow." },
+        { S::HurtSay, any, "I just went dizzy. Is my hat all right?" },
+        { S::HurtSay, any, "The door of that car just opened. It just opened!" },
+        { S::HurtSay, any, "Don't call my daughter. She'll say she told me so." },
+        { S::HurtSay, any, "I can't feel... no, wait, I can feel it. I can feel all of it." },
+        { S::HurtThanks, any, "Thank you. You've got warm hands." },
+        { S::HurtThanks, any, "I'll walk. I can walk. I can't walk." },
+        { S::HurtThanks, any, "Do I get the siren? Can we have the siren?" },
+        // ---- firemen -------------------------------------------------------------------------------------------
+        { S::FireArrive, any, "Engine Forty-one. Who called?" },
+        { S::FireArrive, any, "Everybody out? Anybody still up there?" },
+        { S::FireArrive, any, "Stay on the far side, folks. Far side!" },
+        { S::FireArrive, tired, "Fourth floor. It's always the fourth floor." },
+        { S::FireArrive, funny, "Smells like dinner. Smells like dinner from Thursday." },
+        { S::FireHydrant, any, "Cap's stiff. Lean on it." },
+        { S::FireHydrant, any, "Open her up. Slowly. There she goes." },
+        { S::FireHydrant, any, "Sixty pounds. She's good. Shut her down." },
+        { S::FireHydrant, any, "Write down: new paint. She's a disgrace." },
+        { S::FireHydrant, kind, "Hey, kids, feet only! It's cold!" },
+        { S::FireHydrant, funny, "Stand back! Stand further back! I warned you about the shoes." },
+        { S::FireHydrant, dry, "Forty thousand of these in the city. Thirty-nine to go today." },
+        { S::FireCheck, any, "Pressure's fine." },
+        { S::FireCheck, any, "Somebody's parked on it again. Look at that scratch." },
+        { S::FireCheck, tired, "Next one's by the bakery. Thank heaven." },
+        { S::FireHose, any, "Water!" },
+        { S::FireHose, any, "More slack! Give me slack!" },
+        { S::FireHose, any, "Hit the window. Up a bit. There." },
+        { S::FireAlarm, any, "Smoke on three! Masks on!" },
+        { S::FireAlarm, any, "Two men in, two on the line. Go." },
+        { S::FireFalse, any, "Toast. It was toast." },
+        { S::FireFalse, any, "False alarm. Kid with a school project." },
+        { S::FireFalse, tired, "Toast again. I'm going to write a book about toast." },
+        { S::FireFalse, funny, "One casualty. A lasagne. We did what we could." },
+        { S::FireFalse, strict, "Check the battery, not the ceiling. And don't use it as an oven timer." },
+        { S::FireDone, any, "It's out. Roll it up." },
+        { S::FireDone, any, "All out. Open the windows and leave them open." },
+        { S::FireDone, kind, "Nobody hurt. That's a good day." },
+        { S::FireDone, dry, "Out. And nobody has to know about the curtains but you, me and the street." } };
+    all.insert(all.end(), std::begin(lines), std::end(lines));
+}
+
+} // namespace pm

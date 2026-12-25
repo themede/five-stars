@@ -46,9 +46,16 @@ class BodyWounds;
 struct Obstacle {
     static constexpr float kFloorMax = 2.70f;   // the top of anything lower can be stood on: 1.35 of a man of 1.96 m and a bit
     Vec3 center, half;
+    bool deck = false;          // a piece of a road in the air: a level box round a slope
     bool blocksBody() const {
         float top = center.y + half.y, bottom = center.y - half.y;
         return top > 0.35f && bottom < 1.20f;
+    }
+    // The same for a body whose feet are not on the street: what is under a step's
+    // height is walked onto, and what hangs over its head is walked under.
+    bool blocksBodyAt(float feet, float step) const {
+        if (deck) step += 0.8f;
+        return center.y + half.y > feet + step && center.y - half.y < feet + 1.75f;
     }
 };
 
@@ -89,6 +96,8 @@ struct PushConfig {
     float aside   = 0.70f;      // m/s: pressed on, they step out of his way this fast
     float again   = 0.70f;      // s before they can be run into anew: one meeting is one push
     float player  = 0.70f;      // of his own share the player really loses
+    float barge   = 0.62f;      // of his pace the player keeps through whoever he has pushed, from a jog on
+    float past    = 0.75f;      // ... and how far aside he sends them, of the way ahead
     float cross   = 0.45f;      // m/s of push they still have something to say about
 };
 
@@ -204,6 +213,9 @@ public:
     void init(HumanRig* meshRig, int count, uint32_t seed, float areaRadius);
 
     void setObstacles(const std::vector<Obstacle>* obs) { m_obs = obs; }
+    // A world with floors above floors: boxes are walls by the height of the feet
+    // beside them, and one lower than `step` is walked onto. 0 is the flat rule.
+    void setStep(float step) { m_step = step; }
 
     // Give the crowd a town to live in. Without it they wander a circle the way
     // they always did - which is still what an empty world wants. With it every
@@ -427,6 +439,7 @@ private:
     Vec3  m_wind;
     std::vector<Actor> m_actors;
     const std::vector<Obstacle>* m_obs = nullptr;
+    float m_step = 0.0f;
     PedWorld m_city;
     uint32_t m_rng = 1u;
     int m_contacts = 0;

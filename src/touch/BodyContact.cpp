@@ -127,7 +127,7 @@ int BodyParting::add(const HumanRig& rig, Pose& pose, const Character& ctrl, boo
     m.mass = std::max(ctrl.mass(), 1.0f);
     m.share = 1.0f;
     m.radius = ctrl.physique().radius(); m.height = ctrl.physique().height;
-    m.off = off; m.low = false; m.shaped = m.out = m.rams = m.spared = false; m.stops = 0;
+    m.off = off; m.low = false; m.shaped = m.out = m.rams = m.spared = false; m.stops = 0; m.barge = 0.0f;
     m.id = id >= 0 ? id : (int)m_men.size();
     m.posed = pose.worldPos.size() >= (size_t)kHumanSkinBoneCount && rig.root >= 0
            && lengthSq(pose.worldPos[(size_t)rig.head] - pose.worldPos[(size_t)rig.pelvis]) > 1e-4f;    // made, never animated
@@ -167,8 +167,8 @@ void BodyParting::shape(Man& m) {
 // `n` from b into a.
 void BodyParting::slow(Man& a, Man& b, const Vec3& n, float gap) {
     const float v = std::sqrt(2.0f * kBrake * std::max(gap, 0.0f));
-    addStop(a, n, std::min(0.0f, dot(b.vel, n)) - v);
-    addStop(b, -n, std::min(0.0f, -dot(a.vel, n)) - v);
+    addStop(a, n, std::min(0.0f, dot(b.vel, n)) - std::max(v, b.low ? 0.0f : a.barge));
+    addStop(b, -n, std::min(0.0f, -dot(a.vel, n)) - std::max(v, a.low ? 0.0f : b.barge));
 }
 
 void BodyParting::meet(int ia, int ib, float dt) {

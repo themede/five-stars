@@ -33,19 +33,22 @@ public:
     void setTitle(const std::wstring& s);
 
     // ---- input ----
-    // By the default name of the key: the player may have moved it (KeyMap.h).
-    bool keyDown(int vk)     const { return !m_muted && rawDown(keyMap().physical(vk)); }
-    bool keyPressed(int vk)  const { return !m_muted && rawPressed(keyMap().physical(vk)); }
-    // The key itself, for menus: arrows, Enter, Escape and the click on a
-    // button stay where they are whatever the game's keys are set to.
+    // By the default name of the key: the player may have moved it. While muted
+    // nobody touches anything: a full screen page owns the input, the game runs on.
+    bool keyDown(int vk)     const { return !m_muted && rawDown(physical(vk)); }
+    bool keyPressed(int vk)  const { return !m_muted && rawPressed(physical(vk)); }
+    // The key itself, for menus: arrows, Enter and Escape stay where they are.
     bool rawDown(int vk)     const { return m_keys.down(vk); }
     bool rawPressed(int vk)  const { return m_keys.pressed(vk); }
-    int  anyPressed()        const { for (int i = 1; i < 256; ++i) if (rawPressed(i)) return i; return 0; }
-    // While a menu is up the game hears no keys at all.
-    void setKeysMuted(bool on) { m_muted = on; }
-    float mouseDX() const { return m_mouseDX; }
-    float mouseDY() const { return m_mouseDY; }
-    float wheel()   const { return m_wheel; }
+    // As if the key went down this frame, for runs nobody sits at. After pumpMessages.
+    void tapKey(int vk) { m_keys.press(physical(vk)); m_tapped = vk; }
+    void endTap() { if (m_tapped) m_keys.release(physical(m_tapped)); m_tapped = 0; }
+    // map[what is asked for] = the key to look at: 256 bytes that outlive this, or null.
+    void setKeyMap(const uint8_t* map) { m_map = map; }
+    float mouseDX() const { return m_muted ? 0.0f : m_mouseDX; }
+    float mouseDY() const { return m_muted ? 0.0f : m_mouseDY; }
+    float wheel()   const { return m_muted ? 0.0f : m_wheel; }
+    void  setMuted(bool on) { m_muted = on; }
     // Cursor in client pixels. Only meaningful while the mouse is free: once it
     // is captured it is pinned to the centre of the window every frame.
     float mouseX()  const { return m_mouseX; }
@@ -61,6 +64,8 @@ public:
     bool clickToCapture() const { return m_clickToCapture; }
 
 private:
+    int physical(int vk) const { return m_map ? m_map[vk & 0xFF] : vk & 0xFF; }
+    const uint8_t* m_map = nullptr;
     static LRESULT CALLBACK wndProcStatic(HWND, UINT, WPARAM, LPARAM);
     LRESULT wndProc(HWND, UINT, WPARAM, LPARAM);
 
@@ -69,9 +74,10 @@ private:
     bool m_shouldQuit = false;
     bool m_resized = false;
     bool m_captured = false;
+    bool m_muted = false;
+    int  m_tapped = 0;
 
     bool  m_clickToCapture = true;
-    bool  m_muted = false;
 
     Keys  m_keys;
     float m_mouseDX = 0, m_mouseDY = 0, m_wheel = 0;
