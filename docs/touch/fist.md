@@ -67,8 +67,16 @@ Looking at it:
     tools/punch/build_view.bat now                                       (wants forge\build.bat libs once)
     WHO=man,woman tools/punch/try.sh cross+r+g,hook+l+g+m side,front,top,fist 3 6 10 260
 
-For the owners of the meshes, nothing here can cure it: the cuffs of the jacket stand off the wrist,
-and from above one looks into the sleeve and sees its pale inside.
+    node tools/punch/compare.js before.png now.png out.png 0,2,3          (red bar before, green after)
+
+For the owners of the meshes, nothing here can cure it:
+
+* The cuffs of the jacket stand off the wrist; from above one looks into the sleeve and sees its pale inside.
+* With the upper arm at shoulder height (a hook) the underside of the sleeve ends in a sharp corner at
+  the armpit and its cloth is stretched. It was so before too.
+
+Seen in the game with `-touchdemo 3`, not of the arm: the blow now lands on the face, and the man who is hit
+staggers with both arms stretched out, on one leg, for most of a second (`Knockdown`).
 
 ## Before → now (the contact, 2026-12-24)
 
