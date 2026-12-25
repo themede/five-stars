@@ -1,4 +1,5 @@
 #include "NyParts.h"
+#include "KingsIn.h"
 #include "NyPlay.h"
 #include "Kings.h"
 #include "Queens.h"
@@ -37,6 +38,7 @@ void buildNyParts(const NewYork& city, const RoadNet& net, NyDetail& out, unsign
     }
     buildNyPlay(city, net, out);
     if (!(without & NyWithoutCivic)) buildNyCivic(city, net, out);
+    if (!(without & NyWithoutKingsIn)) buildKingsIn(city, net, out);
     if (!(without & NyWithoutVenues)) buildNyVenue(city, net, out);
     buildNyShops(city, net, out);        // after the rest: doors keep clear of what already stands
     if (!(without & NyWithoutHomes)) buildNyHomes(out);
@@ -61,6 +63,7 @@ std::vector<std::unique_ptr<NyMover>> makeNyMovers() {
     all.push_back(makeNyPark());
     all.push_back(makeKings());
     all.push_back(makeQueens());
+    all.push_back(makeKingsIn());
     all.push_back(makeNyCivic());
     all.push_back(makeNySigns());
     all.push_back(makeNyVenue());

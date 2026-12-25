@@ -1,4 +1,5 @@
 #include "NewYork.h"
+#include "KingsInLots.h"
 #include "Queens.h"
 #include "Roads.h"
 #include "Water.h"
@@ -937,7 +938,14 @@ void NewYork::kingsRow(NyBlock& b, float from, float to, float line, const Vec3&
         l.corner = corner;
         if (ew) { l.z0 = s; l.z1 = s + w; l.x0 = out.x > 0 ? line - deep : line; l.x1 = out.x > 0 ? line : line + deep; }
         else    { l.x0 = s; l.x1 = s + w; l.z0 = out.z > 0 ? line - deep : line; l.z1 = out.z > 0 ? line : line + deep; }
+        const size_t boxes = b.boxes.size(), fronts = b.facades.size(), houses = m_houses.size();
         if (!underDeck(l.x0, l.z0, l.x1, l.z1, 14.0f)) kingsHouse(b, l, zone, rng);
+        // Where KingsIn builds, the house is taken back: built all the same, so every other lot keeps its numbers.
+        if (kingsin::kept(l.x0, l.z0, l.x1, l.z1)) {
+            b.boxes.erase(b.boxes.begin() + (std::ptrdiff_t)boxes, b.boxes.end());
+            b.facades.erase(b.facades.begin() + (std::ptrdiff_t)fronts, b.facades.end());
+            m_houses.erase(m_houses.begin() + (std::ptrdiff_t)houses, m_houses.end());
+        }
         s += w;
     }
 }

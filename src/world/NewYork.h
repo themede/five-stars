@@ -28,7 +28,7 @@ struct NewYorkSettings {
     float nearDrop   = 270.0f;   // ... and released outside this
     float shadowFar  = 190.0f;   // blocks further than this cast no shadow
     float solidLoad  = 95.0f;    // boxes to collide with, around the player
-    int   solidSlots = 1400;
+    int   solidSlots = 2000;
     float farPlane   = 2200.0f;
     int   traffic    = 260;
     float trafficMin = 80.0f, trafficMax = 270.0f, trafficDrop = 340.0f;

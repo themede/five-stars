@@ -2,6 +2,7 @@
 // porches and roofs on the wooden ones, fences, sheds and washing behind; shop
 // fronts on Larkin Avenue; docks, hoists and painted names on the stores.
 #include "KingsKit.h"
+#include "KingsInLots.h"
 
 namespace pm {
 namespace kingspart {
@@ -367,7 +368,7 @@ void yards(const NewYork& city, NyDetail& out) {
         for (const NyBlock& b : city.kings()) if (back.x > b.x0 && back.x < b.x1 && back.z > b.z0 && back.z < b.z1) in = &b;
         if (!in) continue;
         const float room = (h.out.x != 0 ? .5f * (in->x1 - in->x0) : .5f * (in->z1 - in->z0)) - h.front - f.deep;
-        if (room < 5 || h.out.x != 0) continue;
+        if (room < 5 || h.out.x != 0 || kingsin::yardTaken(back.x, back.z)) continue;
         NyPart& q = p.at(back);
         SimpleMeshData& w = q.of(NySkin::Wood);
         const float o = -f.deep, edge = f.half + (h.kind == NyZone::Frame ? 1.1f : 0.0f);
