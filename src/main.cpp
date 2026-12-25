@@ -119,7 +119,7 @@
 //                 -wallgait 0..2 -wallview <deg> -walltrip (run into it, stand, back away; a fall)
 //                -entrydemo <from>[,<view>[,<kind>[,<height>]]] (into the car and out, game/EntryDemo.h)
 //                -risedemo <degrees>[,<m/s>] (knocked down that way, and up again) -oldrise (the old way up)
-//                -tripdemo <gait>[,<1 = the stick stays held>[,<1 = ice>]] (his feet held back at 1.8 s, and caught)
+//                -tripdemo <gait>[,<1 = the stick stays held>[,<1 = ice>[,<deg>]]] (his feet held back at 1.8 s, and caught)
 //                -crouchdemo (lower, walk low, stop, rise)
 //                -keys <w2,fwa1.5,l0.5,s2> (a timetable for the keys, input/FootInput.h)
 //                -at <x,z,yawDeg> (start on foot there)
@@ -3019,14 +3019,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             walkTime += dt;
             moveDir = Vec3();
         } else if (demo && tripDemo && !selecting) {
-            float how[3] = { 0.0f, 0.0f, 0.0f };
-            sscanf_s(flagText(L"-tripdemo").c_str(), "%f,%f,%f", &how[0], &how[1], &how[2]);
+            float how[4] = { 0.0f, 0.0f, 0.0f, 0.0f };      // deg from where he stood facing
+            sscanf_s(flagText(L"-tripdemo").c_str(), "%f,%f,%f,%f", &how[0], &how[1], &how[2], &how[3]);
+            const float way = spawnYaw + how[3] * DEG2RAD;
             if (walkTime < 1.8f && walkTime + dt >= 1.8f) {
                 if (how[2] > 0.0f) heroFall.slip(hero, 0.5f); else heroFall.trip(hero, 0.7f);
             }
             walkTime += dt;
             gait = (int)how[0];
-            moveDir = walkTime > 0.3f && (walkTime < 1.85f || (how[1] > 0.0f && walkTime < 4.0f)) ? Vec3(std::sin(spawnYaw), 0, std::cos(spawnYaw)) : Vec3();
+            moveDir = walkTime > 0.3f && (walkTime < 1.85f || (how[1] > 0.0f && walkTime < 4.0f)) ? Vec3(std::sin(way), 0, std::cos(way)) : Vec3();
         } else if (demo && runDemo && !selecting) {
             const float to = spawnYaw + flagValue(L"-rundemo", 0.0f) * DEG2RAD;
             const Vec3 fwd(std::sin(to), 0, std::cos(to)), side(fwd.z, 0, -fwd.x);

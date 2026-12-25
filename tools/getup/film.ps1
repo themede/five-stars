@@ -15,8 +15,8 @@ $cases = [ordered]@{
     left_front = @("-risedemo -90", "~-1.0,0.55,3.6,-1.0,0.55,0,40"); right_front = @("-risedemo 90", "~1.0,0.55,3.6,1.0,0.55,0,40")
     front_ahead = @("-risedemo 0",  "~0.6,0.55,4.6,0,0.5,1.0,40"); back_ahead = @("-risedemo 180", "~0.8,0.55,3.0,0,0.5,-1.0,40")
     front_player = @("-risedemo 0", "");  back_player = @("-risedemo 180", "")
-    trip_walk = @("-tripdemo 0", "~4.0,0.9,3.2,0,0.8,3.2,45");  trip_jog = @("-tripdemo 1", "~5.0,0.9,6.5,0,0.8,6.5,50")
-    trip_go = @("-tripdemo 1,1", "");  slip_walk = @("-tripdemo 0,0,1", "~4.0,0.9,3.2,0,0.8,3.2,45")
+    trip_walk = @("-tripdemo 0,0,0,180", "~-3.6,0.8,-2.2,0,0.8,-2.2,45");  trip_jog = @("-tripdemo 1,0,0,180", "~-4.6,0.8,-5.2,0,0.8,-5.2,50")
+    trip_go = @("-tripdemo 1,1,0,180", "");  slip_walk = @("-tripdemo 0,0,1,180", "~-3.6,0.8,-2.2,0,0.8,-2.2,45")
     people = @("-touchdemo 5", "");  wall_trip = @("-walldemo -walltrip", "")
 }
 $out = "$root\build_getup\film\$Tag"
