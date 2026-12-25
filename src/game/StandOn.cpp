@@ -122,8 +122,8 @@ void StandOn::begin(const std::vector<Obstacle>* obstacles, const LooseWorld* lo
         m_boxes.push_back(VaultBox{ o.center, o.half, 0.0f, i });
         // Crates are floors through LooseWorld, with their weight and their speed.
         // Obstacle::blocksBody lets a body through whatever ends below 0.35 m: it
-        // is no wall, but it is a floor.
-        if (o.center.y - o.half.y < 1.20f && 2.0f * o.half.y < kTallest && !(m_loose && m_loose->isMovableSlot(i))) m_near.push_back(i);
+        // is no wall, but it is a floor. So is a slab that hangs over his head, once he is on it.
+        if (2.0f * o.half.y < kTallest && !(m_loose && m_loose->isMovableSlot(i))) m_near.push_back(i);
     }
     m_square = (int)m_boxes.size();
 }

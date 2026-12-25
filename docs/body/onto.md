@@ -15,7 +15,7 @@ looks at the edge ahead, the size of the top, room for the feet and the body up 
 | .10 - .30 | `StepUp`: one foot, the weight over it, up | the same, and he runs on |
 | .30 - .55 | `Hand`: hands on the edge, a foot up between them | `Leap`: a jump on to it |
 | .55 - .80 | `Climb`: both hands, push off, press, a foot between the hands, up | the same, quicker |
-| .80 - 1.35 | `SpaceMove::Hang`, `ok == false`: for `climb-wall` | the same |
+| .80 - 1.35 | `SpaceMove::Hang`: `WallClimb` | the same |
 | above | a plain jump | a plain jump |
 
 A thing up to 0.5 m thick with free ground behind it is gone over at a run (`Vault`, or `Step` when it is low). From a
@@ -60,7 +60,7 @@ each kind is read off the mesh that is drawn (`CarTop`). It also gives `Vault` i
 2. Before the swimmer: `standOn.begin(...)` and `standOn.car(...)` for every parked or driven car.
 3. `heroStand` comes from `standOn.groundAt`, then `overEdge`.
 4. The probe takes `standOn.boxes()`, and `begin` gets the pose he is in.
-5. Space: `vaultOffer.move == SpaceMove::Hang` is the place for `Climb`; until it is there he jumps.
+5. Space: what `Vault` does not offer goes to `heroWall.up()`, and then to the jump.
 6. While he falls: `offEdge`. While a move runs: `heroVault.carry(standOn.velocityOf(...))` and `floorY()`.
 7. `camWorld.over`: the thing he has just gone over is not a wall for the camera until he is 4.5 m away.
 8. For pictures: `-box x,z,width,height,depth[,kg][;...]` and `-tall <m>`.
@@ -69,7 +69,6 @@ each kind is read off the mesh that is drawn (`CarTop`). It also gives `Vault` i
 
 ## For the other sessions
 
-- `climb-wall`: the offer with `move == Hang` has `lip`, `normal` and `height` filled in. Standing on top works up to 2.55 m only.
 - `air-land`: `tests/jump_game.h` now has a floor on top of its boxes, as the game has. A roll (X) reads the same floor and
   the static boxes only (`StandOn::square`): it knows no turned box, so it does not see cars.
 - `gait-crooked`: walking down from 0.35 m, a hair under `kEdge`, `HeroMotion` drops the foot 14 cm in one frame at 144 fps
@@ -85,7 +84,7 @@ Where the 2 cm of the plan is not reached:
 - a knee or an elbow passing the edge, measured with its flesh: up to 5 cm.
 The limits in the test stand at these values; tighten them when the moves get better.
 
-## Merging with `climb-wall`
+## Joined with `climb-wall`
 
-Both branches gave the player a floor on static boxes. Keep `StandOn` (it also has cars, crates and edges) and drop the
-hooks of `src/game/BoxFloor.h`. Both added `-tall`; keep one. Either fix of `findFlag` is enough.
+`WallClimb` has Space where `Vault` offers nothing, that is from .80 of his height. Its `BoxFloor.h` is gone: `StandOn` is the one
+floor, for the gait, for a roll and for a fall. Slabs with nothing under them are in it as well.
