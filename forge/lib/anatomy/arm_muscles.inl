@@ -1,0 +1,134 @@
+// arm_muscles.inl - muscles and tendons from the shoulder blade to the fingertips. Included by arm.h.
+// B(x,y,z) is a point on a bone, M(x,y,z) a point in the flesh: both grow outwards
+// from the axis of the limb, each at its own rate. Neighbours overlap under the
+// surface on purpose, so there is no hole between them; giveMuscle cuts them clear of the bones.
+struct Flesh {                                                                                                     // one head or slip, in the man's sizes
+    const Size& z; std::vector<Sec> k; Vec3 w = Vec3(1,0,0);
+    explicit Flesh(const Size& s, Vec3 wide = Vec3(1,0,0)) : z(s), w(wide) {}
+    Flesh& turn(float deg) { w = Vec3(std::cos(deg*DEG2RAD), 0, std::sin(deg*DEG2RAD)); return *this; }            // for what runs down the limb: 0 wide across, 90 wide front to back
+    Flesh& wide(Vec3 d) { w = d; return *this; }
+    Flesh& on(Vec3 p, float a, float b) { k.push_back({ p, a*z.bone, b*z.bone, w }); return *this; }               // at a bone, a point of this person
+    Flesh& bone(float x, float y, float d, float a, float b) { return on(z.B(x,y,d), a, b); }
+    Flesh& meat(float x, float y, float d, float a, float b) { k.push_back({ z.M(x,y,d), a*z.meat, b*z.meat, w }); return *this; }
+    Flesh& over(Vec3 skinOfBone, Vec3 out, float a, float b, float lift = .8f) { k.push_back({ skinOfBone + normalize(out)*(b*z.meat*lift), a*z.meat, b*z.meat, w }); return *this; }   // lying on a bone, thickness b
+    operator Tube() const { return Tube(k); }
+};
+inline void giveTendon(Body& b, const std::string& n, const int bone[2], const Shape& s) { s.give(b, n + "_tendon", Layer::Tendon, bone); }
+
+inline void shoulderMuscles(Body& b, const Size& z) {
+    const Blade q(b); const Vec3 j = b.at("j_shoulder"), ac = b.at("acromion"), cl = b.at("sc_joint"), ce = b.at("ac_joint"), tub = b.at("deltoid_tuberosity"); const int* up = b.rig.upperarm; const float k = z.bone;
+    {   // deltoid: seven slips in three heads; from the outer third of the collarbone, the acromion, the spine of the blade
+        struct Slip { Vec3 from; float turn, wide, thick; }; const Vec3 bend = ac + Vec3(-.002f,0,-.034f);
+        const Slip s[7] = { { lerp(cl,ce,.70f) + Vec3(0,-.001f,.008f), -38, .0125f, .0075f }, { lerp(cl,ce,.88f) + Vec3(.002f,-.001f,.008f), -4, .0135f, .0085f },
+                            { ac + Vec3(-.002f,.001f,.014f), 38, .0135f, .0090f }, { ac + Vec3(.003f,.001f,-.004f), 78, .0140f, .0095f }, { ac + Vec3(.001f,0,-.024f), 114, .0135f, .0090f },
+                            { lerp(bend, q.at(60,136,32), .45f), 146, .0135f, .0085f }, { q.at(46,130,25), 178, .0115f, .0065f } };
+        Shape m; for (int i = 0; i < 7; ++i) {
+            const Slip& f = s[i]; const float t = f.turn*DEG2RAD; const Vec3 out(std::sin(t), 0, std::cos(t)), tan(std::cos(t), 0, -std::sin(t)); const bool joined = i == 1 || i == 3 || i == 4 || i == 6;
+            const float r = .0262f + (i > 1 && i < 5 ? .003f : 0); const Vec3 c = j + Vec3(.002f,0,0);
+            Flesh g(z, tan); g.on(f.from, f.wide*.75f, .0035f);
+            g.over(c + out*(r*k) + Vec3(0,.004f,0), out, f.wide, f.thick*.92f, 1.05f).over(c + out*(r*.96f*k) + Vec3(0,-.028f,0), out, f.wide*1.05f, f.thick*1.12f, .95f);
+            g.over(Vec3(.182f,j.y-.075f,0) + out*(.017f*k), out, f.wide*.86f, f.thick*1.05f, .80f).over(Vec3(.183f,j.y-.105f,.001f) + out*(.0125f*k), out, f.wide*.55f, f.thick*.72f, .55f).on(tub + Vec3(.003f,-.012f,0) + out*.002f, .0050f, .0030f);
+            m.add(g, joined ? .0060f : .0022f); }
+        giveMuscle(b, "deltoid", up, m);
+    }
+    const Vec3 great = z.B(.1960f, j.y+.012f, -.004f), N = q.n;
+    { Shape m; m.add(Flesh(z, q.v).on(q.at(4,137,6), .0100f, .0040f).on(q.at(32,136,11), .0120f, .0085f).on(q.at(62,139,13), .0085f, .0080f)
+                     .wide(Vec3(0,0,1)).on(j + Vec3(-.008f,.0275f*k,-.006f), .0085f, .0032f).on(great, .0070f, .0030f)); giveMuscle(b, "supraspinatus", up, m); }
+    { Shape m; for (int i = 0; i < 4; ++i) { const float t = i/3.f;                                                 // a fan that gathers behind the head
+          m.add(Flesh(z, q.v).on(q.at(lerpf(4,14,t), lerpf(108,28,t), 4), .0110f, .0045f).over(q.at(lerpf(38,40,t), lerpf(114,62,t), 7), N, .0120f, .0070f, .7f).over(q.at(lerpf(72,76,t), lerpf(120,104,t), 6), N, .0095f, .0065f, .8f)
+                .on(j + Vec3(.002f, lerpf(.010f,-.006f,t), -.0275f*k), .0070f, .0032f).on(z.B(.1980f, j.y+lerpf(.010f,-.002f,t), -.0165f), .0055f, .0028f), .0035f); } giveMuscle(b, "infraspinatus", up, m); }
+    { Shape m; m.add(Flesh(z, q.v).on(q.at(50,54,4), .0070f, .0050f).over(q.at(76,92,5), N, .0085f, .0065f).on(j + Vec3(-.002f,-.020f,-.0265f*k), .0070f, .0045f).on(z.B(.1955f,j.y-.018f,-.0160f), .0055f, .0030f)); giveMuscle(b, "teres_minor", up, m); }
+    { Shape m; m.add(Flesh(z, q.v).on(q.at(12,10,4), .0120f, .0055f).over(q.at(40,40,4), N, .0140f, .0100f, .6f).on(q.at(80,72,2), .0125f, .0095f).wide(Vec3(0,1,0)).on(z.B(.1600f,j.y-.062f,-.004f), .0130f, .0050f).on(z.B(.1745f,j.y-.062f,.0085f), .0140f, .0022f)); giveMuscle(b, "teres_major", up, m); }
+    { Shape m; for (int i = 0; i < 4; ++i) { const float t = i/3.f;                                                 // on the hollow side, between blade and ribs
+          m.add(Flesh(z, q.v).on(q.at(lerpf(4,16,t), lerpf(130,26,t), -4), .0130f, .0035f).on(q.at(lerpf(44,42,t), lerpf(126,70,t), -3), .0140f, .0055f).on(q.at(lerpf(80,78,t), lerpf(128,108,t), -6), .0095f, .0070f)
+                .on(j + Vec3(-.012f*k, lerpf(.004f,-.018f,t), .0255f*k), .0070f, .0034f).on(z.B(.1845f, j.y-lerpf(.002f,.018f,t), .0235f), .0055f, .0026f), .0035f); } giveMuscle(b, "subscapularis", up, m); }
+}
+inline void upperArmMuscles(Body& b, const Size& z) {
+    const Blade q(b); const Vec3 j = b.at("j_shoulder"), co = b.at("coracoid"); const float e = b.at("j_elbow").y; const int *up = b.rig.upperarm, *low = b.rig.lowerarm;
+    { Shape m; m.add(Flesh(z).turn(40).on(co + Vec3(0,-.004f,0), .0050f, .0045f).meat(.1520f,j.y-.050f,.0170f, .0080f,.0075f).meat(.1580f,j.y-.095f,.0050f, .0090f,.0080f).bone(.1720f,j.y-.150f,-.001f, .0050f,.0035f)); giveMuscle(b, "coracobrachialis", up, m); }
+    {   // biceps: the short head from the coracoid, the long one through the groove from above the socket; one tendon to the radius
+        Shape m; const Vec3 in = z.B(.1835f,e-.045f,.0125f);
+        m.add(Flesh(z).turn(8).on(co + Vec3(.002f,-.003f,.002f), .0045f, .0040f).meat(.1580f,j.y-.050f,.0270f, .0075f,.0065f).meat(.1600f,j.y-.105f,.0290f, .0125f,.0125f).meat(.1620f,j.y-.165f,.0305f, .0150f,.0165f).meat(.1690f,j.y-.215f,.0270f, .0135f,.0135f).meat(.1770f,e+.028f,.0220f, .0070f,.0060f).on(z.B(.1790f,e-.005f,.0205f), .0035f, .0030f).on(in, .0032f, .0028f));
+        m.add(Flesh(z).turn(-8).on(z.B(.1955f,j.y-.016f,.0190f), .0030f, .0028f).meat(.1920f,j.y-.062f,.0220f, .0060f,.0055f).meat(.1880f,j.y-.105f,.0275f, .0130f,.0120f).meat(.1850f,j.y-.165f,.0290f, .0155f,.0165f).meat(.1810f,j.y-.215f,.0265f, .0130f,.0130f).meat(.1790f,e+.028f,.0220f, .0065f,.0060f).on(z.B(.1790f,e-.005f,.0205f), .0035f, .0030f).on(in, .0032f, .0028f), .0022f);
+        giveMuscle(b, "biceps", low, m);
+        Shape t; t.add(Tube({ {q.at(92,151,-1),.0024f,.0022f}, {j + Vec3(.004f,.0262f*z.bone,.004f),.0026f,.0018f}, {j + Vec3(.0165f*z.bone,.0195f*z.bone,.0150f*z.bone),.0024f,.0020f}, {z.B(.1955f,j.y-.004f,.0180f),.0024f,.0022f}, {z.B(.1950f,j.y-.034f,.0180f),.0026f,.0024f} })); giveTendon(b, "biceps_long", up, t);
+        Shape s; s.add(Tube({ {z.B(.1790f,e-.002f,.0205f),.0034f,.0028f}, {z.B(.1800f,e-.025f,.0175f),.0034f,.0026f}, {in + Vec3(0,-.002f,-.001f),.0034f,.0026f} })); giveTendon(b, "biceps", low, s);
+    }
+    { Shape m; m.add(Flesh(z).turn(0).bone(.1850f,j.y-.125f,.0080f, .0090f,.0040f).meat(.1835f,j.y-.165f,.0105f, .0185f,.0090f).meat(.1800f,j.y-.215f,.0120f, .0245f,.0105f).meat(.1770f,e+.022f,.0145f, .0200f,.0095f).meat(.1730f,e-.008f,.0165f, .0120f,.0065f).bone(.1690f,e-.034f,.0080f, .0065f,.0040f)); giveMuscle(b, "brachialis", low, m); }
+    {   // triceps: long head from under the socket, lateral and medial from the back of the humerus; one flat tendon to the olecranon
+        Shape m; const Vec3 ol = b.at("olecranon") + Vec3(0,.006f,.002f);
+        m.add(Flesh(z).turn(-20).on(q.at(93,112,0), .0060f, .0050f).meat(.1560f,j.y-.070f,-.0230f, .0110f,.0120f).meat(.1570f,j.y-.110f,-.0270f, .0150f,.0165f).meat(.1590f,j.y-.150f,-.0275f, .0160f,.0165f).meat(.1625f,j.y-.195f,-.0250f, .0130f,.0125f).meat(.1660f,e+.045f,-.0220f, .0100f,.0070f).on(ol, .0080f, .0030f));
+        m.add(Flesh(z).turn(24).bone(.1890f,j.y-.052f,-.0110f, .0060f,.0040f).meat(.1940f,j.y-.085f,-.0195f, .0110f,.0110f).meat(.1950f,j.y-.125f,-.0230f, .0150f,.0150f).meat(.1920f,j.y-.170f,-.0225f, .0145f,.0135f).meat(.1840f,j.y-.212f,-.0220f, .0120f,.0090f).meat(.1740f,e+.040f,-.0215f, .0100f,.0060f).on(ol, .0080f, .0030f), .0022f);
+        m.add(Flesh(z).turn(0).bone(.1830f,j.y-.130f,-.0105f, .0080f,.0040f).meat(.1770f,j.y-.180f,-.0150f, .0220f,.0110f).meat(.1750f,j.y-.225f,-.0145f, .0265f,.0100f).meat(.1730f,e+.028f,-.0145f, .0230f,.0070f).on(ol + Vec3(0,.002f,.002f), .0100f, .0032f), .0030f);
+        giveMuscle(b, "triceps", low, m);
+        Shape t; t.add(Tube({ {z.M(.1740f,j.y-.175f,-.0335f),.0060f,.0016f}, {z.M(.1735f,j.y-.215f,-.0320f),.0095f,.0020f}, {z.M(.1710f,e+.042f,-.0270f),.0100f,.0022f}, {ol + Vec3(0,.002f,-.004f),.0085f,.0024f} })); giveTendon(b, "triceps", low, t);
+    }
+    { Shape m; m.add(Flesh(z).turn(20).on(b.at("humerus_lat") + Vec3(-.006f,0,-.007f), .0040f, .0035f).meat(.1860f,e-.018f,-.0180f, .0100f,.0070f).meat(.1790f,e-.045f,-.0195f, .0085f,.0055f).bone(.1720f,e-.078f,-.0205f, .0045f,.0030f)); giveMuscle(b, "anconeus", low, m); }
+}
+inline void forearmMuscles(Body& b, const Size& z, const Hand& h) {
+    const float e = b.at("j_elbow").y, w = b.at("j_wrist").y; const int *low = b.rig.lowerarm, *on = b.rig.hand; const Vec3 med = b.at("humerus_med"), lat = b.at("humerus_lat");
+    auto T = [](std::vector<Sec> k) { return Tube(k); }; const Vec3 Z(0,0,1);
+    // back and thumb side, from the lateral epicondyle
+    { Shape m; m.add(Flesh(z).turn(60).bone(.1960f,e+.075f,.0010f, .0060f,.0030f).meat(.2035f,e+.035f,.0080f, .0105f,.0070f).meat(.2035f,e-.010f,.0195f, .0130f,.0105f).meat(.2000f,e-.055f,.0290f, .0130f,.0105f).meat(.1950f,e-.100f,.0310f, .0100f,.0075f).meat(.1890f,e-.140f,.0285f, .0055f,.0040f).bone(.1845f,e-.165f,.0255f, .0035f,.0026f)); giveMuscle(b, "brachioradialis", low, m);
+      Shape t; t.add(T({ {z.M(.1905f,e-.130f,.0295f),.0036f,.0022f}, {z.B(.1840f,e-.170f,.0255f),.0036f,.0020f,Z}, {z.B(.1800f,w+.030f,.0250f),.0036f,.0018f}, {b.at("radial_styloid") + Vec3(0,.012f,.0005f),.0036f,.0022f} })); giveTendon(b, "brachioradialis", low, t); }
+    { Shape m; m.add(Flesh(z).turn(75).bone(.2010f,e+.040f,-.0010f, .0060f,.0030f).meat(.2080f,e+.004f,.0040f, .0095f,.0075f).meat(.2100f,e-.045f,.0125f, .0125f,.0105f).meat(.2060f,e-.090f,.0170f, .0115f,.0085f).meat(.2000f,e-.130f,.0190f, .0080f,.0055f).bone(.1960f,e-.160f,.0190f, .0045f,.0030f));
+      m.add(Flesh(z).turn(80).on(lat, .0045f, .0035f).meat(.2080f,e-.045f,.0060f, .0100f,.0095f).meat(.2065f,e-.095f,.0100f, .0100f,.0090f).meat(.2010f,e-.140f,.0140f, .0075f,.0055f).bone(.1955f,e-.170f,.0160f, .0045f,.0030f), .0024f); giveMuscle(b, "extensor_carpi_radialis", on, m);
+      Shape t; for (int i = 0; i < 2; ++i) t.add(T({ {z.M(.2010f,e-.140f,i ? .0140f : .0190f),.0038f,.0020f,Z}, {z.B(.1935f,w+.050f,i ? .0150f : .0190f),.0034f,.0018f,Z}, {z.B(.1890f,w+.012f,i ? .0120f : .0175f),.0030f,.0018f,Z}, {h.at(10.5f,16,i ? 6.5f : 14.5f),.0030f,.0018f,Z}, {h.at(9.5f,33,i ? 5 : 15),.0032f,.0018f,Z} }), .001f); giveTendon(b, "extensor_carpi_radialis", on, t); }
+    { Shape m; m.add(Flesh(z).turn(100).on(lat + Vec3(-.001f,-.003f,-.004f), .0045f, .0035f).meat(.2075f,e-.040f,-.0050f, .0100f,.0090f).meat(.2070f,e-.085f,-.0045f, .0115f,.0095f).meat(.2010f,e-.135f,-.0020f, .0105f,.0070f).meat(.1940f,w+.070f,-.0010f, .0085f,.0045f).bone(.1885f,w+.038f,-.0010f, .0070f,.0026f)); giveMuscle(b, "extensor_digitorum", on, m); }
+    { Shape m; m.add(Flesh(z).turn(130).on(lat + Vec3(-.003f,-.005f,-.005f), .0045f, .0035f).meat(.2000f,e-.040f,-.0165f, .0095f,.0085f).meat(.1960f,e-.090f,-.0205f, .0100f,.0085f).meat(.1890f,e-.140f,-.0215f, .0085f,.0060f).bone(.1810f,w+.045f,-.0220f, .0045f,.0032f)); giveMuscle(b, "extensor_carpi_ulnaris", on, m);
+      Shape t; t.add(T({ {z.M(.1880f,w+.105f,-.0220f),.0038f,.0022f,Z}, {z.B(.1815f,w+.040f,-.0225f),.0034f,.0020f,Z}, {z.B(.1800f,w+.006f,-.0215f),.0030f,.0020f,Z}, {h.at(7,18,-20),.0030f,.0020f,Z}, {h.at(4.5f,33,-19),.0030f,.0020f,Z} })); giveTendon(b, "extensor_carpi_ulnaris", on, t); }
+    {   // the deep ones that come out between the others and wind round the radius to the thumb
+        Shape m; m.add(Flesh(z).turn(70).bone(.1800f,e-.085f,-.0060f, .0065f,.0040f).meat(.1960f,e-.125f,.0030f, .0090f,.0050f).meat(.1960f,w+.085f,.0130f, .0090f,.0050f).meat(.1890f,w+.052f,.0215f, .0065f,.0040f).bone(.1840f,w+.034f,.0250f, .0042f,.0026f));
+        m.add(Flesh(z).turn(80).bone(.1780f,e-.120f,-.0110f, .0060f,.0035f).meat(.1900f,w+.090f,-.0010f, .0080f,.0045f).meat(.1905f,w+.055f,.0060f, .0060f,.0036f).bone(.1890f,w+.030f,.0080f, .0040f,.0024f), .002f); giveMuscle(b, "thumb_extensors", on, m);
+        const Vec3 d0 = h.back(0,0), d1 = h.back(0,1), d2 = h.back(0,2); const float r = h.r; auto side = [&](float x) { return normalize(cross(h.along(0,0), d0))*x; };
+        Shape t; t.add(T({ {z.B(.1850f,w+.040f,.0240f),.0036f,.0020f}, {z.B(.1800f,w+.010f,.0265f),.0032f,.0018f}, {h.at(-5,8,25.5f),.0030f,.0018f}, {h.joint(0,0) + d0*(.0085f*r) + h.along(0,0)*.004f,.0030f,.0018f} }), .001f); giveTendon(b, "abductor_pollicis_longus", on, t);
+        Shape l; l.add(T({ {z.B(.1895f,w+.036f,.0070f),.0030f,.0018f,Z}, {z.B(.1895f,w+.010f,.0100f),.0026f,.0018f,Z}, {h.at(9.5f,8,16),.0024f,.0018f}, {h.joint(0,0) + d0*(.0095f*r) + side(.001f) + h.along(0,0)*.010f,.0024f,.0017f,side(1)}, {h.joint(0,1) + d1*(.0098f*r),.0030f,.0015f,side(1)}, {lerp(h.joint(0,1),h.joint(0,2),.5f) + d1*(.0056f*r),.0030f,.0014f,side(1)}, {h.joint(0,2) + d2*(.0066f*r),.0030f,.0013f,side(1)}, {h.joint(0,2) + h.along(0,2)*.0085f + d2*(.0045f*r),.0026f,.0012f,side(1)} })); giveTendon(b, "extensor_pollicis_longus", on, l); }
+    // palm side, from the medial epicondyle
+    { Shape m; m.add(Flesh(z).turn(35).on(med + Vec3(.003f,.006f,.004f), .0050f, .0040f).meat(.1590f,e-.020f,.0190f, .0085f,.0070f).meat(.1700f,e-.055f,.0250f, .0085f,.0065f).meat(.1840f,e-.090f,.0245f, .0070f,.0045f).bone(.1965f,e-.112f,.0195f, .0060f,.0026f)); giveMuscle(b, "pronator_teres", low, m); }
+    { Shape m; m.add(Flesh(z).turn(60).on(med + Vec3(.002f,.001f,.004f), .0045f, .0040f).meat(.1500f,e-.030f,.0145f, .0085f,.0080f).meat(.1520f,e-.075f,.0195f, .0105f,.0085f).meat(.1590f,e-.120f,.0205f, .0080f,.0060f).bone(.1630f,w+.090f,.0180f, .0040f,.0030f)); giveMuscle(b, "flexor_carpi_radialis", on, m);
+      Shape t; t.add(T({ {z.M(.1595f,e-.125f,.0205f),.0036f,.0024f}, {z.B(.1630f,w+.075f,.0170f),.0030f,.0024f}, {z.B(.1625f,w+.020f,.0150f),.0030f,.0022f}, {h.at(-12.5f,6,12.5f),.0028f,.0022f}, {h.at(-8,24,13.5f),.0026f,.0022f}, {h.at(-5.5f,33,13.5f),.0026f,.0022f} })); giveTendon(b, "flexor_carpi_radialis", on, t); }
+    { Shape m; m.add(Flesh(z).turn(80).on(med + Vec3(.001f,-.002f,.002f), .0040f, .0035f).meat(.1445f,e-.035f,.0075f, .0070f,.0065f).meat(.1455f,e-.080f,.0095f, .0075f,.0060f).meat(.1535f,e-.120f,.0090f, .0045f,.0035f).bone(.1590f,w+.090f,.0065f, .0030f,.0024f)); giveMuscle(b, "palmaris_longus", on, m);
+      Shape t; t.add(T({ {z.M(.1540f,e-.122f,.0088f),.0032f,.0022f,Z}, {z.B(.1590f,w+.070f,.0055f),.0026f,.0018f,Z}, {z.B(.1590f,w+.015f,.0030f),.0028f,.0016f,Z}, {h.at(-16.5f,10,1),.0050f,.0014f,Z}, {h.at(-15.5f,30,2),.0080f,.0013f,Z} }));
+      for (int f = 1; f < 5; ++f) { const Vec3 k = h.joint(f,0) - h.back(f,0)*(.0135f*h.r) + Vec3(0,.010f,0); t.add(T({ {h.at(-15.5f,26,2.f + 3.f*(2.5f-f)),.0036f,.0012f,Z}, {lerp(h.at(-15.5f,30,2), k, .55f),.0038f,.0011f,Z}, {k,.0036f,.0011f,Z} }), .003f); }   // the sheet of the palm
+      giveTendon(b, "palmaris_longus", on, t); }
+    { Shape m; m.add(Flesh(z).turn(115).on(med + Vec3(.003f,-.002f,-.003f), .0045f, .0040f).meat(.1500f,e-.035f,-.0135f, .0105f,.0080f).meat(.1520f,e-.085f,-.0170f, .0110f,.0080f).meat(.1580f,e-.130f,-.0180f, .0085f,.0065f).meat(.1625f,w+.060f,-.0165f, .0055f,.0045f).bone(.1645f,w+.025f,-.0155f, .0038f,.0032f));
+      m.add(Flesh(z).turn(60).on(b.at("olecranon") + Vec3(-.004f,-.006f,.004f), .0050f, .0040f).meat(.1590f,e-.045f,-.0190f, .0100f,.0070f).meat(.1575f,e-.090f,-.0200f, .0085f,.0060f), .003f); giveMuscle(b, "flexor_carpi_ulnaris", on, m);
+      Shape t; t.add(T({ {z.B(.1640f,w+.050f,-.0165f),.0034f,.0026f}, {z.B(.1645f,w+.020f,-.0158f),.0032f,.0026f}, {h.at(-10.5f,4,-14.5f),.0030f,.0026f} })); giveTendon(b, "flexor_carpi_ulnaris", on, t); }
+    {   // both finger flexors as one mass under the others; it fills the space in front of the ulna down to the wrist
+        Shape m; m.add(Flesh(z).turn(85).on(med + Vec3(.004f,-.004f,0), .0060f, .0050f).meat(.1560f,e-.040f,.0000f, .0165f,.0110f).meat(.1560f,e-.090f,.0010f, .0195f,.0120f).meat(.1610f,e-.140f,.0010f, .0170f,.0105f).meat(.1650f,w+.060f,.0010f, .0125f,.0080f).bone(.1660f,w+.022f,.0010f, .0095f,.0060f));
+        m.add(Flesh(z).turn(80).bone(.1660f,e-.045f,-.0110f, .0080f,.0060f).meat(.1640f,e-.090f,-.0110f, .0135f,.0095f).meat(.1650f,e-.140f,-.0100f, .0110f,.0080f).bone(.1660f,w+.055f,-.0060f, .0080f,.0050f), .004f); giveMuscle(b, "flexor_digitorum", on, m); }
+    { Shape m; m.add(Flesh(z).turn(80).bone(.1830f,e-.080f,.0130f, .0060f,.0040f).meat(.1770f,e-.120f,.0170f, .0080f,.0065f).meat(.1720f,w+.070f,.0150f, .0070f,.0055f).bone(.1660f,w+.026f,.0110f, .0040f,.0034f)); giveMuscle(b, "flexor_pollicis_longus", on, m); }
+    { Shape m; m.add(Flesh(z).turn(100).on(lat + Vec3(-.006f,-.008f,-.004f), .0050f, .0035f).meat(.2000f,e-.030f,-.0040f, .0100f,.0050f).meat(.1985f,e-.055f,.0060f, .0100f,.0048f).bone(.1960f,e-.088f,.0140f, .0060f,.0026f)); giveMuscle(b, "supinator", low, m); }
+    { Shape m; m.add(Flesh(z, Vec3(0,1,0)).bone(.1680f,w+.038f,-.0210f, .0180f,.0028f).bone(.1665f,w+.036f,-.0050f, .0185f,.0042f).bone(.1705f,w+.034f,.0170f, .0180f,.0030f)); giveMuscle(b, "pronator_quadratus", low, m); }
+}
+inline void handMuscles(Body& b, const Size& z, const Hand& h) {
+    const int* on = b.rig.hand; const float r = h.r, w = b.at("j_wrist").y; const Vec3 Z(0,0,1);
+    for (int f = 0; f < 5; ++f) {                                                                                 // the long tendons, one part for each finger
+        const float t = h.thick(f); auto S = [&](int j) { return normalize(cross(h.along(f,j), h.back(f,j))); }; auto past = [&](int j, float q, float up) { return lerp(h.joint(f,j), h.joint(f,j+1), q) + h.back(f,j)*(up*.001f*t); };
+        if (f) { const float s = 2.5f - f; const Vec3 a = z.B(.1905f, w+.060f, -.001f + .0030f*s), c = z.B(.1885f, w+.012f, -.0005f + .0024f*s); Shape e;
+            e.add(Tube({ {a,.0026f,.0018f,Z}, {c,.0022f,.0017f,Z}, {h.at(10.5f,14,-1 + 3.6f*s),.0022f,.0016f,Z}, {lerp(h.at(9.5f,30,-1 + 5*s), h.joint(f,0) + Vec3(.0080f*t,0,0), .45f),.0024f,.0013f,Z}, {h.joint(f,0) + normalize(h.back(f,0) + Vec3(1,0,0))*(.0086f*t),.0034f,.0013f,S(0)}, {past(0,.45f,5.2f),.0030f,.0012f,S(0)}, {past(0,.80f,5.0f),.0030f,.0012f,S(0)},
+                          {h.joint(f,1) + normalize(h.back(f,0) + h.back(f,1))*(.0053f*t),.0030f,.0012f,S(1)}, {past(1,.5f,4.4f),.0026f,.0011f,S(1)}, {h.joint(f,2) + normalize(h.back(f,1) + h.back(f,2))*(.0044f*t),.0026f,.0011f,S(2)}, {past(2,.32f,3.6f),.0024f,.0010f,S(2)} }));
+            giveTendon(b, "extensor_digitorum_" + std::to_string(f+1), on, e); }
+        Shape g; const float s = 2.5f - f; const Vec3 a = f ? z.B(.1650f, w+.050f, .0005f + .0032f*s) : z.B(.1665f, w+.045f, .0115f), c = f ? h.at(-11.5f,8,-1 + 2.4f*s) : h.at(-11.5f,8,6.5f);
+        if (f) g.add(Tube({ {a,.0028f,.0028f}, {c,.0024f,.0026f}, {h.at(-11.5f,26,.5f + 3.2f*s),.0024f,.0026f}, {h.joint(f,0) - h.back(f,0)*(.0102f*t) + Vec3(0,.006f,0),.0030f,.0024f,S(0)}, {past(0,.5f,-6.2f),.0032f,.0024f,S(0)}, {h.joint(f,1) - normalize(h.back(f,0) + h.back(f,1))*(.0068f*t),.0030f,.0021f,S(1)}, {past(1,.5f,-5.2f),.0028f,.0019f,S(1)}, {h.joint(f,2) - normalize(h.back(f,1) + h.back(f,2))*(.0054f*t),.0026f,.0017f,S(2)}, {past(2,.36f,-3.8f),.0024f,.0014f,S(2)} }));
+        else g.add(Tube({ {a,.0028f,.0026f}, {c,.0024f,.0024f}, {lerp(h.joint(0,0),h.joint(0,1),.30f) - h.back(0,0)*(.0110f*r) + Vec3(0,-.002f,-.004f),.0024f,.0024f}, {h.joint(0,1) - h.back(0,1)*(.0106f*t),.0028f,.0022f,S(1)}, {past(1,.5f,-6.4f),.0030f,.0020f,S(1)}, {h.joint(0,2) - h.back(0,2)*(.0068f*t),.0028f,.0018f,S(2)}, {past(2,.38f,-4.8f),.0026f,.0015f,S(2)} }));
+        giveTendon(b, f ? "flexor_digitorum_" + std::to_string(f+1) : "flexor_pollicis_longus", on, g);
+    }
+    const float m = z.hand*lerpf(.92f, 1.08f, b.who.muscle); auto K = [&](Vec3 p, float a, float c, Vec3 wide) { return Sec{ p, a*.001f*m, c*.001f*m, wide }; };
+    const Vec3 t0 = h.joint(0,0), t1 = h.joint(0,1), soft = h.back(0,0)*-1.f, side = normalize(cross(h.along(0,0), h.back(0,0)));   // `side` points to the fingers or away; both slips use it
+    const Vec3 in = side*(dot(side, Vec3(0,0,-1)) > 0 ? 1.f : -1.f);
+    { Shape s; const Vec3 base = t1 + soft*(.0065f*r) + h.along(0,1)*(.006f*r);                                      // ball of the thumb: abductor, opponens, short flexor
+      s.add(Tube({ K(h.at(-12,11,14),5.0f,4.0f,Vec3(0,1,0)), K(lerp(t0,t1,.30f) + soft*(.0110f*r) + in*(.0010f*r),9.5f,8.0f,in), K(lerp(t0,t1,.62f) + soft*(.0105f*r) + in*(.0010f*r),9.0f,7.2f,in), K(base,4.0f,3.2f,in) }));
+      s.add(Tube({ K(h.at(-13.5f,14,5),5.0f,3.5f,Vec3(0,1,0)), K(lerp(t0,t1,.36f) + soft*(.0125f*r) + in*(.0110f*r),9.0f,6.2f,in), K(lerp(t0,t1,.70f) + soft*(.0110f*r) + in*(.0080f*r),7.5f,5.2f,in), K(base + in*(.0045f*r),3.6f,2.8f,in) }), .003f); giveMuscle(b, "thenar", on, s); }
+    { const Vec3 l = h.joint(4,0), end = l + Vec3(-.0045f*r,-.006f*r,-.0060f*r); Shape s;                            // edge of the little finger
+      s.add(Tube({ K(h.at(-11,11,-17),4.8f,4.2f,Vec3(1,0,0)), K(h.at(-9.5f,30,-23.5f),8.0f,6.2f,Vec3(1,0,.3f)), K(h.at(-8.5f,50,-29),7.5f,5.4f,Vec3(1,0,.3f)), K(end,3.6f,2.6f,Vec3(1,0,0)) }));
+      s.add(Tube({ K(h.at(-13,22,-9.5f),4.5f,3.6f,Z), K(h.at(-14,36,-17.5f),7.2f,5.2f,Z), K(h.at(-12.5f,54,-23.5f),6.4f,4.4f,Z), K(end + Vec3(-.003f,0,.004f),3.2f,2.4f,Z) }), .003f); giveMuscle(b, "hypothenar", on, s); }
+    {   // between the bones of the palm; the first and biggest stands in the web of the thumb
+        Shape s; auto bone = [&](int f, float q) { static const float bs[5][3] = { {0,0,0}, {2.5f,31.5f,14.5f}, {3.5f,32.5f,3.5f}, {1.5f,32,-7}, {-1.5f,31,-16} }; return f ? lerp(h.at(bs[f][0],bs[f][1],bs[f][2]), h.joint(f,0), q) : lerp(t0, t1, q); };
+        for (int f = 1; f < 4; ++f) { auto mid = [&](float q, float d) { return lerp(bone(f,q), bone(f+1,q), .5f) + Vec3(d*.001f,0,0); }; s.add(Tube({ K(mid(.08f,-1),6.0f,2.6f,Vec3(1,0,0)), K(mid(.40f,-2),7.0f,3.6f,Vec3(1,0,0)), K(mid(.72f,-2.5f),6.5f,4.2f,Vec3(1,0,0)), K(mid(1.02f,-3.5f),4.0f,2.0f,Vec3(1,0,0)) }), .001f); }
+        s.add(Tube({ K(lerp(bone(0,.12f), bone(1,.10f), .6f),4.0f,4.0f,Vec3(1,0,0)), K(lerp(bone(0,.40f), bone(1,.36f), .72f) + Vec3(-.001f,0,0),8.0f,5.8f,Vec3(.25f,0,1)), K(bone(1,.66f) + Vec3(-.0025f,0,.0068f)*r,6.5f,4.6f,Vec3(1,0,0)), K(bone(1,1) + Vec3(-.004f,-.004f,.0065f)*r,3.4f,2.2f,Vec3(1,0,0)) }), .001f);
+        giveMuscle(b, "interossei", on, s); }
+    { Shape s; const Vec3 end = t1 + soft*(.0040f*r) + in*(.0065f*r); auto mc3 = [&](float q) { return lerp(h.at(3.5f,32.5f,3.5f), h.joint(2,0), q) + Vec3(-.0065f*r,0,.001f); };       // adductor of the thumb: a fan across the palm
+      for (int i = 0; i < 4; ++i) { const float q = i/3.f; const Vec3 a = mc3(lerpf(-.05f,.68f,q)); s.add(Tube({ K(a,4.8f,2.4f,Vec3(0,1,0)), K(lerp(a,end,.5f) + Vec3(-.0010f,0,0),lerpf(4.8f,5.4f,q),3.4f,Vec3(0,1,.3f)), K(end,3.2f,2.4f,Vec3(0,1,0)) }), .003f); } giveMuscle(b, "adductor_pollicis", on, s); }
+}
+inline void armMuscles(Body& b) { const Size z(b); const Hand h(z); shoulderMuscles(b, z); upperArmMuscles(b, z); forearmMuscles(b, z, h); handMuscles(b, z, h); }

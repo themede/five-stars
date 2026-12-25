@@ -1,12 +1,17 @@
-// arm.h - shoulder girdle, arm and hand bones and their muscles. Owner: the session "anat-arm" (docs/anatomy/PLAN.md).
-// FIRST SKETCH by the lead session: it only shows how a part is added.
+// arm.h - shoulder girdle, arm and hand bones and their muscles. Owner: the session "anat-arm" (docs/anatomy/PLAN.md, arm.md).
 #pragma once
 #include "anatomy.h"
+#include "../../../src/anim/Hands.h"
 namespace anat { namespace arm {
+#include "arm_tools.inl"
+#include "arm_bones.inl"
+#include "arm_hand.inl"
+#include "arm_muscles.inl"
 inline void bones(Body& b) {
-    addStrand(b, "humerus", Layer::Bone, b.rig.upperarm, Strand({{b.at("j_shoulder"),.022f,.022f},{b.at("j_shoulder")-Vec3(0,.05f,0),.012f,.012f},{b.at("j_elbow")+Vec3(0,.05f,0),.011f,.010f},{b.at("j_elbow"),.028f,.010f}}));
+    const Size z(b); const Wrist w = wristOf(Hand(z)); const Shape h = humerusShape(z), u = ulnaShape(z, h);
+    clavicleShape(b, z).give(b, "clavicle", Layer::Bone, b.rig.clav); scapulaShape(b, z).give(b, "scapula", Layer::Bone, b.rig.clav);
+    h.give(b, "humerus", Layer::Bone, b.rig.upperarm); u.give(b, "ulna", Layer::Bone, b.rig.lowerarm); radiusShape(z, h, u, w.all).give(b, "radius", Layer::Bone, b.rig.lowerarm);
+    handBones(b, z, w);
 }
-inline void muscles(Body& b) {
-    addStrand(b, "biceps", Layer::Muscle, b.rig.lowerarm, belly({b.at("coracoid"), Vec3(.175f,1.33f,.030f), Vec3(.175f,1.24f,.030f), b.at("j_elbow")+Vec3(0,-.03f,.010f)}, .022f, .020f, .55f));
-}
+inline void muscles(Body& b) { armMuscles(b); }
 }} // namespace anat::arm

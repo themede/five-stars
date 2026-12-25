@@ -1,0 +1,76 @@
+// arm_tools.inl - what the arm is modelled with. Included by arm.h inside anat::arm.
+// Fields are negative inside. Points are written for the man, metres, +X side.
+
+// A tube whose section turns on its way: every knot has its own wide direction.
+struct Sec { Vec3 p; float a, b; Vec3 wide = Vec3(1,0,0); };         // half width along `wide`, half thickness across it
+struct Tube {
+    struct Seg { Vec3 p, d, w; float l2, a0, a1, b0, b1; };
+    std::vector<Seg> s; Vec3 lo, hi;
+    Tube(const std::vector<Sec>& k, int per = 8) {
+        const int n = (int)k.size(); if (n < 2) throw std::runtime_error("anatomy: a tube needs two sections");
+        auto g = [&](int i) -> const Sec& { return k[std::clamp(i, 0, n-1)]; }; std::vector<Sec> f;
+        auto on = [&](int i, float t) {
+            const Sec &A = g(i-1), &B = g(i), &C = g(i+1), &D = g(i+2); auto q = [t](float x, float y, float z, float w) { return Loft::cr(x,y,z,w,t); };
+            auto v = [&](Vec3 Sec::*m) { return Vec3(q((A.*m).x,(B.*m).x,(C.*m).x,(D.*m).x), q((A.*m).y,(B.*m).y,(C.*m).y,(D.*m).y), q((A.*m).z,(B.*m).z,(C.*m).z,(D.*m).z)); };
+            return Sec{ v(&Sec::p), std::max(3e-4f, q(A.a,B.a,C.a,D.a)), std::max(3e-4f, q(A.b,B.b,C.b,D.b)), lerp(B.wide, C.wide, t) };
+        };
+        for (int i = 0; i + 1 < n; ++i) for (int j = 0; j < per; ++j) f.push_back(on(i, (float)j/per));
+        f.push_back(k.back()); lo = Vec3(1e9f,1e9f,1e9f); hi = lo*-1.f;
+        for (const Sec& q : f) { const float r = std::max(q.a,q.b); lo = minV(lo, q.p-Vec3(r,r,r)); hi = maxV(hi, q.p+Vec3(r,r,r)); }
+        for (size_t i = 0; i + 1 < f.size(); ++i) { const Vec3 d = f[i+1].p - f[i].p, u = normalizeSafe(d, Vec3(0,1,0)), m = f[i].wide + f[i+1].wide; s.push_back({ f[i].p, d, normalizeSafe(m - u*dot(m,u), Vec3(0,0,1)), std::max(1e-12f, dot(d,d)), f[i].a, f[i+1].a, f[i].b, f[i+1].b }); }
+    }
+    float operator()(const Vec3& p) const {
+        float best = 1e9f;
+        for (const Seg& g : s) {
+            const float t = saturate(dot(p-g.p, g.d)/g.l2); const Vec3 q = p - g.p - g.d*t; const float x = dot(q, g.w), r2 = std::max(0.f, dot(q,q) - x*x), a = lerpf(g.a0,g.a1,t), b = lerpf(g.b0,g.b1,t);
+            const float k0 = std::sqrt(sq(x/a) + r2/sq(b)), k1 = std::sqrt(sq(x/(a*a)) + r2/sq(b*b));
+            best = std::min(best, k1 > 1e-6f ? k0*(k0-1)/k1 : -std::min(a,b));
+        }
+        return best;
+    }
+};
+// An ellipsoid standing on its own axes; `e` above 2 makes it boxier (a wrist bone).
+struct Lump {
+    Vec3 c, r, x, y, z; float e;
+    Lump(Vec3 at, Vec3 radii, float power = 2, Vec3 ax = Vec3(1,0,0), Vec3 ay = Vec3(0,1,0)) : c(at), r(radii), e(power) { x = normalize(ax); y = normalize(ay - x*dot(ay,x)); z = cross(x, y); }
+    float operator()(const Vec3& p) const {
+        const Vec3 q = p - c; const Vec3 u(dot(q,x)/r.x, dot(q,y)/r.y, dot(q,z)/r.z);
+        if (e == 2) { const float k0 = length(u), k1 = length(Vec3(u.x/r.x, u.y/r.y, u.z/r.z)); return k1 > 1e-6f ? k0*(k0-1)/k1 : -std::min(r.x, std::min(r.y, r.z)); }
+        const float k = std::pow(std::pow(std::fabs(u.x),e) + std::pow(std::fabs(u.y),e) + std::pow(std::fabs(u.z),e), 1/e), l = length(u);
+        return l > 1e-6f ? (k-1)*length(q)/std::max(k, .2f) : -std::min(r.x, std::min(r.y, r.z));
+    }
+    float reach() const { return length(r)*1.05f; }
+};
+// Pieces joined and cut one after another. Boxes keep far pieces cheap.
+struct Shape {
+    struct Op { bool cut; float k; Field f; Vec3 lo, hi; };
+    std::shared_ptr<std::vector<Op>> ops = std::make_shared<std::vector<Op>>(); Vec3 lo = Vec3(1e9f,1e9f,1e9f), hi = Vec3(-1e9f,-1e9f,-1e9f);
+    Shape& put(bool cut, Field f, Vec3 l, Vec3 h, float k) { ops->push_back({cut, k, std::move(f), l, h}); if (!cut) { lo = minV(lo, l); hi = maxV(hi, h); } return *this; }
+    Shape& add(const Tube& t, float k = .002f) { return put(false, t, t.lo, t.hi, k); }
+    Shape& cut(const Tube& t, float k = .001f) { return put(true, t, t.lo, t.hi, k); }
+    Shape& add(const Lump& t, float k = .002f) { const float r = t.reach(); return put(false, t, t.c-Vec3(r,r,r), t.c+Vec3(r,r,r), k); }
+    Shape& cut(const Lump& t, float k = .001f) { const float r = t.reach(); return put(true, t, t.c-Vec3(r,r,r), t.c+Vec3(r,r,r), k); }
+    // leaves `gap` to another shape: a joint surface that fits what it turns on
+    Shape& fit(const Shape& o, float gap = .0006f, float k = .0008f) { const Field f = o.field(); const Vec3 g(gap,gap,gap); return put(true, [f,gap](const Vec3& p) { return f(p) - gap; }, o.lo-g, o.hi+g, k); }
+    Field field() const {
+        auto o = ops; return [o](const Vec3& p) { float d = 1e3f;
+            for (const Op& q : *o) { const float away = length(maxV(maxV(q.lo-p, p-q.hi), Vec3(0,0,0))); if (q.cut) { if (away > 0 && -away < d - q.k) continue; d = smax(d, -q.f(p), q.k); } else { if (away > d + q.k) continue; d = smin(d, q.f(p), q.k); } }
+            return d; };
+    }
+    float operator()(const Vec3& p) const { return field()(p); }
+    void give(Body& b, const std::string& n, Layer l, const int bone[2]) const { const Vec3 pad(.003f,.003f,.003f); b.pair(n, l, bone, field(), lo - pad, hi + pad); }
+};
+// A muscle lies on its bones and never in them: it gives way to every bone that is there.
+inline void giveMuscle(Body& b, const std::string& n, const int bone[2], Shape s) {
+    for (const Part& q : b.parts) if ((q.layer == Layer::Bone || q.layer == Layer::Cartilage) && q.lo.x < s.hi.x && q.hi.x > s.lo.x && q.lo.y < s.hi.y && q.hi.y > s.lo.y && q.lo.z < s.hi.z && q.hi.z > s.lo.z) {
+        const Field f = q.f; const Vec3 g(.0004f,.0004f,.0004f); s.put(true, [f](const Vec3& p) { return f(p) - .0004f; }, q.lo-g, q.hi+g, .0006f); }
+    s.give(b, n, Layer::Muscle, bone);
+}
+// Sizes of this person. `bone`: how thick the arm bones are against the man's,
+// `meat`: how thick the bellies are. Both work outwards from the axis of the limb.
+struct Size {
+    float bone, meat, hand; const Body& b;
+    explicit Size(const Body& body) : b(body) { const bool f = b.who.female; bone = f ? .87f : 1.f; meat = (f ? .815f : 1.f)*lerpf(.84f, 1.16f, b.who.muscle); hand = handFrame(f).girth*lerpf(.94f, 1.06f, b.who.muscle); }
+    Vec3 B(float x, float y, float z) const { return Vec3(.175f + (x-.175f)*bone, y, z*bone); }
+    Vec3 M(float x, float y, float z) const { return Vec3(.176f + (x-.176f)*meat, y, z*meat); }
+};
