@@ -349,6 +349,19 @@ static Vec3 fitSleeve(const Vec3& p) {
     float under = formArm(p) - formBody(p);
     return pressOut(p, form, .0105f - .005f*sst(-.004f, .012f, under), sst(.034f, .010f, under)*sst(1.24f, 1.30f, p.y), false);
 }
+// The trousers likewise: hips and legs are one surface with a seam in the groin,
+// not a pair of briefs with a tube on either side.
+static float legsOf(const Vec3& p) { return smin(RJean[0].sd(p), RJean[1].sd(p), .012f); }
+static float seat(const Vec3& p) { return smin(RHips.sd(p), legsOf(p), .040f); }
+static Vec3 fitSeat(const Vec3& p) {
+    float under = RHips.sd(p) - legsOf(p);
+    return pressOut(p, seat, .0035f - .004f*sst(-.003f, .010f, under), sst(.030f, .010f, under), true);
+}
+static Vec3 fitLeg(const Vec3& p) {
+    if (p.y < .76f) return p;
+    float under = legsOf(p) - RHips.sd(p);
+    return pressOut(p, seat, .0035f - .004f*sst(-.003f, .010f, under), sst(.030f, .010f, under)*sst(.76f, .82f, p.y), true);
+}
 // Press the tube just added. The normals come from the pressed mesh: pushing has
 // edges, and a normal taken across one shows as a crack in the cloth.
 static void fitLast(Vec3 (*fit)(const Vec3&), float relaxAbove = 9, float side = 0) {
@@ -403,8 +416,13 @@ static Disp torsoFold() {
     const Loft& L = LShirt; return [=](float u, float t) {
         Vec3 P = L.P(u,t); float y = P.y, f = .011f;
         f += .0060f*sst(1.00f,1.04f,y)*sst(1.12f,1.05f,y)*foldWave(P, Vec3(.15f,1,.1f), .055f, 31, 2.0f);     // the knit bunches in soft rolls over the hem rib
-        { float hang = sst(1.03f,1.10f,y)*sst(1.34f,1.16f,y); float ph = u*9.f + .55f*fbm(Vec3(std::cos(2*kPi*u)*.95f, std::sin(2*kPi*u)*.95f, y*4.f), 2); f += .0045f*hang*(std::pow(.5f + .5f*std::sin(2*kPi*ph), 1.6f) - .38f); }   // hangs in long soft vertical folds
+        { float hang = sst(1.03f,1.10f,y)*sst(1.34f,1.16f,y); float ph = u*9.f + .55f*fbm(Vec3(std::cos(2*kPi*u)*.95f, std::sin(2*kPi*u)*.95f, y*4.f), 2); f += (RESIDENT ? .0085f : .0045f)*hang*(std::pow(.5f + .5f*std::sin(2*kPi*ph), 1.6f) - .38f); }   // hangs in long soft vertical folds
         f += .0018f*sst(1.24f,1.30f,y)*sst(1.42f,1.36f,y)*foldWave(P, Vec3(.7f,1,.3f), .07f, 41, 2.2f);       // a little drag from the armpits
+        if (RESIDENT) {                                                                                       // cloth pulled from the armpits to the zip, slack at the small of the back
+            float px = std::fabs(P.x), arm = sst(.03f,.12f,px)*sst(1.14f,1.24f,y)*sst(1.43f,1.35f,y);
+            f += .0060f*arm*foldWave(Vec3(px, P.y, P.z), Vec3(-.75f,1,.2f), .060f, 47, 1.6f);
+            f += .0055f*sst(-.02f,-.07f,P.z)*sst(1.04f,1.09f,y)*sst(1.24f,1.15f,y)*foldWave(P, Vec3(.1f,1,0), .048f, 53, 2.4f);
+        }
         f -= .0060f*sst(1.000f,.975f,y);                                                                      // the hem rib hugs the hips
         return f;
     };
@@ -521,10 +539,11 @@ static Disp jeanFold(int i) {
 }
 static void jeans() {
     { With k; G.group = gT; G.w = wTorso(); G.shade = kShadeCloth; const Loft& L = LTorso;
-      G.paint = denim(true, 0); addLoft(L, 0, L.tOfY(1.00f), .009f, [](float, float) { return .003f; }); }
+      G.paint = denim(true, 0); addLoft(L, 0, L.tOfY(1.00f), .009f, [](float, float) { return .003f; }); if (RESIDENT) fitLast(fitSeat); }
     for (int i = 0; i < 2; ++i) {
         With k; G.group = i ? gLR : gLL; G.w = wLeg(i); G.paint = denim(false, i); G.shade = kShadeCloth;
         addLoft(LJean[i], 0, 1, .0065f, jeanFold(i));
+        if (RESIDENT) fitLast(fitLeg);
         Warp w = LJean[i].wrap(i ? .06f : .94f, .885f, .004f);
         Paint pk = [=](const S& q, M& m) { denim(false, i)(q, m); float e = std::min(std::min(q.a, q.W-q.a), std::min(q.b, q.H-q.b)); stitch(e-.004f, q.a+q.b, m, cThread); stitch(e-.008f, q.a+q.b, m, cThread);
             float x = q.a - q.W*.5f, y = q.b - q.H*.62f; stitch(std::fabs(y + .010f*std::cos(x*40.f)), x, m, cThread); };
@@ -751,6 +770,7 @@ static Recipe citizen() {
             for (LN& q : n) { float k = lerpf(1.f, .87f, sst(.82f, .58f, q.c.y)); q.rx *= k; q.rz *= k; }
             if (FEMALE) for (LN& q : n) {
                 float taper = lerpf(1.035f, .79f, sst(.86f,.48f,q.c.y));
+                taper = lerpf(taper, .97f, sst(.27f,.17f,q.c.y));       // room for the boot and its laces
                 q.rx *= taper; q.rz *= taper;
             }
             LJean[i] = Loft(n);
