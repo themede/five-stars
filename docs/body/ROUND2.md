@@ -76,3 +76,42 @@ sessions has it yet.
 4. Red rows the walk brought, as its session reports them (not rerun here): `touch_floor` 3, `people_run` 1,
    `touch_fist` +2, `touch_contact` +3, `body_hits` +1; better: `body_balance` 1 fewer, `soldier_hold` 2 fewer.
    `punch-arms` reports `touch_fist` green on its own branch, without the walk: run it again on the joined one.
+
+## The player is steady, the others react (the user's word, 2026-12-25: "like GTA, like RDR 2")
+
+One body and one solver for everybody, but not one threshold. The player keeps control; the reaction is shown on
+the people round him. The numbers in this table are the lead's reading of that wish, the films decide.
+
+| What happens | The player | An NPC |
+| --- | --- | --- |
+| walks into somebody | shoulder and a hand, keeps walking | shoulder turns, looks round, says something |
+| jogs into somebody | loses a little speed, one arm pushes off | staggers one to three steps, sometimes falls |
+| sprints into somebody | a stagger at most, runs on, NEVER falls | goes down by balance, away from the push, hands first |
+| steps on or over a lying person, a kerb, a step | a broken step, never a fall | may trip |
+| runs into a wall, a bench, a car that stands | hands up, a stagger back, no fall | stagger, a fall at a sprint |
+| wet ground, ice, out of water, out of a standing car | a slip that he catches | may fall |
+| a punch | flinch, a stagger; down only from a finishing blow | by strength and health, down more easily |
+| jumps down | up to 1.2 of his height: knees; up to 2.5: a roll at a run or a hard landing; above: a real fall | the same, one class worse |
+| a moving car, an explosion, thrown out of a car, health gone | a real fall on the physical body | the same |
+
+* For the player a stagger never takes the stick away for longer than .35 s, and he steers during it.
+* After a real fall he is up quickly (about 1.5 s from lying still); an NPC takes his time, by age and hurt.
+* An NPC who fell reacts afterwards: gets up, looks at who did it, is angry or leaves.
+* No reaction starts before the touch, nobody flies, nobody turns red.
+* A test per row, with the player: `active()` never reaches a falling phase in the rows that say so, at 15 to 144
+  frames per second, at any speed he can run.
+
+Places in `main.cpp` (as of `cb5f1bd`) that put the player down for small things and have to become a stagger:
+`heroFall.trip` after leaving a car (traction or limp), after water, after a climb (`tripStrength`),
+`overSomebody`, `stumble` on a kerb, `slam` against a wall, and `bumped`.
+Owner of the player's thresholds in `Knockdown` and of these places: `people-bump`. A landing from a height: `air-land`.
+A climb: `climb-onto`. `fall-real` and `get-up` take over only once a real fall has been decided.
+
+## Three reviews after joining (asked for by the user, at least three)
+
+Each one is films of the game plus tests, a written list of faults, the faults mended, the films taken again.
+
+1. Bumps: every row of the table above, player against NPC, singly and in a crowd, all speeds.
+2. Falls, getting up, landings and climbs: hands and feet that carry, three heights of body, slopes and stairs.
+3. A whole walk through the city with the player's own camera: moves one after another, hand-overs, control lost,
+   frame time, and everything the first two reviews changed.
