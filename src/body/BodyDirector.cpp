@@ -387,6 +387,17 @@ HitResult BodyDirector::strike(Character& body, const Vec3& dv, float height) {
     return resultOf(m_mode);
 }
 
+// The one on its way ahead: what a kerb catches.
+int BodyDirector::forwardFoot(const Character& body) const {
+    if (!drawn() || m_near->before.worldPos.empty()) return 0;
+    float v[2];
+    for (int i = 0; i < 2; ++i) {
+        const size_t f = (size_t)m_rig->foot[i];
+        v[i] = dot(m_near->now.worldPos[f] - m_near->before.worldPos[f], body.state().velocity) + 0.02f * m_near->now.worldPos[f].y;
+    }
+    return v[1] > v[0] ? 1 : 0;
+}
+
 HitResult BodyDirector::trip(Character& body, float strength) {
     if (active()) return HitResult::None;
     if (!near(body.state().pos)) { m_far.cfg = cfg; return m_far.trip(body, strength); }
@@ -394,21 +405,10 @@ HitResult BodyDirector::trip(Character& body, float strength) {
     BodyEvent e;
     e.kind = BodyEventKind::Trip;
     e.strength = clampf(strength, 0.1f, 1.0f);
-    int foot = 0;
+    const int foot = forwardFoot(body);
     const Vec3 at = body.state().pos;
     e.point = at + normalizeSafe(flatOf(body.state().velocity), Vec3(std::sin(body.state().yaw), 0, std::cos(body.state().yaw))) * 0.2f;
-    if (drawn()) {
-        const Pose& n = m_near->now;
-        const Pose& b = m_near->before;
-        float best = -1.0e9f;
-        for (int i = 0; i < 2 && !b.worldPos.empty(); ++i) {
-            const size_t f = (size_t)m_rig->foot[i];
-            const Vec3 go = n.worldPos[f] - b.worldPos[f];
-            const float v = dot(go, body.state().velocity) + 0.02f * n.worldPos[f].y;
-            if (v > best) { best = v; foot = i; }
-        }
-        e.point = n.worldPos[(size_t)m_rig->toe[foot]];
-    }
+    if (drawn()) e.point = m_near->now.worldPos[(size_t)m_rig->toe[foot]];
     e.part = sided(Part::FootL, foot);
     return start(body, BodyMode::Balance, e) ? HitResult::Stagger : HitResult::None;
 }
@@ -628,11 +628,58 @@ void BodyDirector::after(float dt, const Character& body, Pose& pose) {
         }
     }
     layer(dt, pose);
+    remember(dt, pose);
+}
+
+void BodyDirector::remember(float dt, const Pose& pose) {
+    Near& n = *m_near;
     std::swap(n.before, n.now);
     n.now = pose;
     const double t = m_world->timeNow();
     if (t - n.seen > 1.6 * dt + 0.005) n.before = Pose();   // a gap: no speed to read across it
     n.seen = t;
+}
+
+// ------------------------------------------------------- under a Knockdown ----
+void BodyDirector::watch(float dt, const Character&, const Pose& pose) {
+    if (!m_near || !m_rig || active() || (int)pose.localRot.size() != m_rig->skel.count()) return;
+    // Nobody falls so far from the eye that is worth the copy.
+    const BodyCompany* c = m_near->company;
+    if (c && !m_always && lengthXZ(pose.worldPos[(size_t)m_rig->root] - c->eye) > c->range) return;
+    remember(dt, pose);
+}
+
+bool BodyDirector::take(const FallStart& why, Character& body, const Pose&) {
+    if (active() || !near(body.state().pos)) return false;
+    switch (why.kind) {
+    case FallStart::Kind::Blow: {
+        // knock() would call a weak one a shove; somebody has already decided.
+        const float least = cfg.minKnockSpeed;
+        cfg.minKnockSpeed = 0.0f;
+        const bool ok = knock(body, why.dv, why.height);
+        cfg.minKnockSpeed = least;
+        return ok;
+    }
+    case FallStart::Kind::Trip:
+    case FallStart::Kind::Slip: {
+        BodyEvent e;
+        e.kind = why.kind == FallStart::Kind::Trip ? BodyEventKind::Trip : BodyEventKind::Slip;
+        e.strength = clampf(why.strength, 0.1f, 1.0f);
+        e.part = sided(Part::FootL, forwardFoot(body));
+        return start(body, BodyMode::Fall, e);
+    }
+    default: return start(body, BodyMode::Fall, BodyEvent());
+    }
+}
+
+FallPhase BodyDirector::carry(float dt, Character& body, Pose& pose) {
+    update(dt, body, pose);
+    return phase();
+}
+
+void BodyDirector::push(Character& body, const Vec3& dv, float height) {
+    if (!active()) return;
+    hit(body, dv * m_phys.mass, height);
 }
 
 // ------------------------------------------------- for whoever has the skills ----

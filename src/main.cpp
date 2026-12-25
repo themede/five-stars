@@ -231,6 +231,8 @@
 #include "anim/Hands.h"
 #include "anim/HeroMotion.h"
 #include "anim/Vault.h"
+#include "body/BodyPerson.h"
+#include "body/BodyWorld.h"
 #include "weapon/Ballistics.h"
 #include "weapon/Weapon.h"
 #include "weapon/WeaponSystem.h"
@@ -1381,6 +1383,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     heroFall.init(&heroRig, 0xFA11u);
     heroFall.setBody(heroBody);
     heroFall.cfg.peopleProof = true;     // people slow the player, they never floor him
+    // What carries him from "the feet are gone" to "he stands again": sixteen
+    // parts in a physics world of the falling. `-nobody` leaves the pendulum.
+    const bool bodyFalls = !hasFlag(L"-nobody");
+    BodyWorld bodyWorld;
+    bodyWorld.init();
+    for (const Prop& p : props) if (p.tread) bodyWorld.addSolid(p.center, p.half);
+    BodyPerson heroParts;
+    heroParts.init(&heroRig, 0xFA11u);
+    heroParts.setBody(heroBody);
+    if (bodyFalls) heroParts.setWorld(&bodyWorld.phys(), &bodyWorld.company());
+    heroParts.setAlways(true);
+    Vec3 heroWas;                        // his speed before this frame's blows
     WallMeet heroWalls;                  // walls, poles and corners in the player's way
     heroWalls.init(&heroRig);
     heroWalls.setBody(heroBody);
@@ -1971,6 +1985,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     bool showMinimap = !cleanView && !hasFlag(L"-nomap");
     bool demo = walkDemo || hasFlag(L"-demo");
     float walkTime = 0;
+    std::vector<float> fallCam;          // -fallcam, metres from him, along his way
+    if (hasFlag(L"-fallcam")) {
+        float c[6];
+        if (sscanf_s(flagText(L"-fallcam").c_str(), "%f,%f,%f,%f,%f,%f", &c[0], &c[1], &c[2], &c[3], &c[4], &c[5]) == 6) fallCam.assign(c, c + 6);
+    }
+    Vec3 fallEye;
     if (hasFlag(L"-wire")) gfx.setWireframe(true);
     float fpsAcc = 0.0f, fpsTimer = 0.0f;
     int   fpsFrames = 0;
@@ -2941,6 +2961,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const float lookY = win.mouseDY() * (keys.invertY ? -keys.mouseSpeed : keys.mouseSpeed);
         if (lookedEarly) cam.look(lookX, lookY);
         footScript.step(dt);
+        heroWas = hero.state().velocity;
         if (footScript.holds('l') || footScript.holds('r'))
             cam.look((footScript.holds('r') ? HALF_PI : -HALF_PI) * dt / cam.sensitivity, 0.0f);
 
@@ -3034,6 +3055,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (walkTime >= fallDemo.lasts && fallDemo.next()) {
                 walkTime = 0.0f;
                 heroFall.reset();
+                heroParts.reset();
                 hero.setDown(false);
                 hero.setVelocity(Vec3());
                 heroHealth = 100.0f;
@@ -3044,16 +3066,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 hero.teleport(Vec3(from.x, ground.heightAt(from.x, from.z), from.z));
                 hero.setYaw(std::atan2(way.x, way.z));
                 loco.reset(hero.state());
-                float c[6];
-                if (sscanf_s(flagText(L"-fallcam").c_str(), "%f,%f,%f,%f,%f,%f", &c[0], &c[1], &c[2], &c[3], &c[4], &c[5]) == 6) {
-                    const Quat q = Quat::rotY(std::atan2(way.x, way.z));
-                    const Vec3 spot = fallDemo.spot(spawnPos);
-                    cam.setFixedView(spot + rotate(q, Vec3(c[0], c[1], c[2])), spot + rotate(q, Vec3(c[3], c[4], c[5])), 50.0f * DEG2RAD);
-                }
             }
             if (walkTime < FallDemo::kAt && walkTime + dt >= FallDemo::kAt) fallDemo.strike(heroFall, hero, fwd);
             walkTime += dt;
             gait = fallDemo.gait();
+            for (int i = 0; i < crowd.count(); ++i) {
+                Actor& a = crowd.actor(i);
+                if (lengthXZ(a.pos() - hero.state().pos) < FallDemo::kAlone) a.ctrl.teleport(a.pos() + Vec3(0, 0, 60.0f));
+            }
+            if (fallCam.size() == 6) {
+                const Vec3 way = fallDemo.way(fwd), at = hero.state().pos;
+                const Quat q = Quat::rotY(std::atan2(way.x, way.z));
+                fallEye = walkTime < 0.1f ? at : dampV(fallEye, at, 7.0f, dt);
+                cam.setFixedView(fallEye + rotate(q, Vec3(fallCam[0], fallCam[1], fallCam[2])), fallEye + rotate(q, Vec3(fallCam[3], fallCam[4], fallCam[5])), 50.0f * DEG2RAD);
+            }
             moveDir = fallDemo.move(walkTime, fwd);
         } else if (demo && wallDemo && !selecting) {
             static Vec3 start, into;
@@ -4179,6 +4205,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                             seatUse().on() || taxi.seated(),
                                   moveDir, gait);
         hero.update(moveDir, gait, dt);
+        if (bodyFalls) {
+            if (bodyWorld.busy()) bodyWorld.sync(obstacles);
+            bodyWorld.step(dt, cam.position());
+        }
         heroWalls.soften(dt, hero);
         const bool brushOff = heroFall.active() || heroVault.active() || swimming || brawling ||
                               driving || aboard() || taxi.seated();
@@ -4702,7 +4732,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         } else if (heroFall.active()) {
             // Off its feet the gait has nothing to say, and once the body is
             // back up the gait has to be restarted from where it now stands.
-            heroFall.update(dt, hero, pose);
+            if (bodyFalls && heroFall.phase() == FallPhase::Falling && !heroParts.active()) {
+                bodyWorld.sync(obstacles);
+                heroParts.take(fallDemo.why(heroWas, heroFall.landingSpeed(), hero), hero, pose);
+            }
+            if (heroParts.active()) {
+                const float limp[2] = { heroWounds.limpSide() < 0 ? heroWounds.limp() : 0.0f, heroWounds.limpSide() > 0 ? heroWounds.limp() : 0.0f };
+                heroParts.setPerson(heroHealth, hero.strain(), limp, heroWounds.conscious(), heroHealth > 0.0f);
+                heroParts.carry(dt, hero, pose);
+                if (!heroParts.active()) heroFall.reset();
+            } else heroFall.update(dt, hero, pose);
             heroMotion.forget();
             heroUnder.fall(dt, crowd.floor(), 0, heroFall, pose);
             if (heroFall.consumeLanded()) {
@@ -4792,6 +4831,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 heroAim.reset();
             }
             crowd.playerReact(dt);
+            if (bodyFalls) heroParts.after(dt, hero, pose);
         }
         if (!noAlive && !heroWalks) heroAlive.update(live, cs, loco, dt, pose);
         guardAfter("hero pose and fall");
@@ -6405,7 +6445,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             (shotAt > 0.0f && totalTime >= std::max(shotAt, nextShot))) {
             devBind.screenshot = false;
             wchar_t shotPath[260];
-            swprintf_s(shotPath, L"%hs%03d.bmp", shotAs.c_str(), shotIndex++);
+            swprintf_s(shotPath, L"%hs%hs%03d.bmp", shotAs.c_str(), fallDemo.kind > 0 ? ("k" + std::to_string(fallDemo.kind) + "_").c_str() : "", shotIndex++);
             gfx.saveScreenshot(shotPath);
             if (shotAt > 0.0f && totalTime >= std::max(shotAt, nextShot)) {
                 if (++camViewAt >= camViews.size()) break;

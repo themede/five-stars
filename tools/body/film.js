@@ -17,11 +17,11 @@ const a = process.argv.slice(2);
 for (let i = 0; i < a.length; ++i) a[i].startsWith('--') ? (o[a[i].slice(2)] = isNaN(+a[i + 1]) || a[i + 1] === '' ? a[++i] : +a[++i]) : kinds.push(a[i]);
 fs.mkdirSync(o.out, { recursive: true });
 // Metres from the spot he falls on: x to his right, y up, z ahead.
-const views = { side: [3.6, 1.1, 0.9, 0, 0.55, 0.9], wide: [5.2, 1.4, 1.2, 0, 0.6, 1.2], front: [0.9, 1.3, 4.8, 0, 0.45, 0.6], back: [-1.0, 1.6, -3.6, 0, 0.5, 0.4], top: [0.4, 4.2, 0.4, 0, 0, 0.6] };
+const views = { side: [3.7, 1.1, 0.3, 0, 0.6, 0.3], wide: [5.2, 1.4, 1.2, 0, 0.6, 1.2], front: [1.6, 1.3, 3.8, 0, 0.5, 0.2], back: [-1.0, 1.6, -3.6, 0, 0.4, 0.2], top: [0.4, 4.2, 0.4, 0, 0, 0.6] };
 const v = views[o.view];
 const name = `${o.tag}_${o.view}${o.hz !== 60 ? '_' + o.hz : ''}${o.push ? '_p' + o.push : ''}${o.seed ? '_s' + o.seed : ''}`;
 const pre = path.join(o.out, name + '_f');
-const mine = () => fs.readdirSync(o.out).filter(f => f.startsWith(name + '_f') && f.endsWith('.bmp')).sort((a, b) => parseInt(a.slice(name.length + 2)) - parseInt(b.slice(name.length + 2)));
+const mine = () => fs.readdirSync(o.out).filter(f => f.startsWith(name + '_fk') && f.endsWith('.bmp'));
 for (const f of mine()) fs.unlinkSync(path.join(o.out, f));
 // One loading for all of them: that is most of what a film costs.
 const total = kinds.length * o.to;
@@ -33,10 +33,10 @@ const timer = setTimeout(() => { console.log('too long, stopped'); p.kill(); }, 
 p.on('exit', code => {
     clearTimeout(timer);
     const files = mine().map(f => path.resolve(o.out, f));
-    const each = Math.ceil(files.length / kinds.length), dt = o.every / o.hz;
+    const dt = o.every / o.hz, num = f => parseInt(f.match(/_(\d+)\.bmp$/)[1]);
     let ps = "Add-Type -AssemblyName System.Drawing\n$font=New-Object System.Drawing.Font 'Consolas',11\n";
-    kinds.forEach((k, n) => {
-        const part = files.slice(n * each, (n + 1) * each);
+    kinds.forEach(k => {
+        const part = files.filter(f => f.includes(`_fk${k}_`)).sort((a, b) => num(a) - num(b));
         if (!part.length) return;
         ps += `$files=@(${part.map(f => `'${f}'`).join(',')}); $w=${o.width}; $h=[int]($w*3/4); $c=[Math]::Min(${o.cols},$files.Count); $n=[int][Math]::Ceiling($files.Count/$c)
 $bmp=New-Object System.Drawing.Bitmap (($w*$c),($h*$n)); $g=[System.Drawing.Graphics]::FromImage($bmp); $g.InterpolationMode='HighQualityBicubic'

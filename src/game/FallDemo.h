@@ -3,8 +3,8 @@
 //  be filmed. Several are done one after another, each for `-falllong` seconds.
 //
 //  He starts so far back that the fall itself happens at the spawn point, where
-//  a camera waits for it: `-fallcam x,y,z,tx,ty,tz`, metres from the spot, z the
-//  way he goes. Pictures only.
+//  the camera goes with him: `-fallcam x,y,z,tx,ty,tz`, metres from him, z the way
+//  he goes. Pictures only.
 //
 //      1 2 3   trips at a walk, a jog, a sprint
 //      4 5 6 7 a hard shove from behind, the front, the left, the right
@@ -23,7 +23,7 @@
 #include <cstdlib>
 #include <string>
 #include <vector>
-#include "../anim/Knockdown.h"
+#include "../anim/FallBody.h"
 #include "Character.h"
 
 namespace pm {
@@ -41,10 +41,6 @@ struct FallDemo {
     }
     // The next of the list, or false.
     bool next() { if (at + 1 >= all.size()) return false; kind = all[++at]; return true; }
-    // Where it happens.
-    Vec3 spot(const Vec3& spawn) const {
-        return kind == 10 ? Vec3(-15, 1.2f, 5.6f) : kind == 11 ? Vec3(-15, 1.0f, 3.3f) : kind == 12 ? Vec3(-15, 0, 0.2f) : spawn;
-    }
     static constexpr float kAt = 1.8f;           // s, when it happens
     bool  steps() const { return kind >= 10 && kind <= 12; }
 
@@ -67,6 +63,19 @@ struct FallDemo {
     }
     Vec3 move(float t, const Vec3& fwd) const {
         return moving() && t > 0.35f + late && t < kAt ? way(fwd) : Vec3();
+    }
+    // Nobody walks into the picture: put away whoever is close.
+    static constexpr float kAlone = 9.0f;
+    // TODO(seam): until Knockdown tells it itself.
+    FallStart why(const Vec3& was, float, const Character& body) const {
+        FallStart w;
+        const Vec3 slide = body.state().velocity, dv = (slide - was * 0.8f) * (1.0f / 0.6f);
+        w.height = kind == 8 ? 0.18f : kind == 15 ? 0.45f : 0.72f * body.physique().height;
+        w.dv = Vec3(dv.x, 0, dv.z);
+        w.strength = 0.8f;
+        w.kind = kind == 9 ? FallStart::Kind::Slip : lengthXZ(w.dv) < 0.3f ? FallStart::Kind::Trip : FallStart::Kind::Blow;
+        if (w.kind != FallStart::Kind::Blow) w.dv = Vec3();
+        return w;
     }
     void strike(Knockdown& fall, Character& body, const Vec3& fwd) const {
         const Vec3 f = way(fwd), right(f.z, 0, -f.x);
