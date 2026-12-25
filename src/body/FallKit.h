@@ -47,6 +47,7 @@ struct Shape {
     float splay[2]  = { 0, 0 };      // thigh out to its side
     float knee[2]   = { 0, 0 };
     float ankle[2]  = { 0, 0 };      // toes down (+)
+    float turnout[2] = { 0, 0 };     // the toes away from the middle (+), from the hip
 };
 Shape mix(const Shape& a, const Shape& b, float t);
 void  addScaled(Shape& sum, const Shape& s, float w);

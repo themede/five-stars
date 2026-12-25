@@ -94,6 +94,14 @@ private:
     float m_faceSide = 1.0f;         // which way the face turns, front falls
     float m_mood = 0.0f;             // 0..1, how much this one has their wits about them
     int   m_firstKnee = 0;           // which knee goes down first
+    // How this one comes to rest: drawn once a fall, so that no two lie alike.
+    struct Rest {
+        int   leg = 0;               // the one that is drawn up
+        float draw = 0.0f;           // ... how far, 0..1
+        float arm = 0.0f;            // 0..1, how far up the hand by the face is
+        float low = 0.0f;            // 0..1, how far from the body the other hand is
+        float roll = 0.0f;           // rad, onto one shoulder
+    } m_rest;
     // The hands: where each is going, and whether it has got there.
     struct Hand {
         Vec3  at;                    // where the palm is going

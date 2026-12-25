@@ -52,6 +52,12 @@ void FallReact::begin(const BodySense& s, const BodyEvent& why) {
     m_folded = 0.0f;
     if (s.at(Part::FootL).touching || s.at(Part::FootR).touching)
         if (s.comAbove < 0.45f * s.height && tiltOf(s) < 1.1f) { m_stall = 0.20f; m_folded = 1.0f; }
+    m_rest.leg = rnd01() < 0.5f ? 0 : 1;
+    m_rest.draw = sq(rnd01());
+    m_rest.draw = 1.0f - m_rest.draw;
+    m_rest.arm = rnd01();
+    m_rest.low = rnd01();
+    m_rest.roll = lerpf(0.10f, 0.45f, rnd01());
     m_firstKnee = std::fabs(flat(0) - flat(1)) > 0.05f ? (flat(0) < flat(1) ? 0 : 1) : (rnd01() < 0.5f ? 0 : 1);
 }
 
@@ -63,6 +69,9 @@ void FallReact::shapeFront(const BodySense& s, float t, Shape& o) const {
     o.bend = lerpf(0.12f, -0.16f, near01);
     o.nod = lerpf(-0.20f, -0.70f, near01);
     o.turn = m_faceSide * lerpf(0.15f, 0.65f, near01);
+    // Nobody lands square: one shoulder goes ahead of the other.
+    o.twist = m_faceSide * m_rest.roll * lerpf(0.4f, 1.0f, near01);
+    o.lean = -0.4f * o.twist;
     for (int i = 0; i < 2; ++i) {
         o.raise[i] = 1.35f; o.spread[i] = 0.40f; o.elbow[i] = 0.55f;
     }
@@ -72,7 +81,11 @@ void FallReact::shapeFront(const BodySense& s, float t, Shape& o) const {
     const int a = m_firstKnee, b = 1 - m_firstKnee;
     o.hip[a] = lerpf(0.05f, 0.10f, early);  o.knee[a] = lerpf(0.55f, 1.55f, early);
     o.hip[b] = lerpf(0.10f, 0.45f, early);  o.knee[b] = lerpf(0.40f, 1.15f, early);
-    o.splay[a] = o.splay[b] = 0.14f;
+    // The legs part on the way and turn out, or they land on the tips of the
+    // shoes, side by side.
+    o.splay[0] = o.splay[1] = 0.14f;
+    o.splay[m_rest.leg] = lerpf(0.14f, 0.20f + 0.35f * m_rest.draw, near01);
+    o.turnout[0] = o.turnout[1] = 0.60f * near01;
     o.ankle[a] = o.ankle[b] = 0.45f;
 }
 
@@ -112,15 +125,46 @@ void FallReact::shapeSide(const BodySense&, float t, Shape& o) const {
     o.ankle[n] = o.ankle[f] = 0.25f;
 }
 
+// Where the limbs drop. Not a pose anybody holds: the muscles are nearly gone
+// by then, this is only which way each of them was going when they went.
 void FallReact::shapeRest(const BodySense&, Shape& o) const {
-    o.bend = lerpf(0.05f, 0.20f, m_back + m_sideW);
-    o.nod = lerpf(-0.10f, 0.15f, m_back);
-    o.turn = 0.65f * m_faceSide * m_front;
-    for (int i = 0; i < 2; ++i) {
-        o.raise[i] = lerpf(0.05f, 0.55f, m_front); o.spread[i] = 0.70f; o.elbow[i] = lerpf(0.35f, 1.10f, m_front);
-        o.roll[i] = 0.4f;
-        o.hip[i] = 0.20f; o.knee[i] = 0.35f; o.splay[i] = 0.18f; o.ankle[i] = 0.35f;
-    }
+    const int up = m_rest.leg, other = 1 - m_rest.leg;
+    const float d = m_rest.draw;
+    const auto leg = [](Shape& p, int i, float hip, float knee, float splay, float turnout, float ankle) {
+        p.hip[i] = hip; p.knee[i] = knee; p.splay[i] = splay; p.turnout[i] = turnout; p.ankle[i] = ankle;
+    };
+    const auto arm = [](Shape& p, int i, float raise, float spread, float elbow, float roll) {
+        p.raise[i] = raise; p.spread[i] = spread; p.elbow[i] = elbow; p.roll[i] = roll;
+    };
+    // On the belly: the cheek down, a hand up beside the face it looks at, the
+    // other one along the body; one leg straight, one drawn up along the
+    // ground; the feet on their sides, they do not stand on their toes.
+    Shape f;
+    const int face = m_faceSide > 0.0f ? 1 : 0;
+    f.bend = 0.04f; f.nod = 0.10f; f.turn = 1.15f * m_faceSide; f.twist = 0.5f * m_rest.roll * m_faceSide;
+    arm(f, face, lerpf(0.9f, 1.9f, m_rest.arm), 0.85f, lerpf(1.7f, 1.1f, m_rest.arm), 0.3f);
+    arm(f, 1 - face, lerpf(-0.10f, 0.45f, m_rest.low), lerpf(0.30f, 0.80f, m_rest.low), lerpf(0.25f, 1.0f, m_rest.low), 0.5f);
+    leg(f, up, 0.10f + 0.50f * d, 0.08f + 0.60f * d, 0.25f + 0.45f * d, 0.70f, 0.55f);
+    leg(f, other, -0.05f, 0.04f, 0.14f, 0.60f, 0.70f);
+    // On the back: one knee falls open, one hand is left on the belly or not.
+    Shape b;
+    b.bend = 0.06f; b.nod = 0.10f; b.turn = 0.8f * m_faceSide * (0.4f + 0.6f * m_rest.low);
+    arm(b, up, lerpf(0.05f, 0.60f, m_rest.arm), lerpf(0.75f, 0.15f, m_rest.arm), lerpf(0.35f, 1.45f, m_rest.arm), 0.4f);
+    arm(b, other, -0.05f, lerpf(0.45f, 1.20f, m_rest.low), lerpf(0.25f, 0.8f, m_rest.low), 0.9f);
+    leg(b, up, 0.10f + 0.55f * d, 0.15f + 1.10f * d, 0.20f + 0.25f * d, 0.65f, 0.35f);
+    leg(b, other, 0.02f, 0.06f, 0.16f, 0.55f, 0.45f);
+    // On the side: half curled up, the upper knee ahead of the lower one.
+    Shape c;
+    const float toRight = m_near == 1 ? 1.0f : -1.0f;
+    const int n = m_near, u = 1 - m_near;
+    c.bend = 0.18f; c.nod = 0.12f; c.tip = -0.25f * toRight;
+    arm(c, n, lerpf(0.9f, 1.9f, m_rest.arm), 0.25f, lerpf(1.2f, 0.4f, m_rest.arm), 0.2f);
+    arm(c, u, lerpf(0.5f, 1.1f, m_rest.low), 0.0f, 0.9f, 0.2f);
+    leg(c, n, 0.20f + 0.25f * d, 0.45f + 0.5f * d, 0.0f, 0.1f, 0.35f);
+    leg(c, u, 0.45f + 0.55f * d, 0.70f + 0.6f * d, -0.05f, -0.1f, 0.35f);
+    addScaled(o, f, m_front);
+    addScaled(o, b, m_back);
+    addScaled(o, c, m_sideW);
 }
 
 // ---------------------------------------------------------------------------
@@ -312,7 +356,7 @@ BodyMode FallReact::update(const BodySense& s, float dt, BodyGoal& goal) {
         Shape m = mix(sh, r, settle);
         const Shape l = mix(sh, r, legs);
         for (int i = 0; i < 2; ++i) {
-            m.hip[i] = l.hip[i]; m.knee[i] = l.knee[i]; m.splay[i] = l.splay[i]; m.ankle[i] = l.ankle[i];
+            m.hip[i] = l.hip[i]; m.knee[i] = l.knee[i]; m.splay[i] = l.splay[i]; m.ankle[i] = l.ankle[i]; m.turnout[i] = l.turnout[i];
         }
         sh = m;
     }
@@ -354,10 +398,12 @@ BodyMode FallReact::update(const BodySense& s, float dt, BodyGoal& goal) {
     float strength = awake ? std::max(lerpf(1.0f, 0.22f, settle), 0.6f * again) : 0.45f;
     goal.setStrength(strength * able);
     goal.stiffness = lerpf(1.0f, 0.5f, settle);
+    const float draw = smoothstep01((m_down - 0.12f) / 0.15f) * (1.0f - smoothstep01((m_down - 0.60f) / 0.30f));
     // Legs that have lost the race fold; they do not hold the body up like a post.
     for (int i = 0; i < 2; ++i) {
-        goal.strength[idx(Part::ThighL) + i] *= lerpf(1.0f, 0.25f, legs);
-        goal.strength[idx(Part::ShinL) + i] *= lerpf(0.6f, 0.25f, legs);
+        // On the ground there is a last pull in them, one knee up, the feet over.
+        goal.strength[idx(Part::ThighL) + i] *= std::max(lerpf(1.0f, 0.25f, legs), 3.5f * draw);
+        goal.strength[idx(Part::ShinL) + i] *= std::max(lerpf(0.6f, 0.25f, legs), 2.5f * draw);
         goal.strength[idx(Part::FootL) + i] *= 0.4f;
         // Once the arms have taken the speed there is nothing to hold up.
         float tired = 1.0f - 0.65f * smoothstep01((m_hand[i].held - 0.18f) / 0.35f);
@@ -365,6 +411,12 @@ BodyMode FallReact::update(const BodySense& s, float dt, BodyGoal& goal) {
         goal.strength[idx(Part::UpperArmL) + i] *= tired;
         goal.strength[idx(Part::ForearmL) + i] *= tired;
     }
+    // And then nothing: whatever still sticks up drops.
+    const float limp = smoothstep01((m_down - 0.70f) / 0.5f) * (1.0f - again);
+    if (limp > 0.0f)
+        for (int i = 0; i < 2; ++i)
+            for (Part p : { Part::ThighL, Part::ShinL, Part::FootL, Part::UpperArmL, Part::ForearmL, Part::HandL })
+                goal.strength[idx(sided(p, i))] *= lerpf(1.0f, 0.15f, limp);
     // A leg that is folded and loaded is on its way down: straightening it now
     // would be a jump out of a fall.
     m_folded = std::max(0.0f, m_folded - dt / 0.7f);
@@ -379,7 +431,7 @@ BodyMode FallReact::update(const BodySense& s, float dt, BodyGoal& goal) {
     }
     topple(s, soft, able, goal);
     // A neck is worth holding to the last.
-    goal.strength[idx(Part::Head)] = std::max(goal.strength[idx(Part::Head)], awake ? lerpf(1.0f, 0.4f, settle) * able : 0.45f * able);
+    goal.strength[idx(Part::Head)] = std::max(goal.strength[idx(Part::Head)], awake ? lerpf(1.0f, 0.06f, settle) * able : 0.45f * able);
 
     goal.strength[idx(Part::Head)] = std::max(goal.strength[idx(Part::Head)], 0.95f * again * able);
 
