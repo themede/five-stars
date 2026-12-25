@@ -249,6 +249,49 @@ static void testStudies() {
         live(b, 84 * kDay, routine(b, r));
         within(personOf(b, s).phys.strengthPerKg() / f0, 1.10, 1.40, "twelve weeks of lifting, strength (published 1.2 to 1.4 in the lifts themselves)");
     }
+    {   // Each rule alone: the same twelve weeks of lifting with one thing worse.
+        const auto gain = [](float age, float protein, float debt, float sore) {
+            FitBody b = fitFromSpec(spec(age, 1.78f, 0, 25));
+            const double m = muscleOf(b);
+            Routine r;
+            r.sets = 12; r.protein = protein; r.surplus = 200;
+            for (int d = 0; d < 84; ++d) { b.sleepDebt = std::max(b.sleepDebt, (double)debt); for (double& x : b.sore) x = std::max(x, (double)sore); live(b, kDay, routine(b, r)); }
+            return muscleOf(b) - m;
+        };
+        const double best = gain(25, 1.6f, 0, 0);
+        check(gain(25, .5f, 0, 0) < .85 * best, "little protein: less muscle, of the best", gain(25, .5f, 0, 0) / best);
+        check(gain(25, 1.6f, 38, 0) < .9 * best, "no sleep: less", gain(25, 1.6f, 38, 0) / best);
+        check(gain(25, 1.6f, 0, 45) < .8 * best, "always sore: less", gain(25, 1.6f, 0, 45) / best);
+        within(gain(75, 1.6f, 0, 0) / best, .35, .75, "at 75 (about .6)");
+        FitBody b = fitFromSpec(spec(30, 1.78f, 0, 25)), o = fitFromSpec(spec(60, 1.78f, 0, 25));
+        within(staminaOf(o) / staminaOf(b), .6, .8, "own:   stamina at 60 against 30 (about a tenth a decade)");
+        const float fresh = tiredOf(b);
+        for (double& x : b.sore) x = 20;
+        check(tiredOf(b) > fresh + .2f, "sore all over is tired", tiredOf(b));
+        b = fitFromSpec(spec(30, 1.78f, 0, 25));
+        Routine r;
+        r.cardio = 5;
+        for (int w = 0; w < 16; ++w) live(b, 7 * kDay, routine(b, r));
+        within(b.heart, 1.12, 1.5, "five hours of running a week for 16 weeks: heart (1.15 to 1.2 on average)");
+        const auto grown = [&b](int g) { const FigureShape m = shapeOf(b); return m.muscle[g]; };
+        b = fitFromShape(spec(25, 1.78f, 0, 0), FigureShape());
+        r.cardio = 0; r.sets = 15; r.surplus = 0;
+        for (int w = 0; w < 5 * 52; ++w) live(b, 7 * kDay, routine(b, r));
+        check(grown(kUpperArmMuscles) > grown(kCalfMuscles) + .15f, "five years of the same sets: arms ahead of calves", grown(kUpperArmMuscles) - grown(kCalfMuscles));
+        const FitBody heavy = fitFromSpec(spec(35, 1.79f, 0, 45));
+        within(fatShare(heavy), .38, .48, "own:   man of index 45 out of the population: fat, not a bodybuilder under it");
+        uint8_t raw[kFitBytes];
+        FitBody back, very = fitFromShape(spec(90, 1.75f, 0, 0), figureShape(Figure::Bodybuilder));
+        packFit(very, raw);
+        check(unpackFit(raw, kFitBytes, back), "a bodybuilder of 90 is loaded again", very.ceiling);
+        very.ceiling = 5;
+        packFit(very, raw);
+        check(!unpackFit(raw, kFitBytes, back), "a ceiling nobody has is refused", 5);
+        very = b;
+        very.muscle[0] *= 5;
+        packFit(very, raw);
+        check(!unpackFit(raw, kFitBytes, back), "a neck nobody has is refused", 1);
+    }
     {   // A week in bed, young and old.
         double leg[2];
         for (int o = 0; o < 2; ++o) {
@@ -723,6 +766,38 @@ static void testPlayer() {
     live(quick, 21.5 * kDay, less, game);
     within((massOf(hero) - massOf(quick)) / (massOf(hero) - massOf(life)), .85, 1.15, "21 days at the pace of the game against 200 of life, weight lost");
 
+    // The big ones spend more, and keep it when they are looked after. Two hours of play on the run.
+    for (Figure big : { Figure::Bodybuilder, Figure::Strongman, Figure::Obese }) {
+        FitLife f;
+        f.start(spec(30, 1.80f, 0, 0), figureShape(big));
+        const double m = massOf(f.body);
+        const float r = personOf(f.body, f.spec).phys.dash;
+        float least = 1;
+        for (int i = 0; i < 2 * 3600; ++i) { f.frame(1, FitLife::now(i % 15 < 9 ? 8.0f : 3.5f, false, false, 0, false, false)); if (i % 60 == 0) least = std::min(least, f.who.phys.dash / r); }
+        std::printf("        from %.1f kg, least speed %.2f\n", m, least);
+        check(massOf(f.body) > .97 * m && least > .85f, "a big one sprinting for two hours without a rest keeps his weight, and most of his speed: kg lost", m - massOf(f.body));
+    }
+    {
+        FitLife f;
+        f.start(s);
+        const double m = massOf(f.body);
+        for (int i = 0; i < 10 * 3600; ++i) f.frame(1, FitLife::now(i % 4 ? 0.0f : 4.0f, false, false, 0, false, false));
+        within(f.body.heart, 1.0, 1.25, "ten hours of play, a quarter at a jog: heart (training gives a fifth)");
+        f.skip(7 * 24, doing(Act::Stand));
+        check(std::fabs(massOf(f.body) - m) < 1.5, "a skipped week, looked after: kg", massOf(f.body) - m);
+        const float fresh = f.breath();
+        f.body.sleepDebt = 40;
+        check(f.breath() < .7f * fresh, "no sleep takes the breath", f.breath() / fresh);
+        FitLife run;
+        run.start(s, figureShape(Figure::Runner));
+        check(run.breath() > 1.3f * fresh, "a player started as a runner has a runner's breath", run.breath());
+        check(f.starving() == 0, "nobody fed is starving", 0);
+        f.selfKept = false;
+        for (int i = 0; i < 30 * 24 && !wastingAway(f.body); ++i) f.skip(1, doing(Act::Stand));
+        check(f.starving() > 0 && f.who.phys.strengthPerKg() < .75f * run.who.phys.strengthPerKg(), "nothing eaten to the end: health goes, and the strength handed on with it", f.starving());
+        const Physique w = f.worn();
+        check(w.arm == 0 && w.leg == 0 && w.mass == f.who.phys.mass, "for a rig built by height: nobody measured the arm", w.mass);
+    }
     // FitLife: nobody has to feed him while the game has no food, and running about does no harm.
     FitLife f;
     f.start(s);

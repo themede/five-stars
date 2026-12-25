@@ -146,6 +146,7 @@ double restingKcal(const FitBody& b);       // a day, lying still
 double keepKcal(const FitBody& b, float work = 0.42f);   // eaten a day to stay the same
 float  hungerOf(const FitBody& b);          // 0 full .. .4 time to eat .. .7 nothing in the blood .. 1 wasting
 double forceOf(const FitBody& b);           // 1, down to .5 without fuel and fat: what hunger takes from the muscle
+void   heartOf(FitBody& b, Figure f);       // the heart that goes with a figure, and the running that keeps it: a picture has none
 double skillOf(const FitBody& b);           // 1 .. 1.18: what training adds to the force of the same muscle
 float  tiredOf(const FitBody& b);           // 0 fresh .. 1 worn out; eight hours of sleep win back 1 to 9 hours of debt
 float  staminaOf(const FitBody& b);         // oxygen per kg over a fit man of 30: divide the drain of effort by it

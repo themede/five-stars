@@ -193,7 +193,7 @@ index 436cbc3..bf564b2 100644
 +        }
 +    }
 +    int fitWorn = woman;                 // whose body everybody below has been told of
-+    Physique heroBody = heroFits[woman].who.phys;
++    Physique heroBody = heroFits[woman].worn();
      HumanRig heroRig;
      heroRig.build(heroBody.height);
      AssetKit heroAttach;
@@ -251,7 +251,7 @@ index 436cbc3..bf564b2 100644
 +            if ((fit.fresh || fitWorn != (int)woman) && !pathOwns() && !jumper.airborne() && !downed) {
 +                fit.fresh = false;
 +                fitWorn = woman;
-+                heroBody = fit.who.phys;
++                heroBody = fit.worn();
 +                kPlayerRadius = heroBody.radius();
 +                hero.applyPhysique(heroBody);    fists.setBody(heroBody);     swimmer.setBody(heroBody);
 +                jumper.setBody(heroBody);        heroVault.setBody(heroBody); heroFall.setBody(heroBody);

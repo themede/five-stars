@@ -24,6 +24,7 @@ struct FitLife {
     // game stands still or runs as it likes; hunger does not follow it.
     static constexpr float kClock = 30.0f;
     static constexpr float kBusy = 0.25f;    // how much of being on the move counts: see now()
+    static constexpr float kBreath = 0.03f;  // and of it for the heart: running to the shop makes no runner
     static constexpr float kShows = 0.02f;   // of the scale of FigureShape: less is not seen
     static constexpr float kCarries = 0.01f; // of the mass: less is not felt
 
@@ -38,7 +39,7 @@ struct FitLife {
     bool        selfKept = true;
 
     void start(const BodySpec& s) { spec = s; body = fitFromSpec(spec); remake(); }
-    void start(const BodySpec& s, const FigureShape& f) { spec = s; body = fitFromShape(spec, f); remake(); }
+    void start(const BodySpec& s, const FigureShape& f) { spec = s; body = fitFromShape(spec, f); heartOf(body, nearestFigure(f)); remake(); }
 
     // What the player is doing. `effort` 0 .. 1: of the swimming, or of the blow.
     static Living now(float speed, bool sits, bool swims, float effort, bool climbs, bool fights) {
@@ -48,24 +49,31 @@ struct FitLife {
         // everywhere: counted in full he runs a marathon a day and wastes away.
         const float rest = doing(Act::Sit).work;
         l.work = rest + (l.work - rest) * kBusy;
-        l.cardio *= kBusy;
+        l.cardio *= kBreath;
         for (float& s : l.sets) s *= kBusy;
         return l;
     }
-    void frame(float dt, Living l) {
+    Living kept(Living l) const {
         if (selfKept) {
             l.kcal = std::max(l.kcal, (float)(keepKcal(body, l.work) / 24.0));
             l.protein = std::max(l.protein, (float)(1.6 * massOf(body) / 24.0));
             l.sleep = std::max(l.sleep, 1.0f / 3.0f);
         }
-        live(body, (double)dt * kClock, l, rules);
+        return l;
+    }
+    void frame(float dt, const Living& l) {
+        live(body, (double)dt * kClock, kept(l), rules);
         changed();
     }
-    void skip(double hours, const Living& l) { live(body, hours * 3600.0, l, rules); changed(); }
+    void skip(double hours, const Living& l) { live(body, hours * 3600.0, kept(l), rules); changed(); }
+    // For a rig that is still built by height alone: nobody measured the limbs. With
+    // rig.build(who.plan) take who.phys. Else fists reckon with an arm 11 cm longer than drawn.
+    Physique worn() const { Physique p = who.phys; p.arm = p.leg = p.shoulder = p.eye = 0; return p; }
     // Another figure at once: the sliders of the panel.
     void become(const FigureShape& f) {
         const float most = body.ceiling;
         body = fitFromShape(specOf(body, spec), f);
+        heartOf(body, nearestFigure(f));
         body.ceiling = std::max(body.ceiling, most);
         remake();
     }
@@ -75,7 +83,7 @@ struct FitLife {
         if (body.steps == m_seen) return;
         m_seen = body.steps;
         if (shapeStep(shapeOf(body), shape) >= kShows || std::fabs(massOf(body) / who.phys.mass - 1.0) >= kCarries ||
-            std::fabs(forceOf(body) * skillOf(body) - m_force) >= 0.04) remake();
+            std::fabs(forceOf(body) * skillOf(body) / m_force - 1) >= 0.04) remake();
     }
     void remake() { who = personOf(body, spec); shape = shapeOf(body); m_seen = body.steps; m_force = forceOf(body) * skillOf(body); fresh = true; }
 
