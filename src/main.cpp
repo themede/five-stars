@@ -117,6 +117,7 @@
 //                -touchdemo <1..5> (shoulder, head on, punches, somebody lying down, getting up;
 //                 -wallgait 0..2 is how fast)
 //                -touchdemo 6 -bump <gait>[,<face deg>[,<his m/s>[,<aside m>[,<people>]]]] (run into somebody
+//                -herocam (with -touchdemo: from behind the player, as he is played)
 //                 seen from the street, who does not look (-bumpsees: he does); 0 he faces the player, 180 his back; touchdemo.txt is the trace)
 //                -walldemo [deg off square] -wallkind 0..4 (building, post, bench end, low and broad, planter)
 //                 -wallgait 0..2 -wallview <deg> -walltrip (run into it, stand, back away; a fall)
@@ -1289,6 +1290,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // `3` the broad side of a bench or a table, `4` a planter;
     // `-wallgait <0..2>` how fast.
     const bool wallDemo = hasFlag(L"-walldemo");
+    const bool heroCam = hasFlag(L"-herocam");      // -touchdemo seen from behind the player
     // `-jumpdemo [degrees]`: a jump standing, at a walk, at a jog back and at a sprint.
     const int  jumpPeople = hasFlag(L"-jumppeople") ? (int)flagValue(L"-jumppeople", 1.0f) : 0;
     const float kJumpMeet[3] = { 1.6f, 0.4f, 6.2f }, kJumpLand[3] = { 2.2f, -1.0f, 8.8f };
@@ -3048,7 +3050,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             gait = (int)bumpIs[0];
             moveDir = walkTime >= 1.6f && walkTime < 5.0f ? fwd : Vec3();
             const Vec3 at = spawnPos + fwd * (meet + 0.9f) + Vec3(0, 0.95f, 0);
-            cam.setFixedView(at + side * 5.0f + Vec3(0, 0.45f, 0), at, 40.0f * DEG2RAD);
+            if (!heroCam) cam.setFixedView(at + side * 5.0f + Vec3(0, 0.45f, 0), at, 40.0f * DEG2RAD);
         } else if (demo && touchDemo > 0 && !selecting && crowd.count() > 0) {
             Actor& other = crowd.actor(0);
             const Vec3 fwd(std::sin(spawnYaw), 0, std::cos(spawnYaw)), side(fwd.z, 0, -fwd.x);
@@ -5454,7 +5456,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             cam.setArmLength(2.60f);
         } else if (touchDemo > 0 && demo && !driving && !cam.fixedView()) {
             cam.focusHeight = 1.0f;
-            cam.lockOrbit(spawnYaw + PI * 0.5f, .10f);
+            cam.lockOrbit(spawnYaw + (heroCam ? 0.35f : PI * 0.5f), heroCam ? .16f : .10f);
             cam.setArmLength(3.0f);
         } else if (wallDemo && demo && !driving && !cam.fixedView()) {
             cam.focusHeight = 1.0f;
