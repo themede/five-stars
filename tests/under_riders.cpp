@@ -115,6 +115,31 @@ int main(int argc, char** argv) {
         if (c.ride) CHECK(seated > 5400 * 4, "%s: an empty train", c.what);
         CHECK(took[took.size() / 2] < 0.25, "%s: %.3f ms a frame", c.what, took[took.size() / 2]);
     }
+    // ---- in the street: over a platform but away from its stairs nobody lives below; beside a stair they do ----
+    if (argc < 2) {
+        UnderRiders u;
+        u.init(d, solids);
+        UnderRidersFeed f;
+        f.hour = 8.5f; f.dt = 1.0f / 30.0f; f.seconds = 5000;
+        Vec3 at(0, 0, 0);
+        for (int i = 0; i < stationCount() && !at.x; ++i) for (float o = -55; o <= 55 && !at.x; o += 5) {
+            const Station& t = stationAt(i);
+            if (!t.stops()) continue;
+            const LineLook& l = lineOf(t.line);
+            const Vec3 p = l.ns ? Vec3(l.o.x, 0, t.mid + o) : Vec3(t.mid + o, 0, l.o.z);
+            float d_ = 1e9f;
+            for (const Stair& q : allStairs()) d_ = std::min(d_, lengthXZ(q.mouth - p));
+            if (d_ > 34 && std::fabs(o) < t.half) at = p;
+        }
+        CHECK(at.x != 0, "no platform is away from every stair");
+        for (int where = 0; where < 2; ++where) {
+            f.player = where ? allStairs()[0].mouth + Vec3(4, 0, 0) : at;
+            f.eye = f.player + Vec3(0, 1.7f, 0);
+            for (int k = 0; k < 150; ++k) { f.seconds += f.dt; u.update(f); std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
+            std::printf("in the street %s a stair: %d people below\n", where ? "beside" : "away from", (int)u.people().size());
+            CHECK((where != 0) == !u.people().empty(), "%d people, place %d", (int)u.people().size(), where);
+        }
+    }
     std::printf(failed ? "FAILED %d of %d\n" : "all %d*%d ok\n", failed ? failed : 1, checks);
     return failed != 0;
 }

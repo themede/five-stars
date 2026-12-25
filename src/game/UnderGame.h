@@ -70,6 +70,7 @@ private:
     const NewYork* m_city = nullptr;
     std::vector<NewYork::Solid> m_solids;  // those under the ground
     UnderFeed m_now;
+    double m_was = -1.0e9;
     UnderRiders m_riders;
     std::vector<UnderSpeech> m_speech;
     std::string m_note;

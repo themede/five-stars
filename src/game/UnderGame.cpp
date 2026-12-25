@@ -25,7 +25,10 @@ void UnderGame::update(const UnderFeed& f, TrainRide& ride) {
         if (ride.under && ride.aboard() && nysub::serviceOf(ride.train) == k) m_trouble.watched = k;
         for (int t = q.first; t < q.first + q.trains; ++t) if (lengthSq(nysub::car(f.seconds, t, q.cars / 2).pos - f.eye) < sq(180.0f)) m_trouble.watched = k;
     }
-    m_trouble.update(f.seconds, f.dt, f.hour, f.day, f.weekend, f.rain);
+    // By the railway's clock: a film that skips pictures skips no rain.
+    const float gone = f.seconds > m_was && f.seconds < m_was + 60.0 ? (float)(f.seconds - m_was) : f.dt;
+    m_was = f.seconds;
+    m_trouble.update(f.seconds, gone, f.hour, f.day, f.weekend, f.rain);
     today();
     r.quiet = 1.0f - 0.4f * m_trouble.flood();
     if (const UnderWays* w = m_riders.ways()) { int bit = 0; for (const UnderLink& l : w->links) if (l.kind == UnderLink::Street) { if (std::find(m_shut.begin(), m_shut.end(), l.stair) != m_shut.end()) r.shutStairs |= 1u << bit; ++bit; } }

@@ -184,7 +184,18 @@ double lateBy(const Hold& h, double t) {
 }
 
 struct Place { double arc, v; int way, station, next; float door; };
+// Everybody asks about the same instant: cars, lamps, boards, riders, the driver's horn.
+unsigned g_holdsAre = 1;                                 // another number whenever a hold has changed
+Place placeAnew(double seconds, int train);
 Place place(double seconds, int train) {
+    struct Known { double at = -1e18; unsigned holds = 0; Place p; };
+    static thread_local Known known[64];
+    Known& k = known[train & 63];
+    if (train > 63) return placeAnew(seconds, train);
+    if (k.at != seconds || k.holds != g_holdsAre) { k.p = placeAnew(seconds, train); k.at = seconds; k.holds = g_holdsAre; }
+    return k.p;
+}
+Place placeAnew(double seconds, int train) {
     const int service = serviceOf(train);
     const Service& S = services()[(size_t)service];
     const Timetable& T = timetable(service);
@@ -228,7 +239,7 @@ Vec3 onTrack(int train, double arc, int way) {
 
 double cycle() { return timetable(0).length; }
 double cycleOf(int service) { return timetable(service).length; }
-void setHolds(int service, std::vector<Hold> holds) { holdsOf(service) = std::move(holds); }
+void setHolds(int service, std::vector<Hold> holds) { holdsOf(service) = std::move(holds); ++g_holdsAre; }
 namespace { bool g_off[8] = {}; }
 void setRunning(int service, bool runs) { g_off[service & 7] = !runs; }
 bool running(int service) { return !g_off[service & 7]; }
@@ -297,7 +308,16 @@ std::vector<Arrival> arrivals(double seconds, int station, double within) {
     return v;
 }
 
+static Car carAnew(double seconds, int train, int index);
 Car car(double seconds, int train, int index) {
+    struct Known { double at = -1e18; unsigned holds = 0; Car c; };
+    static thread_local Known known[64 * 8];
+    if (train < 0 || train > 63 || index < 0 || index > 7) return carAnew(seconds, train, index);
+    Known& k = known[train * 8 + index];
+    if (k.at != seconds || k.holds != g_holdsAre) { k.c = carAnew(seconds, train, index); k.at = seconds; k.holds = g_holdsAre; }
+    return k.c;
+}
+static Car carAnew(double seconds, int train, int index) {
     const Service& S = services()[(size_t)serviceOf(train)];
     const Place p = place(seconds, train);
     const int n = carsOf(train);

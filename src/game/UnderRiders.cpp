@@ -98,8 +98,9 @@ void UnderRiders::choose(const UnderRidersFeed& f) {
     int want = -1;
     if (f.train >= 0) want = UnderWays::root(nextStation(f.seconds, f.train));
     else {
-        float best = f.eye.y < -1.0f ? 160.0f : 55.0f;            // from the street only what one stands beside
-        for (int i = 0; i < stationCount(); ++i) {
+        const bool above = f.eye.y >= -1.0f;
+        float best = above ? 32.0f : 160.0f;                 // from the street only a stair one stands beside: every avenue has platforms under it
+        for (int i = above ? stationCount() : 0; i < stationCount(); ++i) {
             const Station& t = stationAt(i);
             const Vec3 m = wayOf(t.line).p(middle(t.line, t.mid), t.platformY(), t.mid);
             const bool ns = lineOf(t.line).ns;

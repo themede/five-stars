@@ -50,6 +50,25 @@ struct TrainRide {
         const Vec3 d = under ? nysub::car(t, train, index).dir : nyel::car(t, train, index).dir;
         return std::atan2(d.x, d.z);
     }
+    // The eye stays in the car with him: where a ball going from a to b meets its walls, if before `hit`.
+    bool walls(double t, const Vec3& a, const Vec3& b, float radius, float& hit) const {
+        if (!under || !aboard()) return false;
+        const nysub::Car c = nysub::car(t, train, index);
+        const Vec3 o = nysub::inside(c, 0, 0, 0), side = nysub::inside(c, 1, 0, 0) - o, up = nysub::inside(c, 0, 1, 0) - o, ahead = nysub::inside(c, 0, 0, 1) - o;
+        const Vec3 d = b - a;
+        const float len = length(d), half[3] = { 1.24f - radius, 1.03f - radius, nysub::kCarHalf - 0.15f - radius };
+        if (len < 1e-4f) return false;
+        const Vec3 from = a - o - up * 1.10f, axis[3] = { side, up, ahead };
+        float first = len;
+        for (int i = 0; i < 3; ++i) {
+            const float p = dot(from, axis[i]), v = dot(d, axis[i]) / len;
+            if (std::fabs(v) < 1e-5f) continue;
+            first = std::min(first, std::max(((v > 0 ? half[i] : -half[i]) - p) / v, 0.0f));
+        }
+        if (first >= std::min(len, hit)) return false;
+        hit = first;
+        return true;
+    }
     // About the car on his own feet, and at its end through the door into the next.
     void walk(double t, float dt, const Vec3& dir) {
         speed = lengthXZ(dir);
