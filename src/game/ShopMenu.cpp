@@ -233,6 +233,8 @@ void ShopMenu::draw(DevUI& ui, const Shops& shops, float hour, int cash, float w
         // The state stands before the price: why not, how few are left, whose it was.
         std::wstring note = o.pledge ? L"your ticket" : o.why == ShopWhy::SoldOut ? L"sold out" : o.why == ShopWhy::HaveIt ? L"you have it"
                           : m_sell && o.have > 1 ? L"x" + std::to_wstring(o.have) : !m_sell && o.left > 0 && o.left <= 3 ? L"last " + std::to_wstring(o.left) : L"";
+        // Then what the price has to say for itself, if there is room.
+        if (note.empty() && !m_sell && o.price != o.usual) note = wide(o.note);
         const float right = b.x + b.w - 14.0f * s - std::max(4.5f * .5f * line, ui.measureText(price.c_str())) - 12.0f * s;
         if (!note.empty()) ui.textRight(right, ty, note.c_str(), faded(o.why == ShopWhy::SoldOut ? kBad : kDim, .9f));
         const float tx = b.x + 14.0f * s + icon + 14.0f * s;
@@ -257,7 +259,11 @@ void ShopMenu::draw(DevUI& ui, const Shops& shops, float hour, int cash, float w
         const float hx = x + a + 14.0f * s;
         const std::vector<std::wstring> title = folded(ui, wide(item.name), in - a - 14.0f * s);
         for (size_t i = 0; i < title.size() && i < 2; ++i) ui.textAt(hx, y + (float)i * line, title[i].c_str(), kInk);
-        ui.textAt(hx, y + a - line, ((m_sell ? L"He gives " : L"") + money(o.price)).c_str(), o.why == ShopWhy::TooDear ? kBad : kGold);
+        const std::wstring asks = (m_sell ? L"He gives " : L"") + money(o.price);
+        ui.textAt(hx, y + a - line, asks.c_str(), o.why == ShopWhy::TooDear ? kBad : kGold);
+        if (!m_sell && !o.pledge && o.price != o.usual)
+            ui.textAt(hx + ui.measureText(asks.c_str()) + 10.0f * s, y + a - line,
+                      fitted(ui, L"usually " + money(o.usual), in - a - 24.0f * s - ui.measureText(asks.c_str())).c_str(), o.price < o.usual ? kGood : kDim);
         y += a + .6f * line;
         for (const std::wstring& l : folded(ui, wide(item.line), in)) { if (y + line > stop) break; ui.textAt(x, y, l.c_str(), kDim); y += line * 1.05f; }
         y += .4f * line;
@@ -268,6 +274,7 @@ void ShopMenu::draw(DevUI& ui, const Shops& shops, float hour, int cash, float w
                 ui.textAt(x + 14.0f * s, y, fitted(ui, e.text, in - 14.0f * s).c_str(), e.col);
                 y += line * 1.1f;
             }
+        if (!m_sell && !o.note.empty() && y + line < stop) { ui.textAt(x, y, fitted(ui, wide(o.note), in).c_str(), o.price < o.usual ? kGood : kGold); y += line * 1.1f; }
         if (o.have > 0 && y + line < stop) ui.textAt(x, y + .2f * line, (L"In your bag: " + std::to_wstring(o.have)).c_str(), kDim);
         // The button says why not when it cannot.
         const bool can = o.why == ShopWhy::Fine;
