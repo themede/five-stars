@@ -37,7 +37,14 @@ float GetUp::rnd() {
 void GetUp::begin(const BodySense& s, const BodyEvent& why) {
     if (m_mode == BodyMode::Rise && m_off > 0.0f && lengthSq(why.impulse) > 0.0f) { hit(s, why.impulse); return; }
     m_failed = 0;
+    m_drawn = false;
     lie(s, -1.0f);
+}
+
+void GetUp::riseFrom(const BodySense& s, const Pose& lying) {
+    m_failed = 0;
+    m_drawn = true;
+    rise(s, lying);
 }
 
 void GetUp::hit(const BodySense& s, const Vec3& impulse) {
@@ -69,11 +76,9 @@ Vec3 GetUp::onFloor(const BodySense& s, const Vec3& p) const {
     return Vec3(p.x, floorUnder(s, Vec3(p.x, m_O.y, p.z), 0.30f * m_k), p.z);
 }
 
-void GetUp::rise(const BodySense& s) {
+void GetUp::rise(const BodySense& s, const Pose& from) {
     m_mode = BodyMode::Rise;
-    Pose p;
-    poseFromSense(*m_rig, s, p);
-    m_poser.start(p, s.at(Part::Pelvis).vel * 0.5f, 0.55f);
+    m_poser.start(from, s.at(Part::Pelvis).vel * 0.5f, 0.55f);
     m_out = m_poser.pose();
     plan(s);
 }
@@ -156,7 +161,7 @@ void GetUp::plan(const BodySense& s) {
     m_O = m_O + m_R * (over * m_k);
     const float ls = sideSign(m_lead), hip = r.hipHalfWidth / m_k;
     m_aft = m_lying == Lying::Front ? 0.18f : (m_lying == Lying::Side ? 0.12f : 0.0f);      // the hips go back over the knees, not the knees forward
-    const float foot = (back ? 0.36f : 0.31f) - m_aft, knee = (back ? 0.05f : -0.23f) - m_aft;
+    const float foot = (back ? tempo(0.41f, 0.36f) : 0.31f) - m_aft, knee = (back ? 0.05f : -0.23f) - m_aft;
     m_L = at(foot, ls * (hip + 0.03f));
     m_body = StandPose::bodyFor(r, m_lead, m_L, m_yaw);
     const Vec3 clear = clearOfWalls(s, m_body, m_phys.radius() + 0.03f, r.scale, -m_F);
@@ -180,16 +185,16 @@ void GetUp::plan(const BodySense& s) {
     float T;                                                     // on one knee
     if (back) {
         key(0.35f, 0.00f, 0.120f, -78, 0.18f, 0.40f);
-        key(0.65f, 0.00f, 0.122f, -46, 0.42f, 0.35f);
-        key(0.95f, 0.00f, 0.125f, -14, 0.42f, 0.00f);
-        key(1.22f, 0.06f, 0.200f,  22, 0.50f, -0.25f);          // rocks forward on to both feet
+        key(0.65f, 0.00f, tempo(0.130f, 0.122f), -46, 0.42f, 0.35f);
+        key(0.95f, 0.00f, tempo(0.152f, 0.125f), -14, 0.42f, 0.00f);
+        key(1.22f, 0.06f, tempo(0.215f, 0.200f),  22, 0.50f, -0.25f);          // rocks forward on to both feet
         T = 1.50f;
         m_restAt = 0.98f;
         if (m_lying == Lying::Sitting) m_t = 0.50f;
     } else {
         const float w = m_lying == Lying::Side ? 0.12f : 0.0f;
-        if (w > 0.0f) key(0.40f, 0.00f, 0.150f, 84, -0.05f, -0.20f);
-        else key(0.35f, 0.00f, 0.125f, 87, -0.16f, -0.25f);
+        if (w > 0.0f) key(0.40f, 0.00f, tempo(0.205f, 0.150f), 84, -0.05f, -0.20f);
+        else key(0.35f, 0.00f, tempo(0.140f, 0.125f), 87, -0.16f, -0.25f);
         key(0.70f + w, -0.04f - 0.30f * m_aft, 0.265f, 72, -0.10f, -0.35f);
         key(1.04f + w, -0.03f - m_aft, 0.460f, 80, 0.04f, -0.45f);        // the hips ahead of the knees, not over them: a thigh that comes upright jerks the knee
         if (lame) {
@@ -198,18 +203,21 @@ void GetUp::plan(const BodySense& s) {
         }
         else {
             key(1.26f + w, -0.04f - m_aft, 0.505f, 84, 0.06f, -0.45f);      // room for the knee to come through
-            key(1.48f + w, -0.05f - m_aft, 0.520f, 40, 0.18f, -0.25f);
+            // The hands are on the ground until the foot is.
+            if (m_drawn) key(1.48f + w, -0.05f - m_aft, 0.495f, 86, 0.12f, -0.45f);
+            else key(1.48f + w, -0.05f - m_aft, 0.520f, 40, 0.18f, -0.25f);
         }
-        T = 1.80f + w;
+        T = (lame ? 1.80f : tempo(1.92f, 1.80f)) + w;
         m_restAt = T + 0.02f;
         if (m_lying == Lying::Kneeling) { m_t = 1.14f + w; m_t0 = m_t - 0.001f; }
         if (m_roll != 0.0f) { m_t = -0.30f; m_t0 = m_t - 0.001f; }
     }
     m_start.t = m_t;
     m_kneel = T;
-    m_up = T + 0.26f;
-    m_step = T + 0.52f;
-    m_end = T + 1.02f;
+    const float q = back || lame || !m_drawn ? 0.0f : 0.14f;                 // sound legs do not wait on the knee
+    m_up = T + 0.26f - q;
+    m_step = T + 0.52f - q;
+    m_end = T + 1.02f - q;
     const float B = dot(m_body - m_O, m_F) / m_k;
     if (back) {                                                  // a squat, the weight over both feet
         key(T, foot - 0.21f, 0.360f, 46, 0.42f, -0.40f);
@@ -220,21 +228,34 @@ void GetUp::plan(const BodySense& s) {
         key(T + 0.26f, foot - 0.26f, 0.540f, 58, 0.42f, -0.45f);
         key(T + 0.54f, B - 0.13f, 0.720f, 44, 0.32f, -0.35f);
     } else {
-        key(T, foot - 0.40f, 0.530f, 16, 0.18f, -0.05f);
-        key(T + 0.26f, foot - 0.30f, 0.545f, 38, 0.30f, -0.38f);
-        key(T + 0.54f, B - 0.13f, 0.730f, 37, 0.24f, -0.32f);
+        if (m_drawn) key(T, foot - 0.37f, 0.530f, 30, 0.24f, -0.20f);
+        else key(T, foot - 0.40f, 0.530f, 16, 0.18f, -0.05f);
+        key(T + 0.26f - q, foot - 0.30f, tempo(0.555f, 0.545f), 38, 0.30f, -0.38f);
+        key(T + 0.54f - q, B - 0.13f, 0.730f, 37, 0.24f, -0.32f);
     }
-    key(T + 0.82f, B - 0.03f, 0.900f, 16, 0.12f, -0.12f);
-    key(T + 1.04f, B, 0.955f, 4, 0.05f, 0.0f);
+    key(T + 0.82f - q, B - 0.03f, 0.900f, 16, 0.12f, -0.12f);
+    key(T + 1.04f - q, B, 0.955f, 4, 0.05f, 0.0f);
 
     // ---- once in a while it does not work the first time ----------------------
     const float weak = 0.75f * saturate((38.0f - s.health) / 38.0f) + 0.5f * saturate((s.strain - 0.75f) / 0.25f);
-    m_failAt = m_failed == 0 && rnd() < weak ? m_up + 0.16f + 0.12f * rnd() : -1.0f;
+    m_failAt = !m_drawn && m_failed == 0 && rnd() < weak ? m_up + 0.16f + 0.12f * rnd() : -1.0f;
     m_fail = 0.0f;
     m_wall = m_wallHand = false;
     m_settle = m_path = m_off = m_hitch = m_knock = 0.0f;
     m_standing = false;
     m_poser.floorY = m_O.y;
+    m_poser.floorFrom = m_O;
+    {
+        // The slope, where it is one and not a kerb.
+        const float d = 0.45f * m_k;
+        const auto rise = [&](const Vec3& way) {
+            const float a = onFloor(s, m_O + way * d).y - m_O.y, b = m_O.y - onFloor(s, m_O - way * d).y;
+            return std::fabs(a - b) < 0.05f ? 0.5f * (a + b) / d : 0.0f;
+        };
+        m_poser.floorTilt = Vec3(rise(Vec3(1, 0, 0)), 0.0f, rise(Vec3(0, 0, 1)));
+    }
+    m_poser.drawn = m_poser.heelGives = m_drawn;
+    m_poser.fixHz = tempo(13.0f, 9.0f);
     m_poser.bodyHz = 2.6f;
     m_poser.trunkHz = 2.6f;
     m_poser.limbHz = 2.8f;
@@ -310,7 +331,7 @@ void GetUp::hands(const BodySense& s) {
             m_poser.move(post, palm(post, -0.20f, ps * 0.31f, m_R * ps + m_F * 0.6f, m_R * (ps * 0.10f) - m_F * 0.26f + Vec3(0, 0.22f, 0)), 0.40f, 0.03f * m_k);
         if (now(0.62f) && good(other))
             m_poser.move(other, m_poser.onThigh(other, m_lead), 0.36f, 0.02f * m_k);
-        if (now(1.20f) && good(post)) m_poser.move(post, loose, 0.40f, 0.03f * m_k);
+        if (now(tempo(1.04f, 1.20f)) && good(post)) m_poser.move(post, loose, 0.40f, 0.03f * m_k);
         if (now(m_kneel - 0.02f) && good(m_lead) && post == m_lead)
             m_poser.move(m_lead, m_poser.onThigh(m_lead, m_lead), 0.30f, 0.03f * m_k);
     } else if (m_lying == Lying::Front || m_lying == Lying::Side) {
@@ -337,8 +358,11 @@ void GetUp::hands(const BodySense& s) {
         }
         // Off the ground again: one to the knee, one to a wall or nowhere.
         const bool lame = s.limp[trail] > kBadLeg;
-        if (now(1.32f + w) && good(m_lead)) m_poser.move(m_lead, m_poser.onThigh(m_lead, m_lead), 0.36f, 0.05f * m_k);
-        if (now((lame ? m_kneel + 0.16f : 1.40f + w)) && good(trail)) m_poser.move(trail, loose, 0.36f, 0.05f * m_k);
+        if (now((lame ? 1.32f : tempo(1.26f, 1.32f)) + w) && good(m_lead)) m_poser.move(m_lead, m_poser.onThigh(m_lead, m_lead), 0.36f, 0.05f * m_k);
+        // Long legs take the shoulders out of reach of the ground sooner than the plan says.
+        const bool taken = m_drawn && !lame && m_t > 1.15f + w && m_poser.goingTo(trail).kind == BodyPoser::Hold::World && m_poser.stretched(trail);
+        if ((now((lame ? m_kneel + 0.16f : 1.40f + w)) || taken) && good(trail) && m_poser.goingTo(trail).kind != BodyPoser::Hold::Free)
+            m_poser.move(trail, loose, 0.36f, 0.05f * m_k);
     } else if (now(m_kneel - 0.25f) && good(m_lead)) {
         m_poser.move(m_lead, m_poser.onThigh(m_lead, m_lead), 0.30f, 0.05f * m_k);
     }
@@ -375,25 +399,27 @@ void GetUp::legs(const BodySense& s) {
     if (back) {
         if (now(0.0f)) m_poser.move(2 + m_lead, m_poser.footAt(m_lead, m_L, toe), 0.46f, 0.07f * m_k);
         if (now(0.10f))
-            m_poser.move(2 + trail, m_poser.footAt(trail, onFloor(s, at(0.33f, ts * (hip + 0.06f))), m_yaw + ts * 0.25f), 0.50f, 0.06f * m_k);
+            m_poser.move(2 + trail, m_drawn ? m_poser.footAt(trail, onFloor(s, StandPose::plant(*m_rig, trail, m_body, m_yaw)), StandPose::plantYaw(trail, m_yaw))      // where the gait will have it: no step later
+                                            : m_poser.footAt(trail, onFloor(s, at(0.33f, ts * (hip + 0.06f))), m_yaw + ts * 0.25f), 0.50f, 0.06f * m_k);
     } else if (m_lying == Lying::Front || m_lying == Lying::Side) {
         const float w = m_lying == Lying::Side ? 0.12f : 0.0f;
         const Vec3 other = onFloor(s, at(-0.21f - m_aft, -ts * (hip + 0.03f)));
-        if (now(0.58f + w)) m_poser.move(2 + trail, kneel(trail, m_K), 0.50f, 0.0f);
-        if (now(0.66f + w)) m_poser.move(2 + m_lead, kneel(m_lead, other), 0.48f, 0.0f);
-        if (now(1.22f + w)) m_poser.move(2 + m_lead, m_poser.footAt(m_lead, m_L, toe), 0.52f, 0.03f * m_k);
+        const float early = !m_drawn ? 0.0f : (w > 0.0f ? 0.46f : 0.54f);
+        if (now(0.58f + w - early)) m_poser.move(2 + trail, kneel(trail, m_K), 0.50f + early, 0.0f);
+        if (now(0.66f + w - early)) m_poser.move(2 + m_lead, kneel(m_lead, other), tempo(0.35f, 0.48f) + early, 0.0f);
+        if (now((lame ? 1.22f : tempo(1.02f, 1.22f)) + w)) m_poser.move(2 + m_lead, m_poser.footAt(m_lead, m_L, toe), lame ? 0.52f : tempo(0.42f, 0.52f), 0.03f * m_k);
     } else if (m_lying == Lying::Kneeling) {
         if (now(1.14f)) m_poser.move(2 + m_lead, m_poser.footAt(m_lead, m_L, toe), 0.40f, 0.07f * m_k);
     }
     // The back foot pushes off its toes, then comes to where the gait has it.
-    if (now(m_up + 0.10f) && !lame && !back) {
+    if (now(m_up + tempo(0.02f, 0.10f)) && !lame && !back) {
         const BodyPoser::Place kn = kneel(trail, m_K);
         const Vec3 g = onFloor(s, flat(kn.at) + m_F * (0.10f * m_k));
-        m_poser.move(2 + trail, m_poser.footAt(trail, g, m_yaw, 0.95f), 0.20f, 0.0f);
+        m_poser.move(2 + trail, m_poser.footAt(trail, g, m_yaw, 0.95f), tempo(0.16f, 0.20f), 0.0f);
     }
-    if (now(m_step + (lame ? -0.10f : 0.02f))) {
+    if (now(m_step + (lame ? -0.10f : tempo(0.10f, 0.02f))) && !(back && m_drawn)) {
         const Vec3 g = onFloor(s, StandPose::plant(*m_rig, trail, m_body, m_yaw));
-        m_poser.move(2 + trail, m_poser.footAt(trail, g, StandPose::plantYaw(trail, m_yaw)), 0.46f, (lame ? 0.05f : 0.08f) * m_k);
+        m_poser.move(2 + trail, m_poser.footAt(trail, g, StandPose::plantYaw(trail, m_yaw)), lame ? 0.46f : tempo(0.40f, 0.46f), (lame ? 0.05f : 0.08f) * m_k);
     }
 }
 
@@ -408,20 +434,22 @@ void GetUp::trunk(float dt) {
     }
     const float u = b.t > a.t ? smoothstep01((m_t - a.t) / (b.t - a.t)) * 0.5f + saturate((m_t - a.t) / (b.t - a.t)) * 0.5f : 1.0f;
     const bool first = a.t == m_start.t;
+    const bool back = m_lying == Lying::Back || m_lying == Lying::Sitting;
     const float in = smoothstep01((m_t - m_kneel) / std::max(m_end - m_kneel, 0.1f));
     // From however it lay into the plan: over the time of the first big move.
     const float turnT = m_lying == Lying::Side ? 0.95f : (m_lying == Lying::Back ? 0.40f : 0.45f);
     const float turn = smoothstep01((m_t - m_start.t) / turnT);
     const float side = dot(m_body - m_O, m_R) * in + m_side0 * (1.0f - turn);
+    // One foot steps, the weight is over the other one.
+    const float aside = smoothstep01((m_t - m_up) / 0.30f) * (1.0f - smoothstep01((m_t - m_step - 0.24f) / 0.40f));
     const float floor = lerpf(m_O.y, m_L.y, in);
-    m_poser.pelvisAt = m_O + m_F * (lerpf(a.fwd, b.fwd, u) * m_k) + m_R * side;
+    m_poser.pelvisAt = m_O + m_F * (lerpf(a.fwd, b.fwd, u) * m_k) + m_R * (side + (back || !m_drawn ? 0.0f : aside * sideSign(m_lead) * 0.075f * m_k));
     m_poser.pelvisAt.y = floor + lerpf(a.up, b.up, u) * m_k;
     const Quat face = Quat::rotY(m_yaw);
     // The hip of the leg that comes forward goes up, or there is no room for
     // the knee under it.
-    const bool back = m_lying == Lying::Back || m_lying == Lying::Sitting;
     const float swing = m_poser.goingTo(2 + m_lead).kind == BodyPoser::Hold::World && !back ? m_poser.progress(2 + m_lead) : 1.0f;
-    const bool room = !back && m_t > 1.08f && swing >= 1.0f && m_t < m_kneel - 0.4f;
+    const bool room = !back && m_t > tempo(0.98f, 1.08f) && swing >= 1.0f && m_t < m_kneel - 0.4f;
     m_hitch = damp(m_hitch, swing < 0.66f || room ? 0.36f : 0.0f, 11.0f, dt);
     const Quat want = face * Quat::rotZ(sideSign(m_lead) * m_hitch) * Quat::rotX(first ? b.pitch : lerpf(a.pitch, b.pitch, u));
     if (turn >= 1.0f) m_poser.pelvisRot = want;
@@ -429,6 +457,7 @@ void GetUp::trunk(float dt) {
     else m_poser.pelvisRot = slerp(m_q0, want, turn);
     const float breath = m_rest > 0.0f && m_t >= m_restAt ? 0.045f * std::sin(m_off * 5.2f) : 0.0f;
     m_poser.bend = lerpf(a.bend, b.bend, u) + breath;
+    m_poser.hipLow = m_drawn && back ? lerpf(0.118f, 0.158f, smoothstep01((m_t - 0.50f) / 0.40f)) : 0.118f;
     m_poser.headPitch = lerpf(a.head, b.head, u) + (breath != 0.0f ? 0.22f : 0.0f);
 }
 
@@ -480,7 +509,9 @@ BodyMode GetUp::update(const BodySense& s, float dt, BodyGoal& goal) {
         // Still enough, or never going to be stiller than this.
         const bool ready = m_quiet > 0.12f || (m_lieT > m_pause + 1.2f && speed < 0.8f);
         if (m_hold || m_lieT < m_pause || !ready) return BodyMode::Lie;
-        rise(s);
+        Pose p;
+        poseFromSense(*m_rig, s, p);
+        rise(s, p);
     }
 
     // ---- rising ---------------------------------------------------------------
@@ -498,7 +529,7 @@ BodyMode GetUp::update(const BodySense& s, float dt, BodyGoal& goal) {
     // could not have given it.
     const float jolt = m_off > dt * 1.5f ? length(s.comVel - m_com) : 0.0f;
     m_com = s.comVel;
-    if (m_knock > 0.70f || jolt > 2.4f) { m_knock = 0.0f; return BodyMode::Fall; }
+    if (m_knock > 0.70f || (jolt > 2.4f && !m_drawn)) { m_knock = 0.0f; return BodyMode::Fall; }
     m_knock *= std::exp(-7.0f * dt);
 
     // Not where it ought to be: the floor went, a car stands there.
