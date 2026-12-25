@@ -23,7 +23,7 @@ struct VSOut
     float4 mat   : TEXCOORD3;
     float2 uv    : TEXCOORD4;
     float4 tan   : TEXCOORD5;
-    float3 rest  : TEXCOORD6;
+    float4 rest  : TEXCOORD6;   // xyz bind pose, w share of the arm bones
 };
 
 // Iris photograph. Bound only when assets/character/eye/iris.png loaded.
@@ -59,7 +59,8 @@ VSOut VSMain(VSIn i)
     m += gBones[i.bones.w] * i.weight.w;
     float3 t = normalize(mul(float4(bindTan, 0.0), m).xyz);
 
-    o.rest = i.pos;
+    float4 b = (float4)i.bones;
+    o.rest = float4(i.pos, dot(i.weight, step(9,b)*step(b,12) + step(14,b)*step(b,17) + step(32,b)));
     o.wpos = p;
     o.nrm  = n;
     o.col  = i.col;
@@ -309,7 +310,7 @@ float4 PSMain(VSOut i) : SV_Target
     if (raw == SLICE_LASHUP || raw == SLICE_LASHLO) slice = SLICE_HAIR;
     bool eye = (raw == SLICE_SCLERA || raw == SLICE_IRIS || raw == SLICE_UNIQUE_EYE);
     bool portrait = faceIsHead(raw), live = faceIsLive(raw), ball = faceIsBall(raw);
-    float3 headPoint = portraitLocal(i.rest,raw);
+    float3 headPoint = portraitLocal(i.rest.xyz,raw);
     bool unique = (portrait || raw==106 || raw == SLICE_UNIQUE || raw == SLICE_UNIQUE_SKIN || raw == SLICE_UNIQUE_EYE || raw == SLICE_UNIQUE_CLOTH) && !ball;
     bool nail = (raw == SLICE_NAIL || (raw >= 50 && raw <= 54));
     if (raw >= 40 && raw <= 44) slice = 0;
@@ -354,7 +355,7 @@ float4 PSMain(VSOut i) : SV_Target
     }
     else if (ball)
     {
-        EyeSurface e = eyeball(i.rest,raw,normalize(gCamPos.xyz-i.wpos));
+        EyeSurface e = eyeball(i.rest.xyz,raw,normalize(gCamPos.xyz-i.wpos));
         baseColor = e.base; N = e.N; roughness = e.rough; metallic = 0; ao = e.ao;
     }
     else if (!eye && !nail)
@@ -460,7 +461,9 @@ float4 PSMain(VSOut i) : SV_Target
         baseColor *= lerp(.50,1.06,ao);                // the lower layers are shaded from lamps as well as from the sky
         shadeRough = .88;
     }
-    if (skin) gFlesh = normalize(i.nrm);
+    if (skin && raw != SLICE_GUM && raw != SLICE_LOWERGUM && !(live && i.col.z > .8 && headPoint.y < -25))
+        livingSkin(i.rest.xyz, i.rest.w, portrait, headPoint, i.wpos, N, baseColor, shadeRough);
+    if (skin) gFleshN = normalize(i.nrm);
     float3 c = shadeSurface(N, i.wpos, baseColor, shadeRough, metallic, ao, i.clip.xy, sss);
 
     float3 V = normalize(gCamPos.xyz - i.wpos);

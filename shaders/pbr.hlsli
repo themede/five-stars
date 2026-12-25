@@ -837,7 +837,7 @@ float3 applySliceSurface(float3 N, float3 T, float handedness, float2 uv, int sl
 // a specular power and an amount; this one takes the material, and the ambient
 // it adds is the actual sky rather than a hemisphere guess.
 // Set before shadeSurface() by whoever draws skin: the normal without pores. Zero: the shading normal serves.
-static float3 gFlesh = 0;
+static float3 gFleshN = 0;
 
 float3 shadeSurface(float3 N, float3 worldPos, float3 baseColor,
                     float roughness, float metallic, float ao, float2 pixel,
@@ -853,9 +853,9 @@ float3 shadeSurface(float3 N, float3 worldPos, float3 baseColor,
     s.sss = saturate(sss);
     s.soft = saturate(sss - 1.0);
     if (s.sss > 0.0) {
-        if (dot(gFlesh, gFlesh) > .5) {
-            s.Ns = gFlesh;
-            s.curvature = length(fwidth(gFlesh)) / max(length(fwidth(worldPos)), 1e-5);
+        if (dot(gFleshN, gFleshN) > .5) {
+            s.Ns = gFleshN;
+            s.curvature = length(fwidth(gFleshN)) / max(length(fwidth(worldPos)), 1e-5);
         }
         // Light bounces about in a fold of pale flesh: the fold is not as dark as its opening says.
         float a = s.ao, rho = saturate(dot(baseColor, float3(.2126,.7152,.0722)));
