@@ -1,5 +1,6 @@
 #include "Chassis.h"
 #include "VehicleDef.h"
+#include "TyreWater.h"
 #include <cmath>
 
 namespace pm {
@@ -564,6 +565,10 @@ void Vehicle::setWater(float surfaceY, float density, const Vec3& current) {
     m_waterCur = current;
 }
 
+float Vehicle::aquaplaneSpeed(int i, float mm) const {
+    return tyrewater::floatSpeed(mm, tyrewater::pressure(m_axle[i / 2].nominal, m_wheels[i].inflation));
+}
+
 float Vehicle::sealedVolume() const {
     if (spec.displacement > 0.10f) return spec.displacement;
     // Dry, this much air keeps the car up at ~45% immersion in seawater.
@@ -1048,6 +1053,7 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
             w.fx = w.fy = 0.0f;
             w.slipRatio = 0.0f;
             w.skid = 0.0f;
+            w.afloat = w.waterDrag = 0.0f;
             roadTorque[i] = -bt * clampf(w.omega * 2.0f, -1.0f, 1.0f);
             continue;
         }
@@ -1060,6 +1066,21 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         const Vec3 pv = pointVel(w.contactPoint);
         const float vLong = dot(pv, wf);
         const float vLat = dot(pv, wr);
+
+        // A puddle under this one wheel. The sea, where it is a ford, has its
+        // own term above and is not taken twice.
+        w.afloat = w.waterDrag = 0.0f;
+        Vec3 waterF;
+        if (m_wheelWater[i] > 0.0f && !w.lost && m_waterY <= w.contactPoint.y + 0.02f) {
+            const Vec3 flat = projectOnPlane(pv, n);
+            const float over = length(flat);
+            const TyreWater tw = tyrewater::at(m_wheelWater[i], over, tyre.width, tyrewater::pressure(ax.nominal, infl));
+            flatGrip *= tw.grip;
+            w.afloat = 1.0f - tw.contact;
+            // Never more than would stop this corner.
+            w.waterDrag = std::min(tw.drag, ax.mass * over / dt);
+            if (over > 0.01f) waterF = flat * (-w.waterDrag / over);
+        }
 
         // Slip ratio against a floor speed, so a standing wheel does not divide
         // by nothing and report infinite slip.
@@ -1144,7 +1165,8 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
 
         w.fx = fx;
         w.fy = fy;
-        const Vec3 f = wf * fx + wr * fy;
+        Vec3 f = wf * fx + wr * fy;
+        if (w.waterDrag > 0.0f) f += waterF;
         F += f;
         T += cross(w.contactPoint - m_pos, f);
         m_forces.tyre[i] = f;
@@ -1165,6 +1187,10 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         const float roll = -tyre.rollResist * flatRoll * m_wheelRoll[i] * w.load * r *
                            clampf(w.omega * 2.0f, -1.0f, 1.0f);
         roadTorque[i] = stands ? 0.0f : -fx * r + roll - bt * clampf(w.omega * 2.0f, -1.0f, 1.0f);
+        // The wedge lifts ahead of the axle, and so turns a floating wheel back:
+        // it slows down while the car does not.
+        if (w.afloat > 0.0f && !stands)
+            roadTorque[i] -= 0.05f * w.afloat * w.load * r * clampf(w.omega * 2.0f, -1.0f, 1.0f);
 
         w.skid = saturate(std::sqrt(sq(w.slipRatio / 0.28f) + sq(w.slipAngle / 0.22f)) - 1.0f);
     }

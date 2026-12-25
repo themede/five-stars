@@ -146,6 +146,7 @@ public:
     float glow(int slot) const { return m_place[(size_t)slot].glow; }
     bool visible(int i) const { return !m_place[(size_t)m_pieces[(size_t)i].slot].hidden; }
     const std::vector<SimpleVertex>& verts(int i) const;                // now, or as built
+    const GpuMesh& gpu(int i) const { return m_gpu[(size_t)i]; }         // as last uploaded
     Mat4 matrix(int i) const;                                           // of those vertices, to car space
     // The part whose nodes carry this slot, itself if it has some; -1: nothing does.
     int  carrier(int slot) const { return m_place[(size_t)slot].carrier; }
