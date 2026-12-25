@@ -3,6 +3,7 @@
 #include "CarBody.h"
 #include "CarAsset.h"
 #include "../world/Water.h"
+#include "../world/StreetWater.h"
 #include "../render/MeshBuilder.h"
 #include "../weapon/Ballistics.h"
 #include <cmath>
@@ -34,6 +35,8 @@ bool CarPlay::init(Renderer& gfx, CarKind kind, const Vec3& groundPos, float yaw
 
 void CarPlay::buildMeshes(Renderer& gfx) {
     releaseMeshes();
+    m_screen = Windscreen();
+    if (m_crash) fitScreen();
     rebuildCockpit();
 
     Vec3 wheelLocal[WheelCount];
@@ -103,6 +106,7 @@ void CarPlay::buildMeshes(Renderer& gfx) {
             m_paneMesh[i].create(gfx,model.glass[i],m_dmg.paneGeom(i).center);
             if (!model.clear[i].idx.empty())
                 m_clearMesh[i] = gfx.createSimpleMesh(model.clear[i].verts,model.clear[i].idx);
+            if (i == GlassWindscreen) m_screen.fit(model.clear[i].verts, model.clear[i].idx);
         }
         for (int i = 0; i < LampCount; ++i) {
             m_lampMesh[i].create(gfx,model.lamp[i],m_dmg.lampGeom(i).pos);
@@ -294,6 +298,9 @@ void CarPlay::update(float dt, const CarInput& in, float grip, const Vec3& wind)
         }
     }
 
+    if (m_street) m_wheelWater.feel(m_car, *m_street, dt);
+    else          m_wheelWater.clear(m_car);
+
     CarInput use = in;
     // Asked to stop to let the driver out.
     if (m_wantOut && m_driving && std::fabs(m_car.speedKmh()) < 2.5f) beginOut();
@@ -324,6 +331,8 @@ void CarPlay::update(float dt, const CarInput& in, float grip, const Vec3& wind)
     if (m_crash) m_crash->update(dt, use);
     else m_car.update(dt, use);
     m_loc.evaluate(m_car);
+    const float litres = m_street ? m_wheelWater.push(m_car, *m_street, m_streetWho) : 0.0f;
+    m_wet.update(dt, std::fabs(m_car.speed()), litres, m_rain, m_driving);
 
     if (m_water && m_car.waterFraction() > 0.03f) {
         const Vec3 p = m_car.position();
@@ -692,7 +701,10 @@ void CarPlay::updateEffects(float dt) {
     for (int i = 0; i < WheelCount; ++i) {
         const WheelState& w = m_car.wheel(i);
         const Vec3 p = w.contactPoint + Vec3(0.0f, 0.012f, 0.0f);
-        if (!w.contact || w.skid < 0.30f) { m_marking[i] = false; m_smokeTimer[i] = 0.0f; continue; }
+        // Water keeps the tread cool: a wet slide leaves a faint line and no
+        // smoke, one through a puddle leaves nothing.
+        const float wet = std::max(m_wetRoad, saturate(m_car.wheelWater(i) / 1.5f));
+        if (!w.contact || w.skid < 0.30f || m_car.wheelWater(i) > 1.0f) { m_marking[i] = false; m_smokeTimer[i] = 0.0f; continue; }
 
         // ---- marks ----
         if (!m_marking[i]) {
@@ -704,14 +716,14 @@ void CarPlay::updateEffects(float dt) {
             m.a = m_lastMark[i];
             m.b = p;
             m.life = 1.0f;
-            m.strength = saturate(w.skid);
+            m.strength = saturate(w.skid) * (1.0f - 0.75f * wet);
             m_lastMark[i] = p;
         }
 
         // ---- smoke ----
         // Rate follows how hard the tyre is being abused, so a gentle slide
         // wisps and a burnout boils.
-        if (w.skid < 0.55f || m_smoke.size() > 220) continue;
+        if (w.skid < 0.55f || m_smoke.size() > 220 || wet > 0.45f) continue;
         m_smokeTimer[i] += dt * (w.skid - 0.4f) * 34.0f;
         while (m_smokeTimer[i] >= 1.0f) {
             m_smokeTimer[i] -= 1.0f;
@@ -1264,6 +1276,60 @@ void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
     }
 
     drawCabin(gfx, shadowPass, body);
+}
+
+// The crash engine's car brings its own windscreen, as built.
+void CarPlay::fitScreen() {
+    m_screen = Windscreen();
+    const VehicleShell& s = m_crash->shell();
+    for (int i = 0, slot = s.slot("windscreen"); i < s.pieceCount(); ++i) {
+        const ShellPiece& p = s.piece(i);
+        if (p.slot == slot && p.look == ShellLook::Glass && !p.crack) { m_screen.fit(p.mesh.verts, p.mesh.idx); if (m_screen.ok) return; }
+    }
+}
+
+void CarPlay::queueRain(CarRain& layer, const Vec3& eye, const Renderer& gfx) const {
+    CarRain::Car c;
+    c.toWorld = m_car.bodyMatrix();
+    c.ground = -m_car.spec.cgHeight;
+    c.water = m_wet;
+    if (m_crash) {
+        const VehicleShell& s = m_crash->shell();
+        const int slot = s.slot("windscreen");
+        bool there = false;
+        for (int i = 0; i < s.pieceCount(); ++i) there |= s.piece(i).slot == slot && s.visible(i) && s.piece(i).look == ShellLook::Glass;
+        if (m_screen.ok && there) c.screen = &m_screen;
+        if (!layer.begin(c, eye, gfx)) return;
+        for (int i = 0; i < s.pieceCount(); ++i) {
+            const ShellPiece& p = s.piece(i);
+            if (!s.visible(i) || p.crack || p.over >= 0) continue;
+            if (p.look == ShellLook::Paint || p.look == ShellLook::Glass) layer.add(s.gpu(i), p.look == ShellLook::Glass, s.matrix(i));
+        }
+        return;
+    }
+    if (!m_useAsset && m_screen.ok && !m_dmg.glass(GlassWindscreen).shattered) c.screen = &m_screen;
+    if (!layer.begin(c, eye, gfx)) return;
+    if (m_useAsset) { layer.add(m_assetBody.gpu(), false); return; }
+    // What hangs open is taken from the car to where it hangs, then back.
+    const Quat q = m_car.rotation();
+    const Mat4 toCar = matTranslate(m_car.position() * -1.0f) * matFromQuatPos(conjugate(q), Vec3());
+    layer.add(m_shell.gpu(), false);
+    for (int i = 0; i < PanelCount; ++i) {
+        const PanelState st = m_dmg.panel(i).state;
+        if (st == PanelState::Detached || !m_panelMesh[i].valid()) continue;
+        int joint = i;
+        if (st == PanelState::Attached && (i == PanelMirrorL || i == PanelMirrorR)) {
+            const int door = i == PanelMirrorL ? PanelDoorL : PanelDoorR;
+            if (m_dmg.panel(door).state != PanelState::Detached) joint = door;
+        }
+        layer.add(m_panelMesh[i].gpu(), false, panelMatrix(joint) * toCar);
+    }
+    for (int i = 0; i < GlassCount; ++i) {
+        const bool side = i == GlassSideL || i == GlassSideR;
+        const int door = i == GlassSideL ? PanelDoorL : PanelDoorR;
+        if (m_dmg.glass(i).shattered || (side && m_dmg.panel(door).state == PanelState::Detached)) continue;
+        layer.add(m_clearMesh[i], true, side ? panelMatrix(door) * toCar : Mat4::identity());
+    }
 }
 
 void CarPlay::drawCabin(Renderer& gfx, bool shadowPass, const Mat4& body) const {
