@@ -54,6 +54,8 @@ inline float tapeLength(std::vector<std::pair<float,float>> q) {
     std::sort(q.begin(), q.end()); std::vector<std::pair<float,float>> h; auto run = [&] { const size_t base = h.size(); for (auto& p : q) { while (h.size() >= base+2 && (h.back().first-h[h.size()-2].first)*(p.second-h[h.size()-2].second) - (h.back().second-h[h.size()-2].second)*(p.first-h[h.size()-2].first) <= 0) h.pop_back(); h.push_back(p); } h.pop_back(); };
     run(); std::reverse(q.begin(), q.end()); run(); float s = 0; for (size_t i = 0; i < h.size(); ++i) { const auto& a = h[i], & b = h[(i+1)%h.size()]; s += std::sqrt(sq(a.first-b.first) + sq(a.second-b.second)); } return s;
 }
+// Close to the armpit the inner side of a stout arm runs into the trunk: there the tape is held no farther out than a fifth over the free side.
+inline void offTheArmpit(std::vector<std::pair<float,float>>& q, float x) { float r = 0; int n = 0; for (auto& p : q) if (p.first > x) { r += std::sqrt(sq(p.first-x)+sq(p.second)); ++n; } r *= 1.2f/std::max(1,n); for (auto& p : q) if (p.first < x) { const float l = std::sqrt(sq(p.first-x)+sq(p.second)); if (l > r) { p.first = x+(p.first-x)*r/l; p.second *= r/l; } } }
 inline float bell(float x) { return std::exp(-x*x); }
 inline float knots(const std::vector<std::pair<float,float>>& k, float y) {      // (y rising, value), smooth between
     if (y <= k.front().first) return k.front().second; for (size_t i = 1; i < k.size(); ++i) if (y <= k[i].first) return lerpf(k[i-1].second, k[i].second, smoothstep01((y-k[i-1].first)/(k[i].first-k[i-1].first))); return k.back().second;
@@ -217,7 +219,7 @@ private:
             for (r -= .004f; r > .008f; r -= .004f) { const float d = f(put_(c + Vec3(x,0,z)*r)); if (d < 0) { r += .004f*(-d)/(was-d); break; } was = d; }
             q.push_back({x*r, z*r}); if (trunk) q.push_back({-x*r, z*r});
         }
-        return tapeLength(q);
+        if (t.limb == kArmTape && t.y > 1.2f) offTheArmpit(q, 0); return tapeLength(q);
     }
     void shape() {
         const float F = b.who.fat, M = b.who.muscle, keep = clampf((.46f - .9f*F)*(.55f+.75f*M), .0f, .8f)*(b.who.female ? .6f : 1.f); auto kept = [this,keep](const Vec3& p) { return keep*smoothstep01((loose(p)-.10f)/.35f); };
@@ -231,6 +233,7 @@ private:
                                  std::thread([&] { closeUp(foot, [this,o](const Vec3& q) { return hollow(o.legOut(q)); }, [kept,o](const Vec3& q) { return kept(o.legOut(q)); }, 8); }) }; closeUp(body, c, kept, 1, 3); for (auto& s : side) s.join(); }
         const double t1 = forge::now(); const Grid bodyIn = body, footIn = foot;
         for (int i = 0; i < kTapeCount; ++i) bare[i] = measure(kTapes[i], [&](const Vec3& p) { return bodyIn.at(p); });
+        for (int i = 0; i < kTapeCount; ++i) layer[i] = clampf(roomFor(i)*1.15f - .001f, 0, .16f);       // a good first guess saves turns
         auto front = [&](float x, float y) { for (float z = .29f; z > 0; z -= .002f) if (body.at(Vec3(x,y,z)) < 0) return Vec3(x,y,z); return Vec3(x,y,.1f); };
         navel = Vec3(0, b.at("l4").y+.012f, .1f);
         const int turns = 6;

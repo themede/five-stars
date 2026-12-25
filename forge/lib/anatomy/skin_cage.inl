@@ -8,8 +8,8 @@
 // what grows there: arm, thumb, eye, mouth, ear, navel. So loops lie round every
 // joint and opening by construction.
 enum Fit : uint8_t { kRay, kRayMeat, kNear, kFixed };    // first or last crossing along a ray; the same without lips and ears; nearest; as given
-enum { cFront = 0, cBack, cArm, cArmL, cHandBack, cHandBackL, cPalm, cPalmL, cLeg, cLegL, cFoot, cFootL, cSole, cSoleL, cHead, cCrown, cEar, cEarL, cEye, cEyeL, cMouth, cNostril, cNostrilL, kCharts };
-constexpr bool headChart(int c) { return c >= cHead; }
+enum { cFront = 0, cBack, cArm, cArmL, cHandBack, cHandBackL, cPalm, cPalmL, cLeg, cLegL, cFoot, cFootL, cSole, cSoleL, cHead, cCrown, cEar, cEarL, cEye, cEyeL, cMouth, cNostril, cNostrilL, cFinger, cToe = cFinger+10, kCharts = cToe+10 };      // a digit: the right hand's five, then the left's
+constexpr bool headChart(int c) { return c >= cHead && c < cFinger; }
 constexpr int kBonesHere = 26 + 30;                      // the rig's, then the fingers: left 15, right 15
 constexpr int fingerHere(int side, int f, int j) { return 26 + side*15 + f*3 + j; }
 typedef std::array<float,kBonesHere> Shares;
@@ -26,7 +26,7 @@ struct Drawer {
     explicit Drawer(const Flesh& f) : s(f), b(f.b), g(f.b.rig) {}
     static float ease(float a, float z, float x) { return smoothstep01((x-a)/(z-a)); }
 
-    int put(Vec3 p, Vec3 o, Fit fit, bool last, const Shares& w, float loose = 0) { if (!side) { p.x = -p.x; o.x = -o.x; } CageVert q; q.p = p; q.o = o; q.fit = fit; q.last = last; q.w = w; q.loose = loose; q.digit = now; float t = 0; for (float x : q.w) t += x; for (float& x : q.w) x /= std::max(1e-6f, t); c.v.push_back(q); return (int)c.v.size()-1; }
+    int put(Vec3 p, Vec3 o, Fit fit, bool last, const Shares& w, float loose = 0) { if (!side) { p.x = -p.x; o.x = -o.x; } CageVert q; q.p = p; q.o = o; q.fit = fit; q.last = last; q.w = w; q.loose = loose; q.digit = now; float t = 0; for (float& x : q.w) { x = std::max(0.f, x); t += x; } for (float& x : q.w) x /= std::max(1e-6f, t); c.v.push_back(q); return (int)c.v.size()-1; }
     void quad(int a, int b_, int d, int e, int chart) { if (!side) std::swap(b_, e); c.f.push_back({a,b_,d,e}); c.chart.push_back((uint8_t)chart); }
     int chartHere(int base) const { return side ? base : base+1; }
     // Quads between a ring and the next one outwards along the limb.
@@ -54,8 +54,8 @@ struct Drawer {
         const float s0 = ease(.985f,.855f, y + (p.z < 0 ? .020f : 0))*lerpf(.45f,1.f,ease(.0f,.05f,ax)), r = ease(-.03f,.03f,p.x);
         for (float& x : w) x *= 1-s0; w[g.thigh[1]] += s0*r; w[g.thigh[0]] += s0*(1-r); return w;
     }
-    Shares armShares(float t, float near_ = 1) const {                 // t: metres below the shoulder joint; near_: the share right at it
-        Shares w{}; const float u = lerpf(near_, 1.f, ease(.02f,.115f,t)), e = ease(.243f,.317f,t), h = ease(.508f,.550f,t);
+    Shares armShares(float t, float near_ = 1, float back = 0) const {                 // t: metres below the shoulder joint; near_: the share right at it; back: metres behind the bone, where the point of the elbow goes with the forearm
+        Shares w{}; const float u = lerpf(near_, 1.f, ease(.02f,.115f,t)), e = ease(.252f,.308f,t + .45f*back), h = ease(.508f,.550f,t);
         w[g.clav[side]] = 1-u; w[g.upperarm[side]] = u*(1-e); w[g.lowerarm[side]] = u*e*(1-h); w[g.hand[side]] = u*e*h; return w;
     }
     Shares legShares(const Vec3& q) const {                       // q in the leg's bind frame
@@ -167,6 +167,7 @@ struct Drawer {
     // Splits a ring into digits, two columns each: T along the back of the hand,
     // B along the palm (T and B share their ends), W one vertex in each web.
     struct Digit { Ring ring; std::vector<float> angle; int m, n; };      // the ring starts at the corner its cap wants; angle: 0 the first side, 90 the back
+    static int palmSide(const std::vector<float>& a) { int m = 0; for (size_t i = 0; i < a.size(); ++i) if (std::fabs(a[i]-270) < std::fabs(a[m]-270)) m = (int)i; return m; }      // where the seam runs
     static std::vector<Digit> digits(const Ring& T, const Ring& B, const Ring& W) {
         std::vector<Digit> o; const int k = (int)W.size()+1; for (int d = 0; d < k; ++d) { const int a = 2*d;
             if (d == 0) o.push_back({{B[1],T[0],T[1],T[2],W[0],B[2]},{290,0,70,130,180,230},2,1});
@@ -193,8 +194,8 @@ struct Drawer {
                 Vec3 side0 = first - ax*dot(first,ax); side0 = normalize(side0); Vec3 dorsal = cross(side0, ax); if (dot(dorsal, h.pulp[f]) > 0 && f) dorsal = dorsal*-1.f; if (!f && dorsal.x < 0) dorsal = dorsal*-1.f;
                 const float R = lerpf(rad[f][a],rad[f][a+1],u-a)*gi*(tip ? .55f : 1); Shares w{}; const float j1 = ease(.80f,1.20f,u), j2 = ease(1.80f,2.20f,u); w[fingerHere(side,f,0)] = 1-j1; w[fingerHere(side,f,1)] = j1*(1-j2); w[fingerHere(side,f,2)] = j1*j2;
                 Ring n; for (size_t k = 0; k < q.ring.size(); ++k) { const float an = q.angle[k]*kPi/180; const Vec3 d = side0*std::cos(an) + dorsal*std::sin(an); n.push_back(put(o.armOut(C+d*R), o.armOut(tip ? C-ax*.005f : C), kRay, false, w)); }
-                tube(was, n, [&](int k) { const float an = q.angle[k], bn = q.angle[(k+1)%q.ring.size()]; const float mid = std::fabs(an-bn) > 180 ? (an < 90 || bn < 90 ? (an > 180 || bn > 180 ? 355.f : 5.f) : 0) : .5f*(an+bn); return mid < 180 ? chartHere(cHandBack) : chartHere(cPalm); }); was = n; }
-            const Vec3 T = J+h.joint[f][3], ax = normalize(T-(J+h.joint[f][2])); Shares w = one(fingerHere(side,f,2)); cap(was, q.m, q.n, chartHere(cPalm), [&](float,float) { return put(o.armOut(T), o.armOut(T-ax*.008f), kRay, false, w); }); now = 0; };
+                tube(was, n, cFinger + (side ? 0 : 5) + f); const int cut_ = palmSide(q.angle); c.seam.push_back({was[cut_], n[cut_]}); was = n; }
+            const Vec3 T = J+h.joint[f][3], ax = normalize(T-(J+h.joint[f][2])); Shares w = one(fingerHere(side,f,2)); cap(was, q.m, q.n, cFinger + (side ? 0 : 5) + f, [&](float,float) { return put(o.armOut(T), o.armOut(T-ax*.008f), kRay, false, w); }); now = 0; };
         // thumb: the block on the front edge of the palm
         const Ring L = { rows[0][15], rows[0][0], rows[0][1], rows[1][1], rows[2][1], rows[2][0], rows[2][15], rows[1][15] };
         digit(0, {L,{-45,0,45,90,135,180,225,270},2,2}, {.98f,1.22f,1.55f,1.84f,2.0f,2.16f,2.46f,2.72f,2.89f}, Vec3(-.15f,.1f,1), 0);
@@ -206,7 +207,7 @@ struct Drawer {
         const Ring L = block(13,17,6,10); Ring was(16); for (int k = 0; k < 16; ++k) was[k] = L[(k+14)%16]; const Vec3 S = b.at("j_shoulder"); const Open& o = s.open; const int C = chartHere(cArm);
         const float st[][2] = {{.066f,.000f},{.084f,.040f},{.104f,.080f},{.128f,.117f},{.156f,.152f},{.186f,.186f},{.216f,.216f},{.243f,.243f},{.263f,.263f},{.280f,.280f},{.297f,.297f},{.318f,.318f},{.345f,.345f},{.380f,.380f},{.415f,.415f},{.450f,.450f},{.484f,.484f},{.510f,.510f},{.529f,.529f},{.545f,.545f}};
         c.seam.push_back({was[12], -1}); int over = was[12]; c.seam.pop_back();
-        for (size_t i = 0; i < sizeof st/sizeof st[0]; ++i) { Ring q; for (int k = 0; k < 16; ++k) { const float a = 2*kPi*k/16, t = lerpf(st[i][0],st[i][1],.5f+.5f*std::sin(a)), r = i > 16 ? .028f : .048f; const Vec3 ax(S.x, S.y-t, i > 16 ? .002f : 0); q.push_back(put(o.armOut(ax+Vec3(std::sin(a)*r,0,std::cos(a)*r)), o.armOut(ax + Vec3(0, i < 3 ? .012f : 0, 0)), kRay, false, armShares(t, i < 5 ? o.armShare(o.armOut(ax+Vec3(std::sin(a)*r,0,std::cos(a)*r))) : 1), i < 3 ? .5f : 0)); }
+        for (size_t i = 0; i < sizeof st/sizeof st[0]; ++i) { Ring q; for (int k = 0; k < 16; ++k) { const float a = 2*kPi*k/16, t = lerpf(st[i][0],st[i][1],.5f+.5f*std::sin(a)), r = i > 16 ? .028f : .048f; const Vec3 ax(S.x, S.y-t, i > 16 ? .002f : 0); q.push_back(put(o.armOut(ax+Vec3(std::sin(a)*r,0,std::cos(a)*r)), o.armOut(ax + Vec3(0, i < 3 ? .012f : 0, 0)), kRay, false, armShares(t, i < 5 ? o.armShare(o.armOut(ax+Vec3(std::sin(a)*r,0,std::cos(a)*r))) : 1, std::max(0.f,-std::cos(a)*r)), i < 3 ? .5f : 0)); }
             tube(was,q,C); c.seam.push_back({over,q[12]}); over = q[12]; was = q; if (side && (i == 6 || i == 13)) c.armRing.insert(c.armRing.end(), q.begin(), q.end()); }
         hand(was);
     }
@@ -232,8 +233,8 @@ struct Drawer {
         const auto D = digits(T,B,W);
         for (int t = 0; t < 5; ++t) { const Toe& q = toes[t]; Ring ring = D[t].ring; const Vec3 ax = normalize(q.e-q.a); Shares sh = one(g.toe[side]); now = 6+t;
             for (float u : {.30f,.55f,.80f,.95f}) { const float y = u < .9f ? 1.f : .62f; Ring n; const Vec3 C0 = lerp(q.a,q.e,u); for (float an : D[t].angle) { const float r = an*kPi/180; const Vec3 d(-std::cos(r),std::sin(r),0); n.push_back(put(o.legOut(C0+d*(q.r*y)), o.legOut(u > .9f ? C0-ax*.004f : C0), kRay, false, sh)); }
-                tube(ring, n, [&](int k) { const float an = D[t].angle[k], bn = D[t].angle[(k+1)%D[t].angle.size()], mid = std::fabs(an-bn) > 180 ? 355.f : .5f*(an+bn); return mid < 180 ? chartHere(cFoot) : chartHere(cSole); }); ring = n; }
-            cap(ring, D[t].m, D[t].n, chartHere(cSole), [&](float,float) { return put(o.legOut(q.e+ax*.002f), o.legOut(q.e-ax*.008f), kRay, false, sh); }); now = 0; }
+                const int cut_ = palmSide(D[t].angle); tube(ring, n, cToe + (side ? 0 : 5) + t); c.seam.push_back({ring[cut_], n[cut_]}); ring = n; }
+            cap(ring, D[t].m, D[t].n, cToe + (side ? 0 : 5) + t, [&](float,float) { return put(o.legOut(q.e+ax*.002f), o.legOut(q.e-ax*.008f), kRay, false, sh); }); now = 0; }
     }
     Cage draw() {
         trunk(); head();
@@ -243,6 +244,7 @@ struct Drawer {
         crown(); mouth(); inset(block(4,6,-1,1), s.navel, {.0105f,.0055f});
         Ring crotch; for (float z : {.034f,.000f,-.036f}) { const Vec3 p(0,.864f,z); crotch.push_back(put(p, Vec3(0,.945f,z*.7f), kRay, false, trunkShares(p), .5f)); }
         for (side = 1; side >= 0; --side) { inset(block(10,12,2,4), s.bust, {.0150f,.0070f,.0036f}); arm(); leg(crotch); eye(); nostril(); ear(); }
-        side = 1; return c;
+        side = 1; std::vector<int> id(c.v.size(), -1); std::vector<CageVert> v; for (auto& q : c.f) for (int& k : q) { if (id[k] < 0) { id[k] = (int)v.size(); v.push_back(c.v[k]); } k = id[k]; }      // corners inside the blocks taken out are nobody's
+        for (auto* l : {&c.seam,&c.crease}) for (auto& e : *l) { e.first = id[e.first]; e.second = id[e.second]; } for (auto* l : {&c.armRing,&c.legRing}) for (int& k : *l) k = id[k]; c.v.swap(v); return c;
     }
 };

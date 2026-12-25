@@ -49,25 +49,35 @@ inline std::vector<Vec3> normalsOf(const std::vector<Vec3>& p, const std::vector
 
 // Triangles that look against their own corners are smoothed out in space until
 // none is left: a last resort in folds no ray can see into. Returns how many remain.
-inline std::array<int,6> split(const std::vector<Vec3>& p, const Face4& q) { return lengthSq(p[q[0]]-p[q[2]]) <= lengthSq(p[q[1]]-p[q[3]]) ? std::array<int,6>{q[0],q[1],q[2],q[0],q[2],q[3]} : std::array<int,6>{q[0],q[1],q[3],q[1],q[2],q[3]}; }
-inline int untangle(std::vector<Vec3>& p, const std::vector<Face4>& f, const std::vector<uint8_t>& fixed, int times, float margin = .12f) {
-    std::vector<std::vector<int>> nb(p.size()); for (auto& q : f) for (int k = 0; k < 4; ++k) nb[q[k]].push_back(q[(k+1)%4]); int bad = 0;
-    for (int t = 0; t <= times; ++t) { const auto n = normalsOf(p, f); std::vector<uint8_t> hit(p.size(), 0); bad = 0;
-        for (auto& q : f) { const auto x = split(p,q); for (int k = 0; k < 6; k += 3) { const Vec3 c = cross(p[x[k+1]]-p[x[k]], p[x[k+2]]-p[x[k]]), m = n[x[k]]+n[x[k+1]]+n[x[k+2]]; if (dot(c,m) < margin*length(c)*length(m)) { ++bad; for (int j : q) hit[j] = 1; } } }
-        if (!bad || t == times) break; for (int grow = std::min(6, t/12); grow > 0; --grow) { auto h = hit; for (size_t i = 0; i < p.size(); ++i) if (hit[i]) for (int x : nb[i]) h[x] = 1; hit.swap(h); }
-        for (int k = 0; k < 2; ++k) { auto o = p; for (size_t i = 0; i < p.size(); ++i) if (hit[i] && !fixed[i] && !nb[i].empty()) { Vec3 c(0,0,0); for (int x : nb[i]) c = c+p[x]; o[i] = lerp(p[i], c*(1.f/nb[i].size()), .5f); o[i].x = ownSide(p[i].x, o[i].x); } p.swap(o); } }
+inline std::array<int,6> split(const Face4& q) { return {q[0],q[1],q[2],q[0],q[2],q[3]}; }      // always from corner 0, so the triangles too are the same for everyone
+struct Around { std::vector<std::vector<int>> next, face; explicit Around(const std::vector<Face4>& f, size_t n) : next(n), face(n) { for (size_t i = 0; i < f.size(); ++i) for (int k = 0; k < 4; ++k) { next[f[i][k]].push_back(f[i][(k+1)%4]); face[f[i][k]].push_back((int)i); } } };
+inline int untangle(std::vector<Vec3>& p, const std::vector<Face4>& f, const Around& at, const std::vector<uint8_t>* fixed, int times, float margin = .12f) {
+    auto n = normalsOf(p, f); std::vector<int> look(f.size()); for (size_t i = 0; i < look.size(); ++i) look[i] = (int)i;       // after the first pass only what lies near a fault is looked at
+    std::vector<int> hit, more; std::vector<uint8_t> on(p.size(), 0), onF(f.size(), 0); int bad = 0;
+    for (int t = 0; t <= times; ++t) { hit.clear(); bad = 0; auto take = [&](int j) { if (!on[j]) { on[j] = 1; hit.push_back(j); } };
+        for (int i : look) { const auto& q = f[i]; const auto x = split(q); for (int k = 0; k < 6; k += 3) { const Vec3 c = cross(p[x[k+1]]-p[x[k]], p[x[k+2]]-p[x[k]]), m = n[x[k]]+n[x[k+1]]+n[x[k+2]]; if (dot(c,m) < margin*length(c)*length(m)) { ++bad; for (int j : q) take(j); } } }
+        if (!bad || t == times) break; for (int grow = std::min(6, t/12); grow > 0; --grow) for (size_t e = hit.size(), i = 0; i < e; ++i) for (int x : at.next[hit[i]]) take(x);
+        for (int k = 0; k < 2; ++k) { std::vector<Vec3> o(hit.size()); for (size_t i = 0; i < hit.size(); ++i) { const int v = hit[i]; o[i] = p[v]; if (fixed && (*fixed)[v]) continue; Vec3 c(0,0,0); for (int x : at.next[v]) c = c+p[x]; o[i] = lerp(p[v], c*(1.f/at.next[v].size()), .5f); o[i].x = ownSide(p[v].x, o[i].x); } for (size_t i = 0; i < hit.size(); ++i) p[hit[i]] = o[i]; }
+        look.clear(); more = hit; for (int v : hit) for (int x : at.next[v]) if (!on[x]) { on[x] = 1; more.push_back(x); } for (int v : more) { on[v] = 0; for (int i : at.face[v]) if (!onF[i]) { onF[i] = 1; look.push_back(i); } }
+        for (int i : look) { onF[i] = 0; for (int v : f[i]) if (!on[v]) { on[v] = 1; Vec3 s(0,0,0); for (int e : at.face[v]) for (int k = 0; k < 4; ++k) if (f[e][k] == v) { const Vec3 a = p[f[e][(k+3)%4]]-p[v], b = p[f[e][(k+1)%4]]-p[v], c = cross(b,a); const float l = length(c), m = std::sqrt(lengthSq(a)*lengthSq(b)); if (l > 1e-14f) s = s + c*(std::asin(std::min(1.f,l/std::max(1e-14f,m)))/l); } n[v] = normalizeSafe(s, Vec3(0,1,0)); } }
+        for (int i : look) for (int v : f[i]) on[v] = 0; }
     return bad;
 }
+inline int untangle(std::vector<Vec3>& p, const std::vector<Face4>& f, const std::vector<uint8_t>& fixed, int times, float margin = .12f) { return untangle(p, f, Around(f, p.size()), &fixed, times, margin); }
 struct Unwrap;
+struct Placed { std::vector<Vec3> p, n, open, openN; };
 struct GameMesh {
     std::vector<Vec3> p, n, open, openN;                 // bind pose; the open pose it was made in
+    Placed coarse[2];                                    // levels 1 and 2: the same numbers, a few of the points moved so that no large triangle folds
+    const std::vector<Vec3>& bind(int l) const { return l ? coarse[l-1].p : p; } const std::vector<Vec3>& bindN(int l) const { return l ? coarse[l-1].n : n; } const std::vector<Vec3>& opened(int l) const { return l ? coarse[l-1].open : open; }
     std::vector<BW> w;                                   // bones as in `Shares`: gameBone() gives the game's number
     std::vector<Face4> f[3]; std::vector<uint8_t> chart[3]; std::vector<std::pair<int,int>> seam[3]; size_t count[3] = {0,0,0};      // [0] the full level
     std::vector<int> armRing, legRing; bool female = false; int missed = 0, tangled = 0, folded = 0; std::vector<Vec3> lost; double seconds = 0;
-    std::vector<uint32_t> tris(int level) const { std::vector<uint32_t> o; for (auto& q : f[level]) { const bool d = lengthSq(p[q[0]]-p[q[2]]) <= lengthSq(p[q[1]]-p[q[3]]); for (int k : d ? std::array<int,6>{0,1,2,0,2,3} : std::array<int,6>{0,1,3,1,2,3}) o.push_back((uint32_t)q[k]); } return o; }
+    std::vector<uint32_t> tris(int level) const { std::vector<uint32_t> o; o.reserve(f[level].size()*6); for (auto& q : f[level]) for (int k : split(q)) o.push_back((uint32_t)k); return o; }
 };
 inline int gameBone(int b, bool female) { return b < 26 ? b : pm::fingerBone(female, (b-26)/15, (b-26)%15/3, (b-26)%3); }
 // The turn a bone of the rig makes from the bind pose to the open one, about z: angle and centre.
+inline const float kShareStep = .14f;      // the most of a share that may change along one edge of level 1 in the armpit
 struct Turn { float a = 0; Vec3 o; };
 inline Turn openTurn(const Flesh& s, int bone) {
     if (bone >= 26) bone = (bone-26)/15 ? s.b.rig.hand[1] : s.b.rig.hand[0]; const HumanRig& g = s.b.rig;
@@ -82,8 +92,12 @@ inline GameMesh wear(const Flesh& s) {
     m = divide(m); relax(s, m, .30f, .3f, 4, .006f); untangle(m.p, m.f, m.fixed, 30); g.f[1] = m.f; g.chart[1] = m.chart; g.seam[1] = m.seam; g.count[1] = m.p.size();
     {   // the shares run into each other where the trunk meets the limbs
         std::vector<std::vector<int>> nb(m.p.size()); for (auto& q : m.f) for (int k = 0; k < 4; ++k) nb[q[k]].push_back(q[(k+1)%4]);
-        for (int t = 0; t < 4; ++t) { auto n = m.w; for (size_t i = 0; i < nb.size(); ++i) { const float k = .6f*saturate(m.loose[i]*3); if (k <= 0) continue; for (int b = 0; b < kBonesHere; ++b) { float a = 0; for (int x : nb[i]) a += m.w[x][b]; n[i][b] = lerpf(m.w[i][b], a/nb[i].size(), k); } } m.w.swap(n); } }
-    m = divide(m); relax(s, m, .25f, .2f, 3, .003f); g.tangled = untangle(m.p, m.f, m.fixed, 60); if (g.tangled) g.tangled = untangle(m.p, m.f, std::vector<uint8_t>(m.p.size(), 0), 120, .03f); g.f[0] = m.f; g.chart[0] = m.chart; g.seam[0] = m.seam; g.count[0] = m.p.size();
+        for (int t = 0; t < 20; ++t) { auto n = m.w; for (size_t i = 0; i < nb.size(); ++i) { const float k = .6f*saturate(m.loose[i]*3); if (k <= 0) continue; for (int b = 0; b < kBonesHere; ++b) { float a = 0; for (int x : nb[i]) a += m.w[x][b]; n[i][b] = lerpf(m.w[i][b], a/nb[i].size(), k); } } m.w.swap(n); }
+        // and round the armpit no edge may join two very different ones, or a raised arm tears it
+        std::vector<uint8_t> pit(nb.size(), 0); for (size_t i = 0; i < nb.size(); ++i) { const float x = std::fabs(m.p[i].x); pit[i] = m.p[i].y > 1.12f && m.p[i].y < 1.46f && x > .09f && x < .30f; }
+        for (int t = 0; t < 80; ++t) { auto n = m.w; bool any = false; for (size_t i = 0; i < nb.size(); ++i) { if (!pit[i]) continue; float far_ = 0; for (int x : nb[i]) { float d = 0; for (int b = 0; b < kBonesHere; ++b) d += std::fabs(m.w[x][b]-m.w[i][b]); far_ = std::max(far_, .5f*d); } if (far_ < kShareStep) continue; any = true; for (int b = 0; b < kBonesHere; ++b) { float a = 0; for (int x : nb[i]) a += m.w[x][b]; n[i][b] = lerpf(m.w[i][b], a/nb[i].size(), .6f); } } m.w.swap(n); if (!any) break; } }
+    m = divide(m); relax(s, m, .25f, .2f, 3, .003f); untangle(m.p, m.f, m.fixed, 60);
+    g.f[0] = m.f; g.chart[0] = m.chart; g.seam[0] = m.seam; g.count[0] = m.p.size();
     g.open = m.p; g.openN = normalsOf(m.p, m.f); g.p.resize(m.p.size()); g.n.resize(m.p.size()); g.w.resize(m.p.size());
     auto blend = [&](const BW& w, float& A, float& B, float& X, float& Y) { A = B = X = Y = 0; for (int k = 0; k < 4; ++k) { if (w.w[k] <= 0) continue; const Turn r = openTurn(s, w.b[k]); const float cs = std::cos(r.a), sn = std::sin(r.a); A += w.w[k]*cs; B += w.w[k]*sn; X += w.w[k]*(r.o.x - cs*r.o.x + sn*r.o.y); Y += w.w[k]*(r.o.y - sn*r.o.x - cs*r.o.y); } };
     for (size_t i = 0; i < m.p.size(); ++i) {
@@ -91,16 +105,23 @@ inline GameMesh wear(const Flesh& s) {
         BW w; for (int k = 0; k < 4; ++k) { w.w[k] = -o[k].first/t; w.b[k] = w.w[k] > 0 ? o[k].second : 0; } g.w[i] = w;
         float A, B, X, Y; blend(w,A,B,X,Y); const float D = A*A+B*B, x = m.p[i].x-X, y = m.p[i].y-Y; g.p[i] = Vec3((A*x+B*y)/D, (A*y-B*x)/D, m.p[i].z);
     }
-    g.folded = untangle(g.p, m.f, m.fixed, 150, .02f);       // the armpit, shut
-    for (size_t i = 0; i < m.p.size(); ++i) { float A, B, X, Y; blend(g.w[i],A,B,X,Y); g.open[i] = Vec3(A*g.p[i].x-B*g.p[i].y+X, B*g.p[i].x+A*g.p[i].y+Y, g.p[i].z); } g.openN = normalsOf(g.open, m.f);
-    for (size_t i = 0; i < m.p.size(); ++i) { float A, B, X, Y; blend(g.w[i],A,B,X,Y); const float D = A*A+B*B; const Vec3 n = g.openN[i]; g.n[i] = normalizeSafe(Vec3((A*n.x+B*n.y)/D, (A*n.y-B*n.x)/D, n.z), n);
-    }
+    // The armpit is shut in the bind pose and wide in the open one: put right in both, turn about; every level for itself.
+    auto level = [&](int l, std::vector<Vec3>& P, std::vector<Vec3>& N, std::vector<Vec3>& O, std::vector<Vec3>& ON) {
+        const size_t n = g.count[l]; const auto& f = l ? g.f[l] : m.f; const Around at(f, n); int a = 0, b = 0;
+        auto toOpen = [&] { for (size_t i = 0; i < n; ++i) { float A, B, X, Y; blend(g.w[i],A,B,X,Y); O[i] = Vec3(A*P[i].x-B*P[i].y+X, B*P[i].x+A*P[i].y+Y, P[i].z); } };
+        auto toBind = [&] { for (size_t i = 0; i < n; ++i) { float A, B, X, Y; blend(g.w[i],A,B,X,Y); const float D = A*A+B*B, x = O[i].x-X, y = O[i].y-Y; P[i] = Vec3((A*x+B*y)/D, (A*y-B*x)/D, O[i].z); } };
+        for (int k = 0; k < 24; ++k) { b = untangle(P, f, at, nullptr, 40+20*k, .03f); toOpen(); const auto o0 = O; a = untangle(O, f, at, nullptr, 40+20*k, .03f); bool moved = false; for (size_t i = 0; i < n && !moved; ++i) moved = o0[i].x != O[i].x || o0[i].y != O[i].y || o0[i].z != O[i].z; if (!moved && !b) break; toBind(); }
+        toOpen(); ON = normalsOf(O, f); N.resize(n); for (size_t i = 0; i < n; ++i) { float A, B, X, Y; blend(g.w[i],A,B,X,Y); const float D = A*A+B*B; const Vec3 q = ON[i]; N[i] = normalizeSafe(Vec3((A*q.x+B*q.y)/D, (A*q.y-B*q.x)/D, q.z), q); }
+        g.tangled += a; g.folded += b;
+    };
+    for (int l = 1; l < 3; ++l) { Placed& q = g.coarse[l-1]; q.p.assign(g.p.begin(), g.p.begin()+g.count[l]); q.open.assign(g.open.begin(), g.open.begin()+g.count[l]); level(l, q.p, q.n, q.open, q.openN); }
+    level(0, g.p, g.n, g.open, g.openN);
     g.seconds = forge::now()-t0; return g;
 }
 // A tape of section 6 pulled round the finished mesh: the hull of the cut.
 inline float meshGirth(const Flesh& s, const GameMesh& g, const Tape& t, int level = 0) {
     std::vector<std::pair<float,float>> q; auto in = [&](const Vec3& p) { return t.limb == kTrunkTape ? p : t.limb == kArmTape ? s.open.armIn(p) : s.open.legIn(p); };
     for (size_t i = 0; i < g.f[level].size(); ++i) { const int c = g.chart[level][i]; if (t.limb == kArmTape ? c != cArm : t.limb == kLegTape ? c != cLeg : c != cFront && c != cBack && c != cLeg && c != cLegL) continue; const Face4& f = g.f[level][i];
-        for (int k = 0; k < 4; ++k) { const Vec3 a = in(g.open[f[k]]), b = in(g.open[f[(k+1)%4]]); if ((a.y < t.y) != (b.y < t.y)) { Vec3 p = lerp(a,b,(t.y-a.y)/(b.y-a.y)); if (t.limb == kTrunkTape) p.x = clampf(p.x, -s.sideLimit(t), s.sideLimit(t)); q.push_back({p.x,p.z}); } } }
-    return q.size() < 3 ? 0 : tapeLength(q);
+        for (int k = 0; k < 4; ++k) { const Vec3 a = in(g.opened(level)[f[k]]), b = in(g.opened(level)[f[(k+1)%4]]); if ((a.y < t.y) != (b.y < t.y)) { Vec3 p = lerp(a,b,(t.y-a.y)/(b.y-a.y)); if (t.limb == kTrunkTape) p.x = clampf(p.x, -s.sideLimit(t), s.sideLimit(t)); q.push_back({p.x,p.z}); } } }
+    if (t.limb == kArmTape && t.y > 1.2f) offTheArmpit(q, s.open.S.x); return q.size() < 3 ? 0 : tapeLength(q);
 }
