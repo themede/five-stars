@@ -14,7 +14,7 @@ constexpr int kBonesHere = 26 + 30;                      // the rig's, then the 
 constexpr int fingerHere(int side, int f, int j) { return 26 + side*15 + f*3 + j; }
 typedef std::array<float,kBonesHere> Shares;
 typedef std::array<int,4> Face4;
-struct CageVert { Vec3 p, o; Fit fit = kRay; bool last = false; Shares w{}; float loose = 0; int digit = 0; bool web = false; float beyond = 0; Vec3 even; };      // beyond: metres past p the ray may go before it is taken to have run into the arm; p, o in the open pose; last: outermost crossing; loose: how freely it slides
+struct CageVert { Vec3 p, o; Fit fit = kRay; bool last = false; Shares w{}; float loose = 0; int digit = 0; bool web = false; float beyond = 0; Vec3 even; float lip = 0; };      // lip: 1 upper, -1 lower, 0 the corner and everywhere else; beyond: metres past p the ray may go before it is taken to have run into the arm; p, o in the open pose; last: outermost crossing; loose: how freely it slides
 struct Cage {
     std::vector<CageVert> v; std::vector<Face4> f; std::vector<uint8_t> chart; std::vector<std::pair<int,int>> seam, crease;
     std::vector<int> armRing, legRing;                                                              // some rings, for the tests
@@ -143,6 +143,7 @@ struct Drawer {
         auto fixed = [&](float side_, float open_, float back) { Ring q; for (const P& p : at_) { const float ax = std::fabs(p.x)*M.ch.x, in = std::sqrt(std::max(0.f, 1-sq(p.x))); q.push_back(put(Vec3(p.x*(M.ch.x+side_), M.slitY(ax)+(p.top ? open_ : -open_)*in, M.sagZ(ax)-back), Vec3(0,M.st.y,0), kFixed, false, w, kStiff)); } return q; };
         const Ring m = fixed(-.0003f,.00022f,.0004f), in = fixed(-.0012f,.0004f,.0060f), bag = fixed(-.0020f,.0090f,.0120f); Ring far_; for (int i = 0; i < 20; ++i) { const auto d = onRing(i,6,4); far_.push_back(put(Vec3(d.first*.0170f, M.st.y+d.second*.0090f, M.st.z-.0330f), Vec3(0,M.st.y,0), kFixed, false, w)); }
         tube(l,m,cHead); tube(m,in,cMouth); tube(in,bag,cMouth); tube(bag,far_,cMouth); cap(far_,6,4,cMouth,[&](float u, float v) { const auto d = disc(u,v); return put(Vec3(d.first*.017f, M.st.y+d.second*.009f, M.st.z-.040f), Vec3(0,M.st.y,0), kFixed, false, w); });
+        for (const Ring* q : std::initializer_list<const Ring*>{ &k, &l, &m, &in, &bag, &far_ }) for (int i = 0; i < 20; ++i) c.v[(*q)[i]].lip = std::fabs(at_[i].x) > .999f ? 0.f : (at_[i].top ? 1.f : -1.f)*std::sqrt(1-sq(at_[i].x));
         for (int i = 0; i < 20; ++i) c.crease.push_back({m[i],m[(i+1)%20]});
     }
     // The nose: a loop in the furrow round it, one on the wings, and a net of six by six over
