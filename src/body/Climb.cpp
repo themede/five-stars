@@ -409,7 +409,14 @@ void Climb::build(const Frame& f, Pose& p) const {
             const Vec3 side = m_right * sgn;
             const Vec3 pole = lerp(side * 0.75f + n * 0.45f - up * 0.65f, lerp(side * 0.80f + n * 0.40f + up * 0.95f, side * 0.45f + n * 1.0f + up * 0.10f, f.press), f.elbowUp[i]);
             const float tilt = lerpf(f.tilt[i], 84.0f * D, f.air[i]);
-            arm(r, p, i, world(lerp(wristAt(f.hand[i], f.tilt[i], f.handIn[i]), f.wrist[i], f.air[i])), pole);
+            Vec3 to = world(lerp(wristAt(f.hand[i], f.tilt[i], f.handIn[i]), f.wrist[i], f.air[i]));
+            if (f.air[i] > 0.0f) {
+                // Reaching for what is still too far, the elbow does not slam straight.
+                const Vec3 sh = p.worldPos[(size_t)r.upperarm[i]], away = to - sh;
+                const float x0 = 0.86f, x1 = 0.985f, far_ = length(away) / m_z.reach;
+                if (far_ > x0) to = to - away * (f.air[i] * (1.0f - (x0 + (x1 - x0) * (1.0f - std::exp(-(far_ - x0) / (x1 - x0)))) / far_));
+            }
+            arm(r, p, i, to, pole);
             const float c = std::cos(tilt), s = std::sin(tilt);
             handRot(r, p, i, palmOn(i, -n * c + up * s, up * c + n * s));
             free = mix(free, armSet(r, p, i), f.handW[i]);
@@ -883,7 +890,8 @@ void Climb::update(float dt, const ClimbInput& in, Pose& out) {
             const float vy = m_s0 > 0.0f ? 0.7f : m_vyOff - kG * (m_tCatch - m_tOff);
             const float late = m_t - m_tCatch;
             m_legT = m_tCatch;
-            m_outV = m_vz1;
+            // The hands stop, the hips go on in under them.
+            m_outV = m_s0 > 0.0f ? m_vz1 : std::min(m_vz1, (braced(m_hipHang - 0.6f * m_z.kl) ? -0.45f : -1.0f) * m_z.k);
             // One leg pushed, so he comes on a little aslant.
             m_sideV = m_s0 > 0.0f ? 0.0f : (m_lead ? 0.30f : -0.30f) * m_z.k;
             m_out = 0.0f;

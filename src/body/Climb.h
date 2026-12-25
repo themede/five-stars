@@ -41,7 +41,7 @@ struct ClimbFitness {
 };
 
 struct ClimbConfig {
-    float reach         = 0.80f;     // feet to the wall from a stand, of a 1.79 m body
+    float reach         = 1.00f;     // feet to the wall from a stand, of a 1.79 m body
     float reachPerSpeed = 0.24f;     // ... and this many seconds of a run-up more
     float minAlign      = 0.55f;     // facing must point into the face
     float minHeightFrac = 0.50f;     // under this it is a step or a vault

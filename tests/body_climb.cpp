@@ -222,7 +222,7 @@ int main(int argc, char** argv) {
         if (argc > 6) c.hang = (float)std::atof(argv[6]);
         if (argc > 7) c.along = (float)std::atof(argv[7]);
         if (argc > 8) { c.lower = true; c.yaw = (float)std::atof(argv[8]); }
-        c.at = c.gait == 2 && c.wall > 1.0f ? 1.30f : 0.55f;
+        c.at = c.gait == 2 && c.wall > 1.0f ? 1.30f : c.gait < 0 && c.fps > 100.0f ? 0.90f : 0.55f;
         Sums s; g_trace = true;
         climb(c, s);
         show("one", s);
@@ -235,7 +235,7 @@ int main(int argc, char** argv) {
             for (int gait : { -1, 1, 2 })
                 for (float fps : { 20.0f, 60.0f, 144.0f }) {
                     Try c; c.body = body; c.wall = wall; c.gait = gait; c.fps = fps;
-                    c.at = gait == 2 && wall > 1.0f ? 1.30f : 0.55f;
+                    c.at = gait == 2 && wall > 1.0f ? 1.30f : gait < 0 && fps > 100.0f ? 0.90f : 0.55f;
                     climb(c, up);
                 }
         for (float fps : { 15.0f, 30.0f, 60.0f, 144.0f }) for (float along : { -1.0f, 0.0f, 1.0f }) {
