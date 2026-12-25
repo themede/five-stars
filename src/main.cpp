@@ -248,6 +248,9 @@
 #include "world/NyFleetRender.h"
 #include "game/CityFleet.h"
 #include "game/TrainRide.h"
+#include "game/UnderGame.h"         // under:
+#include "world/NyUnder.h"          // under:
+#include "world/NyUnderRender.h"    // under:
 #include "game/CityGames.h"
 #include "game/CityPages.h"
 #include "game/ChatterBody.h"
@@ -1958,6 +1961,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     int  busAboard = newYork && hasFlag(L"-bus") ? 1 : -1;     // the bus the player is riding
     int  cabFor = -1;                     // the fare's stop the cab was sent to
     TrainRide train;
+    UnderGame underGame;                  // under: the people, the staff and the trouble of the subway
     CityRide  ride;                       // the ferry, the carousel, the helicopter...
     int   boatAboard = -1;                // which of the two the player steers
     PlayerBoat boats[2]{ PlayerBoat(PlayerBoat::Kind::Motor), PlayerBoat(PlayerBoat::Kind::Rowing) };
@@ -1981,6 +1985,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     float shoreNoiseFor = 0.0f;
     auto carried = [&] { return train.aboard() || ride.aboard() || boatAboard >= 0 || shore.busy(); };
     bool wasOnTrain = false;
+    int  underTour = (int)flagValue(L"-undertour", 0.0f), underFrom = (int)flagValue(L"-underfrom", 0.0f), underFrame = 0;     // under:
+    bool underBlur = false;               // under: the blur is off for the ride
     double nycSeconds = 0.0;              // the railway's and the boats' clock
     if (newYork && hasFlag(L"-train")) { train.train = 0; train.index = 2; }
     if (newYork && hasFlag(L"-subway")) { train.under = true; train.train = 0; train.index = 2; }
@@ -2964,6 +2970,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                matFromQuatPos(Quat::axisAngle(b.leanAxis, b.lean), p.center - Vec3(0.0f, p.half.y, 0.0f));
     };
     NewYorkRender nycRender;
+    NyUnderRender underRender;           // under: the subway, only the piece one is in
     NyFleetRender fleetRender;
     NyWagonRender wagonRender;
     std::vector<std::unique_ptr<NyMover>> nycMovers;
@@ -3081,6 +3088,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         scenes.init(nyc, roads, &nycDetail);
         animals.init(nyc, roads, nycTops, &nycDetail);
         street.reach = 125.0f; street.farOff = 85.0f;
+        underGame.init(nyc, nycDetail);                    // under:
+        underRender.setTiles(t);                           // under:
+        underRender.take(nycDetail);                       // under: the subway draws itself
         if (!nycRender.create(gfx, nyc, roads, t, nycDetail)) {
             MessageBoxA(win.hwnd(), "Failed to build the New York meshes", "person", MB_ICONERROR);
             return 1;
@@ -3095,6 +3105,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             shoreThings = things.get();
             nycMovers.push_back(std::move(things));
         }
+        nycMovers.push_back(nysub::makeNyUnderWorks());    // under: the moving stairs
         nycMovers.push_back(std::make_unique<JobProps>());
         jobProps = static_cast<JobProps*>(nycMovers.back().get());
         {
@@ -7213,6 +7224,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (!wasOnTrain) cam.setOrbit(hero.state().yaw, 0.12f);
         }
         wasOnTrain = train.aboard();
+        if (newYork && underTour > 0 && totalTime >= flagValue(L"-shotfrom", 0.0f)) {     // under: -undertour n: another view of the subway every n frames
+            Vec3 at; float look;
+            const int k = std::max(underFrame - 2, 0), view = k / underTour + underFrom;
+            gfx.post().motionBlur = false;
+            if (UnderGame::tour(view, at, look)) {
+                if (k % underTour < 6) { hero.setGroundHeight(at.y); hero.teleport(at); hero.setYaw(look); cam.setOrbit(look, 0.10f); heroProbe.refY = at.y; }
+                ++underFrame;
+            }
+        }
         if (newYork) {
             sea.sail(harbour, nycSeconds, dt);
             for (int i = 0; i < 2; ++i) {
@@ -7650,9 +7670,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // on a busy card. A few before the first of them settle the exposure.
         const float filmTime = fallDemo.kind > 0 ? walkTime : totalTime;
         if (shotFast && totalTime < shotAt && filmTime > shotFrom - 0.1f) {
-            if (filmTime >= shotFrom && (shotFrame + 1) % sequenceEvery != 0) { ++shotFrame; continue; }
+            if (filmTime >= shotFrom && (shotFrame + 1) % sequenceEvery != 0) { ++shotFrame; nycSeconds += dt; continue; }        // under: the trains go on
             gfx.postfx().resetHistory();
-        } else if (shotFast && totalTime < shotAt && totalTime > 0.3f) continue;
+        } else if (shotFast && totalTime < shotAt && totalTime > 0.3f) { nycSeconds += dt; continue; }        // under: here too
 
         // ---- frame constants ----------------------------------------------
         float aspect = (float)win.width() / (float)std::max(1, win.height());
@@ -7674,7 +7694,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         atmos.snowCover      = wo.snowCover;
         atmos.lightningFlash = wo.lightningFlash;
         atmos.cloudiness     = wo.cloudiness;
-        const LightingState lit = evaluateLighting(timeOfDay, atmos);
+        LightingState lit = evaluateLighting(timeOfDay, atmos);
+        if (newYork) underGame.ambient(cam.position(), train, interiors.ambient(), lit.ambient);      // under: no sky down there
         faceIn.dark = 1.0f - lit.daylight;
 
         // Cascades are fitted from the camera, not from the character: the split
@@ -7835,6 +7856,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         cityRender.addShopLight(gfx, cam.position(), lampDim);
         if (newYork) {
             nycRender.update(gfx, cam.position(), fixedStep > 0.0f || nycFirst);
+            underRender.update(gfx, cam.position(), fixedStep > 0.0f || nycFirst);        // under:
             fleetRender.update(dt, nycRender, fleet);
             wagonRender.update(nycRender, service, cam.position());
             nycSeconds += dt;
@@ -8234,6 +8256,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 playThings->show(scene);
             }
             standIns.update(dt);
+            {                                                                      // under:
+                UnderFeed uf;
+                uf.seconds = nycSeconds; uf.dt = dt; uf.hour = timeOfDay; uf.day = events.day(); uf.rain = saturate(weather.rainRate() / 5.0f);
+                uf.eye = cam.position(); uf.fwd = cam.forward(); uf.player = hero.state().pos;
+                uf.afoot = !carplay.driving() && !taxi.seated() && busAboard < 0 && !carried();
+                underGame.update(uf, train);
+                underGame.lights(gfx, nycSeconds, cam.position(), train);
+                if (train.aboard() && train.under) { if (gfx.post().motionBlur) gfx.post().motionBlur = false, underBlur = true; }    // the car goes with the eye, the blur does not know
+                else if (underBlur) gfx.post().motionBlur = true, underBlur = false;
+            }
             for (size_t i = 0; i < nycMovers.size(); ++i) {
                 nycMovers[i]->update(nycSeconds, timeOfDay, cam.position());
                 for (size_t k = 0; k < nycMoverIds[i].size(); ++k) nycRender.place(nycMoverIds[i][k], nycMovers[i]->models[k].at);
@@ -8507,6 +8539,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             streetProps.draw(gfx);
             cityRender.draw(gfx, true);
             houses.draw(gfx);
+            if (newYork) underRender.draw(gfx, true, cam.position());          // under:
             if (newYork) { nycRender.draw(gfx, true, cam.position(), 0.0f); seasonsRender.draw(gfx, true, cam.position(), 0.0f); }
             if (newYork) nyScreens.draw(gfx, true, lampDim);
             screens.draw(gfx, true, lampDim,totalTime);
@@ -8691,6 +8724,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         streetProps.draw(gfx);
         cityRender.draw(gfx, false, lampDim);
         houses.draw(gfx);
+        if (newYork) underRender.draw(gfx, false, cam.position());             // under:
         if (newYork) { nycRender.draw(gfx, false, cam.position(), lampDim); seasonsRender.draw(gfx, false, cam.position(), lampDim); }
         if (newYork) nyScreens.draw(gfx, false, lampDim);
         screens.draw(gfx, false, lampDim,totalTime);
