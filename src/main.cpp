@@ -4092,6 +4092,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         hero.setCrouch(requestCrouch && !selecting && !driving && !aboard() &&
                        !downed && !swimming && !pathOwns() && !jumper.airborne() &&
                        !fate.locked() && !talk.talking());
+        const Vec3 stickDir = moveDir;                   // what he asks for, whoever has the body
         if (pathOwns()) {
             moveDir = Vec3();
             gait = 0;
@@ -4212,9 +4213,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             const float grip = hero.traction();
             const float limp = heroWounds.limp();
             const float hold = jumper.giveWay(grip, limp, hero.state().speed, jumper.jumped());
-            AirLanding how = heroAir.choose(vy, hero.state().speed, limp, jumper.jumped() ? hold : 0.0f);
-            if (!heroFall.active() && how != AirLanding::Knees && how != AirLanding::Fall &&
-                !heroAir.begin(how, hero.state(), vy, pose)) how = AirLanding::Fall;
+            AirLanding how = heroAir.choose(vy, hero.state().speed, limp);
+            if (!heroFall.active() && how != AirLanding::Knees && !heroAir.begin(how, hero.state(), vy, pose) &&
+                how == AirLanding::Roll && heroAir.begin(AirLanding::Hands, hero.state(), vy, pose)) how = AirLanding::Hands;
             const float hurt = AirBody::hurt(how);
             if (jumper.hardLand()) {
                 const float excess = saturate((vy - jumper.cfg.landHard) / 4.0f);
@@ -4232,9 +4233,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 heroFall.setSure(false);
                 heroFall.knock(hero, AirBody::fallPush(hero.state(), vy), 0.8f * heroBody.height);
             } else if (!heroFall.active() && !heroAir.owns() && vy > hold) {
-                heroSure = 0.0f;                // a real drop: that is not a jump
-                heroFall.setSure(false);
-                heroFall.trip(hero, clampf(0.28f + (vy - hold) / 2.40f, 0.28f, 1.15f));
+                heroAir.slip(0.5f + (vy - hold) / 3.0f);      // ice, or a bad leg: he catches it
+                hero.absorbLand(2.60f);
             }
         }
 
@@ -4576,7 +4576,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         } else if (carplay.driving()) {
             hero.teleport(carplay.car().seatPoint(true));
         } else if (airOwned) {
-            heroAir.update(dt, pose);
+            heroAir.update(dt, pose, lengthSq(stickDir) > 0.01f);
             hero.setGroundHeight(heroAir.feet().y);
             hero.teleport(heroAir.feet());
             hero.setYaw(heroAir.yaw());

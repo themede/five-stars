@@ -27,6 +27,7 @@ void AirBody::init(HumanRig* rig, const Physique& phys) {
 void AirBody::reset() {
     m_up = m_wasUp = false;
     m_landT = 9.0f;
+    m_slipT = 9.0f;
     m_own = Own::None;
     m_done = false;
     m_roll.reset();
@@ -98,7 +99,7 @@ void AirBody::ground(const JumpState& hop, const CharacterState& cs, float dt, P
 
     // How far the hips go: v^2 over what the legs brake with. HeroMotion carries
     // the first of it over the seam, the rest is asked for here.
-    const float hard = saturate((m_landV - 3.0f) / (cfg.knees - 3.0f));
+    const float hard = saturate((m_landV - 3.0f) / (speedOf(cfg.knees) - 3.0f));
     const float deep = r.legReach * hard * lerpf(0.42f, 0.27f, m_landRun);
     const float tDown = 0.13f + 0.05f * hard, tHold = 0.04f + 0.08f * hard, tUp = lerpf(0.28f, 0.50f, hard);
     float land = 0.0f;
@@ -111,7 +112,11 @@ void AirBody::ground(const JumpState& hop, const CharacterState& cs, float dt, P
     const auto sq = [](float x) { return x * x; };
     const float wind = u < 0.5f ? smoothstep01(u / 0.5f) : 1.0f - 0.95f * sq((u - 0.5f) / 0.5f);
     const float back = u < 0.5f ? smoothstep01(u / 0.5f) : 1.0f - 2.2f * smoothstep01((u - 0.5f) / 0.5f);
-    const float sink = std::max(deep * land, 0.09f * r.scale * wind);
+    m_slipT += dt;
+    // Two sways, the first the wide one, dying out in some 0.7 s.
+    const float slip = m_slip * smoothstep01(m_slipT / 0.09f) * (1.0f - smoothstep01((m_slipT - 0.12f) / 0.60f));
+    const float sway = slip * std::cos(m_slipT * 11.0f) * (m_side == 1 ? 1.0f : -1.0f);
+    const float sink = std::max(std::max(deep * land, 0.09f * r.scale * wind), 0.09f * r.scale * slip);
     if (sink < 1.0e-4f) return;
 
     const Skeleton& sk = r.skel;
@@ -129,11 +134,16 @@ void AirBody::ground(const JumpState& hop, const CharacterState& cs, float dt, P
     pose.localRot[(size_t)r.spine1] = Quat::rotX(0.22f * fold) * pose.localRot[(size_t)r.spine1];
     pose.localRot[(size_t)r.spine2] = Quat::rotX(0.16f * fold) * pose.localRot[(size_t)r.spine2];
     pose.localRot[(size_t)r.neck] = Quat::rotX(-0.30f * fold) * pose.localRot[(size_t)r.neck];
+    if (slip > 0.0f) {
+        pose.localPos[(size_t)r.pelvis].x += 0.05f * r.scale * sway;
+        pose.localRot[(size_t)r.spine1] = Quat::rotZ(0.24f * sway) * pose.localRot[(size_t)r.spine1];
+        pose.localRot[(size_t)r.neck] = Quat::rotZ(-0.18f * sway) * pose.localRot[(size_t)r.neck];
+    }
     for (int i = 0; i < 2; ++i) {
         const float side = i == 0 ? -1.0f : 1.0f;
         // Before a jump the arms go back; after one they are thrown forward and out.
         const float a = land * hard * (1.0f - 0.55f * m_landRun);
-        pose.localRot[(size_t)r.upperarm[i]] = Quat::rotX(0.35f * (u > 0.0f ? back : 0.0f) - 0.60f * a) * Quat::rotZ(side * 0.42f * a) *
+        pose.localRot[(size_t)r.upperarm[i]] = Quat::rotX(0.35f * (u > 0.0f ? back : 0.0f) - 0.60f * a) * Quat::rotZ(side * (0.42f * a + slip * (0.85f + 0.35f * side * sway))) *
                                                pose.localRot[(size_t)r.upperarm[i]];
         pose.localRot[(size_t)r.lowerarm[i]] = pose.localRot[(size_t)r.lowerarm[i]] * Quat::rotX(-0.45f * a - 0.20f * wind);
     }
@@ -279,7 +289,7 @@ void AirBody::air(const JumpState& hop, const CharacterState& cs, int lead, floa
     Hold want = mix(push, top, hop.falling ? std::max(toTop, 0.35f) : toTop);
     const float high = smoothstep01((whole - 0.58f) / 0.42f) * (hop.falling ? 1.0f : smoothstep01((down - 6.0f) / 1.5f));
     want = mix(want, wild, high * smoothstep01((m_t - 0.12f) / 0.25f));
-    const bool lost = down > std::max(cfg.roll, cfg.hands);
+    const bool lost = down > speedOf(cfg.down);
     const float over = lost ? smoothstep01((m_t - 0.35f) / std::max(whole - 0.45f, 0.2f)) : 0.0f;
     if (lost) {
         flat.lean = 1.05f * over;
@@ -342,12 +352,11 @@ void AirBody::air(const JumpState& hop, const CharacterState& cs, int lead, floa
 // ---------------------------------------------------------------------------
 //  The touch
 // ---------------------------------------------------------------------------
-AirLanding AirBody::choose(float down, float along, float limp, float sure) const {
-    const float legs = std::sqrt(clampf(m_phys.strengthPerKg(), 0.7f, 1.3f)) * lerpf(1.0f, 0.62f, saturate(limp));
-    if (down <= std::max(cfg.knees * legs, std::min(sure, 4.9f))) return AirLanding::Knees;
-    if (along >= cfg.run && down <= cfg.roll * legs && limp < 0.6f) return AirLanding::Roll;
-    if (down <= std::max(cfg.hands * legs, sure)) return AirLanding::Hands;
-    return AirLanding::Fall;
+AirLanding AirBody::choose(float down, float along, float limp) const {
+    // A hop of his own (4.9 m/s at the most) is nothing even to a lame one.
+    if (down <= std::max(speedOf(cfg.knees) * lerpf(1.0f, 0.75f, saturate(limp)), 4.9f)) return AirLanding::Knees;
+    if (down > speedOf(cfg.down)) return AirLanding::Fall;
+    return along >= cfg.run && limp < 0.6f ? AirLanding::Roll : AirLanding::Hands;
 }
 
 AcroWorld AirBody::world() const {
@@ -365,11 +374,11 @@ bool AirBody::begin(AirLanding kind, const CharacterState& cs, float down, const
     m_landT = 9.0f;
     m_up = false;
     m_done = false;
-    m_age = 0.0f;
+    m_age = m_rush = 0.0f;
     m_yaw = cs.yaw;
     m_at = m_feet = cs.pos;
     m_vel = cs.velocity;
-    m_hard = saturate((down - cfg.knees) / (cfg.hands - cfg.knees));
+    m_hard = saturate((down - speedOf(cfg.knees)) / (speedOf(cfg.down) - speedOf(cfg.knees)));
     if (kind == AirLanding::Hands) {
         m_own = Own::Hands;
         m_slide = std::min(cs.speed, 2.2f);
@@ -420,10 +429,11 @@ bool AirBody::hitWall(Vec3& normal, float& into) const {
     return true;
 }
 
-void AirBody::update(float dt, Pose& pose) {
+void AirBody::update(float dt, Pose& pose, bool hurry) {
     if (!owns()) return;
     dt = clampf(dt, 1.0f / 480.0f, 1.0f / 15.0f);
-    m_age += dt;
+    m_rush = clampf(m_rush + (hurry && m_own == Own::Hands && m_age > 0.40f ? 6.0f : -6.0f) * dt, 0.0f, 1.0f);
+    m_age += dt * (1.0f + 0.7f * m_rush);
     if (m_own == Own::Hands) { hands(dt, pose); return; }
     m_roll.update(dt, world(), pose);
     m_feet = m_roll.feet();

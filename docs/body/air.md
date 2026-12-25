@@ -25,19 +25,22 @@ reach (legs out under him, arms out). The eyes are on the spot he will come down
 over the edge stays on it until the heel is past. In a long drop he treads air and swings his arms; if he
 cannot land on his feet he also pitches towards the ground with the arms before his face.
 
-**Landing** is chosen by the speed down, for a rested person of ordinary strength on whole legs:
+**Landing** is chosen by the drop, in shares of his own height ("The player is steady" in `ROUND2.md`):
 
-| Down, m/s | Drop | On the move (over 2.2 m/s) | Standing or walking |
+| Drop | 1.79 m tall | On the move (over 2.2 m/s) | Standing or walking |
 | --- | --- | --- | --- |
-| to 6.35 | to 2.05 m | the knees take it, he goes on | the knees take it |
-| to 9.10 | to 4.2 m | over the shoulder, up, runs on | hands and knees, then up over one foot |
-| to 9.40 | to 4.5 m | the same | falls |
+| to 1.2 of his height | 2.15 m | the knees take it, he goes on | the knees take it |
+| to 2.5 | 4.5 m | over the shoulder, up, runs on | hands and knees, then up over one foot |
 | more | | falls | falls |
 
-Strength per kilo moves the limits by its square root (0.7 to 1.3), bad legs take up to 38 % off them.
-**A jump of his own still never ends in a fall** (`docs/movement/jump.md`): up to `Jumper::giveWay` the
-choice is knees or hands, however lame he is. A roll leaves a quarter of the bruise of the same landing,
-hands and knees 70 %.
+Nothing else fells him: a lame leg brings the roll or the hands sooner (from 0.7 of his height), and on ice or a bad leg
+a landing the old `Jumper::giveWay` would have failed is a **slip he catches**: knees, one arm thrown up, a sway of
+the hips, 0.7 s, with the stick his own all the time. On hands and knees the stick waits: 1.5 s, or 1.1 s
+if he is asked to move. A roll leaves a quarter of the bruise of the same landing, hands and knees 70 %.
+A roll that finds no room becomes hands and knees, not a fall.
+
+The speed at the touch is now the speed at the ground. `Jumper` used to add up to a whole frame of falling, 0.65 m/s at
+15 fps, so the same drop was a roll at 60 fps and a fall at 15.
 
 **The dive is on `X`** on foot (free there: in a car it is the radio): ahead or to either side, off a stand or
 a run, over the shoulder and up. Nobody dives backwards: with the stick behind him he goes to the nearer side.
@@ -55,6 +58,8 @@ a run, over the shoulder and up. Nobody dives backwards: with the stick behind h
 
 `tests/jump_land.cpp`: drops of 0.5, 1, 1.5, 2.5, 3.5 and 8 m; stand, walk, jog, sprint; 1.55, 1.79, 1.96 m tall;
 15, 30, 36, 60, 144 fps; 770 m from the origin, not along an axis. 360 runs, no failures.
+Then 3120 drops of 0.1 to 2.75 heights, stepping and leaping off, dry, on ice, lame and both: he goes down from
+more than 2.5 heights every time and from less never.
 
 | | worst | allowed |
 | --- | --- | --- |
@@ -93,8 +98,8 @@ All in `src/main.cpp`, player only.
 3. After the vault decision: `cancel()` when he falls, swims or drives, `setBoxes(vaultWorld)`, and `X` -> `dive`.
    **For `climb-onto`:** the dive must stay after the decision behind Space, and Space is not read while `X` is down.
 4. In `if (jumper.state().landed)`: `choose`, `begin`, `hurt`. **For `fall-real`:** the branch
-   `how == AirLanding::Fall` throws him down from a height (`heroFall.knock` with `AirBody::fallPush`; the old `trip` is
-   left for ice, where the knees would hold but the ground does not);
+   `how == AirLanding::Fall` throws him down from a height (`heroFall.knock` with `AirBody::fallPush`; the old `trip`
+   is gone: ice and a bad leg are `heroAir.slip`);
    the pose at that moment is already pitched forward with the arms out. A roll into a wall ends in `heroFall.slam`.
    With the present `Knockdown` he straightens up before he goes over; that is seen after 8 m.
 5. Where the vault writes the controller: the same for `heroAir` (`update`, `feet`, `yaw`, `velocity`).

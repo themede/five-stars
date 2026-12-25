@@ -1,7 +1,7 @@
 // =============================================================================
 //  jump_sheet.cpp - contact sheets of jumps and drops, drawn on the processor.
 //
-//    jump_sheet.exe <out.png> <height m> <pace -1..2> <jump 0|1|2> [old] [stature] [fps] [yawDeg]
+//    jump_sheet.exe <out.png> <height m> <pace -1..2> <jump 0|1|2> [old] [stature] [fps] [yawDeg] [grip]
 //
 //  The frame of the game (jump_game.h), off a ledge or on the flat (height 0),
 //  a cell every 1/15 s from just before he leaves the ground. jump 2 is a dive.
@@ -37,6 +37,7 @@ int main(int argc, char** argv) {
     g.newAir = !old;
     if (H > 0.0f) g.ground = [=](float, float z) { return z < z0 + room ? H : 0.0f; };
     g.init(Vec3(x0, 0, z0), 0);
+    if (argc > 9) { g.traction = (float)std::atof(argv[9]); }          // ice is .14
     if (!old) g.jumper.cfg.windup = AirConfig().windup;
 
     HumanRig meshRig;

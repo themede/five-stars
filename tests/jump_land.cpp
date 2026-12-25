@@ -10,6 +10,7 @@
 //    * a palm, and a foot that kneels, stay where they were put, within 2 cm
 //    * no bone jumps when one owner of the body hands it to another
 //    * the run goes on after a roll
+//    * ice and a lame leg are a slip he catches: only more than 2.5 of his height fells him
 //
 //    jump_land.exe [-v] [stature] [fps]
 //
@@ -130,7 +131,7 @@ int main(int argc, char** argv) {
                 if (landT >= 0) after = g.hero.state().speed;
             }
             char what[160];
-            const AirLanding want = h > 5 ? AirLanding::Fall : h < 2 ? AirLanding::Knees : pace >= 2 ? AirLanding::Roll : AirLanding::Hands;
+            const AirLanding want = h > 2.5f * tall ? AirLanding::Fall : h < 1.2f * tall ? AirLanding::Knees : pace >= 2 ? AirLanding::Roll : AirLanding::Hands;
             std::snprintf(what, sizeof what, "%.1f m %s, %.2f tall, %.0f fps: lands on %s, wanted %s", h, kPace[pace], tall, hz, airLandingName(how), airLandingName(want));
             check(how == want, what);
             if (want != AirLanding::Fall) {
@@ -143,6 +144,41 @@ int main(int argc, char** argv) {
             }
         }
     }
+    // The player is steady: ice, a lame leg or both never put him down from anything
+    // under two and a half of his own heights, stepping off or jumping off.
+    int runs = 0, fell = 0, stood = 0, slips = 0; float held = 0;
+    for (float tall : { 1.55f, 1.79f, 1.96f }) for (float hz : { 15.0f, 30.0f, 36.0f, 60.0f, 144.0f }) {
+        if ((onlyTall > 0 && tall != onlyTall) || (onlyHz > 0 && hz != onlyHz)) continue;
+        for (float share : { 0.10f, 0.35f, 0.70f, 1.10f, 1.30f, 1.90f, 2.40f, 2.75f }) for (int pace = 0; pace < 4; ++pace)
+        for (int bad = 0; bad < 4; ++bad) for (int leap = 0; leap < 2; ++leap) {
+            const float h = share * tall, edge = room[pace];
+            if (leap && (pace == 0 || (h + 1.0f > 2.5f * tall && share < 2.5f))) continue;    // he falls from the top of a leap
+            Game g;
+            g.phys = makePhysique(tall, 0.0f);
+            g.traction = bad & 1 ? 0.14f : 1.0f; g.limp = bad & 2 ? 0.9f : 0.0f;
+            g.ground = [=](float x, float z) { return (x - from.x) * fwd.x + (z - from.z) * fwd.z < edge ? h : 0.0f; };
+            g.init(from, yaw);
+            const float dt = 1.0f / hz;
+            float landT = -1, noStick = 0; bool pressed = false;
+            while (g.t < 40.0f && (landT < 0 || g.t < landT + 2.5f)) {
+                const float along = dot(g.hero.state().pos - from, fwd);
+                Move m; m.gait = std::max(pace - 1, 0);
+                if (g.t > 0.5f && !(pace == 0 && along > edge)) m.dir = fwd;
+                if (leap && !pressed && along > edge - 0.3f) m.jump = pressed = true;
+                g.step(m, dt);
+                if (g.jumper.state().landed && landT < 0 && along > edge - 0.3f) landT = g.t;
+                if (g.air.owns()) noStick += dt;
+            }
+            ++runs; slips += g.slips;
+            const bool up = share > 2.5f;
+            if (!up && g.trips) { ++fell; std::printf("  down: %.2f of %.2f m, %s, %.0f fps, %s%s%s\n", share, tall, kPace[pace], hz, bad & 1 ? "ice " : "", bad & 2 ? "lame " : "", leap ? "leap" : ""); }
+            if (up && !g.trips) ++stood;
+            if (pace > 0) held = std::max(held, noStick);
+        }
+    }
+    std::printf("  %d drops dry, on ice, lame and both: %d slips caught, stick held at most %.2f s\n", runs, slips, held);
+    check(fell == 0, "nothing under 2.5 of his height puts him down");
+    check(stood == 0, "everything over it does");
     most("rolling or kneeling, deepest in the ground, m", deepOwn, 0.02f);
     most("landing and running on, deepest sole, m", deepFeet, 0.02f);
     most("landing and running on, deepest knee, m", knee, 0.02f);

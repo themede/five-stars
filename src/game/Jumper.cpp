@@ -198,6 +198,10 @@ void Jumper::update(float dt, Character& body, const JumpInput& in) {
     m_apex = std::max(m_apex, y - ground);
 
     if (y <= ground && m_vy <= 0.0f) {
+        // As fast as he was at the ground, not a frame's fall later: at 15 fps that
+        // is .65 m/s, enough to turn a roll into a fall.
+        const float past = std::min(ground - y, -m_vy * dt);
+        m_vy = -std::sqrt(std::max(m_vy * m_vy - 2.0f * cfg.gravity * past, 0.0f));
         // The plane takes the normal, the body keeps the tangent. A vertical
         // drop onto a slope is how you start sliding without a shove.
         const Vec3 n = underfoot(body.groundNormal());

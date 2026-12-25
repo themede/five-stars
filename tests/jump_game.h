@@ -43,7 +43,7 @@ struct Game {
     VaultOffer offer;
     float traction = 1.0f, limp = 0.0f;
 
-    int trips = 0, snags = 0, vaults = 0;
+    int trips = 0, slips = 0, snags = 0, vaults = 0;
     float t = 0;
 
     void init(const Vec3& at, float yaw) {
@@ -98,24 +98,28 @@ struct Game {
             jumper.update(dt, hero, ji);
             if (jumper.state().landed && !jumper.airborne()) hero.absorbLand(jumper.landingEffort(-jumper.state().landVy));
         }
+        const bool asked = lengthSq(m.dir) > 0.01f;
         if (vault.active() || air.owns()) { m.dir = Vec3(); m.gait = 0; }
         hero.update(m.dir, m.gait, dt);
         if (!vault.active() && !air.owns()) collide();
 
         if (jumper.state().landed) {
             const float vy = landVy = -jumper.state().landVy;
-            landed = air.choose(vy, hero.state().speed, limp, jumper.jumped() ? jumper.giveWay(hero.traction(), limp, hero.state().speed, true) : 0.0f);
-            if (newAir && (landed == AirLanding::Roll || landed == AirLanding::Hands)) {
+            landed = air.choose(vy, hero.state().speed, limp);
+            if (newAir && landed != AirLanding::Knees) {
                 air.setBoxes(boxes.data(), (int)boxes.size());
-                if (air.begin(landed, hero.state(), vy, pose)) ++(landed == AirLanding::Roll ? rolls : onHands);
-                else landed = AirLanding::Fall;
+                if (!air.begin(landed, hero.state(), vy, pose) && landed == AirLanding::Roll &&
+                    air.begin(AirLanding::Hands, hero.state(), vy, pose)) landed = AirLanding::Hands;
+                if (air.owns()) ++(landed == AirLanding::Roll ? rolls : onHands);
             }
             const float hold = jumper.giveWay(hero.traction(), limp, hero.state().speed, jumper.jumped());
             if (newAir && landed == AirLanding::Fall) {
                 // From high up there is no losing the balance first: he goes down at once.
                 const Vec3 face(std::sin(hero.state().yaw), 0, std::cos(hero.state().yaw));
                 if (!fall.active()) { fall.knock(hero, face * std::min(0.45f * vy, 5.0f), 0.8f * phys.height); if (fall.active()) ++trips; }
-            } else if (!air.owns() && vy > hold) tripNow(clampf(0.28f + (vy - hold) / 2.40f, 0.28f, 1.15f));
+            } else if (newAir) {
+                if (!air.owns() && vy > hold) { air.slip(0.5f + (vy - hold) / 3.0f); hero.absorbLand(2.60f); ++slips; }
+            } else if (vy > hold) tripNow(clampf(0.28f + (vy - hold) / 2.40f, 0.28f, 1.15f));
         }
 
         const bool owned = vault.active();
@@ -134,7 +138,7 @@ struct Game {
 
         const bool path = air.owns();
         if (path) {
-            air.update(dt, pose);
+            air.update(dt, pose, asked);
             hero.setGroundHeight(air.feet().y);
             hero.teleport(air.feet());
             hero.setYaw(air.yaw());

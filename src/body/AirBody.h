@@ -27,9 +27,8 @@ enum class AirLanding : uint8_t { Knees, Roll, Hands, Fall };
 const char* airLandingName(AirLanding k);
 
 struct AirConfig {
-    float knees = 6.35f;       // m/s into the ground the legs still take: a drop of 2.05 m
-    float roll  = 9.40f;       // ... a roll: 4.5 m
-    float hands = 9.10f;       // ... hands and knees: 4.2 m
+    float knees = 1.20f;       // of his height: a drop the legs take
+    float down  = 2.50f;       // ... and one he is still in control after, rolling or on his hands
     float run   = 2.20f;       // m/s along the ground a roll needs
     float keep  = 0.88f;       // share of the run left after the roll
     float windup = 0.16f;      // s of crouch before a jump from a stand (JumpConfig::windup)
@@ -51,8 +50,12 @@ public:
     // the arms are free (a drawn weapon keeps them).
     void air(const JumpState& hop, const CharacterState& cs, int lead, float arms, float dt, Pose& pose);
 
-    // `sure` m/s: up to it he never falls (Jumper::giveWay for a jump of his own), 0 = no promise.
-    AirLanding choose(float down, float along, float limp, float sure = 0.0f) const;
+    // He falls from a height and from nothing else: a bad leg only brings the roll or
+    // the hands sooner, ice makes him slip (below).
+    AirLanding choose(float down, float along, float limp) const;
+    // The ground or a leg went from under him at the touch, 0..1: he catches it. The
+    // arms go out and the hips sway while he walks on; the stick stays his.
+    void slip(float how) { m_slip = saturate(how); m_slipT = 0.0f; }
     // `pose` is the last one drawn. False: no room for it, it is a fall.
     bool begin(AirLanding kind, const CharacterState& cs, float down, const Pose& pose);
     // A dive the player asked for, over in a roll (docs/body/air.md).
@@ -65,7 +68,8 @@ public:
     }
     bool owns() const { return m_own != Own::None; }
     bool rolling() const { return m_own == Own::Roll; }
-    void update(float dt, Pose& pose);
+    // `hurry`: he is asked to move. He gets off his hands sooner, not at once.
+    void update(float dt, Pose& pose, bool hurry = false);
     bool consumeFinished() { const bool f = m_done; m_done = false; return f; }
     Vec3  feet() const { return m_feet; }
     float yaw() const { return m_yaw; }
@@ -90,6 +94,8 @@ private:
     float height(float x, float z, float other) const { return m_fn ? m_fn(m_user, x, z) : other; }
     AcroWorld world() const;
     void hands(float dt, Pose& pose);
+    // Speed into the ground after a drop of so many of his heights, m/s.
+    float speedOf(float heights) const { return std::sqrt(2.0f * 9.81f * heights * m_phys.height); }
 
     enum class Own : uint8_t { None, Roll, Hands };
     HumanRig* m_rig = nullptr;
@@ -98,6 +104,9 @@ private:
     void*     m_user = nullptr;
     const VaultBox* m_boxes = nullptr;
     int       m_count = 0;
+
+    float   m_slip = 0.0f, m_slipT = 9.0f;
+    float   m_rush = 0.0f;                // 0..1 of the hurry off his hands
 
     // the flight
     bool    m_up = false;

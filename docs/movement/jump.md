@@ -75,7 +75,8 @@ not knock him down (`Crowd`). Cars, fists, bullets and blasts still do.
 flat ground, kerbs, steps and a 1.2 m platform, each dry, on ice, lame and both.
 In the game, `-jumppeople 1|2|3` puts people in the way: no falls at 30, 60, 144 fps.
 
-A real drop still fells and hurts him:
+A real drop still fells and hurts him. **Since 2026-12-25 only one of more than 2.5 of his own height does**, off a
+jump or not, on ice or lame (`docs/body/air.md`); before that it was:
 
 - **off a jump** when the landing is more than 2.3 m below the take-off (2.5 m for a
   jump from a stand), whatever the ground;
