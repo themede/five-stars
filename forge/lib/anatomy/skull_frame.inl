@@ -64,14 +64,15 @@ struct HeadFrame {
         }
         d.x *= side; return d;
     }
+    float xScale(float mm) const { return f ? lerpf(.895f, sx, sst(-78, -12, mm)) : 1.f; }      // her face narrows more towards the chin
     float yScale(float mm) const { return lerpf(down, up, sst(-40, 40, mm)); }
-    Vec3 toWorld(const Vec3& q0) const { const Vec3 q = typical ? q0 : q0 + shift(q0); return Vec3(q.x*sx, q.y*yScale(q.y), q.z*sz)*.001f + Vec3(0,kY,0); }
+    Vec3 toWorld(const Vec3& q0) const { const Vec3 q = typical ? q0 : q0 + shift(q0); return Vec3(q.x*xScale(q.y), q.y*yScale(q.y), q.z*sz)*.001f + Vec3(0,kY,0); }
     // back again: both steps change slowly, so a few rounds land within a hundredth of a millimetre
     Vec3 toHead(const Vec3& p) const {
         const float y = (p.y - kY)*1000; float a = y; if (f) for (int i = 0; i < 4; ++i) a = y/yScale(a);
-        const Vec3 w(p.x*1000/sx, a, p.z*1000/sz); if (typical) return w;
+        const Vec3 w(p.x*1000/xScale(a), a, p.z*1000/sz); if (typical) return w;
         Vec3 q = w; for (int i = 0; i < 6; ++i) q = w - shift(q); return q;
     }
     // a distance in head millimetres as metres, rather too short than too long
-    float dist(float mm) const { return mm*.001f*(f ? .94f : 1.f)*(typical ? 1.f : .93f); }
+    float dist(float mm) const { return mm*.001f*(f ? .90f : 1.f)*(typical ? 1.f : .93f); }
 };

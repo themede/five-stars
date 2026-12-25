@@ -15,15 +15,15 @@ inline void landmarks(Body& b) {
     const HeadFrame hf(b.who), usual(f); auto h = [&](const char* n, float x, float y, float z) { b.mark(n, hf.toWorld(Vec3(x,y,z))); };
     b.mark("eye", hf.toWorld(usual.toHead(f ? Vec3(.0303f, 1.690f, .0850f) : Vec3(.0315f, 1.690f, .0855f))));      // centre of the eyeball
     h("vertex", 0,123,-8); h("inion", 0,3,-78); h("mastoid", 53.5f, f ? -25.f : -29.f, -15); h("ear_canal", 62,-1,-6); h("euryon", 70.5f,52,-22);
-    h("glabella", 0,34,(f ? 99.5f : 102) + hf.v.brow*(f ? .7f : 1.2f)); h("nasion", 0,26,f ? 96.5f : 97.5f); h("rhinion", 0,4,108);                // rhinion: lower end of the nasal bones
+    h("glabella", 0,34,(f ? 98.f : 102) + hf.v.brow*(f ? .7f : 1.2f)); h("nasion", 0,26,f ? 96.5f : 97.5f); h("rhinion", 0,4,108);                // rhinion: lower end of the nasal bones
     h("orbit_top", 31,36,f ? 93.f : 94.5f); h("orbit_low", 31,-1,86); h("orbit_in", 11,20,89); h("orbit_out", 50.5f,15,79);  // the rim of the socket
     h("orbit_top_in", 16,33,95.5f); h("orbit_top_out", 45,30,86.5f); h("orbit_low_in", 17,4,89); h("orbit_low_out", 45,4,81.5f);
     h("nose_top", 5,7,104); h("nose_side", 12.7f,-15,90); h("nose_low", 8,-24,91); h("nose_spine", 0,-24,96.5f);        // the nose opening
     h("prosthion", 0,-45,95); h("infradentale", 0,-62,91);                                                          // edge of the bone between the middle teeth
     h("bite_front", 0,-54,97); h("bite_canine", 19,-54,88); h("bite_premolar", 25.5f,-54,74); h("bite_molar", 28.5f,-54,56); h("bite_back", 29.5f,-53,44);  // where upper and lower teeth meet
-    h("chin_front", 0,-87,f ? 93.6f : 94.8f); h("chin", 0,-96,87); h("jaw_angle", f ? 48.f : 51.f, f ? -57.f : -62.f, 7); h("jaw_condyle", 50,-4,7); h("jaw_coronoid", 46,-2,31); h("jaw_canal", 26,-77,72);
+    h("chin_front", 0,f ? -84.f : -87.f,f ? 92.9f : 94.8f); h("chin", 0,f ? -93.f : -96.f,87); h("jaw_angle", f ? 47.5f : 51.f, f ? -53.5f : -62.f, 7); h("jaw_condyle", 50,-4,7); h("jaw_coronoid", 46,-2,31); h("jaw_canal", 26,-77,72);
     h("malar", 52,-10,79); h("zygoma", 65.9f,-2,32);                                                                   // front of the cheekbone; widest point of its arch
-    const float hang = .5f*(b.at("chin").y - usual.toWorld(Vec3(0,-96,87)).y);                                      // tongue bone and larynx go half the way with the chin
+    const float hang = .5f*(b.at("chin").y - usual.toWorld(Vec3(0,f ? -93.f : -96.f,87)).y);                                      // tongue bone and larynx go half the way with the chin
     m("hyoid", 0, (f ? 1.580f : 1.575f) + hang, .043f); m("larynx", 0, (f ? 1.560f : 1.555f) + hang, f ? .045f : .053f);              // front of the hyoid; the Adam's apple
     // trunk (owner: trunk)
     m("c7", 0, 1.518f, -.062f); m("sternal_notch", 0, 1.458f, .048f); m("sc_joint", .022f, 1.463f, .043f); m("xiphoid", 0, 1.272f, .092f);
