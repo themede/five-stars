@@ -386,7 +386,8 @@ public:
 
     // `hands`: how the fingers are bent (anim/Hands.h). Without it they hang open.
     void setBones(const Mat4* bones, int count, const HairPose* hair = nullptr,
-                  const HandPalette* hands = nullptr, const FacePose* face = nullptr);
+                  const HandPalette* hands = nullptr, const FacePose* face = nullptr,
+                  const float* bodyWet = nullptr);     // 8 numbers, game/WetBody.h; null = as wet as the street
     void drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass,
                      const Vec3* skin = nullptr);   // skin: complexion of the bare skin on a dyed body
     void drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& tint, bool shadowPass,
