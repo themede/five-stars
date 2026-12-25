@@ -185,7 +185,7 @@ struct Flesh {
         if (p.y > 1.28f && p.y < 1.50f && p.x > .06f && p.x < .26f) c = std::max(c, .026f*bell(length(Vec3(p.x-open.S.x+.045f, (p.y-open.S.y+.050f)*.8f, (std::fabs(p.z)-.030f)*.7f))/.050f));      // between breast, shoulder blade and arm
         if (src.dresses && p.z > .02f && p.y > 1.60f && p.y < 1.70f) c = std::max(c, .015f*smoothstep01((p.y-1.60f)/.012f)*smoothstep01((1.690f-p.y)/.014f));      // under the socket
         if (p.y > 1.66f && p.x < .13f) c = std::max(c, .018f*smoothstep01((p.y-1.650f)/.03f)*std::max(smoothstep01((.040f-p.z)/.05f), smoothstep01((p.x-.040f)/.025f)*(1-smoothstep01((p.y-1.705f)/.03f))));      // temples and the back of the head
-        return c*(1 + (.5f*std::min(w.F,1.5f) - .30f*w.dry)*(1-sa)*(1-sl)*smoothstep01((1.5f-p.y)/.1f));
+        return c*(1 + (.5f*std::min(w.F,1.5f) - .30f*w.dry*smoothstep01((p.y-.98f)/.06f))*(1-sa)*(1-sl)*smoothstep01((1.5f-p.y)/.1f));
     }
 
     // ---------------------------------------------------------------- folds ---
@@ -247,7 +247,7 @@ private:
             if (g == Goes::Leg) { put(turned(q.f, q.lo, q.hi, [o](const Vec3& p) { return o.hipIn(p); }, {same, [o](const Vec3& p) { return o.legOut(p); }}, .006f)); if (q.lo.y < .2f) footOnly.push_back({q.f,q.lo,q.hi}); }
         }
         // what fills the trunk: lungs, heart, bowel. Never reaches the skin.
-        const Strand bowel({{Vec3(0,.965f,-.005f),.055f,.040f},{Vec3(0,1.06f,.010f),.085f,.048f},{Vec3(0,1.20f,.008f),.095f,.062f},{Vec3(0,1.33f,.000f),.090f,.062f},{Vec3(0,1.43f,-.010f),.040f,.035f},{Vec3(0,1.50f,-.012f),.020f,.020f}}); if (src.filling) { whole.push_back({src.filling, Vec3(-.17f,.93f,-.12f), Vec3(.17f,1.47f,.13f)});
+        const Strand bowel({{Vec3(0,.893f,-.012f),.030f,.040f},{Vec3(0,.925f,-.010f),.045f,.046f},{Vec3(0,.965f,-.005f),.055f,.040f},{Vec3(0,1.06f,.010f),.085f,.048f},{Vec3(0,1.20f,.008f),.095f,.062f},{Vec3(0,1.33f,.000f),.090f,.062f},{Vec3(0,1.43f,-.010f),.040f,.035f},{Vec3(0,1.50f,-.012f),.020f,.020f}}); if (src.filling) { whole.push_back({src.filling, Vec3(-.17f,.93f,-.12f), Vec3(.17f,1.47f,.13f)});
             // the deep neck and what lies under the slope of the trapezius
             auto fill_ = [&](const Strand& s, bool head) { Item q; q.f = s; s.box(q.lo, q.hi, .01f); if (head) { whole.push_back(q); headOnly.push_back(q); } else put(q); };
             const float n = (w.f ? .90f : 1.f)*(.94f+.12f*std::min(w.s.muscle[kNeckMuscles],1.5f)); const float back = b.at("mastoid").z+.018f;
@@ -266,7 +266,7 @@ private:
         return d;
     }
 public:
-    float sideLimit(const Tape& t) const { return t.y > 1.2f ? open.S.x+.012f+.020f*w.over : .27f+.07f*w.over; }      // the arm begins there
+    float sideLimit(const Tape& t) const { return t.y > 1.2f ? open.S.x+.012f+.020f*w.over : t.y > 1.f ? .27f+.025f*w.over : .27f+.07f*w.over; }      // the arm begins there
 private:
     template<class F> float measure(const Tape& t, const F& f) const {
         std::vector<std::pair<float,float>> q; const int n = 60; const bool trunk = t.limb == kTrunkTape;
