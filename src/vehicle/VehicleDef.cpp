@@ -426,6 +426,13 @@ std::vector<std::string> checkVehicleDef(const VehicleDef& d) {
             if (m.litres > 0.0f && !(std::isfinite(m.litres + m.torque + m.limiterRpm) && m.cylinders >= 1 && m.cylinders <= kMaxCylinders && m.torque > 0.0f && m.torqueRpm > 1000.0f &&
                                      m.powerRpm > m.torqueRpm && m.limiterRpm >= m.powerRpm && m.gears >= 1 && m.gears <= kMaxGears && m.topGear > 0.0f && m.firstGear >= m.topGear && m.finalDrive > 0.0f))
                 say("its engine's figures do not make an engine and a box");
+            if (m.litres > 0.0f && m.variatorRpm != 0.0f && !(m.variatorRpm > 1000.0f && m.variatorRpm < m.limiterRpm && m.variatorTop > 0.0f && m.variatorTop < m.topGear && m.gears == 1))
+                say("its belt drive's figures do not make one");
+            const RideDef& r = d.ride;
+            if (d.singleTrack() && !(r.rake > 0.1f && r.rake < 0.9f && r.trail > 0.0f && r.trail < 0.3f && r.dragArea > 0.0f && r.leanMax > 0.2f && r.leanMax < 1.05f && r.mu[0] > 0.2f && r.mu[1] > 0.2f &&
+                                     r.camber[0] >= 0.0f && r.camber[1] >= 0.0f && r.brakes > 0.0f && r.rider > 20.0f && r.hz[0] > 0.8f && r.hz[1] > 0.8f && r.travel[0] > 0.03f && r.travel[1] > 0.03f &&
+                                     finite(r.hip) && finite(r.grip) && finite(r.peg) && finite(r.knee)))
+                say("nobody could ride it: its rake, lean, grip, springs or rider");
             const DieselDrive& e = d.diesel;
             if (e.litres > 0.0f && !(std::isfinite(e.litres + e.engineBrakeKW) && e.torque > 0.0f && e.powerKW > 0.0f && e.engineBrakeKW >= 0.0f && e.torqueFrom > 0.0f &&
                                      e.torqueTo > e.torqueFrom && e.ratedRpm > e.torqueTo && e.gears >= 1 && e.gears <= kMaxGears && e.topGear > 0.0f && e.firstGear >= e.topGear && e.finalDrive > 0.0f))

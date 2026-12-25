@@ -123,6 +123,27 @@ struct AxleDef {
     float wheelMass = 18.0f;          // kg of one station: rims, tyres, hub, brake, knuckle
 };
 
+// What a motorcycle is ridden by: the steering head, what it rolls and stops on,
+// and where the person goes. Only a single-track def has it (word `ride`).
+struct RideDef {
+    float rake = 0.42f;               // of the steering axis back from upright, radians
+    float trail = 0.10f;              // m the front patch runs behind where that axis meets the road
+    float dragArea = 0.50f;           // Cd * A with somebody on it, m^2
+    float leanMax = 0.75f;            // radians: the pegs, or the engine, are on the road past it
+    float mu[2] = { 1.10f, 1.10f };   // the tyres' peak friction, front and rear
+    float camber[2] = { 0.95f, 0.95f };   // and TyreSpec::camberThrust
+    float brakes = 1.0f;              // all of the brake torque, against what stops it at 1 g
+    float rider = 78.0f;              // kg
+    bool  abs = true;
+    float hz[2] = { 2.1f, 2.2f };     // ride frequency, front and rear
+    float travel[2] = { 0.12f, 0.12f };   // m to the bump stop
+    // Def axes; the right hand's and the right foot's, the left's is its mirror.
+    Vec3  hip = Vec3(0, 0.84f, -0.25f);
+    Vec3  grip = Vec3(0.30f, 0.92f, 0.40f);
+    Vec3  peg = Vec3(0.24f, 0.36f, -0.25f);
+    Vec3  knee = Vec3(0.17f, 0.76f, 0.10f);
+};
+
 struct VehicleDef {
     std::string  name;                // "hatch", "box_truck": what files and tests call it
     VehicleClass cls = VehicleClass::Car;
@@ -136,6 +157,7 @@ struct VehicleDef {
     CarKind powertrain = CarKind::Hatchback;   // a car's, unless it has a diesel of its own:
     DieselDrive diesel;               // litres > 0 (Drivetrain.h: dieselDrive() has the usual four)
     MotorDrive  motor;                // litres > 0: a motorcycle's engine and box
+    RideDef     ride;                 // a motorcycle's only
     float cargo = 0.0f;               // kg on board now, spread over the cargo part
     bool  hasPowertrain = true;       // a trailer has none
     float steerLock = 0.61f;          // the inner front wheel at full lock, radians

@@ -76,6 +76,26 @@ std::string writeVehicleDef(const VehicleDef& d) {
         o.sub("limiter", num(m.limiterRpm));
         o.sub("gears", std::to_string(m.gears) + " " + num(m.firstGear) + " " + num(m.topGear));
         o.sub("final", num(m.finalDrive));
+        if (m.variatorRpm != 0.0f) o.sub("variator", num(m.variatorRpm) + " " + num(m.variatorTop));
+    }
+    if (d.singleTrack()) {
+        const RideDef& r = d.ride;
+        o.s += '\n';
+        o.line("ride");
+        o.sub("head", num(r.rake) + " " + num(r.trail));
+        o.sub("drag", num(r.dragArea));
+        o.sub("lean", num(r.leanMax));
+        o.sub("grip", num(r.mu[0]) + " " + num(r.mu[1]));
+        o.sub("camber", num(r.camber[0]) + " " + num(r.camber[1]));
+        o.sub("brakes", num(r.brakes));
+        if (!r.abs) o.sub("no_abs");
+        o.sub("springs", num(r.hz[0]) + " " + num(r.hz[1]));
+        o.sub("travel", num(r.travel[0]) + " " + num(r.travel[1]));
+        o.sub("rider", num(r.rider));
+        o.sub("hip", num(r.hip));
+        o.sub("hand", num(r.grip));
+        o.sub("foot", num(r.peg));
+        o.sub("knee", num(r.knee));
     }
     for (const AxleDef& a : d.axles) {
         o.s += '\n';
@@ -158,7 +178,7 @@ bool readVehicleDef(const std::string& text, VehicleDef& d, std::string& err) {
     Reader r;
     std::istringstream in(text);
     std::string row;
-    enum { Head, Diesel, Motor, Axle, Part } where = Head;
+    enum { Head, Diesel, Motor, Ride, Axle, Part } where = Head;
     bool begun = false;
     auto done = [&](bool ok) { err = r.err; return ok; };
     while (std::getline(in, row)) {
@@ -185,6 +205,9 @@ bool readVehicleDef(const std::string& text, VehicleDef& d, std::string& err) {
             ok = r.one(d.motor.litres);
             if (ok && d.motor.litres <= 0.0f) ok = r.fail("an engine of no litres");
             where = Motor;
+        } else if (k == "ride") {
+            ok = r.words(0, "nothing");
+            where = Ride;
         } else if (k == "axle") {
             AxleDef a;
             ok = r.one(a.z);
@@ -245,7 +268,26 @@ bool readVehicleDef(const std::string& text, VehicleDef& d, std::string& err) {
                 if (ok) { m.gears = (int)v.x; m.firstGear = v.y; m.topGear = v.z; }
             }
             else if (k == "final") ok = r.one(m.finalDrive);
+            else if (k == "variator") ok = r.words(2, "rpm and the lowest ratio") && r.number(1, m.variatorRpm) && r.number(2, m.variatorTop);
             else ok = r.fail("\"" + k + "\" says nothing about a motorcycle's engine");
+        } else if (where == Ride) {
+            RideDef& e = d.ride;
+            auto both = [&](float& a, float& b) { return r.words(2, "the front's and the rear's") && r.number(1, a) && r.number(2, b); };
+            if (k == "head") ok = r.words(2, "rake and trail") && r.number(1, e.rake) && r.number(2, e.trail);
+            else if (k == "drag") ok = r.one(e.dragArea);
+            else if (k == "lean") ok = r.one(e.leanMax);
+            else if (k == "grip") ok = both(e.mu[0], e.mu[1]);
+            else if (k == "camber") ok = both(e.camber[0], e.camber[1]);
+            else if (k == "brakes") ok = r.one(e.brakes);
+            else if (k == "no_abs") { ok = r.words(0, "nothing"); e.abs = false; }
+            else if (k == "springs") ok = both(e.hz[0], e.hz[1]);
+            else if (k == "travel") ok = both(e.travel[0], e.travel[1]);
+            else if (k == "rider") ok = r.one(e.rider);
+            else if (k == "hip") ok = r.three(e.hip);
+            else if (k == "hand") ok = r.three(e.grip);
+            else if (k == "foot") ok = r.three(e.peg);
+            else if (k == "knee") ok = r.three(e.knee);
+            else ok = r.fail("\"" + k + "\" says nothing about how it is ridden");
         } else if (where == Axle) {
             AxleDef& a = d.axles.back();
             if (k == "track") ok = r.one(a.track);
