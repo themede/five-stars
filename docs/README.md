@@ -3296,3 +3296,8 @@ Notes:
   blurred.
 * The person walks in a circle and looks into the turn, so they are shot from that side.
   In `-shot` mode the frame is taken when the circle has turned them to face the sun.
+
+## People from the inside out
+
+`forge/lib/anatomy` builds a person from bones, muscles and skin, all our own; `forge look anatomy` shows it. Plan and
+owners: [anatomy/PLAN.md](anatomy/PLAN.md). Not used by the game yet.
