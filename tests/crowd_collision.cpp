@@ -298,7 +298,7 @@ int main() {
             Pose pose; pose.init(mine.skel);
 
             float bumped = 0.0f, turned = 0.0f, pace = 0.0f;
-            bool fell = false;
+            bool fell = false, down = false;
             for (int i = 0; i < 240; ++i) {
                 me.update(Vec3(0, 0, 1), g.gait, dt);
                 if (!fall.active()) me.addImpulse(brush.push(dt, me.state().velocity));
@@ -314,14 +314,16 @@ int main() {
                 crowd.touch(dt, &b);
                 bumped = std::max(bumped, npc.brush.bumped());
                 turned = std::max(turned, std::fabs(npc.brush.turn()));
-                fell = fell || npc.fall.staggering() || npc.fall.active();
+                fell = fell || npc.fall.active();
+                down = down || npc.fall.grounded() || npc.fall.phase() == FallPhase::Falling;
             }
             std::printf("  %s, %.1f m/s\n", g.n, pace);
             if (g.gait < 2) {
                 check(bumped > 0.20f, "it is felt as a shoulder, m/s", bumped, 0.20);
                 check(turned > 0.10f, "which gives way, rad", turned, 0.10);
-                check(!fell && !fall.active(), "but nobody loses their feet over it",
-                      fell ? 1.0 : 0.0, 0.0);
+                // A step or two for the balance, docs/touch/bump.md; not the floor.
+                check(!down && !fall.active(), "but nobody goes down over it",
+                      down ? 1.0 : 0.0, 0.0);
             } else {
                 check(fell, "that one takes them off their feet", fell ? 1.0 : 0.0, 1.0);
             }

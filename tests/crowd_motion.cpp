@@ -237,7 +237,6 @@ static std::vector<Case> cases() {
                 Actor& a = s.crowd.actor(i);
                 a.fleeTimer = 4.5f;                 // what applyHit leaves, without the blow
                 a.fleeFrom = s.player.state().pos;
-                a.flinch = 1.0f;
             }
         // Seconds a person in flight stands still.
         if (t > 1.8f && t < 5.0f)

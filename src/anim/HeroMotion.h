@@ -44,7 +44,8 @@ public:
     void reset();
     // Something else has the body (a fall, the water, a car). The next pose
     // starts from nothing instead of from where this one left off.
-    void forget() { m_mode = MoveMode::None; m_seen = 0; m_on = false; m_dip.reset(0.0f); m_flying = false; }
+    void forget() { m_mode = MoveMode::None; m_seen = 0; m_on = false; m_dip.reset(0.0f); m_flying = false;
+                    m_lift[0] = m_lift[1] = m_sink[0] = m_sink[1] = 0.0f; }
 
     // The ground the legs reach for. Also given to the gait.
     void setHeightQuery(Locomotion::HeightFn fn, void* user);
@@ -79,7 +80,7 @@ private:
     float under(const Vec3& ankle, const Quat& sole, float heave) const;   // m the sole is in the ground
     float reachable(float x, float z) const;       // the ground, but not past an edge
     static float softCb(void* self, float x, float z);
-    void apply(const CharacterState& cs, Pose& pose);
+    void apply(const CharacterState& cs, float dt, Pose& pose);
 
     HumanRig*   m_rig = nullptr;
     Locomotion* m_loco = nullptr;
@@ -94,6 +95,7 @@ private:
     bool  m_level = true;            // nothing but flat ground about
     float m_standY = 0.0f, m_walkY = 0.0f;
     Vec3  m_standAt, m_way = Vec3(0, 0, 1);
+    float   m_lift[2] = {}, m_sink[2] = {}; // held up out of the ground, and how fast it is let down
     Spring3 m_tread[2];              // from where the gait has the foot to its tread
     Vec3  m_foot[2], m_footWas[2];   // where the gait had it one and two frames ago
 
