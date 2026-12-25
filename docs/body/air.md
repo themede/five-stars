@@ -114,10 +114,19 @@ under it. `-tall` is on both branches; keep one.
 `BodyShape` of `Dive.h` is called `BodyBalls` now (the same commit is on `fall-real` and `climb-wall`):
 `touch/BodyShape.h` has a class of the old name, and the game links both.
 
+## Seen in the game
+
+`docs/body/proof/air/`: `before_after_1.jpg` (3.5 m at a jog, 3.5 m at a sprint, a jump from a stand),
+`before_after_2.jpg` (2.5 m and 3.5 m from a stand, 1.5 m at a jog, a jump at a sprint), in pairs of rows; `after_views.jpg` (3.5 m
+at a jog from behind, 1.55 m tall, 1.96 m tall, 30 and 144 frames per second, the dive, with a rifle). The stairs film is as it was.
+
+With a rifle the hands let go of it for a roll and for hands and knees, and it goes to the back. It used to hang there 11 cm
+off the jacket, where a pack had been: `WeaponHold` puts it on the back now, for swimming and the vault as well.
+
 ## Look at it
 
     person.exe -dropdemo 3.5,1 -turn 180 -nohud -notraffic    height, pace -1..2 (stand, walk, jog, sprint)
     person.exe -dropdemo 0.5,2,1                              the same with a jump off the edge; 2 = a dive
-    person.exe -jumpdemo                                      four jumps on the flat; -tall 1.96, -hz 30
+    person.exe -jumpdemo                                      four jumps on the flat; -tall 1.96, -hz 30, -weapon 3
     jump_sheet.exe out.png 3.5 1 0 new 1.79 60 90             a sheet without the game, in under a second
     jump_land.exe -v 1.79 144                                 which bone jumps, where and when

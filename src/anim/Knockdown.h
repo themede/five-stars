@@ -80,6 +80,41 @@ struct KnockdownConfig {
 };
 
 // ---------------------------------------------------------------------------
+//  Somebody better at getting up (src/body/Rise). Knockdown keeps the phases and
+//  asks it for the pose and the place from Down to None; without one, or where it
+//  says no, the path of its own is used.
+// ---------------------------------------------------------------------------
+struct RiseHook {
+    virtual ~RiseHook() = default;
+    // `lying`: the pose as it was last drawn. False: not from this one.
+    virtual bool begin(const Character& body, const Pose& lying, float landing) = 0;
+    // Writes the pose, the place, the facing and the speed. False once it stands.
+    // `seconds` is cfg.riseTime, which may change under way.
+    virtual bool update(float dt, float seconds, Character& body, Pose& pose) = 0;
+    virtual float frac() const = 0;
+    virtual void reset() = 0;
+    // 0 sound .. 1 carries nothing.
+    virtual void setLimp(float left, float right) = 0;
+};
+
+// Somebody who catches a trip or a slip with real steps (src/body/Recover).
+// Knockdown keeps the phase (Stagger) and what comes after a lost race.
+struct StepHook {
+    enum class End : uint8_t { Running, Stands, Lost };
+    virtual ~StepHook() = default;
+    // Is this one worth a try? `way` -1: the feet were held back, +1: they ran away.
+    virtual bool wants(const Character& body, float strength, float way) = 0;
+    // Or is it no more than a broken stride, with the gait and the stick going on?
+    virtual bool shrugs(const Character&, float /*way*/) { return false; }
+    // `pose` as last drawn, `vel` what the body had.
+    virtual bool begin(const Character& body, const Pose& pose, const Vec3& vel, float strength, float way) = 0;
+    virtual End  update(float dt, Character& body, Pose& pose) = 0;
+    virtual void reset() = 0;
+    // Lost: which way it goes over and how fast, m/s.
+    virtual Vec3 falling() const = 0;
+};
+
+// ---------------------------------------------------------------------------
 //  The race itself, with no body attached: the centre of mass is a linear
 //  inverted pendulum over the support, the support runs after the capture
 //  point as fast as feet can. Knockdown runs one of these; so does the
@@ -231,6 +266,11 @@ public:
     void watch(float dt, const Character& body, const Pose& pose) {
         if (m_flesh && !m_carried) m_flesh->watch(dt, body, pose);
     }
+    void setRise(std::shared_ptr<RiseHook> r) { m_riser = std::move(r); }
+    RiseHook* rise() const { return m_riser.get(); }
+    // He wants to get up (a movement key): no lying about first.
+    void setWantsUp(bool on) { m_wantsUp = on; }
+    void setSteps(std::shared_ptr<StepHook> s) { m_stepper = std::move(s); }
 
     // Advances the stagger, the fall, the settle and the rise, writes the
     // body's position back through the controller and fills the pose.
@@ -272,6 +312,9 @@ private:
     HitResult loseFeet(Character& body, float strength, float way);
     void  updateStagger(float dt, Character& body);
     bool  carryFall(float dt, Character& body, Pose& pose);
+    bool  hookedRise(float dt, Character& body, Pose& pose);
+    void  dropRise(const Character& body);
+    bool  hookedSteps(float dt, Character& body, Pose& pose);
     void  followGround(Character& body);
     float groundAt(const Character& body, float x, float z) const;
     Vec3  sampleNormal(const Character& body, float x, float z) const;
@@ -292,6 +335,14 @@ private:
     FallStart m_start = { FallStart::Kind::Race, Vec3(), 1.0f, 1.0f };     // of the fall that begins
     bool      m_carried = false;    // m_flesh has the body
     bool      m_asked = false;      // ... or did not want this fall
+    std::shared_ptr<RiseHook> m_riser;
+    bool      m_hooked = false;     // this rise is m_riser's
+    std::shared_ptr<StepHook> m_stepper;
+    bool     m_wantsUp = false;
+    enum class Steps : uint8_t { No, Asked, On };
+    Steps     m_steps = Steps::No;  // this stagger is m_stepper's
+    float     m_stepStrength = 0.0f, m_stepWay = 0.0f;
+    Vec3      m_stepVel;
 
     Vec3  m_pivot;        // the ground point the body turns about
     Vec3  m_written;      // what we last wrote, to notice outside pushes

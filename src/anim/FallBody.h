@@ -46,6 +46,7 @@ public:
     // Meanwhile: hit again; stay down (every frame it is wanted); let go at once.
     virtual void push(Character& body, const Vec3& dv, float height) = 0;
     virtual void stayDown() = 0;
+    virtual void hurry(bool) {}                     // he wants to be up: no lying about
     virtual void drop() = 0;
     virtual float fallTilt() const = 0;             // rad from upright
     virtual float risen() const = 0;                // 0..1

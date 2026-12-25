@@ -577,7 +577,7 @@ Program* Device::createProgram(const std::vector<uint32_t>& vsCode, const char* 
             } else if (set == 1 && op == 26 && b >= kTexSlots && b < kTexSlots + kSampSlots) {
                 p->m_sampMask |= 1u << (b - kTexSlots);
             } else {
-                error = "a shader resource is outside the engine's slots (b0-b11, t0-t19, s0-s5)"; return false;
+                error = "a shader resource is outside the engine's slots (b0-b11, t0-t20, s0-s5)"; return false;
             }
         }
         return true;

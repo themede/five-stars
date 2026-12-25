@@ -52,6 +52,7 @@ public:
     FallPhase carry(float dt, Character& body, Pose& pose) override { tell(); return m_body->carry(dt, body, pose); }
     void  push(Character& body, const Vec3& dv, float height) override { m_body->push(body, dv, height); }
     void  stayDown() override { m_body->stayDown(); }
+    void  hurry(bool on) override { if (m_body) m_body->hurry(on); }
     void  drop() override { m_poses = 0; if (m_body) m_body->drop(); }
     float fallTilt() const override { return m_body ? m_body->fallTilt() : 0.0f; }
     float risen() const override { return m_body ? m_body->risen() : 0.0f; }

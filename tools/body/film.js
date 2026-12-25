@@ -26,7 +26,7 @@ for (const f of mine()) fs.unlinkSync(path.join(o.out, f));
 // One loading for all of them: that is most of what a film costs.
 const total = kinds.length * o.to;
 const args = `-falldemo ${kinds.join(',')} -falllong ${o.to} ${o.push ? '-fallpush ' + o.push : ''} ${o.seed ? '-fallseed ' + o.seed : ''} ${v ? '-fallcam ' + v.join(',') : ''} ` +
-    `-shot ${total} -sequence ${o.every} -shotfrom ${o.from} -shotfast -shotas ${pre} -hz ${o.hz} -notraffic -nohud -fists -nowild -clear -quality low -res 640x480 -volume 0 -novsync ${o.args}`;
+    `-shot ${total} -sequence ${o.every} -shotfrom ${o.from} -shotfast -shotas ${pre} -hz ${o.hz} -notraffic -nohud -fists -nowild -clear -quality low -res 640x480 -volume 0 ${o.args}`;
 const t0 = Date.now();
 const p = spawn(o.exe, args.split(/\s+/).filter(Boolean), { stdio: 'ignore' });
 const timer = setTimeout(() => { console.log('too long, stopped'); p.kill(); }, o.limit * 1000);

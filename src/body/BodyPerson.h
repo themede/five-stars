@@ -88,10 +88,12 @@ public:
         return start(body, BodyMode::Car, e);
     }
 
+    void hurry(bool on) override { if (m_kit) m_kit->up.setHurry(on); }
+
 protected:
     void think(float dt, const BodySense& s) override {
         Kit& k = *m_kit;
-        const Landing& l = k.air.landing();
+        const BodyLanding& l = k.air.landing();
         for (int i = 0; i < 2; ++i) k.leg[i] = std::max(k.leg[i], l.leg[i]);
         if (l.staysDown && (mode() == BodyMode::Lie || mode() == BodyMode::Rise) && brokenFor > 0.0f) {
             k.broken += dt;

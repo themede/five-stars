@@ -54,7 +54,7 @@ public:
     bool  down() const { return m_down > 0.0f; } // the trunk has met the ground
     bool  tumbling() const { return m_tumbling; }
     bool  rolling() const { return m_roll.active(); }    // over the shoulder, on RollPath
-    // Legs that have just been broken (Landing::staysDown) neither roll nor
+    // Legs that have just been broken (BodyLanding::staysDown) neither roll nor
     // come up. Stays set until it is taken back.
     void  setSpent(bool v) { m_spent = v; }
 
