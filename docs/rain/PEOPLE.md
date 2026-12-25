@@ -46,3 +46,7 @@ between this puddle and the average one, and wet soles on a dry floor.
 - The player has no umbrella. Other players over the network keep the street's wetness.
 - `WalkNet::roadwayDepth()` answers zero everywhere off the road, not a negative distance:
   a margin has to go into the point that is asked about.
+- No picture of a dry day before and after; the test compares a dry crowd to the last bit, not the image.
+
+`people_steps_joined.png` is a trial join with the sky stream (d5efa79), which draws the drops:
+a jog through 10 mm. `people_run.png` is this branch alone, where nothing draws them yet.
