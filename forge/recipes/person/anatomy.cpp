@@ -2,6 +2,7 @@
 //   forge look anatomy                      bones and muscles
 //   forge look anatomy --set layer=0        bones only        --set layer=2: skin
 //   ... --set female=1  --set muscle=0..100  --set fat=0..100
+//   ... --set seed=1..9999                  another person: skull, face, build, age (0 the typical one)
 //   ... --set region=1..5                   skull, trunk, arm, leg, face alone (0 all)
 #include "../../lib/anatomy/person.h"
 using namespace anat;
@@ -43,7 +44,8 @@ static Recipe anatomy() {
     Recipe r; r.name = "anatomy";
     r.setup = [] {
         LAYER = iparam("layer", 1, 0, 2, "0 кости, 1 кости и мышцы, 2 кожа"); REGION = iparam("region", 0, 0, 5, "0 всё, 1 череп, 2 туловище, 3 рука, 4 нога, 5 лицо");
-        Who w; w.female = iparam("female", 0, 0, 1, "0 мужчина, 1 женщина") != 0; w.muscle = iparam("muscle", 50, 0, 100, "мышцы, %")*.01f; w.fat = iparam("fat", 30, 0, 100, "жир, %")*.01f;
+        const int seed = iparam("seed", 0, 0, 9999, "номер человека, 0 обычный"); Who w = personWho((uint32_t)seed, iparam("female", 0, 0, 1, "0 мужчина, 1 женщина") != 0);
+        const int mu = iparam("muscle", -1, -1, 100, "мышцы, %, -1 как у этого человека"), fa = iparam("fat", -1, -1, 100, "жир, %, -1 как у этого человека"); if (mu >= 0) w.muscle = mu*.01f; if (fa >= 0) w.fat = fa*.01f;
         double t0 = forge::now(); B = person(w, REGION); MESHES.clear(); if (LAYER < 2) makeMeshes(); else makeSkin();
         printf("[anatomy] %zu parts, %zu landmarks, meshed in %.1f s\n", B.parts.size(), B.marks.size(), forge::now() - t0);
     };

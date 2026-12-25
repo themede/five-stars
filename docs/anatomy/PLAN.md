@@ -66,12 +66,19 @@ trapezius is the trunk's, the deltoid the arm's. The other end is reached throug
    processes you started, temporary things into the scratch folder.
 7. Documents in English and short: what is built, sources of the numbers, what failed, what is left.
 
+8. **People differ.** Every region reads `Who::v` (`Variation`: skull, face, build), `age`, `muscle` and `fat`.
+   A number moves the landmarks first and the parts follow, so skull, face muscles, nose and skin stay together.
+   `personWho(seed, female)` makes a person by number. Look at several at once in every round, not only at seed 0;
+   `-seed 1` to `-seed 6` have to be as green as the typical person, and look like six different people.
+   Height, limb lengths and joint places come from `BodyPlan`; the body is authored at 1.79 m.
+9. The lead adds to the shared files while you work: `git merge anat/base` into your branch when told to. Merge nothing else.
 ## 5. When a region is done
 
 * `tools\anatomy\test.bat <region>` is green for the man and the woman: every part exists, fits its box, bones meet,
   muscles are attached at both ends and do not run through bones.
 * The sheet shows recognisable bones, not tubes: condyles, crests, processes, arches, sockets. A muscle has its true
   origin, insertion and fibre direction, and its neighbours fill the gaps: no holes between muscles where a body has none.
+* Green and believable for seeds 0 to 6, man and woman; a sheet or two of different people side by side is in the proof.
 * The whole region meshes in under 20 s in the viewer.
 * `mesh` in the sheet has no FAIL for your parts.
 * Pictures of the result (man and woman, bones and muscles) in `docs/anatomy/proof/<region>/`, at most six, under 1 MB each.
@@ -87,7 +94,7 @@ Girths, cm, at 1.79 m, `muscle` .5, `fat` .3 (from `docs/forge/BODY.md`, chosen 
 | man | 96 | 79.5 | 100.5 | 31.8 | 28.5 | 57.5 | 37.2 | 22.3 |
 | woman | 100 | 70 | 91.5 | 27.5 | 24.5 | 59.5 | 37.2 | 22.2 |
 
-Head: length 195 to 200 mm, breadth 151 (man) and 142 (woman), eyeball radius 12 mm.
+Head: length 195 to 200 mm, breadth 151 (man) and 142 (woman), eyeball radius 12 mm. All of this is seed 0; others vary around it.
 Muscles and bones have to leave room for the fat and 2 mm of skin inside these girths.
 
 ## 7. After the regions (lead)
@@ -102,6 +109,24 @@ Muscles and bones have to leave room for the fat and 2 mm of skin inside these g
 6. **Hair**, brows, lashes, stubble on the new head.
 7. **Clothes**: put the new body behind `torsoField`, `legField`, `armField`, `trunkField` of the wardrobe, rebuild the 141 garments.
 8. **In the game**: frames by day and at night, close and in the crowd, cost against today; then origin/main.
+
+## 8. Assembly, review, improvement (the order of the user, 25 December)
+
+1. **Assemble** one whole man and one whole woman, then twelve different people (`personWho`, six of each sex).
+2. **Review by fresh eyes.** Not by those who built it: separate reviewers get only the pictures, the numbers and this
+   section, one each for skeleton, muscles, head and face, body as a whole, and variety. Each lists faults by weight, with
+   the place, the picture and what is right in nature. Measurements are compared with published ones, sources written down.
+3. **Improve**: the heavy faults go back to the regions, then the review is repeated on new pictures. At least three
+   rounds; it ends when a round finds no heavy fault.
+4. **Review in the game**: frames by day and night, close, walking and in a crowd, beside the present people.
+
+What the variety review asks: are twelve skulls told apart without skin and hair; do long and round heads, narrow and wide
+jaws, high and flat noses all look like living people; does nobody look like a scaled copy; do 1.50 m and 2.00 m, thin and
+stout, 20 and 75 years hold up through `BodyPlan` and `BodyFit`? Children need their own skull (large vault, small face,
+no brow): built after the join, from the same parts.
+
+**Variety in the game**: all people share one mesh numbering, so a person is a mix of a few stored shapes, not a mesh and a set
+of maps of their own. That keeps a varied crowd affordable; the cost is measured before the number of shapes is fixed.
 
 Risks: a field body can look like a flayed figure under a thin skin (the fat layer decides, so anat-skin starts at once
 on stand-ins); steps 3 and 7 are the most work; the repaired heads on `gfx/face` are the fallback if the new head is late.
