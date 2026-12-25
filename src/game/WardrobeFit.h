@@ -23,27 +23,29 @@ struct ClothData {
     bool read(const std::string& path, std::string& error);
 };
 
-struct FitVertex { float pos[3]; int16_t nrm[4]; int8_t tan[4]; float uv[2]; uint8_t bone[4], weight[4], seam[4], kind[4]; };      // 48 bytes, what cloth.hlsl reads
-struct FitPart { std::vector<SkinVertex> v; std::vector<uint32_t> i; std::vector<uint16_t> cell; };
+struct WardVertex { float pos[3]; int16_t nrm[4]; int8_t tan[4]; float uv[2]; uint8_t bone[4], weight[4], seam[4], kind[4]; };      // 48 bytes, what cloth.hlsl reads
+struct WardPart { std::vector<SkinVertex> v; std::vector<uint32_t> i; std::vector<uint16_t> cell; };
 
 // The bare skin of one body with its net of cells, and a head.
-struct FitBody {
+struct WardBody {
     std::vector<BodyCell> cells;
     std::vector<std::vector<uint16_t>> beside;           // the cells round each cell
-    FitPart skin[kFitLods], head[kFitLods];
+    WardPart skin[kFitLods], head[kFitLods];
     // `dir`: assets/character/wardrobe/man; `resident`: the folder of a resident.mesh, for the head.
     bool load(const std::string& dir, const std::string& resident, std::string& error);
 };
 
 struct WornPiece { int item; const ClothData* data; };
-struct FitResult {
-    std::vector<std::vector<FitVertex>> verts;           // by piece * kFitLods + level, in the order `on` has afterwards
+struct WardFit {
+    std::vector<std::vector<WardVertex>> verts;           // by piece * kFitLods + level, in the order `on` has afterwards
     std::vector<std::vector<uint32_t>>  idx;
     std::vector<uint32_t>   skin[kFitLods];              // the triangles of the skin that still show
     std::vector<SkinVertex> head[kFitLods];              // the head with its hair pressed under the hat, if there is one
     bool hat = false;
 };
 // Sorts `on` from the inside out. Levels outside first..last stay empty.
-void fitOutfit(const FitBody& body, std::vector<WornPiece>& on, FitResult& out, int first = 0, int last = kFitLods - 1, bool threads = true);
+void fitOutfit(const WardBody& body, std::vector<WornPiece>& on, WardFit& out, int first = 0, int last = kFitLods - 1, bool threads = true);
+// Hair drawn in to the inside of a hat.
+void pressUnderHat(const ClothData& hat, std::vector<SkinVertex>& v);
 
 } // namespace pm

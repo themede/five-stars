@@ -52,7 +52,7 @@ bool ClothData::read(const std::string& path, std::string& error) {
 
 // The body under the clothes and the head: read once, kept on this side too,
 // because an outfit draws only the part of them that shows.
-bool FitBody::load(const std::string& dir, const std::string& resident, std::string& error) {
+bool WardBody::load(const std::string& dir, const std::string& resident, std::string& error) {
     { File in(dir + "\\cells.bin"); uint32_t h[3] = {};
       if (!in.f || !in.get(h, 3) || h[0] != kCellMagic || h[1] != kClothVersion || h[2] > 60000u) { error = "wardrobe: " + dir + "\\cells.bin is missing"; return false; }
       cells.resize(h[2]); if (!in.get(cells.data(), cells.size())) { error = "wardrobe: cells.bin is truncated"; return false; } }
@@ -67,7 +67,7 @@ bool FitBody::load(const std::string& dir, const std::string& resident, std::str
         if (!in.f || !in.get(h, 4) || h[0] != 0x4B534D50u || h[1] != 1u || h[2] != (uint32_t)sizeof(SkinVertex) || h[3] != (uint32_t)kFitLods) { error = "wardrobe: " + path + " is missing or from another build"; return false; }
         for (int l = 0; l < kFitLods; ++l) for (int part = 0; part < 2; ++part) {
             uint32_t n[2] = {}; if (!in.get(n, 2) || n[0] > 2000000u || n[1] > 12000000u) { error = "wardrobe: " + path + " is damaged"; return false; }
-            FitPart b; b.v.resize(n[0]); b.i.resize(n[1]);
+            WardPart b; b.v.resize(n[0]); b.i.resize(n[1]);
             if (!in.get(b.v.data(), b.v.size()) || !in.get(b.i.data(), b.i.size())) { error = "wardrobe: " + path + " is truncated"; return false; }
             for (uint32_t k : b.i) if (k >= n[0]) { error = "wardrobe: " + path + " is damaged"; return false; }
             for (const SkinVertex& v : b.v) for (int k = 0; k < 4; ++k) if (v.bone[k] >= kHumanSkinBoneCount && !isFingerBone(v.bone[k])) { error = "wardrobe: " + path + " has a bone the rig does not"; return false; }
@@ -78,7 +78,7 @@ bool FitBody::load(const std::string& dir, const std::string& resident, std::str
     std::unordered_map<uint64_t, std::vector<uint16_t>> grid; const float g = .025f;
     auto at = [&](int x, int y, int z) { return (uint64_t)(uint32_t)(x + 512) << 40 | (uint64_t)(uint32_t)(y + 512) << 20 | (uint32_t)(z + 512); };
     for (size_t k = 0; k < cells.size(); ++k) grid[at((int)std::floor(cells[k].pos[0] / g), (int)std::floor(cells[k].pos[1] / g), (int)std::floor(cells[k].pos[2] / g))].push_back((uint16_t)k);
-    for (FitPart& b : skin) {
+    for (WardPart& b : skin) {
         b.cell.assign(b.v.size(), 0xffff);
         bc::parallel((int)(b.v.size() + 1023) / 1024, [&](int job) {
             for (size_t k = (size_t)job * 1024; k < std::min(b.v.size(), (size_t)job * 1024 + 1024); ++k) {
@@ -98,26 +98,26 @@ bool FitBody::load(const std::string& dir, const std::string& resident, std::str
 // The net of cells is as coarse as a button. What it leaves standing out of the
 // cloth above, along a hem for the most part, is pressed in here vertex by vertex
 // against the surface that really lies over it.
-static void pressUnder(const FitBody& body, const std::vector<WornPiece>& on, int l, std::vector<std::vector<FitVertex>>& verts, const std::vector<std::vector<float>>& top, const std::vector<uint8_t>& hide) {
-    static_assert(sizeof(FitVertex) == 48, "matches kLayout");
+static void pressUnder(const WardBody& body, const std::vector<WornPiece>& on, int l, std::vector<std::vector<WardVertex>>& verts, const std::vector<std::vector<float>>& top, const std::vector<uint8_t>& hide) {
+    static_assert(sizeof(WardVertex) == 48, "matches kLayout");
     const float H = .020f, margin = .0030f; const int kBuckets = 1 << 14;
     auto soft = [&](size_t k) { const WearItem& w = wearItem(on[k].item); return !(w.flags & WF_SOLID) && w.slot <= WS_LEGS; };
     // A sleeve beside the hip has nothing to say to the trousers.
-    auto armAt = [](const FitVertex& q) { int w = 0; for (int e = 0; e < 4; ++e) if ((q.bone[e] >= 10 && q.bone[e] <= 12) || (q.bone[e] >= 15 && q.bone[e] <= 17)) w += q.weight[e]; return w; };
-    auto armShare = [&](const FitVertex& q) { return armAt(q) > 100; };
-    auto apart = [](const FitVertex& a, const FitVertex& b) { int d = 0; for (int e = 0; e < 4; ++e) { int w = a.weight[e]; for (int f = 0; f < 4; ++f) if (b.bone[f] == a.bone[e]) w -= b.weight[f]; d += std::max(w, 0); } return d; };
+    auto armAt = [](const WardVertex& q) { int w = 0; for (int e = 0; e < 4; ++e) if ((q.bone[e] >= 10 && q.bone[e] <= 12) || (q.bone[e] >= 15 && q.bone[e] <= 17)) w += q.weight[e]; return w; };
+    auto armShare = [&](const WardVertex& q) { return armAt(q) > 100; };
+    auto apart = [](const WardVertex& a, const WardVertex& b) { int d = 0; for (int e = 0; e < 4; ++e) { int w = a.weight[e]; for (int f = 0; f < 4; ++f) if (b.bone[f] == a.bone[e]) w -= b.weight[f]; d += std::max(w, 0); } return d; };
     auto bucket = [&](int x, int y, int z) { return (uint32_t)(x * 73856093 ^ y * 19349663 ^ z * 83492791) & (kBuckets - 1); };
     std::vector<int> head(kBuckets), next;
     for (size_t j = on.size(); j-- > 1;) {
-        if (!soft(j)) continue; const std::vector<FitVertex>& o = verts[j * kFitLods + l]; if (o.empty()) continue;
+        if (!soft(j)) continue; const std::vector<WardVertex>& o = verts[j * kFitLods + l]; if (o.empty()) continue;
         std::fill(head.begin(), head.end(), -1); next.assign(o.size(), -1);
         auto at = [&](float f) { return (int)std::floor(f / H); };
         for (size_t a = 0; a < o.size(); ++a) { const uint32_t b = bucket(at(o[a].pos[0]), at(o[a].pos[1]), at(o[a].pos[2])); next[a] = head[b]; head[b] = (int)a; }
         for (size_t k = 0; k < j; ++k) {
-            if (!soft(k)) continue; std::vector<FitVertex>& in = verts[k * kFitLods + l]; const std::vector<ClothVertex>& src = on[k].data->v[l];
+            if (!soft(k)) continue; std::vector<WardVertex>& in = verts[k * kFitLods + l]; const std::vector<ClothVertex>& src = on[k].data->v[l];
             for (size_t a = 0; a < in.size(); ++a) {
                 const uint16_t c = src[a].cell; if (c >= body.cells.size() || top[k][c] > 1e8f) continue;
-                const Vec3 n(body.cells[c].nrm[0], body.cells[c].nrm[1], body.cells[c].nrm[2]); FitVertex& q = in[a]; const Vec3 p(q.pos[0], q.pos[1], q.pos[2]);
+                const Vec3 n(body.cells[c].nrm[0], body.cells[c].nrm[1], body.cells[c].nrm[2]); WardVertex& q = in[a]; const Vec3 p(q.pos[0], q.pos[1], q.pos[2]);
                 const bool limb = armShare(q); float best = H * H, push = 0, gap = 1; int over = -1; const int X = at(p.x), Y = at(p.y), Z = at(p.z);
                 for (int x = X - 1; x <= X + 1; ++x) for (int y = Y - 1; y <= Y + 1; ++y) for (int z = Z - 1; z <= Z + 1; ++z)
                     for (int b = head[bucket(x, y, z)]; b >= 0; b = next[b]) {
@@ -153,17 +153,17 @@ static void evenAlong(const std::vector<ClothVertex>& v, const std::vector<uint1
 
 // A scarf or a tie lies on whatever is really there, lapels and buttons too. It is
 // raised cell by cell, so that its two sides stay together.
-static void raiseOver(const FitBody& body, const std::vector<WornPiece>& on, int l, std::vector<std::vector<FitVertex>>& verts) {
+static void raiseOver(const WardBody& body, const std::vector<WornPiece>& on, int l, std::vector<std::vector<WardVertex>>& verts) {
     const float H = .020f, margin = .0035f; const size_t C = body.cells.size(); const int kBuckets = 1 << 14;
     auto bucket = [&](int x, int y, int z) { return (uint32_t)(x * 73856093 ^ y * 19349663 ^ z * 83492791) & (kBuckets - 1); };
     auto at = [&](float f) { return (int)std::floor(f / H); };
     for (size_t j = 0; j < on.size(); ++j) {
-        if (wearItem(on[j].item).slot != WS_NECK) continue; std::vector<FitVertex>& o = verts[j * kFitLods + l]; const std::vector<ClothVertex>& src = on[j].data->v[l]; if (o.empty()) continue;
+        if (wearItem(on[j].item).slot != WS_NECK) continue; std::vector<WardVertex>& o = verts[j * kFitLods + l]; const std::vector<ClothVertex>& src = on[j].data->v[l]; if (o.empty()) continue;
         std::vector<int> head(kBuckets, -1), next(o.size(), -1); for (size_t a = 0; a < o.size(); ++a) { const uint32_t b = bucket(at(o[a].pos[0]), at(o[a].pos[1]), at(o[a].pos[2])); next[a] = head[b]; head[b] = (int)a; }
         std::vector<float> need(C, 0); bool any = false;
         for (size_t k = 0; k < j; ++k) {
             const WearItem& w = wearItem(on[k].item); if (w.slot != WS_TOP && w.slot != WS_OUTER) continue;
-            for (const FitVertex& q : verts[k * kFitLods + l]) {
+            for (const WardVertex& q : verts[k * kFitLods + l]) {
                 const int X = at(q.pos[0]), Y = at(q.pos[1]), Z = at(q.pos[2]); const Vec3 p(q.pos[0], q.pos[1], q.pos[2]);
                 for (int x = X - 1; x <= X + 1; ++x) for (int y = Y - 1; y <= Y + 1; ++y) for (int z = Z - 1; z <= Z + 1; ++z) for (int b = head[bucket(x, y, z)]; b >= 0; b = next[b]) {
                     const uint16_t c = src[b].cell; if (c >= C) continue; const Vec3 n(body.cells[c].nrm[0], body.cells[c].nrm[1], body.cells[c].nrm[2]); const Vec3 d = p - Vec3(o[b].pos[0], o[b].pos[1], o[b].pos[2]);
@@ -179,8 +179,19 @@ static void raiseOver(const FitBody& body, const std::vector<WornPiece>& on, int
     }
 }
 
-void fitOutfit(const FitBody& body, std::vector<WornPiece>& on, FitResult& out_, int first, int last, bool threads) {
-    out_ = FitResult();
+void pressUnderHat(const ClothData& hat, std::vector<SkinVertex>& v) {
+    if (hat.hat.size() != (size_t)(kHatRows * kHatCols)) return;
+    const std::vector<float>& R = hat.hat;
+    for (SkinVertex& q : v) {
+        const Vec3 d = q.pos - Vec3(0, 1.70f, -.004f); const float r = length(d); if (r < .02f || q.pos.y < 1.63f) continue;
+        const float el = std::asin(clampf(d.y / r, -1, 1)) * 180 / kPi_, az = std::atan2(d.x, d.z) / (2 * kPi_); const float y = clampf((el + 30) / 120 * (kHatRows - 1), 0, kHatRows - 1.001f), x = (az - std::floor(az)) * kHatCols; const int j = (int)y, i = (int)x % kHatCols;
+        float in = 1e9f; for (int a = 0; a < 2; ++a) for (int b = 0; b < 2; ++b) { const float t = R[(size_t)(j + a) * kHatCols + (i + b) % kHatCols]; if (t > 0) in = std::min(in, t); }
+        if (in < 1e8f && r > in - .0015f) q.pos = Vec3(0, 1.70f, -.004f) + d * ((in - .0015f) / r);
+    }
+}
+
+void fitOutfit(const WardBody& body, std::vector<WornPiece>& on, WardFit& out_, int first, int last, bool threads) {
+    out_ = WardFit();
     std::sort(on.begin(), on.end(), [](const WornPiece& a, const WornPiece& b) { return wearItem(a.item).rank < wearItem(b.item).rank; });
     const size_t C = body.cells.size(), G = on.size();
     std::vector<uint8_t> hide(C, 0);
@@ -275,11 +286,11 @@ void fitOutfit(const FitBody& body, std::vector<WornPiece>& on, FitResult& out_,
         }
         // Into a high boot a trouser leg goes at one height all round, not cell by cell.
         if (rim > 0 && me.slot == WS_LEGS && me.rank < wearlist::R_BOOT) for (size_t a = 0; a < n; ++a) { if (v[a].cell >= C || body.cells[v[a].cell].part < 3) continue; const float y = v[a].pos[1] / 65535.f * 2, t = clampf((rim + .020f - y) / .030f, 0.f, 1.f), k2 = t * t * (3 - 2 * t); if (t > 0) move[a] = std::min(move[a], (v[a].height + move[a]) * (1 - k2) + 14.f * k2 - v[a].height); }
-        std::vector<FitVertex>& out = verts[job]; out.resize(n);
+        std::vector<WardVertex>& out = verts[job]; out.resize(n);
         std::vector<Vec3> shift(n, Vec3(0, 0, 0)); for (size_t a = 0; a < n; ++a) if (move[a] != 0 && v[a].cell < C) { const BodyCell& c = body.cells[v[a].cell]; shift[a] = Vec3(c.nrm[0], c.nrm[1], c.nrm[2]) * (move[a] * 1e-4f); }
         if (me.slot == WS_NECK) evenAlong(v, d.i[l], shift, l == 0 ? 24 : l == 1 ? 10 : 4);
         for (size_t a = 0; a < n; ++a) {
-            const ClothVertex& q = v[a]; FitVertex& o = out[a]; const Vec3 p = place(q) + shift[a]; const Vec3 nn = openOcta(q.nrm);
+            const ClothVertex& q = v[a]; WardVertex& o = out[a]; const Vec3 p = place(q) + shift[a]; const Vec3 nn = openOcta(q.nrm);
             o.pos[0] = p.x; o.pos[1] = p.y; o.pos[2] = p.z; o.nrm[0] = (int16_t)std::lround(nn.x * 32767); o.nrm[1] = (int16_t)std::lround(nn.y * 32767); o.nrm[2] = (int16_t)std::lround(nn.z * 32767); o.nrm[3] = 0;
             for (int b = 0; b < 3; ++b) o.tan[b] = q.tan[b]; o.tan[3] = 0; o.uv[0] = q.uv[0] / 65535.f * 8 - 1; o.uv[1] = q.uv[1] / 65535.f * 8 - 1;
             for (int b = 0; b < 4; ++b) { o.bone[b] = q.bone[b]; o.weight[b] = q.weight[b]; }
@@ -299,22 +310,17 @@ void fitOutfit(const FitBody& body, std::vector<WornPiece>& on, FitResult& out_,
     };
     if (threads) bc::parallel(last - first + 1, [&](int k) { level(first + k); }); else for (int l = first; l <= last; ++l) level(l);
     for (int l = first; l <= last; ++l) {                // the skin that still shows
-        const FitPart& b = body.skin[l]; std::vector<uint32_t>& ix = out_.skin[l]; ix.reserve(b.i.size());
+        const WardPart& b = body.skin[l]; std::vector<uint32_t>& ix = out_.skin[l]; ix.reserve(b.i.size());
         for (size_t t = 0; t + 2 < b.i.size(); t += 3) { int deep = 0; for (int e = 0; e < 3; ++e) { const uint16_t c = b.cell[b.i[t + e]]; deep += c != 0xffff && hide[c]; } if (deep < 3) for (int e = 0; e < 3; ++e) ix.push_back(b.i[t + e]); }
     }
 
     // hair under a hat: drawn in to the hat's inside
     const ClothData* hat = nullptr; for (const WornPiece& g : on) if (wearItem(g.item).slot == WS_HEAD && g.data->hat.size() == (size_t)(kHatRows * kHatCols)) hat = g.data;
     if (hat) {
-        const std::vector<float>& R = hat->hat; out_.hat = true;
+        out_.hat = true;
         for (int l = first; l <= last; ++l) {
             std::vector<SkinVertex> v = body.head[l].v;
-            for (SkinVertex& q : v) {
-                const Vec3 d = q.pos - Vec3(0, 1.70f, -.004f); const float r = length(d); if (r < .02f || q.pos.y < 1.63f) continue;
-                const float el = std::asin(clampf(d.y / r, -1, 1)) * 180 / kPi_, az = std::atan2(d.x, d.z) / (2 * kPi_); const float y = clampf((el + 30) / 120 * (kHatRows - 1), 0, kHatRows - 1.001f), x = (az - std::floor(az)) * kHatCols; const int j = (int)y, i = (int)x % kHatCols;
-                float in = 1e9f; for (int a = 0; a < 2; ++a) for (int b = 0; b < 2; ++b) { const float t = R[(size_t)(j + a) * kHatCols + (i + b) % kHatCols]; if (t > 0) in = std::min(in, t); }
-                if (in < 1e8f && r > in - .0015f) q.pos = Vec3(0, 1.70f, -.004f) + d * ((in - .0015f) / r);
-            }
+            pressUnderHat(*hat, v);
             out_.head[l] = std::move(v);
         }
     }

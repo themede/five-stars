@@ -37,6 +37,10 @@ bool readOutfitLine(const char* text, Outfit& o);
 // "tee_crew:2,jeans_straight": items with their dyes, for command lines and tools.
 Outfit outfitFromList(const char* text);
 
+// One of the materials of a garment as cloth.hlsl reads it; `rgb`: the six colours of a dye.
+struct WearMatCB { float a[4], b[4], c[4], fab[4], pat[4]; };
+void wearMaterials(const WearItem& it, const uint32_t rgb[6], WearMatCB out[6]);
+
 class Wardrobe {
 public:
     static const int kLods = 3;
@@ -54,6 +58,12 @@ public:
     void draw(Renderer& gfx, float cameraDist, bool depthOnly, bool noHead = false) const;
     // The head with its hair pressed under the hat, or null when no hat is worn.
     const GpuMesh* hair(int lod) const { return m_hat ? &m_head[lod] : nullptr; }
+
+    // For whoever else is dressed from the same shelf (StreetPeople).
+    const WardBody& body() const { return m_bare; }
+    const SurfaceTexture* skinMaps() const { return &m_skinMaps; }
+    gpu::Texture* fabric(int k) const { return k ? m_fabM : m_fabN; }
+    gpu::Sampler* sampler() const { return m_samp; }
 
     size_t gpuBytes() const { return m_bytes; }
     uint32_t triangles(int lod) const { return m_tris[lod]; }
@@ -73,7 +83,7 @@ private:
 
     bool m_ready = false, m_hat = false;
     std::string m_dir;
-    FitBody m_bare;                                      // the skin, the head and the net of cells
+    WardBody m_bare;                                      // the skin, the head and the net of cells
     GpuMesh m_skin[kLods], m_head[kLods];
     GpuMesh m_ray;                                       // all that is worn as one plain mesh, for the traced light
     std::vector<SkinVertex> m_rayV; std::vector<uint32_t> m_rayI; std::vector<uint16_t> m_rayOf;   // and which garment and material a vertex is

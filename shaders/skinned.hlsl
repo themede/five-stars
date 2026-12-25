@@ -242,6 +242,9 @@ EyeSurface eyeball(float3 rest, int tag, float3 V) {
     float2 w = float2(atan2(q.y,q.x*side)*5.5, rho*.42);
     float vein = abs(eyeNoise(w*float2(2.1,1.1)+9*eyeNoise(w*1.3)) - .5);
     white = lerp(white, eyeSrgb(.70,.36,.34), (1-smoothstep(.0,.045,vein))*.42*smoothstep(6.5,11,rho));
+#ifdef STREET_SKIN
+    iris = dot(iris,float3(.3,.6,.1))*gsIris.rgb/max(dot(gsIris.rgb,float3(.3,.6,.1)),.02)*(.35 + 2.2*dot(gsIris.rgb,float3(.3,.6,.1)));
+#endif
     e.base = lerp(white, iris, 1-smoothstep(R-.45,R+.30,rho));
     e.clear = glass;
     e.rough = lerp(.20,.055,glass);
@@ -377,6 +380,9 @@ float4 PSMain(VSOut i) : SV_Target
         {
             N = applyUniqueSurface(N, i.tan.xyz, i.tan.w, i.uv,
                                    baseColor, roughness, metallic, ao);
+#ifdef STREET_SKIN
+            streetSkin(raw, headPoint, portrait, baseColor, roughness, ao);
+#else
             if (raw==SLICE_UNIQUE_CLOTH && any(gTint.rgb!=float3(1,1,1))) {
                 // Tint a dyed fabric by its luminance without losing the yarn.
                 float yarn=dot(baseColor,float3(.26,.58,.16));
@@ -390,6 +396,7 @@ float4 PSMain(VSOut i) : SV_Target
             } else {
                 baseColor *= portrait ? lerp(gTint.rgb, pow(max(gTint.rgb,.1),3), smoothstep(.60,.72,roughness)) : gTint.rgb;
             }
+#endif
             if (portrait && !live) expression(headPoint,i.uv,raw==105,baseColor,roughness);
             if (portrait && headPoint.z > 30 && (!live || headPoint.y > -25 || i.col.z < .02)) {
                 float3 fold = faceFolds(headPoint,faceIsWoman(raw));

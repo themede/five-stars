@@ -50,6 +50,8 @@ public:
     static WeaponGrip rifleGrip() { return WeaponGrip(); }
     static Vec3       rifleMuzzle() { return Vec3(0.0f, 0.044f, 0.580f); }
 
+    const SurfaceTexture* headMaps() const { return &m_headMaps; }
+
     uint32_t triangles(int lod) const { return (m_lod[lod].body.indexCount + m_lod[lod].head.indexCount) / 3; }
     static const int kLods = 3;
 

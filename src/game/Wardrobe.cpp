@@ -29,8 +29,7 @@ const gpu::VertexElement kLayout[] = {
     { "TEXCOORD", 1, VK_FORMAT_R8G8B8A8_UNORM, 40 },       { "TEXCOORD", 2, VK_FORMAT_R8G8B8A8_UINT, 44 },
 };
 
-struct MatCB { float a[4], b[4], c[4], fab[4], pat[4]; };
-struct ClothCB { MatCB m[6]; float thread[4]; };
+struct ClothCB { WearMatCB m[6]; float thread[4]; };
 
 float linear(int c) { const float v = c / 255.f; return v <= .04045f ? v / 12.92f : std::pow((v + .055f) / 1.055f, 2.4f); }
 void colour(uint32_t rgb, float out[4]) { for (int k = 0; k < 3; ++k) out[k] = linear((rgb >> (16 - 8 * k)) & 255); }
@@ -117,7 +116,7 @@ void Wardrobe::release() {
     m_on.clear();
     for (int l = 0; l < kLods; ++l) { m_skin[l].release(); m_head[l].release(); m_skin[l] = GpuMesh(); m_head[l] = GpuMesh(); m_tris[l] = 0; }
     m_ray.release(); m_ray = GpuMesh(); m_rayV.clear(); m_rayI.clear(); m_rayOf.clear();
-    m_skinMaps.release(); drop(m_fabN); drop(m_fabM); m_bare = FitBody();
+    m_skinMaps.release(); drop(m_fabN); drop(m_fabM); m_bare = WardBody();
     m_ready = m_hat = false; m_bytes = m_fabBytes = 0;
 }
 
@@ -146,24 +145,24 @@ void Wardrobe::fit(Renderer& gfx) {
     const auto t0 = std::chrono::steady_clock::now();
     std::sort(m_on.begin(), m_on.end(), [](const std::unique_ptr<Garment>& a, const std::unique_ptr<Garment>& b) { return wearItem(a->item).rank < wearItem(b->item).rank; });
     std::vector<WornPiece> on; for (const auto& g : m_on) on.push_back({ g->item, &g->data });
-    FitResult r; fitOutfit(m_bare, on, r);
+    WardFit r; fitOutfit(m_bare, on, r);
     const size_t G = m_on.size(); m_bytes = m_fabBytes; for (uint32_t& t : m_tris) t = 0;
     for (size_t k = 0; k < G; ++k) for (int l = 0; l < kLods; ++l) {
         Garment& g = *m_on[k]; drop(g.vb[l]); drop(g.ib[l]); const auto& v = r.verts[k * kLods + l]; const auto& ix = r.idx[k * kLods + l]; g.count[l] = (uint32_t)ix.size(); if (ix.empty()) continue;
-        g.vb[l] = gfx.device()->createBuffer(v.size() * sizeof(FitVertex), gpu::BufVertex, v.data()); g.ib[l] = gfx.device()->createBuffer(ix.size() * 4, gpu::BufIndex, ix.data());
-        m_bytes += v.size() * sizeof(FitVertex) + ix.size() * 4; m_tris[l] += g.count[l] / 3; if (!g.vb[l] || !g.ib[l]) g.count[l] = 0;
+        g.vb[l] = gfx.device()->createBuffer(v.size() * sizeof(WardVertex), gpu::BufVertex, v.data()); g.ib[l] = gfx.device()->createBuffer(ix.size() * 4, gpu::BufIndex, ix.data());
+        m_bytes += v.size() * sizeof(WardVertex) + ix.size() * 4; m_tris[l] += g.count[l] / 3; if (!g.vb[l] || !g.ib[l]) g.count[l] = 0;
     }
 
     // The traced light takes plain skinned meshes only: the middle level of everything worn, in one.
     m_rayV.clear(); m_rayI.clear(); m_rayOf.clear();
     for (size_t k = 0; k < G; ++k) {
-        const std::vector<FitVertex>& v = r.verts[k * kLods + 1]; const uint32_t base = (uint32_t)m_rayV.size();
-        for (const FitVertex& q : v) { SkinVertex s; s.pos = Vec3(q.pos[0], q.pos[1], q.pos[2]); s.nrm = Vec3(q.nrm[0] / 32767.f, q.nrm[1] / 32767.f, q.nrm[2] / 32767.f); for (int b = 0; b < 4; ++b) { s.bone[b] = q.bone[b]; s.weight[b] = q.weight[b]; } m_rayV.push_back(s); m_rayOf.push_back((uint16_t)(k * 8 + q.kind[0])); }
+        const std::vector<WardVertex>& v = r.verts[k * kLods + 1]; const uint32_t base = (uint32_t)m_rayV.size();
+        for (const WardVertex& q : v) { SkinVertex s; s.pos = Vec3(q.pos[0], q.pos[1], q.pos[2]); s.nrm = Vec3(q.nrm[0] / 32767.f, q.nrm[1] / 32767.f, q.nrm[2] / 32767.f); for (int b = 0; b < 4; ++b) { s.bone[b] = q.bone[b]; s.weight[b] = q.weight[b]; } m_rayV.push_back(s); m_rayOf.push_back((uint16_t)(k * 8 + q.kind[0])); }
         for (uint32_t i : r.idx[k * kLods + 1]) m_rayI.push_back(base + i);
     }
 
     for (int l = 0; l < kLods; ++l) {                    // the skin that still shows
-        const FitPart& b = m_bare.skin[l]; const std::vector<uint32_t>& ix = r.skin[l];
+        const WardPart& b = m_bare.skin[l]; const std::vector<uint32_t>& ix = r.skin[l];
         m_skin[l].release(); m_skin[l] = GpuMesh(); if (!ix.empty()) m_skin[l] = gfx.createSkinMesh(b.v, ix); m_tris[l] += (uint32_t)ix.size() / 3; m_bytes += b.v.size() * sizeof(SkinVertex) + ix.size() * 4;
     }
     m_hat = r.hat; for (GpuMesh& m : m_head) { m.release(); m = GpuMesh(); }
@@ -181,18 +180,21 @@ void Wardrobe::rayCopy(Renderer& gfx) {
 }
 
 // ------------------------------------------------------------------ colours ---
-void Wardrobe::paint(Renderer& gfx, Garment& g, int dye) {
-    const WearItem& it = wearItem(g.item); dye = std::max(0, std::min(dye, it.dyes.count - 1)); const Dye& d = it.dyes.dyes[dye];
-    ClothCB cb; memset(&cb, 0, sizeof(cb));
+void wearMaterials(const WearItem& it, const uint32_t rgb[6], WearMatCB out[6]) {
     for (int s = 0; s < 6; ++s) {
-        const WearMat& w = it.m[s]; MatCB& m = cb.m[s]; const int f = std::min<int>(w.fabric, FAB_COUNT - 1); const FabricInfo& F = kFabrics[f];
-        colour(d.c[w.a], m.a); colour(d.c[w.b], m.b); colour(d.c[w.c], m.c);
+        const WearMat& w = it.m[s]; WearMatCB& m = out[s]; const int f = std::min<int>(w.fabric, FAB_COUNT - 1); const FabricInfo& F = kFabrics[f];
+        colour(rgb[w.a], m.a); colour(rgb[w.b], m.b); colour(rgb[w.c], m.c);
         m.a[3] = clampf(F.rough * w.rough, .04f, 1); m.b[3] = F.sheen; m.c[3] = w.metal;
         const float k = f == FAB_WEBBING && w.scale < 1 && w.pattern == PAT_NONE ? w.scale : 1.f;      // a cord is a fine webbing
         m.fab[0] = (float)f; m.fab[1] = 1 / (F.lx * k); m.fab[2] = 1 / (F.ly * k); m.fab[3] = F.bump;
         static const float crease[FAB_COUNT] = { .55f,.45f,.25f,.35f,.85f,.80f,.75f,.65f,.40f,.45f,.18f,.08f,.05f,.60f,.45f,.35f,.85f,.95f,.20f,.30f,.55f,.40f,0,0,.04f,1.0f,.70f,.05f,0,0,0,0 };
         m.pat[0] = w.pattern; m.pat[1] = w.scale; m.pat[2] = crease[f];
     }
+}
+
+void Wardrobe::paint(Renderer& gfx, Garment& g, int dye) {
+    const WearItem& it = wearItem(g.item); dye = std::max(0, std::min(dye, it.dyes.count - 1)); const Dye& d = it.dyes.dyes[dye];
+    ClothCB cb; memset(&cb, 0, sizeof(cb)); wearMaterials(it, d.c, cb.m);
     if (it.thread) { colour(it.thread, cb.thread); cb.thread[3] = 1; }
     if (!g.cb) g.cb = gfx.device()->createConstantBuffer(sizeof(cb));
     if (g.cb) g.cb->update(&cb, sizeof(cb));
@@ -210,7 +212,7 @@ void Wardrobe::draw(Renderer& gfx, float cameraDist, bool depthOnly, bool noHead
     dev->setTexture(10, m_fabN->srv()); dev->setTexture(11, m_fabM->srv()); dev->setSampler(5, m_samp);
     for (const auto& g : m_on) {
         if (!g->count[lod] || !g->cb || (noHead && (g->slot == WS_HEAD || g->slot == WS_EYES || g->slot == WS_NECK))) continue;
-        dev->setCB(9, g->cb); dev->setVertexBuffer(g->vb[lod], sizeof(FitVertex)); dev->setIndexBuffer(g->ib[lod]);
+        dev->setCB(9, g->cb); dev->setVertexBuffer(g->vb[lod], sizeof(WardVertex)); dev->setIndexBuffer(g->ib[lod]);
         dev->drawIndexed(g->count[lod]);
     }
     gfx.endProgram();

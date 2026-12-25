@@ -131,14 +131,14 @@ int Townsfolk::lookFor(uint32_t seed, const TownsfolkMoment& m) const {
         for (int k : kNext[d]) if (c.has[k]) { d = k; break; }
     }
     const int colours = (int)c.dyes[d].size();
-    return c.model[d] * kTints + (int)(stir(seed, 11) % (uint32_t)std::max(colours, 1));
+    return (int)(stir(seed, 21) % (uint32_t)kFaces) << 16 | (c.model[d] * kTints + (int)(stir(seed, 11) % (uint32_t)std::max(colours, 1)));
 }
 
 int Townsfolk::named(const char* member, uint32_t seed) const {
     for (const Member& c : m_cast)
         if (!std::strcmp(c.name, member))
             for (int d : { (int)Mild, (int)Warm, (int)Cold, (int)Wet })
-                if (c.has[d]) return c.model[d] * kTints + (int)(seed % (uint32_t)std::max((int)c.dyes[d].size(), 1));
+                if (c.has[d]) return (int)(stir(seed, 21) % (uint32_t)kFaces) << 16 | (c.model[d] * kTints + (int)(seed % (uint32_t)std::max((int)c.dyes[d].size(), 1)));
     return 0;
 }
 
@@ -186,7 +186,7 @@ Vec3 Townsfolk::tintOf(int look) const {
     if (m_models.empty()) return Vec3(1, 1, 1);
     const Model& m = m_models[(size_t)modelOf(look)];
     const std::vector<Vec3>& d = m_cast[(size_t)m.member].dyes[m.dress];
-    return d.empty() ? Vec3(1, 1, 1) : d[(size_t)(std::max(look, 0) % kTints) % d.size()];
+    return d.empty() ? Vec3(1, 1, 1) : d[(size_t)((std::max(look, 0) & 0xFFFF) % kTints) % d.size()];
 }
 
 float Townsfolk::stature(int look, uint32_t seed) const {

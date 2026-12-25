@@ -1214,6 +1214,16 @@ void Renderer::setBones(const Mat4* bones, int count, const HairPose* hair, cons
     static_assert(kHelperEnd <= kMaxBones, "fingers and helper bones fit in the palette");
     if (n > 16 && n <= kFingerFirst) placeFingers(bones[11], bones[16], hands, c.bones);
     if (m_pass == RenderPass::Rays) { m_rayPose = m_rayScene.addPose(&c, sizeof(c)); return; }
+    m_lastBones.assign((const uint8_t*)&c, (const uint8_t*)&c + sizeof(c));
+    m_cbBones->update(&c, sizeof(c));
+    m_gpu.setCB(2, m_cbBones);
+}
+
+void Renderer::amendBones(int bone, const Mat4& first, const FacePose* face) {
+    if (m_lastBones.size() != sizeof(CBBonesGPU) || m_pass == RenderPass::Rays || bone < 0 || bone >= kMaxBones) return;
+    CBBonesGPU& c = *(CBBonesGPU*)m_lastBones.data();
+    c.bones[bone] = first * c.bones[bone];
+    if (face) c.face = *face;
     m_cbBones->update(&c, sizeof(c));
     m_gpu.setCB(2, m_cbBones);
 }
@@ -1241,7 +1251,8 @@ void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPas
     m_gpu.setCB(1, m_cbObject);
 
     const Program& p = m_prepassActive ? m_progPrepassSkin
-                                      : (shadowPass ? m_progShadowSkin : m_progSkin);
+                                      : (shadowPass ? m_progShadowSkin
+                                      : m_skinProgram >= 0 && m_skinProgram < (int)m_modules.size() ? m_modules[(size_t)m_skinProgram].scene : m_progSkin);
     const bool open = mesh.twoSided && (m_prepassActive || !shadowPass) && !m_wireframe;
     if (open) setNoCull();
     drawMesh(mesh, p);

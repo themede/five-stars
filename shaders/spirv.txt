@@ -5,6 +5,8 @@
 # newer than its .spv or the .spv is missing. A new entry point goes here.
 skinned.hlsl  VSMain            vs
 skinned.hlsl  PSMain            ps
+street_skin.hlsl VSMain         vs
+street_skin.hlsl PSMain         ps
 ground.hlsl   VSMain            vs
 ground.hlsl   PSMain            ps
 shadow.hlsl   VSSkin            vs
@@ -104,3 +106,7 @@ rt_denoise.hlsl PSResolve         ps
 rt_denoise.hlsl PSKeep            ps
 rt_skin.hlsl    CSSkin            cs
 rt_skin.hlsl    CSBake            cs
+street_cloth.hlsl VSMain        vs
+street_cloth.hlsl PSMain        ps
+street_cloth.hlsl VSPrepass     vs
+street_cloth.hlsl PSPrepass     ps

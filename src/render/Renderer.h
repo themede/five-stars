@@ -415,6 +415,11 @@ public:
                   const HandPalette* hands = nullptr, const FacePose* face = nullptr,
                   const float* bodyWet = nullptr,      // 8 numbers, game/WetBody.h; null = as wet as the street
                   const FleshPose* flesh = nullptr, const SkinLook* skin = nullptr, const MusclePose* muscle = nullptr);
+    // For who draws other people's poses (StreetPeople): one bone of the palette set last is
+    // changed by `first` in the bind pose, and the face is put on. Then the palette is sent again.
+    void amendBones(int bone, const Mat4& first, const FacePose* face);
+    // drawSkinned colours with a registered program until this is called with -1; depth stays as it is.
+    void useSkinProgram(int program) { m_skinProgram = program; }
     void drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass,
                      const Vec3* skin = nullptr);   // skin: complexion of the bare skin on a dyed body
     void drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& tint, bool shadowPass,
@@ -596,6 +601,8 @@ private:
     gpu::ConstantBuffer* m_cbFrame = nullptr;
     gpu::ConstantBuffer* m_cbObject = nullptr;
     gpu::ConstantBuffer* m_cbBones = nullptr;
+    std::vector<uint8_t> m_lastBones;            // what m_cbBones holds, for amendBones
+    int m_skinProgram = -1;
     gpu::ConstantBuffer* m_cbWeather = nullptr;
     gpu::ConstantBuffer* m_cbWater = nullptr;
     gpu::ConstantBuffer* m_cbShadowPass = nullptr;

@@ -3232,6 +3232,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!hasFlag(L"-plainfolk")) {
             town.build(rig);
             if (town.init(gfx)) folk.town = street.town = standIns.town = eventsDraw.town = scenesDraw.town = &town;
+            // `-oldfolk`: the tailor's figures, as they were before there were people (docs/forge/STREET_PEOPLE.md).
+            if (!hasFlag(L"-oldfolk")) {
+                StreetPeople::Lent lent; lent.peopleDir = peopleDir; lent.wardrobeDir = wardrobeDir; std::string err;
+                for (int i = 0; i < 2; ++i) { lent.wardrobe[i] = &wardrobes[i]; lent.head[i] = &residents[i]; lent.head[i + 2] = &pedestrians[i]; }
+                if (!town.dress(gfx, rig, lent, err)) OutputDebugStringA((err + "\n").c_str());
+            }
         }
         standIns.init(rig);
         folk.init(rig);
