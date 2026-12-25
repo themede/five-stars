@@ -303,7 +303,7 @@ int shopShelf(const ShopAt& s, int id) {
 }
 
 // ================================ the books ==================================
-void Shops::reset() { *this = Shops(); }
+void Shops::reset() { ShopQuotes* q = quotes; *this = Shops(); quotes = q; }
 
 void Shops::update(float dt, float hour) {
     // The clock only runs forward; half a day back is midnight gone by.
@@ -350,6 +350,8 @@ std::vector<ShopOffer> Shops::offers(const ShopAt& s, float hour, int cash) cons
         ShopOffer o;
         o.id = id; o.price = price; o.left = left; o.pledge = pledge; o.have = have(id);
         const ShopItem& i = o.item();
+        o.usual = pledge ? price : shopPrice(s, id);
+        if (quotes && !pledge) o.note = quotes->note(s, id);
         o.why = !open ? ShopWhy::Closed : left == 0 ? ShopWhy::SoldOut
               : i.keep && o.have && (i.clo > 0 || i.outfit >= 0 || i.map || i.radio || i.dry || i.fit > 0) ? ShopWhy::HaveIt
               : i.fit > 0 && m_fit >= 1.0f ? ShopWhy::HaveIt
@@ -361,7 +363,11 @@ std::vector<ShopOffer> Shops::offers(const ShopAt& s, float hour, int cash) cons
         if (p.shop == s.key) offer(p.id, std::max(2, (int)std::lround(shopPrice(s, p.id) * .75f)), p.n, true);
     for (int k = 0; k < (int)shopGoods(s.kind).size(); ++k) {
         const int id = 100 * (int)s.kind + k, shelf = shopShelf(s, id);
-        if (shelf != 0) offer(id, shopPrice(s, id), shelf < 0 ? -1 : std::max(0, shelf - sold(s.key, id)), false);
+        if (shelf == 0) continue;
+        int price = shopPrice(s, id), left = shelf < 0 ? -1 : std::max(0, shelf - sold(s.key, id));
+        if (quotes && shopItem(id)->odds == 0) price = std::max(1, quotes->price(s, id, price));
+        if (quotes && left >= 0) left = std::max(0, quotes->shelf(s, id, left));
+        offer(id, price, left, false);
     }
     return out;
 }
@@ -370,7 +376,7 @@ std::vector<ShopOffer> Shops::wanted(const ShopAt& s, float hour) const {
     std::vector<ShopOffer> out;
     if (s.kind != ShopKind::Pawn) return out;
     const bool open = shopHours(s).open(hour);
-    const float share = lerpf(.32f, .50f, unit(s.key + 5));
+    const float share = lerpf(.32f, .50f, unit(s.key + 5)) * (quotes ? std::min(1.6f, std::max(.5f, quotes->pawnShare(s))) : 1.0f);
     for (const Own& o : m_bag) {
         ShopOffer w;
         w.id = o.id; w.have = w.left = o.n;
@@ -411,6 +417,7 @@ ShopResult Shops::buy(const ShopAt& s, int id, float hour, int cash, bool pledge
         if (Sold* sold_ = find(m_sold, s.key, id)) ++sold_->n;
         else m_sold.push_back({ s.key, id, 1 });
     }
+    if (quotes && !pledge) quotes->bought(s, id, it->price);
     if (i.keep) add(id, 1);
     r.health = i.health; r.breath = i.breath; r.core = i.core;
     r.ammo = i.ammo; r.stars = i.stars; r.song = i.song;
@@ -478,6 +485,7 @@ bool Shops::load(const std::string& line) {
     if (!list("bag", [&] { Own b; if (!(in >> b.id >> b.n)) return false; if (shopItem(b.id) && b.n > 0) n.m_bag.push_back(b); return true; })) return false;
     if (!list("sold", [&] { Sold s; if (!(in >> s.shop >> s.id >> s.n)) return false; if (shopItem(s.id) && s.n > 0) n.m_sold.push_back(s); return true; })) return false;
     if (!list("pawned", [&] { Pledge p; if (!(in >> p.shop >> p.id >> p.n)) return false; if (shopItem(p.id) && p.n > 0) n.m_pledged.push_back(p); return true; })) return false;
+    n.quotes = quotes;
     *this = n;
     return true;
 }

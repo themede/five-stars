@@ -202,9 +202,14 @@ void tileWord(SimpleMeshData& m, const Panel& p, const char* text, float x, floa
             if (g[r] & (16 >> c)) plate(m, p, gx + ((float)c + 0.06f) * cell, gy - ((float)r + 0.94f) * cell, gx + ((float)c + 0.94f) * cell, gy - ((float)r + 0.06f) * cell, z, col * (0.86f + 0.14f * hash01((uint32_t)(r * 5 + c) * 977u + g[r])));
     });
 }
-void bullet(SimpleMeshData& m, const Panel& p, bool shuttle, float x, float y, float r, float z) {
-    disc(m, p, x, y, r, z, shuttle ? ink::shuttleCol : ink::lineCol, 16);
-    paintWord(m, p, shuttle ? "S" : "H", x, y, 1.15f * r, z + 0.006f, ink::white, 0.8f);
+void bullet(SimpleMeshData& m, const Panel& p, int service, float x, float y, float r, float z) {
+    const Service& q = services()[(size_t)service];
+    disc(m, p, x, y, r, z, lineOf(q.line).col, 16);
+    if (q.inner) for (int i = 0; i < 4; ++i) {           // an express has its letter in a diamond
+        const float a = HALF_PI * (float)i, b = a + HALF_PI;
+        tri(m, p.n, p.at(x, y, z + 0.003f), p.at(x + 1.28f * r * std::cos(a), y + 1.28f * r * std::sin(a), z + 0.003f), p.at(x + 1.28f * r * std::cos(b), y + 1.28f * r * std::sin(b), z + 0.003f), lineOf(q.line).col);
+    }
+    paintWord(m, p, q.letter, x, y, 1.15f * r, z + 0.006f, ink::white, 0.8f);
 }
 void arrow(SimpleMeshData& m, const Panel& p, float x, float y, float size, int dir, float z, const Vec3& col) {
     const float c = dir == 0 ? 1.0f : dir == 2 ? -1.0f : 0.0f, s = dir == 1 ? 1.0f : dir == 3 ? -1.0f : 0.0f, h = 0.5f * size;

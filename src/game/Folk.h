@@ -123,6 +123,9 @@ private:
     void follow(const FolkFeed& f, float dt);          // MindsFolk.cpp
     void gatherRoom(int room, const FolkFeed& f, float extra);
     void gatherTrains(const FolkFeed& f);
+public:
+    bool noSubway = false;             // under: down there UnderRiders has them, who come and go by the timetable
+private:
     bool wants(int spot, const float* full, const FolkFeed& f, uint32_t& life) const;
     float walkers(int room, const FolkFeed& f) const { return folkWalkers(m_plan.rooms[(size_t)room], f.hour, f.rain); }
     bool looked(const FolkFeed& f, const Vec3& p) const;
@@ -154,6 +157,8 @@ private:
     HumanRig m_mesh;
     FolkProps* m_props = nullptr;
     uint32_t m_seed = 1, m_frame = 0;
+    struct FolkPinned { int look = 0; float degrees = 0.0f, rain = 0.0f, hour = 0.0f; double at = 0.0; };
+    std::unordered_map<int, FolkPinned> m_pinned;             // minds: what each resident has on, by soul
     std::vector<std::unique_ptr<Person>> m_people, m_spare;
     std::unordered_map<uint32_t, Person*> m_by;
     std::vector<Want> m_want;
