@@ -2136,7 +2136,19 @@ void Crowd::rainArm(Actor& a, float dt) {
     if (holds) {
         const float w = smoothstep01(m.up);
         if (m.gear == RainGear::Umbrella) raise(1, Vec3(-0.05f, -0.17f, 0.27f), Vec3(0.35f, -1.0f, -0.25f), w);
-        else                              raise(1, Vec3(-0.07f, 0.36f, 0.10f), Vec3(1.0f, 0.1f, 0.55f), w);
+        else {
+            // On the slope of the paper beside the crown, fingers up it, palm down on it.
+            const Vec3 crown = a.pose.worldPos[rig.head] + Vec3(0, kSkullTop * rig.headScale, 0);
+            const Vec3 wrist = crown + rotate(face, Vec3(0.235f, -0.095f, 0.03f));
+            solveTwoBoneIK(a.pose, rig.skel, rig.upperarm[1], rig.lowerarm[1], wrist,
+                           rotate(face, Vec3(1.0f, 0.1f, 0.55f)), rig.upperArmLen, rig.forearmLen, w);
+            a.pose.computeWorld(rig.skel);
+            const Vec3 reach = rotate(face, normalize(Vec3(-0.80f, 0.60f, 0.08f)));
+            const Vec3 back = normalize(cross(reach, rotate(face, Vec3(0, 0, 1.0f))));       // of the hand
+            const Quat flat = quatFromBasis(back, reach * -1.0f, cross(back, reach * -1.0f));
+            Quat& hand = a.pose.localRot[rig.hand[1]];
+            hand = slerp(hand, inverse(a.pose.worldRot[rig.lowerarm[1]]) * flat, w);
+        }
     }
     // The free hand: the other is keeping them dry.
     if (m.shake > 0.0f)

@@ -139,18 +139,18 @@ bool WetGear::create(Renderer& gfx) {
 
     // A newspaper folded once, bent over the head it lies on.
     v.clear(); idx.clear();
-    const int bend = 8;
+    const int bend = 12;
     for (int i = 0; i < bend; ++i) {
         const auto P = [&](int k, float y) {
-            const float x = ((float)k / (float)bend - 0.5f) * 0.40f;
-            return Vec3(x, y - 1.15f * x * x, 0.0f);
+            const float x = ((float)k / (float)bend - 0.5f) * 0.50f;
+            return Vec3(x, y - 2.1f * x * x, 0.0f);
         };
         for (int side = 0; side < 2; ++side) {
             const float y = side ? -0.010f : 0.0f;
-            const Vec3 a = P(i, y), b = P(i + 1, y), z(0, 0, 0.145f);
+            const Vec3 a = P(i, y), b = P(i + 1, y), z(0, 0, 0.17f);
             Vec3 n = normalizeSafe(Vec3(-(b.y - a.y), b.x - a.x, 0), Vec3(0, 1, 0)) * (side ? -1.0f : 1.0f);
             const Vec3 nn[3] = { n, n, n }, q0[3] = { a - z, b - z, b + z }, q1[3] = { a - z, b + z, a + z };
-            const float ink = (i * 7 % 5) < 3 ? 0.72f : 0.88f;
+            const float ink = ((i * 7 % 5) < 3 ? 0.80f : 0.95f) * (side ? 1.25f : 1.0f);      // light comes through it
             tri(v, idx, q0, nn, ink);
             tri(v, idx, q1, nn, ink);
         }
@@ -172,7 +172,7 @@ void WetGear::place(const Actor& a, Mat4& canopy, Mat4& shaft, Mat4& grip, Vec3&
     const RainMind& m = a.rain;
     const float k = a.rig.handScale;
     const int hand = a.rig.hand[1];
-    const Vec3 at = a.pose.worldPos[hand] + rotate(a.pose.worldRot[hand], Vec3(0.0f, -0.075f, 0.022f) * k);
+    const Vec3 at = a.pose.worldPos[hand] + rotate(a.pose.worldRot[hand], Vec3(-0.030f, -0.082f, 0.0f) * k);      // in the palm
     const Quat face = Quat::rotY(a.ctrl.state().yaw);
     const float held = smoothstep01(m.up / 0.55f);
     open = smoothstep01((m.up - 0.35f) / 0.65f);
@@ -270,14 +270,14 @@ void WetGear::draw(Renderer& gfx, const Actor& a, bool shadowPass) const {
         const Quat q = Quat::rotY(a.ctrl.state().yaw) * Quat::rotX(0.16f);
         // On the crown of the head, under the palm.
         const Vec3 crown = a.pose.worldPos[a.rig.head] + Vec3(0, (kSkullTop + 0.022f) * a.rig.headScale, 0);
-        const Vec3 at = lerp(a.pose.worldPos[hand], crown, smoothstep01((m.up - 0.45f) / 0.5f)) + rotate(q, Vec3(0.02f, 0.0f, 0.05f));
+        const Vec3 at = lerp(a.pose.worldPos[hand], crown, smoothstep01((m.up - 0.45f) / 0.5f)) + rotate(q, Vec3(0.0f, 0.0f, 0.05f));
         const float wet = m.body.at(WetZone::Shoulders);
         Material mat;
         mat.roughness = lerpf(0.85f, 0.45f, wet);
         mat.detailStrength = 0.0f;
         gfx.setSurface(nullptr);
         gfx.setMaterial(mat);
-        gfx.drawStatic(m_paper, matFromQuatPos(q, at), Vec3(0.62f, 0.60f, 0.55f) * lerpf(1.0f, 0.60f, wet), shadowPass);
+        gfx.drawStatic(m_paper, matFromQuatPos(q, at), Vec3(0.74f, 0.72f, 0.66f) * lerpf(1.0f, 0.72f, wet), shadowPass);
         gfx.setMaterial(Material());
     }
 }

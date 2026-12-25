@@ -1751,6 +1751,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     float heroSlid = 0.0f, heroRoofT = 0.0f;
     bool heroRoof = false;
     WetGear wetGear;
+    const bool wetRow = hasFlag(L"-wetpeople");
     if (!wetGear.create(gfx)) OutputDebugStringA("rain: no umbrellas\n");
     float streetWaterFill = hasFlag(L"-puddles") ? saturate(flagValue(L"-puddles", 1.0f)) : -1.0f;
 
@@ -4863,6 +4864,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     earMix.foot(ms);
                 }
             }
+        }
+        // rain: people. -wetpeople stands six of them in a row before the camera, soaked and
+        // dry by turns, with nothing, an umbrella and a newspaper: for pictures.
+        if (wetRow) for (int i = 0; i < 6 && crowd.count() > 7; ++i) {
+            static const int who[6] = { 0, 2, 1, 3, 4, 7 };        // pairs of the same build
+            Actor& a = crowd.actor(who[i]);
+            const Vec3 fwd(std::sin(spawnYaw), 0, std::cos(spawnYaw)), across(fwd.z, 0, -fwd.x);
+            const Vec3 spot = spawnPos + fwd * 3.0f + across * (((float)i - 2.5f) * 0.95f);
+            a.held = true;
+            a.ctrl.teleport(Vec3(spot.x, a.pos().y, spot.z));
+            a.ctrl.setVelocity(Vec3());
+            a.ctrl.setYaw(spawnYaw + PI);
+            a.meshVariant = i / 2 * 2;                     // each pair dressed alike
+            a.rain.roll(a.entity);
+            a.rain.gear = i / 2 == 0 ? RainGear::None : i / 2 == 1 ? RainGear::Umbrella : RainGear::Paper;
+            if (i & 1) a.rain.body.reset(); else a.rain.body.sink(1.0f);
         }
         // rain: people. Everybody's wheels and shoes have been through it by now.
         crowd.meetSpray(dt);
