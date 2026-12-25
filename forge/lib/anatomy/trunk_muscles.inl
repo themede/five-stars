@@ -9,7 +9,7 @@ struct Meat {
         const Hull H = h; return [l,H,off](const Vec3& p) { float d = H.dist(p) - off; for (const Part& q : *l) { if (length(maxV(maxV(q.lo-p, p-q.hi), Vec3(0,0,0))) > d) continue; d = std::min(d, q.f(p)); } return d; };
     }
     // The flank between ribs and crest is hollow: taut fibres would bridge it, so they are drawn in towards what lies under them.
-    void waist(Plate& p, const Field& under) const { const float k = f ? .84f : .70f; for (int j = 0; j <= p.nv; ++j) for (int i = 1; i < p.nu; ++i) { Vec3& q = p.P[p.at(i,j)]; const float w = k*std::exp(-sq((q.y-1.114f)/(f ? .054f : .046f)))*saturate(std::min(i,p.nu-i)/6.f), d = under(q) - p.T[p.at(i,j)]; if (d > 0) q = q - Hull::out(q)*(d*w); } }
+    void waist(Plate& p, const Field& under) const { const float k = f ? .95f : .72f; for (int j = 0; j <= p.nv; ++j) for (int i = 1; i < p.nu; ++i) { Vec3& q = p.P[p.at(i,j)]; const float w = k*std::exp(-sq((q.y-1.114f)/(f ? .054f : .046f)))*saturate(std::min(i,p.nu-i)/6.f), d = under(q) - p.T[p.at(i,j)]; if (d > 0) q = q - Hull::out(q)*(d*w); } }
     static Vec3 behind(const Vec3& p) { return normalizeSafe(Vec3(p.x*.55f, 0, p.z < -.02f ? -1.f : p.z*8), Vec3(0,0,-1)); }
     // fibres: grooves along the muscle, n of them; a: their depth
     static float grain(float v, int n, float a) { return a*std::cos(2*kPi*n*v); }
@@ -48,8 +48,9 @@ inline void deepMuscles(Meat& M) {
         p.thick([&](float u, float v) { return .0018f + .0009f*M.up*rim(u,.3f)*rim(v,.2f); }); M.put("transversus", r.spine1, p);
     }
     {   // the inner oblique: a fan from the crest up and forwards
-        const std::vector<Vec3> from = { crestAt(.12f,.004f), crestAt(.30f,.004f), crestAt(.50f,.004f), crestAt(.72f,.004f), crestAt(.97f,.004f) }, to = { c.on(12,68,.003f), c.on(11,86,.002f), c.on(10,104,.002f)+Vec3(0,-.006f,0), semi(1.150f,.0055f), semi(.975f,.0055f) };
-        Plate p({ from, to }, 30, 34); p.thick([&](float u, float v) { return .0019f + (.0024f*M.up)*std::pow(std::sin(kPi*saturate(u*.96f+.02f)),.6f)*rim(v,.18f) + M.grain(v,9,.0002f); }); { const Field u = M.over(.0045f,""); p.drape(u, Hull::out, 30); M.waist(p, u); } M.put("internal_oblique", r.spine1, p);
+        const std::vector<Vec3> from = { crestAt(.12f,.004f), crestAt(.30f,.004f), crestAt(.50f,.004f), crestAt(.72f,.004f), crestAt(.97f,.004f) }, to = { c.on(12,68,.003f), c.on(11,86,.002f), c.on(10,104,.002f)+Vec3(0,-.006f,0), semi(1.150f,.0025f), semi(.975f,.0030f) };
+        Plate p({ from, to }, 30, 34); p.thick([&](float u, float v) { return .0019f + (.0024f*M.up)*std::pow(std::sin(kPi*saturate(u*.96f+.02f)),.6f)*rim(v,.18f) + M.grain(v,9,.0002f); }); for (int j = 3*p.nv/4; j <= p.nv; ++j) { Vec3& q = p.P[p.at(p.nu,j)]; q = q - Hull::out(q)*(h.dist(q) - .0020f); }       // the front edge follows the belly, not the chord
+        { const Field u = M.over(.0030f,""); p.drape(u, Hull::out, 30); M.waist(p, u); } M.put("internal_oblique", r.spine1, p);
     }
 }
 
@@ -57,13 +58,15 @@ inline void backMuscles(Meat& M) {
     Body& b = M.b; const HumanRig& r = b.rig; const Cage& c = M.c; const Hull& h = M.h; const float g = M.g;
     {   // the long back muscles: a thick rope beside the spine, two bundles above the loin
         static const float Y[] = { .974f, .990f,1.030f,1.075f,1.125f,1.180f,1.240f,1.300f,1.360f,1.420f,1.475f,1.512f };
-        static const float X1[] = { .013f, .030f,.050f,.064f,.070f,.071f,.069f,.066f,.060f,.050f,.036f,.026f }, Z0[] = { -.0745f,-.0780f,-.0755f,-.0610f,-.0540f,-.0610f,-.0785f,-.0900f,-.0925f,-.0850f,-.0700f,-.0520f }, Z1[] = { -.0720f,-.0780f,-.0790f,-.0630f,-.0555f,-.0690f,-.0890f,-.0960f,-.0955f,-.0860f,-.0680f,-.0480f }, TT[] = { .0022f,.0050f,.0085f,.0145f,.0170f,.0148f,.0105f,.0080f,.0068f,.0058f,.0048f,.0035f };
+        static const float X1[] = { .013f, .027f,.040f,.055f,.066f,.070f,.069f,.066f,.060f,.050f,.036f,.026f }, Z0[] = { -.0745f,-.0780f,-.0755f,-.0610f,-.0540f,-.0610f,-.0785f,-.0900f,-.0925f,-.0850f,-.0700f,-.0520f }, Z1[] = { -.0720f,-.0780f,-.0790f,-.0630f,-.0555f,-.0690f,-.0890f,-.0960f,-.0955f,-.0860f,-.0680f,-.0480f }, TT[] = { .0022f,.0050f,.0085f,.0145f,.0170f,.0148f,.0105f,.0080f,.0068f,.0058f,.0048f,.0035f };
         Plate::Rows rows; std::vector<float> th; for (int i = 0; i < 12; ++i) { rows.push_back({ Vec3(.0075f,Y[i],Z0[i]), Vec3(lerpf(.0075f,X1[i],.5f)*(i > 3 ? g : 1),Y[i],lerpf(Z0[i],Z1[i],.5f)-.001f), Vec3(X1[i]*(i > 3 ? g : 1),Y[i],Z1[i]) }); th.push_back(TT[i]*lerpf(1.f,M.up,.7f)); }
-        Plate p(rows, 60, 26); p.thick([&](float u, float v) { const float split = std::exp(-sq((v-.60f)/.05f))*sst(.32f,.5f,u); return .0016f + crv(th,u)*(1-.30f*split)*std::pow(rim(v,.45f),.8f) + M.grain(v,5,.0002f); });
-        std::string bonesUnder = "sacrum_bone hip_bone"; for (int i = 1; i <= 12; ++i) bonesUnder += " rib_"+std::to_string(i)+" vertebra_t"+std::to_string(i); for (int i = 1; i <= 5; ++i) bonesUnder += " vertebra_l"+std::to_string(i);
-        // lies on the ribs and may sink between the processes, so only half of its thickness counts
-        const Field u = [ribs = M.over(-1.f, "rib_1 rib_2 rib_3 rib_4 rib_5 rib_6 rib_7 rib_8 rib_9 rib_10 rib_11 rib_12 sacrum_bone hip_bone")](const Vec3& q) { return ribs(q); };
-        for (int k = 0; k < 6; ++k) for (int j = 0; j <= p.nv; ++j) for (int i = 0; i <= p.nu; ++i) { Vec3& q = p.P[p.at(i,j)]; const float d = u(q), t = p.T[p.at(i,j)]; if (d < t) q.z -= std::min(t-d,.008f); }
+        if (M.f) for (int i = 3; i < 7; ++i) for (Vec3& q : rows[i]) q.z += .0045f; Plate p(rows, 60, 26); p.thick([&](float u, float v) { const float split = std::exp(-sq((v-.60f)/.05f))*sst(.32f,.5f,u); return .0016f + crv(th,u)*(1-.30f*split)*std::pow(rim(v,.45f),.8f) + M.grain(v,5,.0002f); });
+        // lies on the ribs and the pelvis; the processes of the spine stand in it
+        const Field u = M.over(-1.f, "rib_1 rib_2 rib_3 rib_4 rib_5 rib_6 rib_7 rib_8 rib_9 rib_10 rib_11 rib_12 sacrum_bone hip_bone");
+        for (int k = 0; k < 14; ++k) {
+            for (int j = 0; j <= p.nv; ++j) for (int i = 1; i < p.nu; ++i) { Vec3& q = p.P[p.at(i,j)]; const float d = u(q), t = p.T[p.at(i,j)]; if (d < t) q.z -= std::min(t-d,.004f); }
+            if (k == 13) break; std::vector<Vec3> Q = p.P; for (int j = 0; j <= p.nv; ++j) for (int i = 1; i < p.nu; ++i) { float z = (p.P[p.at(i-1,j)].z + p.P[p.at(i+1,j)].z)*.5f; if (j && j < p.nv) z = lerpf(z, (p.P[p.at(i,j-1)].z + p.P[p.at(i,j+1)].z)*.5f, .5f); Q[p.at(i,j)].z = lerpf(p.P[p.at(i,j)].z, z, .6f); } p.P.swap(Q);
+        }
         M.put("erector_spinae", r.spine2, p);
     }
     const Vec3 st = b.at("scapula_top"), sl = b.at("scapula_low"), ss = b.at("scapula_spine"), ac = b.at("acromion"); const Vec3 in(-.004f,0,0);
