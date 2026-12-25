@@ -39,8 +39,23 @@ Not decimation: the open edges are in the mesh before it. Of the man's 78, for b
   disagrees with the field's normals. Without that call the same mesh has 0. They are folds: on thin rims neighbouring vertices
   land past each other. `supraspinatus` has 180 of the 486 of one arm.
 * A finer grid does not help: half the step gives 849 instead of 486.
-* Taking `orient()` out is not enough: `finalizePiece` turns the same triangles again. It would also change cells with one group.
-  The cure is a thicker rim, or a decision about both functions.
+* **Taking `orient()` out was tried and not kept.** Measured on the mesh the recipe writes (arm at ab8f0fc; the last column is
+  `figure=4`, `tense=100`), flipped edges:
+
+  | | bones | with muscles | tense bodybuilder |
+  | --- | --- | --- | --- |
+  | old code | 112 | 1314 | 1944 |
+  | old code without `orient()` | 100 | 1298 | 1928 |
+  | a vertex per group (this branch) | 6 | 972 | 1328 |
+  | the same without `orient()` | 6 | 974 | 1332 |
+  | the same, and `finalizePiece` keeps the winding too | 0 | 0 | 0 |
+
+  `finalizePiece` turns the same triangles again, so the line alone changes next to nothing after the mesher. Both together
+  make the count 0 but leave the folds: a folded triangle would then face inwards and be culled, where now it faces out. The
+  bodybuilder would get 6 parts inside out instead of 2. `finalizePiece` also winds every other shape of the forge. The cure
+  without a price is a thicker rim.
+* **The tense bodybuilder** (`figure=4`, `tense=100`): holes 12 → 0, edges of 3+ 268 → 28. The 2 parts inside out near
+  0.102 1.431 -0.076 are there before and after; this change does not touch them.
 * **Edges of 3+ triangles** (8 in the man): two inside corners across a cell's face, joined in both cells. One vertex for each
   group cannot part them; one for each sheet of surface could. Counted: 4 such faces, 4 such edges in one arm.
 
