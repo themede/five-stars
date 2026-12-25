@@ -79,6 +79,7 @@ private:
     std::vector<Bend>  m_bends;
     float m_length = 0.0f, m_s = 0.0f, m_v = 0.0f, m_gone = 0.0f;
     float m_clear = 1e9f, m_clearV = 0.0f;                // what watch() found
+    float m_held = 0.0f, m_squeeze = 0.0f;                // seconds behind something that stands; seconds it still squeezes by
     Vec3  m_pos;
     float m_yaw = 0.0f, m_pitch = 0.0f;
     bool  m_braking = false, m_red = false;

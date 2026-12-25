@@ -71,6 +71,8 @@ bool rectOverlap(const Rect2& A, const Rect2& B, Vec3& normal, float& depth) {
 
 // Two things further apart in height than this are on different roads.
 constexpr float kOtherLevel = 3.0f;
+// Seconds of green a driver leaves to those still walking before he looks for his own way over.
+constexpr float kPeoplePatience = 2.0f;
 
 // Do the two paths through a junction cross closely enough to matter? Both are
 // short curves, so sampling them is exact enough and there is nothing to solve:
@@ -331,6 +333,31 @@ void Traffic::index() {
 }
 
 // ============================== looking ahead ================================
+bool Traffic::laneOver(const TrafficCar& c, const LaneRef& lane, const Crossing& x) const {
+    if (!m_obs) return false;                      // nobody to look at: the crossing's word is all there is
+    const Vec3 from = m_net->lanePoint(lane, 0.0f), dir = m_net->laneDir(lane), side = m_net->laneRight(lane);
+    const Vec3 at = from + dir * dot(x.mid - from, dir);
+    for (const TrafficObstacle& o : *m_obs) {
+        if (o.vehicle || o.movable) continue;
+        const Vec3 rel = o.pos - at;
+        if (std::fabs(rel.y) > kOtherLevel || std::fabs(dot(rel, dir)) > 4.0f) continue;
+        const float across = dot(rel, side), v = dot(o.vel, side), wide = c.halfWidth + o.radius + 0.35f;
+        if (std::fabs(across) < wide) return false;
+        // The longer he has stood, the smaller the gap he takes.
+        const float far_ = c.peopleWait > 7.0f ? 0.8f : c.peopleWait > 4.0f ? 1.5f : 2.9f;
+        for (float t = 0.7f; t < far_; t += 0.7f) if (std::fabs(across + v * t) < wide) return false;
+    }
+    return true;
+}
+
+bool Traffic::between(TrafficCar& c, const LaneRef& lane, const Crossing& x, Light light) const {
+    if (light != Light::Green || !m_obs) return false;
+    if (c.peopleGo > 0.0f) return true;
+    if (c.peopleWait < kPeoplePatience || !laneOver(c, lane, x)) return false;
+    c.peopleGo = 5.0f;                             // once he goes he goes, and does not stop on the stripes
+    return true;
+}
+
 Traffic::Ahead Traffic::scanLane(int me, const LaneRef& lane, float from, float window) const {
     Ahead r;
     if (!lane.valid()) return r;
@@ -758,7 +785,11 @@ void Traffic::think(int i, float dt) {
         // stop tidily, which is both the law and what people do.
         if (const Crossing* x = crossingOn(n, c.lane.link)) {
             const float stopping = sq(c.speed) / (2.0f * brakePlan());
-            if (x->busy()) { stop = true; lineBack = 1.8f + std::max(c.will.shy, 0.0f); }
+            // On a green that never empties one goes as soon as the own lane is free.
+            if (x->busy() && !between(c, c.lane, *x, lt)) {
+                stop = true;
+                lineBack = 1.8f + std::max(c.will.shy, 0.0f);
+            }
             // Somebody merely waiting to cross is given way to where there is
             // nothing else to arrange it - and only there. At a signalled
             // crossing the light has already decided whose turn it is, and a
@@ -783,10 +814,15 @@ void Traffic::think(int i, float dt) {
         // same green that told them to walk.
         if (!stop && c.nextLane.valid() && toEnd < 6.0f + c.speed * 1.2f) {
             const Crossing* x = crossingOn(n, c.nextLane.link);
-            if (x && (x->busy() || x->demanded())) stop = true;
+            if (x && (x->busy() || x->demanded()) &&
+                !between(c, c.nextLane, *x, lt)) stop = true;
         }
 
         so = because(so, HaltTurn);
+        // Counted over the reds too, or a short green ends before anybody has lost patience.
+        if (lt == Light::Green && stop && c.speed < 0.5f && toEnd < 8.0f) c.peopleWait += dt;
+        else if (c.speed > 2.0f) c.peopleWait = 0.0f;
+        c.peopleGo = std::max(0.0f, c.peopleGo - dt);
 
         // Look before pulling out. A green light says the other axis has been
         // stopped; it does not say the junction is empty, and the car still

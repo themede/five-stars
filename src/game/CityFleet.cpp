@@ -148,6 +148,7 @@ void CityFleet::update(float dt) {
         const float was = m_cab.gone();
         m_cab.update(dt);
         m_cabSpin += (m_cab.gone() - was) / 0.32f;
+        m_cabStill = m_cab.arrived() || m_cab.gone() - was > 0.2f * dt ? 0.0f : m_cabStill + dt;
     }
     for (Bus& b : m_buses) {
         if (b.atStop) {
@@ -187,9 +188,28 @@ void CityFleet::refresh() {
 bool CityFleet::callCab(const Vec3& player, const Vec3& from, Vec3& stand) {
     float yaw;
     if (!LaneRider::kerb(*m_net, player, stand, yaw)) return false;
-    if (!m_cabOut || lengthXZ(m_cab.pos() - player) > 160.0f || m_cab.pos().y < -100.0f) {
-        if (!m_cab.place(*m_net, from)) return false;
+    const Vec3 off = m_cab.pos() - player;
+    bool other = !m_cabOut || lengthXZ(off) > 160.0f || m_cab.pos().y < -100.0f;
+    // The one that stands about would have to go round half the town, and nobody watches it.
+    if (!other && (dot(off, from - player) > 0.0f || lengthXZ(off) > 90.0f)) other = !m_cab.go(*m_map, stand) || m_cab.left() > 350.0f;
+    if (other) {
+        // Of the free ones about, the one with the shortest way: across the avenue is half a
+        // mile of one-way streets. None from nearer than `from`: it would come out of nothing.
+        const Vec3 d = from - player;
+        LaneRider best;
+        float least = 1e9f;
+        for (float turn : { 0.0f, 0.5f, -0.5f, 1.0f, -1.0f, 1.45f, -1.45f })
+            for (float far_ : { 1.0f, 1.35f }) {
+                const float c = std::cos(turn) * far_, s = std::sin(turn) * far_;
+                LaneRider r = m_cab;
+                if (!r.place(*m_net, player + Vec3(d.x * c + d.z * s, 0, d.z * c - d.x * s))) continue;
+                if (lengthXZ(r.pos() - player) < 0.6f * lengthXZ(d) || !r.go(*m_map, stand)) continue;
+                if (r.left() < least) { least = r.left(); best = r; }
+            }
+        if (least > 1e8f) return false;
+        m_cab = best;
         m_cabOut = true;
+        m_cabStill = 0.0f;
     }
     if (!m_cab.go(*m_map, stand)) return false;
     refresh();

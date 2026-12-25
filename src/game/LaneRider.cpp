@@ -207,6 +207,9 @@ Vec3 LaneRider::aheadAt(float d) const { return m_line.size() < 2 ? m_pos : at(m
 
 void LaneRider::watch(const Vec3& p, const Vec3& vel, float half, float halfWide) {
     if (m_line.size() < 2) return;
+    // Two nose to flank in a junction would stand for ever: after a while the way is
+    // tight and it is taken all the same. Never past somebody on foot.
+    const float spare = half < 0.7f || m_squeeze <= 0.0f ? 0.25f : m_held > 30.0f ? -0.45f : -0.10f;
     const float reach = 12.0f + m_v * m_v / (2.0f * cfg.brake) + m_v;
     if (lengthSq(p - m_pos) > sq(reach + half + cfg.half)) return;
     // Along its own path, so a car round the corner counts and one going by does not.
@@ -217,7 +220,7 @@ void LaneRider::watch(const Vec3& p, const Vec3& vel, float half, float halfWide
         const Vec3 o = p - q;
         if (std::fabs(o.y) > 2.5f) continue;
         const float along = o.x * f.x + o.z * f.z, side = std::fabs(o.x * f.z - o.z * f.x);
-        if (std::fabs(along) > 0.9f || side > 0.5f * cfg.width + halfWide + 0.25f) continue;
+        if (std::fabs(along) > 0.9f || side > 0.5f * cfg.width + halfWide + spare) continue;
         const float gap = d + along - half - cfg.half;
         if (d + along < 0.5f) return;                       // beside or behind it
         if (gap < m_clear) { m_clear = gap; m_clearV = std::max(vel.x * f.x + vel.z * f.z, 0.0f); }
@@ -260,6 +263,9 @@ void LaneRider::update(float dt) {
         const float need = (sq(m_v) - sq(m_clearV)) / (2.0f * std::max(m_clear - 0.8f, 0.3f));
         if (need > hard) hard = std::min(need, cfg.hardBrake);
     }
+    if (m_v > 2.0f || m_red) m_held = 0.0f;
+    else if (m_clear < 4.0f && m_clearV < 0.2f && m_v < 0.1f) m_held += dt;
+    m_squeeze = m_held > 15.0f ? 4.0f : std::max(m_squeeze - dt, 0.0f);
     m_clear = 1e9f;
     m_clearV = 0.0f;
     const float before = m_v;

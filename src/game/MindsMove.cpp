@@ -168,7 +168,11 @@ void Minds::followWay(MindPerson& p, Vec3& aim, float& speed) {
     if (t > r1) { p.runs = false; return; }                   // over
     if (p.cross < 0 && t > r0 + 0.3f && t < r1 && !m_net.paved(p.pos)) p.cross = cg.strip;           // out there already
     if (t >= r0 - 0.05f && (p.cross == cg.strip || p.cross < 0) && p.cross >= 0) {
-        x.occupied = std::max(x.occupied, 0.6f);
+        // One step out and the drivers have the light: he lets them by from where he is, clear of the lanes.
+        if (x.signalled && t < r0 + 0.8f && p.stuck > 0.4f && m_roads->light(x.node, x.link) != Light::Red) { speed = 0.0f; p.kerb = true; return; }
+        // At the far kerb with a throng before them they are out of the lanes: nobody has
+        // to wait for the last step. Whoever drives close to them sees them for himself.
+        if (r1 - t > (p.stuck > 1.0f ? 1.6f : 0.9f)) { x.occupied = std::max(x.occupied, 0.6f); }
         // The light changes while they are out there.
         const bool late = x.signalled && (m_roads->light(x.node, x.link) != Light::Red || m_roads->lightRemaining(x.node, x.link) < (r1 - t) / std::max(speed, 0.6f));
         if (late && !p.old) speed = std::max(speed, p.pram ? 1.7f : kRun);
@@ -187,7 +191,8 @@ void Minds::followWay(MindPerson& p, Vec3& aim, float& speed) {
                 ++counts.crossings;
                 if (x.signalled && m_roads->light(x.node, x.link) != Light::Red) ++counts.jaywalks;
             }
-            p.cross = cg.strip; x.occupied = std::max(x.occupied, 0.6f);
+            p.cross = cg.strip;
+            if (t > r0 - 0.35f) { x.occupied = std::max(x.occupied, 0.6f); }
         }
         return;
     }

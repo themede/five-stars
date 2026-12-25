@@ -62,6 +62,9 @@ public:
     // road near `from` first (somewhere the player is not looking). `stand` is
     // where it will pull up.
     bool callCab(const Vec3& player, const Vec3& from, Vec3& stand);
+    // Seconds the cab has stood on its way, lights included. loseCab(): that one is given up, the next call brings another.
+    float cabStill() const { return m_cabStill; }
+    void  loseCab() { m_cabOut = false; }
     bool sendCab(const Vec3& to);
     void parkCab(const Vec3& at);
     LaneRider&       cab() { return m_cab; }
@@ -98,7 +101,7 @@ private:
     const RoadNet* m_net = nullptr;
     const CityMap* m_map = nullptr;
     LaneRider m_cab;
-    float m_cabSpin = 0.0f;
+    float m_cabSpin = 0.0f, m_cabStill = 0.0f;
     bool  m_cabOut = false;
     std::vector<BusLine> m_lines;
     std::vector<Bus> m_buses;

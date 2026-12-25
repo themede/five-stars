@@ -2476,7 +2476,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             taxiCab.pos = Vec3(by.x, 0.0f, by.z);
             taxiCab.yaw = cabYaw = quatYawOf(q);
         }
-        if (entryDemo.cab()) { car = taxiCab.pos; at = car + Vec3(1.5f, 0, -13.0f); }
+        if (entryDemo.cab()) { car = taxiCab.pos; at = car + Vec3(1.5f, 0, newYork ? -6.4f : -13.0f); }
         if (entryDemo.seat()) {
             float best = 1.0e9f;
             const Vec3 near_ = hero.state().pos;
@@ -4523,6 +4523,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (pagesOut.hailCab) {
             pagesOut.hailCab = false;
             if (!driving && !fate.locked() && (taxi.phase() == TaxiPhase::Idle || taxi.phase() == TaxiPhase::Refused)) hailCab((float)fate.cash());
+        }
+        // One that stands behind a wreck out of sight is not waited for: another takes the call.
+        if (newYork && taxi.phase() == TaxiPhase::Hailing && fleet.cabStill() > 40.0f) {
+            const Vec3 off = fleet.cab().pos() - hero.state().pos;
+            if (lengthXZ(off) > 90.0f || (lengthXZ(off) > 45.0f && dot(off, cam.forward()) < 0.0f)) {
+                Vec3 stand;
+                fleet.loseCab();
+                if (fleet.callCab(hero.state().pos, hero.state().pos - cam.forward() * 95.0f, stand)) taxi.setHailPoint(stand);
+                else taxi.cancel();
+            }
         }
         taxiCab.free = !taxi.hired();
         if (!driving && !fate.locked() && !carplay.entryActive()) {

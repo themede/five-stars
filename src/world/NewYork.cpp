@@ -205,6 +205,8 @@ static void layKings(RoadNet& net, int rock, int nameBridge, int nameRamp, int n
 }
 
 void NewYork::layRoads(RoadNet& net) {
+    // An avenue is sixteen metres of asphalt: twelve seconds on foot, and the red has to hold them.
+    net.signals.green = 13.0f;
     const float cross = kCrossZ;
     int nameAve[kAvenues], nameSt[kStreets];
     for (int i = 0; i < kAvenues; ++i) nameAve[i] = net.addName(avenueName(i));

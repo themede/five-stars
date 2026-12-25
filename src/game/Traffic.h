@@ -154,6 +154,8 @@ struct TrafficCar {
     bool  reckless = false;     // runs a yellow it should have stopped for
     float reaction = 0.6f;      // seconds between the road changing and this
                                 // driver doing anything about it
+    float peopleWait = 0.0f;    // on a green, held by those who walk over
+    float peopleGo = 0.0f;      // on his way between them: seconds in which only somebody right before him stops him
     float startWait = 0.0f;     // how long they have been sat at a standstill
                                 // with a reason to move
 
@@ -393,6 +395,9 @@ private:
     // driver does at the line before pulling out, and it is the only thing
     // standing between a green light and somebody still finishing a left turn.
     bool  junctionClear(int me, int nodeId) const;
+    // Is this lane's own part of a crossing free of people, now and when the car gets there?
+    bool  laneOver(const TrafficCar& c, const LaneRef& lane, const Crossing& x) const;
+    bool  between(TrafficCar& c, const LaneRef& lane, const Crossing& x, Light light) const;
     void  crash(int i, int other, const Vec3& point, const Vec3& normal,
                 float closing, int obstacleId, float otherMass);
 
