@@ -33,7 +33,7 @@ struct Mouth {
         if (!nearby(p)) return d; const float cut0 = p.y - slitY(p.x);
         // Upper and lower meet hard along the slit; each is blended with the face on its own side.
         const float du = upper(p), dl = lower(p), k = lerpf(4, 9, step01(.35f*ch.x, 1.05f*ch.x, p.x))*mm; const float r = std::max(std::fabs(cut0) - std::min(1.2f*mm, .20f*(cut0 > 0 ? hu : hl)), std::max(p.x - ch.x + 3*mm, st.z - 20*mm - p.z)); d = smax(d, -r, 5*mm);
-        d = std::min(smin(d, du, k), smin(d, dl, k)); const Vec3 q = p - ch; return d + 2.2f*mm*std::exp(-(sq(q.x*.7f) + sq(q.y) + sq(q.z*.35f))/sq(4.6f*mm)) - .7f*mm*std::exp(-(sq(q.x - 9*mm) + sq(q.y + .5f*mm) + sq(q.z*.3f))/sq(5.5f*mm));      // the corner sinks in, never deeper than this
+        d = std::min(smin(d, du, k), smin(d, dl, k)); const Vec3 q = p - ch; return d + 1.6f*mm*std::exp(-(sq(q.x*.7f) + sq(q.y) + sq(q.z*.35f))/sq(4.6f*mm)) - .35f*mm*std::exp(-(sq(q.x - 9*mm) + sq(q.y + .5f*mm) + sq(q.z*.3f))/sq(5.5f*mm));      // the corner sinks in, never deeper than this
     }
     float cut(const Vec3& p, float d) const { return nearby(p) ? smax(d, -std::max(std::max(std::fabs(p.y - slitY(p.x)) - .05f*mm, p.x - ch.x + .4f*mm), sagZ(p.x) - 20*mm - p.z), .35f*mm) : d; }
     // 1 on the red of the lips, 0 on the skin: for painting.

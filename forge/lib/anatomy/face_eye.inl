@@ -56,7 +56,7 @@ struct Eye {
         // Iris: a shallow cone 3 mm behind the front of the cornea, a hole for the pupil in it.
         b.pair("iris", Layer::Eye, s, [o](const Vec3& p) { const Vec3 q = p - o; const float x = std::sqrt(q.x*q.x + q.y*q.y); return std::max(std::max(x - 6.0f*mm, 1.9f*mm - x), std::fabs(q.z - 9.6f*mm + .08f*x) - .5f*mm); }, c + Vec3(-7,-7,7)*mm, c + Vec3(7,7,11)*mm);
         Vec3 lo, hi; tear.s->box(lo, hi, 1*mm); b.pair("tear_line", Layer::Eye, s, tear, lo, hi);
-        const Vec3 k = caruncle(); b.pair("caruncle", Layer::Eye, s, [k](const Vec3& p) { return ellipsoid(p - k, Vec3(3.2f,1.6f,1.9f)*mm); }, k - Vec3(4,3,3.4f)*mm, k + Vec3(4,3,3.4f)*mm);
+        const Vec3 k = caruncle(); b.pair("caruncle", Layer::Eye, s, [k](const Vec3& p) { return ellipsoid(p - k, Vec3(3.9f,1.8f,2.1f)*mm); }, k - Vec3(5,3,3.4f)*mm, k + Vec3(5,3,3.4f)*mm);
         auto lid = [e](bool upper) { return [e,upper](const Vec3& p) { const float a = e.ap(p.x, p.y), sd = upper ? -e.side(p) : e.side(p); const float h = std::max(0.f, e.bed(p));
             float d = smax(e.solid(p, a), e.zone(p.x, p.y) - (upper ? 9.f : 7.f)*mm, 2*mm); d = smax(d, e.flare()*std::min(h, 2.2f*mm) - a, 1.0f*mm); d = smax(std::max(d, -(std::min(e.bed(p), e.ball(p)) - .12f*mm)), e.c.z - 2.5f*mm - p.z, 1*mm); return std::max(d, sd); }; };
         const Vec3 l0(en.x - 11*mm, c.y - 17*mm, c.z - 4*mm), l1(ex.x + 11*mm, c.y + 19*mm, c.z + 20*mm);
@@ -66,5 +66,5 @@ struct Eye {
             const float pad = sdCapsule(q, Vec3(-7,-10,6)*mm, Vec3(8,-9.6f,4)*mm, lerpf(1.9f, 3.6f, std::min(fat, 1.6f))*mm); return std::max(smin(std::max(cone, q.z - 4*mm), pad, 4*mm), -(length(q) - e.R - .3f*mm)); }, c + Vec3(-24,-20,-34)*mm, c + Vec3(17,17,16)*mm);
         b.mark("endocanthion", en); b.mark("exocanthion", ex);
     }
-    Vec3 caruncle() const { return en + Vec3(3.4f, .0f, -2.6f)*mm; }
+    Vec3 caruncle() const { return en + Vec3(3.9f, .0f, -2.1f)*mm; }
 };
