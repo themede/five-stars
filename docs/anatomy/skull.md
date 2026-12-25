@@ -25,7 +25,15 @@ Sizes, mm (bone, measured on the meshed parts; 5 to 6 mm of soft tissue on each 
 | across the cheekbone arches | 133 | 125 |
 | across the jaw joints | 123 | 116 |
 | chin to top of the bone | 219 | 206 |
-| across the angles of the jaw with the masseters | 115 | 94 |
+| across the angles of the jaw with the masseters | 110 | 79 (at y 1.61, just above her angle) |
+
+The neck, mm, bones and muscles of this part without trapezius, platysma and skin, tape at y 1.57, ordinary person: man 342 round (107 broad, 100 deep), woman 307 (92, 97).
+With 5 mm of skin and fat about 373 and 338. Published (ANSUR II, 6 068 people, worked over in [2]): 387 and 329 for the middle person, 95 % range 358 to 414 and 302 to 358.
+[2] gives a neck length (neck link) of 112 (man, 178 cm) and 108 (woman, 165 cm), nearly the same for both sexes, and does not say how it is taken; I read it as ear to the bump of C7, upright.
+Ours is 154 from the ear canal to `c7`. See Wiring 7.
+
+[2] Fichera and others, conference paper on the female and male neck from ANSUR II, table 2, https://research.chalmers.se/publication/552208/file/552208_Fulltext.pdf.
+The columns of that table are printed out of line; the reading above follows the text (woman 95 %: 34 cm, man 5 %: 37.5 cm).
 
 Targets for length, breadth and eyeball are from `PLAN.md`. Chords, breadths and heights of the face, sizes of the neck
 bones and all points between them are **general craniometry and anatomy from memory**, not looked up.
@@ -43,12 +51,12 @@ One spread (standard deviation) is, on a man:
 | --- | --- | --- |
 | headLength | 6.4 mm of the length | table [1]: 6.4 (women 6.8) |
 | headHeight | 5 mm | table [1]: 5.4 (women 4.8) |
-| cheekWidth | 4.1 mm across the arches, cheekbone 1 mm forward | table [1]: 4.4 (women 3.6) |
+| cheekWidth | 4.1 mm across the arches, cheekbone 1.6 mm forward | table [1]: 4.4 (women 3.6) |
 | brow | glabella 1.2 mm, woman .7; ridge heavier, sockets squarer | table [1]: 1.04, women .40; the woman's is too large here |
 | socketHeight | 2.7 mm of the opening | table [1]: 2.7 right, 3.4 left |
 | headWidth, jawWidth, faceLength | 5, 5.6, 6 mm | memory |
-| forehead, chin, bite, jawAngle, eyeSpacing | 4.2 forward, 2.9 forward, 2.3 forward, 3.4 down and 2.4 back, 2.3 between the eyes, mm | memory |
-| noseWidth, noseLength, noseBridge | 7 % of the opening, 1.6, 1.5 mm | memory |
+| forehead, chin, bite, jawAngle, eyeSpacing | 4.2 forward, 2.9 forward, 2.3 forward, 4.4 down and 3.1 back, 2.3 between the eyes, mm | memory |
+| noseWidth, noseLength, noseBridge | 7 % of the opening, 2.4, 2.1 mm | memory |
 | eyeTilt | slant of the socket | guess |
 | boneThick | rims, arch and lower jaw stouter, neck bones 3.5 % | guess |
 
@@ -57,9 +65,13 @@ https://www.ojp.gov/pdffiles1/nij/grants/240688.pdf. Other peoples have other me
 The same table says our arches (man 133, woman 125) now fit (131.6 and 124.2), and that our woman's braincase is long (183, table 177): PLAN's
 head length of 195 mm asks for it.
 
-Four forms have no number of their own and follow the difference of two others: corners of the vault (headWidth - headHeight),
-breadth of the forehead (forehead - jawWidth), breadth of the chin (jawAngle - chin), height of the cheekbones (cheekWidth - faceLength);
+Nine forms have no number of their own and are made of the difference of two others (`HeadFrame::third`, one spread again, never past 2.5): corners of the vault (headWidth, headHeight),
+breadth of the forehead (forehead, jawWidth), breadth of the chin (jawAngle, chin), height of the cheekbones (cheekWidth, faceLength), breadth of the ramus (boneThick, bite), height of the chin (bite, noseWidth),
+length of the mastoid (boneThick, eyeSpacing), breadth of the socket (noseBridge, socketHeight), height of the tooth line (faceLength, noseLength);
 a long low head carries a bun behind. Sizes of these are guesses, chosen by eye.
+
+Told apart? Seeds 1 to 12, men, rms over 24 marks of the bone, mean of all pairs: 5.6 mm (4.8 before), from the front alone 3.9 (3.0 before); the closest pair from the front, 1 and 11, 1.9 (1.6).
+In profile all twelve are clear; from the front 1 and 11 still look like brothers. The spreads are those of real people, so the rest is up to nose, lips, lids and fat.
 
 Age (`Who::age`), from 35 on, full at 75 (at 90 1.4 times as much), typical man, mm. Directions from general knowledge, amounts guessed:
 
@@ -78,10 +90,10 @@ its ends stay thin, its strands run together. Width of the neck at y 1.58 withou
 
 | muscle | man: neck, jaw | woman: neck, jaw |
 | --- | --- | --- |
-| .15 (thin) | 111, 113 | 94, 93 |
-| .5 (ordinary) | 113, 115 | 96, 94 |
-| 1 (athlete) | 118, 117 | 99, 95 |
-| 1.6 (bodybuilder) | 131, 119 | 107, 95 |
+| .15 (thin) | 108, 108 | 92, 79 |
+| .5 (ordinary) | 110, 110 | 94, 79 |
+| 1 (athlete) | 115, 111 | 97, 79 |
+| 1.6 (strongman) | 122, 113 | 107, 79 |
 
 `fat` changes nothing here; that is the skin's.
 
@@ -89,14 +101,14 @@ its ends stay thin, its strands run together. Width of the neck at y 1.58 withou
 
 What shows through fat must have no hard edge. `Look::in, out, from, to` (shares of breadth and length) let a muscle sink into what it lies on until nothing
 stands out; the sunk part is at most 1.1 mm thick. Used by `frontalis` (about 2 mm high, halves run together up to the middle of the forehead), `temporalis`, `corrugator`, `mentalis`
-(one flat pad), the two depressors and the outer edge of `orbicularis_oculi`. The two zygomatic muscles are thinner and lie deep, between the pads of fat.
+(one flat pad), `procerus`, front and lower edge of `masseter`, the two depressors and the outer edge of `orbicularis_oculi`. The two zygomatic muscles are thinner and lie deep, between the pads of fat.
 
 ### Tense (`Who::tense[kNeckMuscles]`)
 
 Drives the neck and also masseter and temple muscle (they have no group of their own). The ends stay on the bone, the belly draws together and thickens, the tendons get
 longer and narrower, neck muscles pull straight and stand out. The temple muscle takes half of it. Not tense: face muscles, `platysma`, `digastric`, `mylohyoid`.
 Measured, slack to tense, volume and largest level cut: ordinary man volume within 5 %, cut +12 to +28 %; bodybuilder volume within 9 %
-(`splenius` the worst), cut +12 to +31 %.
+(measured before the last corrections). Ordinary man again after them: volume within 5 %, `masseter` +9 %; cut +5 to +28 %.
 
 ## Lines of pull of the face
 
@@ -116,10 +128,11 @@ for anyone else read the marks `pull_<muscle>_from`, `pull_<muscle>_to`.
 | `orbicularis_oris` | 28, -54, 76 | 0, -54, 97 | a ring; closes to the middle | short rays from the lips |
 | `depressor_anguli` | 29, -88, 69 | 28, -57, 79 | +.04, -.95, -.31 | line down from the corner of the mouth (lies along the pull: it is the edge of the cheek above) |
 | `depressor_labii` | 19, -88, 85 | 12, -66, 88 | +.31, -.94, -.15 | level fold under the lower lip |
-| `mentalis` | 4, -68, 90 | 4, -92, 94 | -.02, +.99, -.15 | level fold above the chin, dimpled chin |
+| `procerus` | 2, 36, 101 | 2, 9, 94 | +.01, +.97, +.24 | level fold at the root of the nose |
+| `mentalis` | 4, -68, 88 | 4, -92, 94 | -.02, +.97, -.23 | level fold above the chin, dimpled chin |
 | `platysma` | 80, -192, 39 | 35, -71, 70 | +.34, -.91, -.23 | level rings of the neck; its edges make the upright bands |
 
-The wrinkles column is general knowledge. `procerus` and `risorius` are not built: the level line at the root of the nose has no muscle of its own.
+The wrinkles column is general knowledge. `risorius` is not built.
 
 ## Marks for the neighbours (`landmarks.inl`)
 
@@ -146,14 +159,18 @@ For a smile: pull `pull_zygomaticus_major_to` towards `_from`. For the two ring 
 ## Extra parts, not in the list of the check
 
 `disc_c2..c7`, `cricoid`, `windpipe`; muscles `mylohyoid` (floor of the mouth), `semispinalis` (the column beside the spines),
-`levator_scapulae` (ends at the mark `scapula_top`). Without them the neck has holes.
+`levator_scapulae` (ends at the mark `scapula_top`), `longissimus_capitis`, `longus_colli`, `pharynx` (gullet behind the larynx), `procerus`; glands as `Layer::Fat`:
+`parotid_gland` (behind and over the ramus), `submandibular_gland`. Without them the neck has holes and the skin falls in behind and under the jaw. The check does not look at them, because its list
+(`forge/tests/anatomy.cpp`) does not name them.
+
+`sternocleidomastoid` has two heads: a cord from the breastbone and a flat sheet from the collarbone, one belly from the middle of the neck up.
 
 ## Checks
 
 * `tools\anatomy\test.bat skull`, man and woman: 0 failed for seeds 0 to 6, figures 1 to 7, seeds 7 to 12 as bodybuilder (women: as thin); seeds 0 to 6 tense and at 75 years, figures 1, 3, 4, 5, 7 tense, a thin tense person of 90. 80 runs.
-* Sheet: reads as a skull and neck from front, side and back; proof in `proof/skull/`.
+* Sheet: reads as a skull and neck from front, side and back; last seen before the two reviews.
 * Viewer: bones at 75 years 13 s in all; tense man with muscles 27 s, of it build 13 (up to twice that on a busy computer).
-* Looked at: seeds 1 to 6 of both sexes as bones (`people.png`), figures 1 to 6 as a man (`figures_men.png`), figure 5 as a woman. Seeds 0 to 6 with muscles, both sexes. Tense: ordinary man and bodybuilder. Age 80: a man, women of seeds 0 to 6.
+* Looked at: seeds 1 to 12 of both sexes as bones (`twelve_seeds.png`), ordinary man and woman under skin (`under_skin_before_after.png`), the whole man's neck (`neck_before_after.png`), a tense bodybuilder, a woman of 90 (seed 5), a man of 80. Not looked at after the reviews: the stout figures, other women with muscles, anything at 15 m.
 * **Not green on the sheet**, so this done criterion is not met: `mesh` FAIL (flipped edges: bones at 75 years 318; woman with muscles 16 053, and 2 loose specks inside out at the thin edge of `temporalis`) and, with muscles only, `unwrap` FAIL (overlap 3.0 %, thousands of tiny pieces). `frontalis` and `platysma` look
   full of holes there; on a finer grid (1 mm) they are whole. Cause and cure: Wiring 1 and 2.
 
@@ -163,7 +180,7 @@ For a smile: pull `pull_zygomaticus_major_to` towards `_from`. For the two ring 
    has wound them correctly. On a scratch copy without that line all my parts have 0 flipped edges (thousands before).
    Edges with 3 and more triangles remain, a warn. Other users of `surfaceNets` were not tried.
 2. Viewer: the step comes from the box of a part, so a thin sheet in a big box is meshed at 2.5 mm: `platysma` is 2 mm thick, `frontalis` 3.
-   A step per part (about 0.8 mm for them) would show them clean.
+   A step per part (about 0.8 mm for them) would show them clean. This is the cause of the scales and holes on neck and forehead; a sheet would have to be over 4 mm thick to survive that grid. Asked: `float thin = 0` in `Part`, and a cell of at most half of it.
 3. `forge look` does not rebuild after a change in `forge/lib/anatomy` (`forge/cli/forge.cpp:113` watches the recipe, core headers and libraries)
    and shows the old body. Until that is changed delete `build/forge/forge_anatomy.exe` before a look.
 4. `disc_c7` lies under C7 and waits for the first chest bone of anat-trunk; the middle of C7 is at (0, 1.528, -.008), its top looks 17 degrees forward.
@@ -172,6 +189,11 @@ For a smile: pull `pull_zygomaticus_major_to` towards `_from`. For the two ring 
 
 6. `skin_fat.inl`, `hollow()`: the filling radius changes over the vault and at the temple, and the skin steps there (crown, stripe, ledge above the ear). The bone is even.
    Proof and a likely cure: `anat-skull-crown-step.md` in the shared notes.
+7. **The neck is long because the shoulders sit low against the head.** Ear canal to `c7` 154 mm; the army's neck link is 112 for a man of 178 cm. C7 cannot rise alone: its body (y 1.528) sits on T1 (1.500).
+   In front chin to notch is 119 mm (bone). Raising T1, first ribs, breastbone and shoulder girdle by 10 to 15 mm would cure most of it; that is rig, anat-trunk and anat-arm together. The amount is an estimate.
+8. `trapezius` (anat-trunk): at y 1.57, level with the chin, it is 164 mm broad while the neck under it has 107; it stands off like a wing, tape 447 mm. Its upper part should lie on `splenius` and `levator_scapulae` down to about y 1.53 and only then turn outwards.
+9. Hollow cheeks: no bone or muscle was missing in front of `masseter`; the parotid behind it was, and is here now. The slanting hollow from cheekbone to jaw is the gap between `masseter` and `buccinator`: that is `cheek_fat`, which could be fuller (anat-face, anat-skin).
+10. The level furrow on the temple (world y 1.713) is `hollow()` again (6); the ledge under it was partly the thick lower edge of `temporalis` and is thinned.
 
 ## Left
 
@@ -180,5 +202,5 @@ For a smile: pull `pull_zygomaticus_major_to` towards `_from`. For the two ring 
 * `orbicularis_oculi` now lies inside the lids of anat-face (10.0 mm before the eye centre 9 mm above it, the lid's skin about 10.3; computed for the typical man only).
 * `splenius` of a tense bodybuilder is still a little lumpy, under the trapezius.
 * A man and a woman of one seed share their traits, as `personWho` gives them.
-* The pterygoids, omohyoid and the small muscles under the skull are not built (hidden).
-* In `proof/skull/` `sheet_woman_muscles.png` comes from `forge look`, `under_skin.png` from the lead's `face_look -skin` (`anat/look` dd2682a, its skin unchanged, this skull: man over woman), the others from a small CPU viewer in the session's scratch folder. `people.png`: seeds 1 to 6 from the left, men over women. `tense.png`: slack over tense; `age.png`: 30 years, 80 years, 80 with muscles.
+* The pterygoids, omohyoid, stylohyoid, occipitalis and the small muscles under the skull are not built (hidden).
+* In `proof/skull/`: `under_skin_before_after.png` (man before, man now, woman now; `tools/anatomy/face_look -skin`), `neck_before_after.png` (left before, right now; ears and lips are fat and are left out on the right), `twelve_seeds.png` (seeds 1 to 12, men above, women below), `tense.png` (slack over tense), `age.png` (30 years, 80 years, 80 with muscles). All but the first come from a small CPU viewer in the session's scratch folder at a 1 mm grid, so the scales of the lead's viewer do not show there.
