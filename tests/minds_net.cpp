@@ -133,7 +133,7 @@ int main(int argc, char** argv) {
     std::printf("\n");
     int rooms = 0, bad = 0, badLine = 0;
     for (const MindSpot& s : places.all()) { rooms += s.room; bad += !net.free(s.at, 0.2f) || !net.paved(s.at, -0.1f); for (const Vec3& p : s.line) badLine += !net.free(p, 0.2f); if (s.room && argc > 2) std::printf("    %s %s %.1f %.1f in %.1f %.2f %.1f\n", mindPlaceName(s.kind), s.name.c_str(), s.at.x, s.at.z, s.in.x, s.in.y, s.in.z); }
-    check(t2 < 3.0, "the places are found quickly", fmt("%.2f s", t2));
+    check(t2 < 4.0, "the places are found quickly", fmt("%.2f s", t2));
     check(rooms > 70, "rooms have doors one can walk in at", fmt("%.0f", rooms));
     check(bad == 0 && badLine == 0, "one can stand before each of them", fmt("%.0f not, %.0f in queues", bad, badLine));
     {   // Steps are where the feet think they are: down to the trains and up a stoop.

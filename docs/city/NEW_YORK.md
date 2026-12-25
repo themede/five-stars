@@ -407,5 +407,60 @@ the card's memory.
 carry. Before, a long bridge got all 260 cars: 2,864 hits on Kings Bridge in two minutes; now none
 in 75 seconds at 46 km/h. `traffic_flow` is as before.
 
-**Memory of the card.** With all this the game wants about 5 GB. Alone on the 12 GB card that is
-fine; beside other programs that hold 7 GB it all but stops. Buffers by distance would cure it.
+**Memory of the card.** With everything the game holds 4.6 GB: a vertex takes 40 bytes in place of 56
+and empty blocks are given back (before: 5.4 GB). Beside other programs that hold 7 GB it still
+all but stops. Buffers by distance would cure it.
+
+## Characters, on foot and at the wheel
+
+`src/game/Psyche*`: 40 kinds of people (coward, thief, nurse, gossip, the one who films), each with
+traits, needs, a mood and a memory of the player that lasts from day to day and is passed on by
+word of mouth. 57 little scenes and 82 talks. Every order in the street goes out as one list,
+`psycheOrders`: Chatter keeps whoever speaks with the player, has the hands up or rings the police;
+otherwise Psyche's opinion goes first. Minds and ChatterBody carry the list out.
+
+`src/game/Drivers*`: 24 kinds of drivers. They let each other in, make way for sirens, lose patience,
+stall, double park, and get out after a crash. `DriverWill` is what they ask of `Traffic`, which does
+as much of it as is safe. What the other driver wants of the player comes up with number keys.
+
+`tests/city_service.cpp` drives with them as the game does (`DRIVERS_OFF=1`: without). 24 cities of
+20 minutes, crashes counted once a pair:
+
+| | car into car | with a working vehicle | siren, m/s | waits over a minute | cars, m/s |
+|---|---|---|---|---|---|
+| without drivers | 483 | 48 | 6.34 | 68 | 5.47 |
+| with them, as first wired | 133 | 57 | 5.91 | 51 | 4.97 |
+| now | 120 | 41 | 6.77 | 40 | 5.00 |
+
+Two faults were found that way: whoever got out of a car that still rolled was run down by it, and
+the drivers slowed for a siren on top of what `CityService::yield` already asks. The test's own eight
+cities still fail 4 checks (overlaps with stopped vehicles, waits of over a minute; its limits come
+from 48 cities before the streets had parked cars).
+
+Other tests: `psyche_town` 7, `psyche_kinds` 19 (60 runs a question; 12 were too few to tell 0.67
+from 0.76), `psyche_plays` 8, `drivers_*`, `minds_*`, `traffic_flow` pass. `minds_net` finds its
+places in 3.3 s on a quiet computer; the limit went from 3 to 4 s, and on a busy one it is over.
+
+## Inside Kings
+
+`src/world/KingsIn*`: 26 lots with 92 rooms (bar, bagels, records, pawnshop, school, library, church,
+sugar works, a block of back yards joined by gates), 720 places for people, shown by `SpotCrowd::kings`.
+The ordinary houses of those lots are left out (`KingsInLots.h`). `solidSlots` went from 1400 to 2000,
+or walls there would have let people through. `ny_kings_in`: 420 checks, 0 failed.
+
+## The year
+
+`src/world/NySeasons*`, `src/game/NySeasonsLife*`: thirteen sets of decoration by the calendar, with
+people, things to do (skate, snowmen, a fir to carry home, the dragon's pole) and trees that turn and
+fall bare. A new game begins on 17 October (`kYearStart` in main.cpp); `-day n` starts on day n of the
+year. Snow falls by the chance of the day. Known: the people do not dress for the cold.
+
+## Side stories
+
+`src/game/Tales*`: twelve stories, 84 missions, 36 endings, 4,073 lines. The notebook opens with `-`;
+`-tale n` begins one. Only one story runs at a time, the main one first. `tales_screen` and
+`tales_play` pass; in the game only the beginning of the first has been seen.
+
+**Frame.** Fifth Avenue at 14:00 with all four wired: 11.2 ms on average, 10.0 median, 19.7 at the 95th
+percentile, with other programs on the card (before: 10.1, 11.1, 12.5). The average is the same within
+the noise; the worst frames need a measurement on a free card.

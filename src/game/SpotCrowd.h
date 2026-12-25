@@ -5,9 +5,11 @@
 //  the clock, and nobody comes or goes while the eye is close to them.
 // =============================================================================
 #pragma once
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 #include "CityEvents.h"
+#include "../world/KingsInSpots.h"
 #include "../world/NyShoreSpots.h"
 #include "../world/NyVenueSpots.h"
 
@@ -111,11 +113,53 @@ public:
         }
     }
 
+    // Whoever is in at the shops, yards and halls of Kings: KingsInSpots.h, by the same rules.
+    void kings(const Vec3& eye, float hour, float seconds, std::vector<EventPerson>& out) {
+        const int turn = (int)(hour * 2.0f);
+        int i = -1;
+        for (const KingsInSpot& s : kKingsInSpots) {
+            ++i;
+            const Vec3 at(s.x, s.y, s.z);
+            if (std::fabs(s.x - eye.x) > 40.0f || std::fabs(s.z - eye.z) > 40.0f || std::fabs(s.y + 1.6f - eye.y) > 6.0f) { if (!m_kings.empty()) m_kings.erase(i); continue; }
+            auto got = m_kings.find(i);
+            if (got == m_kings.end() || (got->second.turn != turn && lengthXZ(at - eye) > 14.0f)) {
+                const std::string_view place = kKingsInPlaces[s.place];
+                const bool late = place == "bar" || place == "music" || place == "pizza" || place == "boarding" || place == "empty";
+                const bool school = place == "school", child = school || place == "pool";
+                const bool open = late ? hour >= 11.0f || hour < 2.0f : school ? hour >= 8.0f && hour < 15.5f : hour >= 8.0f && hour < 20.0f;
+                Who w;
+                w.turn = turn; w.seed = stir((uint32_t)i * 7349u + 91u + (s.act == KingsInAct::Work ? 0u : (uint32_t)turn * 131u));
+                w.here = open && (s.act == KingsInAct::Work || (w.seed >> 9 & 15u) < 11u);
+                w.child = child && s.act != KingsInAct::Work;
+                got = m_kings.insert_or_assign(i, w).first;
+            }
+            if (!got->second.here) continue;
+            const uint32_t h = got->second.seed;
+            EventPerson p;
+            p.pos = at; p.yaw = s.yaw; p.seed = h;
+            if (got->second.child) {
+                static const char* const kids[] = { "a girl of six", "a boy of seven", "a schoolgirl", "a schoolboy", "a stout boy", "a very small one" };
+                p.member = kids[(h >> 5) % 6u];
+            }
+            switch (s.act) {
+            case KingsInAct::Sit:  p.act = (h & 3u) == 0 && !got->second.child ? FolkAct::SitPhone : (h & 3u) == 1 ? FolkAct::SitTalk : FolkAct::Sit; break;
+            case KingsInAct::Work: p.act = FolkAct::Counter; break;
+            case KingsInAct::Look: p.act = (h & 3u) == 0 ? FolkAct::Pockets : FolkAct::Gaze; break;
+            case KingsInAct::Dance:
+                p.act = FolkAct::Dance;
+                p.yaw += 0.7f * std::sin(seconds * 1.1f + (float)(h & 63u));
+                break;
+            default: p.act = (h & 1u) ? FolkAct::Talk : FolkAct::Stand; break;
+            }
+            out.push_back(p);
+        }
+    }
+
 private:
     static constexpr float kStroll = 2.0f;       // more of them than the plan's one in ten metres
-    struct Who { int turn = 0; uint32_t seed = 1; bool here = false; };
+    struct Who { int turn = 0; uint32_t seed = 1; bool here = false, child = false; };
     std::unordered_map<int, Who> m_who;
-    std::unordered_map<int, Who> m_in;
+    std::unordered_map<int, Who> m_in, m_kings;
 
     static uint32_t stir(uint32_t h) { h ^= h >> 16; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; return h ^ h >> 16; }
     static bool actOf(const ShoreSpot& s, uint32_t i, FolkAct& act) {
