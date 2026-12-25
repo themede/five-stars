@@ -43,6 +43,7 @@ void StandIns::draw(Renderer& gfx, const std::vector<StandIn>& who, const Soldie
         const Mat4 place = matFromQuatPos(Quat::rotY(p.yaw), p.pos);
         bones.resize(b.bones.size());
         for (size_t i = 0; i < bones.size(); ++i) bones[i] = b.bones[i] * place;
+        if (town) { gfx.setBones(bones.data(), (int)bones.size()); town->draw(gfx, town->grown((uint32_t)look * 2654435761u + 77u, moment, look & 1), d, shadowPass); continue; }
         const Soldier& person = people[look & 1];
         if (!person.valid()) continue;
         gfx.setBones(bones.data(), (int)bones.size());

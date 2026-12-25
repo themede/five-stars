@@ -200,6 +200,7 @@
 #include "world/NyEventThingsWind.h"
 #include "game/CityService.h"
 #include "game/Folk.h"
+#include "game/Townsfolk.h"
 #include "game/StoryProps.h"
 #include "game/StoryScreen.h"
 #include "game/CityRides.h"
@@ -2344,6 +2345,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::vector<EventSpot>      animalSpots;
     bool eventPress = false, animalPress = false, snowDay = false;
     StandIns  standIns;
+    Townsfolk     town;
     // What the people on the pavements say and how they take what happens round them.
     Chatter       chat;
     ChatterWay    chatWay;
@@ -2403,6 +2405,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         games.init(nycDetail.solids, &water, &nycTops);
         nycMovers.push_back(std::make_unique<StoryProps>());
         storyProps = static_cast<StoryProps*>(nycMovers.back().get());
+        // Everybody but the player and the old crowd is dressed from here.
+        if (!hasFlag(L"-plainfolk")) {
+            town.build(rig);
+            if (town.init(gfx)) folk.town = street.town = standIns.town = eventsDraw.town = &town;
+        }
         standIns.init(rig);
         folk.init(rig);
         nycMovers.push_back(folk.makeProps());
@@ -5964,6 +5971,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 ff.afoot = !carplay.driving() && !taxi.seated() && busAboard < 0 && !carried();
                 ff.hour = timeOfDay; ff.seconds = nycSeconds;
                 ff.rain = saturate(weather.rainRate() / 8.0f);
+                ff.degrees = weather.temperature();
+                town.tend(gfx);
+                standIns.moment.degrees = ff.degrees; standIns.moment.rain = ff.rain; standIns.moment.hour = timeOfDay;
+                eventsDraw.moment = standIns.moment;
                 folk.closed.clear();
                 if (games.playing() != CityGame::None) folk.closed.push_back({ hero.state().pos, 1.6f });
                 folk.update(ff, dt);
@@ -6170,7 +6181,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 const int outfit = a.meshVariant;
                 const int complexion = (i * 5 + group * 7) % kBodyVariants;
                 const Soldier& person = pedestrians[(i + group) & 1];
-                if (person.valid()) {
+                if (standIns.town) {
+                    const int who = town.grown((uint32_t)i * 2654435761u + 5u, standIns.moment, (i + group) & 1);
+                    town.draw(gfx, who, std::sqrt(d2), shadowPass);
+                } else if (person.valid()) {
                     person.drawPedestrian(gfx, std::sqrt(d2), shadowPass, outfit, complexion, a.flinch);
                 } else {
                     const Vec3 tint = lerp(Vec3(1), Vec3(1.6f, 0.45f, 0.40f), a.flinch);
@@ -7395,6 +7409,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     roads.releaseMeshes();
     gfx.setOverlay(nullptr, nullptr);
     devui.shutdown();
+    town.release();
     gfx.shutdown();
     win.destroy();
     if (!startAgain.empty()) {

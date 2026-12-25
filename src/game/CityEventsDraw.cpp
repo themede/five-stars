@@ -72,6 +72,7 @@ void CityEventsDraw::update(const EventScene& s, double seconds, const FolkFrust
         Shown& b = m_shown[m_count++];
         b.away = o.first;
         b.look = (int)(p.seed >> 3 & 1023u);
+        b.town = town ? town->grown(p.seed, moment) : -1;
         b.place = matFromQuatPos(Quat::rotY(p.yaw), p.pos);
         eventPose(p, seconds, m_pose, m_held);
         b.bones.resize((size_t)m_mesh.skel.count());
@@ -94,6 +95,7 @@ void CityEventsDraw::draw(Renderer& gfx, const Soldier* people, bool shadowPass,
     for (size_t i = 0; i < m_count; ++i) {
         const Shown& b = m_shown[i];
         if (shadowMap && b.away > 13.0f) continue;
+        if (b.town >= 0) { gfx.setBones(b.bones.data(), (int)b.bones.size()); town->draw(gfx, b.town, b.away, shadowPass); continue; }
         const Soldier& body = people[b.look & 1];
         if (!body.valid()) continue;
         gfx.setBones(b.bones.data(), (int)b.bones.size());

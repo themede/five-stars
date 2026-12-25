@@ -6,6 +6,7 @@
 #include "folk_city.h"
 #include "folk_draw.h"
 #include "../src/game/Folk.h"
+#include "../src/game/Townsfolk.h"
 #include "../src/world/NyElevated.h"
 #include "../src/world/NyPark.h"
 #include "../src/world/NySubway.h"
@@ -87,6 +88,9 @@ static void picture(const Look& l, const FolkMesh* mesh, const FolkProps& props)
     f.survey(g_w.city, g_w.detail, g_w.tops);
     HumanRig rig;
     rig.build();
+    static Townsfolk town;                       // dressed, as in the game: children and short people too
+    if (!town.built()) town.build(rig);
+    f.town = &town;
     f.init(rig);
     FolkFeed e;
     e.eye = mid + l.from; e.fwd = normalize(l.to - l.from); e.hour = l.hour; e.rain = l.rain; e.player = e.eye + Vec3(0, -1.6f, 0); e.afoot = false;
@@ -217,6 +221,9 @@ int main(int argc, char** argv) {
     rig.build();
     static Folk folk;
     folk.survey(g_w.city, g_w.detail, g_w.tops);
+    static Townsfolk town;
+    town.build(rig);
+    folk.town = &town;
     folk.init(rig);
     folk.cap = 90;                                       // the most anybody should ask for
     auto propsMover = folk.makeProps();
@@ -364,9 +371,11 @@ int main(int argc, char** argv) {
 
         static Folk twin;
         twin.survey(g_w.city, g_w.detail, g_w.tops);
+        twin.town = &town;
         twin.init(rig);
         static Folk again;
         again.survey(g_w.city, g_w.detail, g_w.tops);
+        again.town = &town;
         again.init(rig);
         int differ = 0, n = 0;
         for (int k = 0; k < 600; ++k) {

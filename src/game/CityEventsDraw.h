@@ -8,6 +8,7 @@
 #pragma once
 #include <memory>
 #include <vector>
+#include "Townsfolk.h"
 #include "CityEvents.h"
 #include "FolkProps.h"
 
@@ -30,6 +31,8 @@ private:
 
 class CityEventsDraw {
 public:
+    const Townsfolk* town = nullptr;           // as for Folk
+    TownsfolkMoment  moment;                   // the weather they dress for
     void init(const HumanRig& mesh);
     // Appends the three movers. The renderer owns their geometry afterwards; this keeps filling them.
     void makeMovers(std::vector<std::unique_ptr<NyMover>>& out);
@@ -44,7 +47,7 @@ public:
     int   cap = 110;                     // bodies at once, the nearest
 
 private:
-    struct Shown { Mat4 place; float away; int look; std::vector<Mat4> bones; };
+    struct Shown { Mat4 place; float away; int look, town = -1; std::vector<Mat4> bones; };
     HumanRig m_mesh;
     NyEventThings* m_things = nullptr;
     EventWagons* m_wagons = nullptr;

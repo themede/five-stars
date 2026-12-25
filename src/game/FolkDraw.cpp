@@ -1,5 +1,6 @@
 // The one file of the folk that knows there is a graphics card.
 #include "Folk.h"
+#include "Townsfolk.h"
 #include "Soldier.h"
 #include "../render/Renderer.h"
 #include <cmath>
@@ -19,6 +20,7 @@ void Folk::draw(Renderer& gfx, const Soldier* people, const FolkFrustum& v, bool
             const float z = dot(d, v.fwd), r = 1.15f;
             if (z < -r || std::fabs(dot(d, v.right)) > z * v.tanHalf * v.aspect + r * sideX || std::fabs(dot(d, v.up)) > z * v.tanHalf + r * sideY) continue;
         }
+        if (town && p.town >= 0) { gfx.setBones(p.bones.data(), (int)p.bones.size()); town->draw(gfx, p.town, away, shadowPass); continue; }
         const Soldier& body = people[p.look & 1];
         if (!body.valid()) continue;
         gfx.setBones(p.bones.data(), (int)p.bones.size());

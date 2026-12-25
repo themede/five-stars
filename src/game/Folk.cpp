@@ -1,4 +1,5 @@
 #include "Folk.h"
+#include "Townsfolk.h"
 #include "FolkBody.h"
 #include "../world/NyElevated.h"
 #include "../world/NySubway.h"
@@ -44,6 +45,7 @@ float awayFrom(const Vec3& e, const Vec3& lo, const Vec3& hi) {
 
 void Folk::survey(const NewYork& city, const NyDetail& detail, const StandTops& tops, uint32_t seed) {
     m_plan.survey(city, detail, tops, seed);
+    m_city = &city;
     m_tops = &tops;
     m_seed = seed;
     m_people.clear(); m_by.clear();
@@ -52,6 +54,7 @@ void Folk::survey(const NewYork& city, const NyDetail& detail, const StandTops& 
 
 void Folk::surveyStreets(const NewYork& city, const StandTops& tops, WalkNet& walk, const RoadNet& roads, uint32_t seed) {
     m_plan.surveyStreets(city, tops, walk, seed);
+    m_city = &city;
     m_tops = &tops; m_walk = &walk; m_roads = &roads;
     m_seed = seed;
     m_people.clear(); m_by.clear();
@@ -275,6 +278,22 @@ void Folk::arrive(const Want& w, const FolkFeed& f) {
     m_people.push_back(std::move(p));
 }
 
+namespace { bool openAir(FolkHall h) { return h == FolkHall::Street || h == FolkHall::Park || h == FolkHall::Plaza || h == FolkHall::Elevated; } }
+
+// Which of the townsfolk this is, in what they put on for this weather. It may turn out
+// to be a child, or somebody with a bag already: the act and the hands follow.
+void Folk::clothe(Person& p, uint32_t seed, bool outdoors, FolkHall hall) const {
+    p.town = -1;
+    if (!town || !town->built()) return;
+    TownsfolkMoment m;
+    m.degrees = m_now.degrees; m.rain = m_now.rain; m.hour = m_now.hour;
+    m.outdoors = outdoors; m.act = p.act; m.walks = p.walks;
+    m.place = Townsfolk::placeOf(hall, p.job, p.act, m_city ? Townsfolk::zoneAt(*m_city, p.pos) : NyZone::Shops);
+    const TownsfolkGuest g = town->arrive(seed, m, p.carry);
+    p.town = g.look; p.act = g.act; p.carry = g.carry; p.who.scale = g.scale;
+    p.look = (p.look & ~1) | (g.woman ? 1 : 0);
+}
+
 void Folk::sitOrStand(Person& p, int spot, uint32_t life, const FolkFeed& f) {
     const FolkSpot& s = m_plan.spots[(size_t)spot];
     const uint32_t seed = mix(s.seed, life);
@@ -294,6 +313,8 @@ void Folk::sitOrStand(Person& p, int spot, uint32_t life, const FolkFeed& f) {
     }
     if (p.act == FolkAct::Counter || p.act == FolkAct::Till) p.act = mix(seed, 37) % 3u ? FolkAct::Counter : FolkAct::Till;
     if (s.job == FolkJob::Busk && p.act == FolkAct::Violin) p.who.role = 0;
+    const FolkHall h = m_plan.rooms[(size_t)s.hall].kind;
+    clothe(p, seed, openAir(h), h);
 }
 
 void Folk::setOff(Person& p, int path, int slot, uint32_t life, const FolkFeed& f) {
@@ -323,6 +344,7 @@ void Folk::setOff(Person& p, int path, int slot, uint32_t life, const FolkFeed& 
         p.pos += Vec3(d.z, 0, -d.x) * (p.dir * p.side);
     }
     p.yaw = std::atan2(d.x * p.dir, d.z * p.dir);
+    clothe(p, seed, openAir(kind), kind);
     p.feet.place(p.pos, p.yaw, p.who.scale, p.who.seed);
 }
 
@@ -334,6 +356,8 @@ void Folk::board(Person& p, uint32_t key, uint32_t life) {
     p.job = FolkJob::Sit; p.in = s.in;
     p.fit.sway = 0.8f;
     p.fit.seat = p.el ? 0.47f : 0.445f;
+    p.act = s.kind == 0 ? FolkAct::Sit : FolkAct::Stand;
+    clothe(p, mix(mix(m_seed, key), life), false, p.el ? FolkHall::Elevated : FolkHall::Subway);
     const uint32_t h = mix(p.who.seed, 51) % 6u;
     if (s.kind == 0) p.act = h < 2 ? FolkAct::SitPhone : h == 2 ? FolkAct::Sit : h == 3 ? FolkAct::SitPaper : h == 4 ? FolkAct::SitBook : FolkAct::SitDoze;
     else {
@@ -504,6 +528,7 @@ void Folk::pose(Person& p, const FolkFeed& f) {
 
 void Folk::update(const FolkFeed& f, float dt) {
     dt = clampf(dt, 0.0f, 0.1f);
+    m_now = f;
     ++m_frame;
     // Somewhere else all of a sudden, or hours later: there is nobody to be surprised.
     float later = std::fabs(f.hour - m_hourWas);

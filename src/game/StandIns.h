@@ -7,6 +7,7 @@
 // =============================================================================
 #pragma once
 #include <vector>
+#include "Townsfolk.h"
 #include "../anim/Locomotion.h"
 #include "../anim/Skeleton.h"
 
@@ -19,6 +20,8 @@ struct StandIn { Vec3 pos; float yaw = 0.0f; int look = 0; };       // look: any
 
 class StandIns {
 public:
+    const Townsfolk* town = nullptr;           // as for Folk
+    TownsfolkMoment  moment;                   // the weather they dress for
     void init(const HumanRig& mesh);
     void update(float dt);
     // `people`: the two bodies the crowd is dressed from.

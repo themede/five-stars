@@ -308,3 +308,13 @@ down, and somebody telephones the police some fourteen seconds later. `-scare <s
 a picture. Tests chatter, chatter_town, chatter_screen, chatter_words: 79 checks, 0 failed. Frame
 6.3 ms on average, 7.8 at the 95th percentile (500 frames; other work was running on the machine).
 Not done: speech has no sound, people who flee stop at the kerb, and nobody can fall.
+
+## What people look like (2026-12-25)
+
+`src/game/Townsfolk*`: 104 invented people cut on the folk's rig, 261 models in up to 16 colours,
+clothes by temperature, rain, hour and quarter; children, the old, trades. The folk, the stand-ins,
+the cast of street events and the older crowd all wear them; `-plainfolk` brings the two old
+bodies back. Tests: townsfolk 46 checks, folk_town 20 checks with everybody dressed, 0 failed.
+Frame 6.4 ms on average, 8.1 at the 95th percentile (500 frames). Triangles are 1.5 to 2 times
+what was planned. Not done: a hit no longer tints the body; clothes are chosen when somebody
+arrives, so nobody puts on a coat when it begins to rain; cloth pokes through a little in laps.

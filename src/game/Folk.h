@@ -40,16 +40,21 @@ struct FolkFeed {
     float  hour = 12.0f;
     double seconds = 0.0;              // the movers' clock: trains and music go by it
     float  rain = 0.0f;                // 0..1
+    float  degrees = 18.0f;            // of the air, for what they put on
 };
+class Townsfolk;
+class NewYork;
 struct FolkFrustum { Vec3 eye, fwd, right, up; float tanHalf = 0.6f, aspect = 1.78f; };
 
 class Folk {
 public:
+    const Townsfolk* town = nullptr;   // who they are and what they wear; without it, two bodies in many colours
     struct Person {
         uint32_t  key = 0;             // which place, way or seat
         uint32_t  life = 0;            // which of the people who take it in turn
         FolkWho   who;
         int       look = 0;            // the body and its clothes, as StandIn::look
+        int       town = -1;           // the same in Townsfolk, which goes before it
         int       hall = -1;           // -1: in a train
         FolkJob   job = FolkJob::Stand;
         FolkAct   act = FolkAct::Stand;
@@ -99,6 +104,9 @@ public:
     int  count() const { return (int)m_people.size(); }
 
 private:
+    const NewYork* m_city = nullptr;
+    FolkFeed m_now;
+    void clothe(Person& p, uint32_t seed, bool outdoors, FolkHall hall) const;
     struct Want { float score; uint32_t key, life; Vec3 pos; };
     struct Floor : FolkFeet::Floor {
         const StandTops* tops = nullptr;
