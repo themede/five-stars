@@ -19,7 +19,7 @@ inline Shape humerusShape(const Size& z) {
     s.cut(Tube({ {P(.1950f,j.y+.020f,.0155f),.0036f*k,.0036f*k}, {P(.1955f,j.y-.010f,.0165f),.0036f*k,.0036f*k}, {P(.1925f,j.y-.055f,.0140f),.0026f*k,.0026f*k} }), .003f);   // groove of the long head
     const float rough = .0010f*saturate(z.muscle(kShoulderMuscles) - 1);                                            // a strong muscle raises its crest
     s.add(Lump(z.b.at("deltoid_tuberosity") + Vec3(.0045f*k + rough,0,0), Vec3(.0040f,.0230f,.0055f)*k), .006f);
-    s.add(Lump(med + Vec3(.0070f*k,.002f,0), Vec3(.0085f,.0075f,.0060f)*k), .010f);
+    s.add(Lump(med + Vec3(.0060f*k,.002f,0), Vec3(.0085f,.0075f,.0060f)*k), .010f);
     s.add(Lump(lat - Vec3(.0065f*k,-.003f,0), Vec3(.0065f,.0110f,.0060f)*k), .010f);
     s.cut(Lump(P(.1680f,e+.0180f,-.0140f), Vec3(.0110f,.0105f,.0100f)*k), .003f);                                   // fossa of the olecranon
     s.cut(Lump(P(.1680f,e+.0170f,.0115f), Vec3(.0085f,.0065f,.0065f)*k), .003f);                                    // and of the coronoid
@@ -31,7 +31,7 @@ inline Shape humerusShape(const Size& z) {
 inline Shape ulnaShape(const Size& z, const Shape& humerus) {
     const float e = z.b.at("j_elbow").y, w = z.b.at("j_wrist").y, k = z.bone; auto P = [&](float x, float y, float d) { return z.B(x,y,d); }; Shape s;
     s.add(Tube({ {P(.1675f,e+.0130f,-.0165f),.0100f*k,.0085f*k}, {P(.1675f,e-.0020f,-.0180f),.0105f*k,.0090f*k}, {P(.1680f,e-.0200f,-.0105f),.0105f*k,.0115f*k}, {P(.1685f,e-.038f,-.0100f),.0088f*k,.0105f*k}, {P(.1690f,e-.070f,-.0150f),.0076f*k,.0086f*k},
-                 {P(.1700f,e-.130f,-.0190f),.0066f*k,.0074f*k}, {P(.1720f,e-.190f,-.0200f),.0058f*k,.0060f*k}, {P(.1730f,w+.026f,-.0185f),.0054f*k,.0054f*k}, {P(.1730f,w+.0130f,-.0172f),.0078f*k,.0076f*k} }));
+                 {P(.1700f,e-.130f,-.0190f),.0066f*k,.0074f*k}, {P(.1720f,e-.190f,-.0200f),.0058f*k,.0060f*k}, {P(.1748f,w+.028f,-.0190f),.0056f*k,.0056f*k}, {P(.1775f,w+.0130f,-.0184f),.0088f*k,.0086f*k} }));
     s.add(Tube({ {P(.1680f,e-.036f,-.0060f),.0080f*k,.0085f*k}, {P(.1675f,e-.0230f,.0020f),.0094f*k,.0080f*k}, {P(.1675f,e-.0140f,.0095f),.0085f*k,.0046f*k} }), .004f);                                    // coronoid process
     s.add(Lump(P(.1675f,e+.0140f,-.0135f), Vec3(.0085f,.0050f,.0085f)*k), .003f);                                   // beak of the olecranon
     s.add(Tube({ {z.b.at("ulnar_styloid") + Vec3(0,.012f,.0035f*k),.0032f*k,.0032f*k}, {z.b.at("ulnar_styloid"),.0020f*k,.0020f*k} }), .003f);
@@ -77,7 +77,7 @@ inline Shape scapulaShape(const Body& b, const Size& z) {
 inline Shape clavicleShape(const Body& b, const Size& z) {
     const Vec3 a = b.at("sc_joint"), e = b.at("ac_joint"); const float k = lerpf(1, z.bone, .8f); const Vec3 U(0,1,0); Shape s;
     auto P = [&](float t, float up, float fwd) { return lerp(a, e, t) + Vec3(0, up, fwd); };                         // S: bowed forward in the inner two thirds, back in the outer one
-    s.add(Tube({ {P(.03f,0,.0005f),.0110f*k,.0100f*k,U}, {P(.11f,.0005f,.0065f),.0088f*k,.0082f*k,U}, {P(.25f,.0005f,.0150f),.0066f*k,.0066f*k,U}, {P(.45f,.0005f,.0160f),.0060f*k,.0062f*k,U}, {P(.62f,.0010f,.0070f),.0056f*k,.0070f*k,U}, {P(.78f,.0012f,-.0040f),.0050f*k,.0088f*k,U}, {P(.90f,.0005f,-.0050f),.0046f*k,.0098f*k,U}, {P(1,0,-.0005f),.0045f*k,.0082f*k,U} }));
+    s.add(Tube({ {P(.03f,0,.0005f),.0110f*k,.0100f*k,U}, {P(.11f,.0005f,.0065f),.0088f*k,.0082f*k,U}, {P(.25f,.0014f,.0166f),.0066f*k,.0066f*k,U}, {P(.45f,.0018f,.0182f),.0060f*k,.0062f*k,U}, {P(.62f,.0018f,.0086f),.0056f*k,.0070f*k,U}, {P(.78f,.0012f,-.0040f),.0050f*k,.0088f*k,U}, {P(.90f,.0005f,-.0050f),.0046f*k,.0098f*k,U}, {P(1,0,-.0005f),.0045f*k,.0082f*k,U} }));
     s.add(Lump(P(.74f,-.0040f,-.0060f), Vec3(.0075f,.0030f,.0040f)*k), .003f);                                       // conoid tubercle
     return s;
 }
