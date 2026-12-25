@@ -71,7 +71,8 @@ and whether they may be published is the user's decision.
 ## 3. Stage 0: before anybody starts (one session)
 
 **Done 2026-12-25 on `cars/common`**, not on `origin/main`. The table is `HANDLING.md`; what it
-found wrong there comes first in A and B. Left out of the merge, still on `cars/fleet-wip`: the
+found wrong and is not mended yet (spins at 80 km/h, the bus turning over) comes first in A. The van's
+gears and the stability aid in left turns are mended. Left out of the merge, still on `cars/fleet-wip`: the
 unfinished street and sky files, the flags `-fleet`, `-nose`, `-cabinsurvey`, the contact shadow
 under the car, its own glass shader and the cockpit camera changes. The names in the
 headers: `Tyre.h`, `Bike.h`, `MotorDrive`, `EngineLayout`, `PlayerDrive`. The skeleton of `sports` keeps

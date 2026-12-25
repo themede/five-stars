@@ -51,7 +51,8 @@ inline void autoGear(const Vehicle& car, CarInput& in) {
     if (p.spec().gearbox.automatic || p.gear() <= 0) return;
 
     const float rpm = car.out().engineRpm;
-    const float up = lerpf(4200.0f, 6400.0f, saturate(in.throttle));
+    // Never past what the engine can do: a diesel stops at 4600.
+    const float up = std::min(lerpf(4200.0f, 6400.0f, saturate(in.throttle)), 0.92f * p.spec().engine.limiterRpm);
     if (rpm > up && p.gear() < p.gearCount())      in.shiftUp = true;
     else if (rpm < 1450.0f && p.gear() > 1)        in.shiftDown = true;
 }

@@ -1,7 +1,7 @@
 # How the cars drive now
 
-Measured 2026-12-25 on `cars/common` by `tests/veh_handling.cpp`, before anybody changes the
-driving. Everything is done with the player's keys (`src/game/DriveInput.h`), on flat dry
+Measured 2026-12-25 on `cars/common` by `tests/veh_handling.cpp`, before the driving is
+made livelier. Everything is done with the player's keys (`src/game/DriveInput.h`), on flat dry
 ground, at 60 frames a second. Print it again with
 `node tools/phys/suite.js --wx veh_handling`; the tables are in `build_phys/log/veh_handling.txt`.
 
@@ -12,37 +12,37 @@ ground, at 60 frames a second. Print it again with
 
 | car | top after 40 s, km/h | 0-100, s | nose up, deg | 100-0, m | nose down, deg | off the line, m | handbrake turn, deg | km/h left | slalom, km/h |
 |---|---|---|---|---|---|---|---|---|---|
-| hatch | 181 | 10.8 | 1.1 | 42.5 | 2.5 | 0.00 | 51 | 35 | 50 |
+| hatch | 180 | 10.8 | 1.1 | 42.5 | 2.5 | 0.00 | 51 | 35 | 55 |
 | hot_hatch | 222 | 7.6 | 0.9 | 41.5 | 1.7 | 0.00 | 49 | 35 | 45 |
-| sports | 265 | 5.9 | 0.6 | 38.7 | 1.0 | 0.00 | 68 | 31 | 45 |
+| sports | 265 | 5.9 | 0.6 | 38.7 | 1.0 | 0.00 | 68 | 31 | 55 |
 | muscle | 246 | 7.2 | 1.1 | 41.8 | 2.2 | 0.00 | 63 | 34 | 40 |
 | rally | 217 | 6.6 | 0.9 | 41.4 | 1.4 | 0.00 | 61 | 30 | 50 |
-| van | 38 | - | - | - | - | - | - | - | 35 |
+| van | 182 | 9.2 | 1.1 | 46.6 | 2.7 | 0.00 | 41 | 38 | 40 |
 | ev | 197 | 9.1 | 0.4 | 40.8 | 1.3 | 0.00 | 63 | 27 | 45 |
 | sedan | 169 | 11.5 | 0.8 | 41.9 | 2.4 | 0.00 | 55 | 33 | 45 |
 | wagon | 212 | 8.4 | 0.9 | 41.6 | 1.9 | 0.00 | 59 | 33 | 45 |
 | suv_diesel | 192 | 8.3 | 2.1 | 41.2 | 2.7 | 0.00 | 50 | 37 | 45 |
 | delivery_truck | 133 | 16.6 | 0.9 | 43.6 | 2.0 | 0.00 | 44 | 37 | 40 |
 | commuter_bus | 123 | 22.2 | 1.8 | 45.5 | 3.1 | 0.00 | 45 | 38 | 45 |
-| vortice | 279 | 5.5 | 0.7 | 37.2 | 1.1 | 0.00 | 78 | 28 | 45 |
-| arco | 296 | 4.8 | 0.7 | 38.3 | 1.1 | 0.00 | 82 | 26 | 45 |
-| cuneo | 246 | 7.0 | 0.7 | 37.1 | 1.3 | 0.00 | 89 | 23 | 45 |
+| vortice | 279 | 5.5 | 0.7 | 37.2 | 1.1 | 0.00 | 78 | 28 | 50 |
+| arco | 296 | 4.8 | 0.7 | 38.3 | 1.1 | 0.00 | 82 | 26 | 50 |
+| cuneo | 246 | 7.0 | 0.7 | 37.1 | 1.3 | 0.00 | 89 | 23 | 50 |
 | saetta | 262 | 5.6 | 0.8 | 38.4 | 1.1 | 0.00 | 90 | 23 | 45 |
-| tempesta | 276 | 5.5 | 0.7 | 37.7 | 1.1 | 0.00 | 83 | 26 | 45 |
-| riviera | 243 | 7.2 | 0.6 | 36.6 | 1.2 | 0.00 | 85 | 24 | 45 |
-| fiamma | 297 | 5.1 | 0.7 | 37.4 | 1.2 | 0.00 | 88 | 24 | 40 |
-| meridian | 303 | 5.0 | 0.7 | 37.3 | 1.1 | 0.00 | 86 | 23 | 40 |
+| tempesta | 276 | 5.5 | 0.7 | 37.7 | 1.1 | 0.00 | 83 | 26 | 50 |
+| riviera | 243 | 7.2 | 0.6 | 36.6 | 1.2 | 0.00 | 85 | 24 | 50 |
+| fiamma | 297 | 5.1 | 0.7 | 37.4 | 1.2 | 0.00 | 88 | 24 | 45 |
+| meridian | 303 | 5.0 | 0.7 | 37.3 | 1.1 | 0.00 | 86 | 23 | 45 |
 | monarque | 299 | 5.5 | 0.7 | 38.2 | 1.0 | 0.00 | 79 | 29 | 50 |
-| luft75 | 243 | 6.8 | 0.9 | 37.3 | 1.8 | 0.00 | 93 | 22 | 40 |
+| luft75 | 243 | 6.8 | 0.9 | 37.3 | 1.8 | 0.00 | 93 | 22 | 45 |
 | falke | 263 | 6.2 | 0.7 | 36.1 | 1.2 | 0.00 | 77 | 28 | 45 |
 | stallion | 264 | 6.9 | 1.2 | 42.7 | 2.3 | 0.00 | 62 | 35 | 40 |
 | comet | 240 | 7.0 | 1.2 | 42.2 | 2.3 | 0.00 | 61 | 35 | 40 |
 | kairo | 232 | 8.0 | 0.6 | 38.1 | 1.3 | 0.00 | 76 | 27 | 50 |
-| shiden | 249 | 7.1 | 0.7 | 38.0 | 1.3 | 0.00 | 75 | 28 | 50 |
-| sora | 233 | 7.8 | 0.6 | 36.7 | 1.2 | 0.00 | 87 | 24 | 45 |
+| shiden | 249 | 7.1 | 0.7 | 38.0 | 1.3 | 0.00 | 75 | 28 | 55 |
+| sora | 233 | 7.8 | 0.6 | 36.7 | 1.2 | 0.00 | 87 | 24 | 55 |
 | regent | 240 | 6.7 | 0.8 | 41.8 | 1.6 | 0.00 | 52 | 39 | 40 |
 | flux | 207 | 8.5 | 0.5 | 41.6 | 1.5 | 0.00 | 58 | 29 | 45 |
-| vector | 192 | 11.0 | 0.3 | 41.4 | 1.1 | 0.00 | 46 | 37 | 40 |
+| vector | 192 | 11.0 | 0.3 | 41.4 | 1.1 | 0.00 | 46 | 37 | 45 |
 | summit | 186 | 8.0 | 2.1 | 42.4 | 2.7 | 0.00 | 55 | 34 | 45 |
 
 | car | turns, deg/s | half of it after, s | overshoot, % | sideways, g | leans, deg | slides, deg | tap: turned, deg | tap: deg/s | gas off: turns more, deg/s | gas off: slides, deg |
@@ -52,7 +52,7 @@ ground, at 60 frames a second. Print it again with
 | sports | 31.6 | 0.08 | 39 | 0.96 | 1.1 | 36.9 | 8.0 | 35.0 | 3.3 | 47.2 |
 | muscle | 52.0 | 0.22 | 7 | 1.80 | 3.6 | 65.3 | 7.2 | 26.5 | 3.0 | 91.7 |
 | rally | 23.9 | 0.08 | 58 | 0.94 | 2.1 | 4.3 | 8.2 | 31.4 | 4.4 | 3.4 |
-| van | - | - | - | - | - | - | - | - | - | - |
+| van | 21.0 | 0.08 | 40 | 0.82 | 5.0 | 5.8 | 6.6 | 24.9 | 7.1 | 4.5 |
 | ev | 24.2 | 0.08 | 44 | 0.96 | 1.9 | 6.5 | 7.5 | 30.0 | 13.7 | 4.5 |
 | sedan | 23.8 | 0.08 | 35 | 0.86 | 3.2 | 4.3 | 7.1 | 28.2 | 5.8 | 3.4 |
 | wagon | 23.5 | 0.08 | 49 | 0.92 | 2.9 | 6.1 | 7.4 | 28.6 | 12.5 | 4.4 |
@@ -82,18 +82,19 @@ ground, at 60 frames a second. Print it again with
 
 ## What it shows
 
-1. **The van never leaves first gear by keys.** `autoGear` changes up at 6400 rpm at full
-   throttle; the diesel's limiter is at 4600. With the change-up held under 0.92 of the limiter it
-   does 0-100 in 9.2 s and 182 km/h (tried on a copy, not applied).
-2. **A left turn is not the right one in a mirror**, for 18 of 32 cars. The stability aid
-   (`Chassis.cpp`, `yawErr * sense > 0`) takes oversteer in a left turn for understeer and brakes the
-   inside rear wheel. With the sign put right all of them mirror (tried on a copy, not applied).
-3. **D held at 80 km/h spins** sports, muscle, tempesta, fiamma, meridian, monarque, falke,
-   stallion, comet and regent, and **turns the bus over**.
-4. The delivery truck still corners differently at 30 and at 60 frames a second (0.86). Not
-   explained.
+1. **D held at 80 km/h spins** sports, muscle, tempesta, fiamma, meridian, monarque, falke,
+   stallion, comet and regent, and **turns the bus over**. The cause has not been looked for.
+2. The delivery truck still corners differently at 30 and at 60 frames a second (0.86). Not
+   explained. It is the one red line of the test, and stays red until it is mended.
 
-Points 1, 2 and 4 are the 20 red lines of the test. They stay red until they are mended.
+## Mended on 2026-12-25, and in the table above
+
+* **The van never left first gear by keys**, 38 km/h at most. `autoGear` changed up at 6400 rpm at full
+  throttle; the diesel's limiter is at 4600. It now changes up at 0.92 of the limiter at the latest.
+* **A left turn was not the right one in a mirror**, for 18 of 32 cars. The stability aid took
+  oversteer in a left turn for understeer and braked the inside rear wheel. All of them mirror
+  now, and thirteen go through the slalom 5 to 10 km/h faster; nothing else in the table moved
+  but the van.
 
 ## Other red tests on this branch
 

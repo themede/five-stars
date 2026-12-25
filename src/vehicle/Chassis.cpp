@@ -857,14 +857,14 @@ void Vehicle::updateAids(float dt, const CarInput& in) {
             const float demand = saturate((std::fabs(yawErr) - dead) /
                                           std::max(dead * 2.2f, 0.05f));
             m_escLit = true;
-            // Same sign as travel: oversteer is "rotating more than the steer".
+            // Backwards a brake pulls the other way round, so the side changes over.
             const float sense = (std::fabs(speed()) > 0.5f) ? signf(speed()) : 1.0f;
-            if (yawErr * sense > 0.0f) {
-                // Too much right yaw -> brake the left front (outside of a
+            if (yawErr * yawDes >= 0.0f) {
+                // Oversteer, the error the way it turns. Too much right yaw -> brake the left front (outside of a
                 // right turn), and the other way around.
-                m_escBrake[yawErr > 0.0f ? WheelFL : WheelFR] = demand;
+                m_escBrake[yawErr * sense > 0.0f ? WheelFL : WheelFR] = demand;
             } else {
-                m_escBrake[m_wheelsN - (yawDes > 0.0f ? 1 : 2)] = demand * 0.75f;
+                m_escBrake[m_wheelsN - (yawDes * sense > 0.0f ? 1 : 2)] = demand * 0.75f;
             }
         }
     }
