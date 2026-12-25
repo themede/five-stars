@@ -79,6 +79,10 @@ void Knockdown::setBody(const Physique& p) {
 }
 
 void Knockdown::reset() {
+    m_hooked = false;
+    if (m_riser) m_riser->reset();
+    m_steps = Steps::No;
+    if (m_stepper) m_stepper->reset();
     m_phase = FallPhase::None;
     m_sure = false;
     m_tilt = m_tiltVel = m_lift = m_crouch = 0.0f;
@@ -172,6 +176,7 @@ bool Knockdown::knock(Character& body, const Vec3& dv, float height) {
         m_restTime = lerpf(cfg.restMin, cfg.restMax, rnd01());
         m_timer = 0.0f;
         if (m_phase == FallPhase::Rising) {
+            dropRise(body);
             m_phase = FallPhase::Down;
             m_rise = 0.0f;
             m_tilt = HALF_PI;
@@ -277,6 +282,29 @@ HitResult Knockdown::loseFeet(Character& body, float strength, float way) {
     // The impulse is its own momentum, applied at the ankle - which is exactly
     // the sweep case.
     const float s = clampf(strength, 0.1f, 1.5f);
+    if (m_stepper && m_stepper->shrugs(body, way)) {
+        body.addImpulse(dir * (-(0.12f + 0.13f * s) * speed));
+        body.absorbLand(2.60f + 1.60f * saturate(s));
+        return HitResult::Stagger;
+    }
+    if (m_stepper && m_stepper->wants(body, s, way)) {
+        m_yaw = cs.yaw;
+        m_pivot = m_written = cs.pos;
+        aimFall(dir, 1.0f, cs.yaw);
+        m_race.setBody(cfg);
+        m_race.start(0.0f);
+        m_over = m_stepCycle = m_tilt = m_tiltVel = 0.0f;
+        m_slide = Vec3();
+        m_landed = m_short = false;
+        m_sh = Shove();
+        m_steps = Steps::Asked;                              // it needs the pose: the next update()
+        m_stepStrength = s;
+        m_stepWay = way;
+        m_stepVel = Vec3(cs.velocity.x, 0.0f, cs.velocity.z);
+        m_phase = FallPhase::Stagger;
+        body.setDown(true);
+        return HitResult::Stagger;
+    }
     if (cfg.peopleProof) {              // a broken stride: some of the speed, never the stick
         body.addImpulse(dir * (-(0.12f + 0.13f * std::min(s, 1.0f)) * speed));
         body.absorbLand(2.60f + 1.60f * saturate(s));
@@ -887,6 +915,11 @@ void Knockdown::update(float dt, Character& body, Pose& pose) {
     }
     m_mixT = std::max(0.0f, m_mixT - dt);
 
+    if (m_phase == FallPhase::Rising && m_hooked && hookedRise(dt, body, pose)) return;
+    if (m_steps != Steps::No && hookedSteps(dt, body, pose)) return;
+    // held down in the middle of it (holdDown has no body to ask)
+    if (m_hooked && m_phase != FallPhase::Rising) { dropRise(body); m_catch = false; keepPose(body, pose); }
+
     // Anything that pushed the body while it was lying there (the crowd, a
     // wall, the car) moved the controller, not the pivot. Carry it over.
     const Vec3 nowPos = body.state().pos;
@@ -995,7 +1028,7 @@ void Knockdown::update(float dt, Character& body, Pose& pose) {
         slideStep(dt, body);
 
         m_timer += dt;
-        if (m_timer >= m_restTime && lengthXZ(m_slide) < 0.2f) {
+        if (m_timer >= (m_wantsUp ? std::min(m_restTime, 0.15f) : m_restTime) && lengthXZ(m_slide) < 0.2f) {
             // Where the feet will be once they are pulled under the hips: the
             // body stands up roughly where it was lying, not where it fell
             // from, which is why the pivot has to move during the rise.
@@ -1003,6 +1036,11 @@ void Knockdown::update(float dt, Character& body, Pose& pose) {
             m_standPos.y = groundAt(body, m_standPos.x, m_standPos.z);
             m_rise = 0.0f;
             m_phase = FallPhase::Rising;
+            if (m_riser && m_riser->begin(body, pose, m_landing)) {
+                m_hooked = true;
+                hookedRise(dt, body, pose);
+                return;
+            }
         }
         break;
     }
@@ -1099,6 +1137,79 @@ void Knockdown::update(float dt, Character& body, Pose& pose) {
         }
     }
     if (m_phase == FallPhase::None) keepPose(body, pose);
+}
+
+// The rise as the hook draws it. Always true: the frame is done.
+bool Knockdown::hookedRise(float dt, Character& body, Pose& pose) {
+    const bool on = m_riser->update(dt, cfg.riseTime, body, pose);
+    m_rise = on ? m_riser->frac() : 1.0f;
+    m_tilt = HALF_PI * (1.0f - m_rise);
+    m_yaw = body.state().yaw;
+    m_written = body.state().pos;
+    if (!on) {
+        m_hooked = false;
+        m_phase = FallPhase::None;
+        m_tilt = m_tiltVel = 0.0f;
+        body.setDown(false);
+        keepPose(body, pose);
+    }
+    return true;
+}
+
+// The steps as the hook draws them. False: the pendulum has the body from here.
+bool Knockdown::hookedSteps(float dt, Character& body, Pose& pose) {
+    const auto give = [&]() {
+        m_steps = Steps::No;
+        m_stepper->reset();
+        keepPose(body, pose);
+    };
+    if (m_phase != FallPhase::Stagger) { give(); return false; }          // knocked or held down meanwhile
+    const bool first = m_steps == Steps::Asked;
+    StepHook::End end = StepHook::End::Lost;
+    // A blow in the middle of it (hit() put it into the race) is one too many.
+    if (m_race.v < 0.6f && (!first || m_stepper->begin(body, pose, m_stepVel, m_stepStrength, m_stepWay))) {
+        m_steps = Steps::On;
+        end = m_stepper->update(dt, body, pose);
+    }
+    m_yaw = body.state().yaw;
+    m_pivot = m_written = body.state().pos;
+    if (end == StepHook::End::Running) return true;
+    const Vec3 over = (first ? m_stepVel : m_stepper->falling()) + m_fallDir * m_race.v;
+    give();
+    if (end == StepHook::End::Stands) {
+        m_phase = FallPhase::None;
+        body.setDown(false);
+        return true;
+    }
+    if (cfg.peopleProof) {                                   // the player: no trip or slip ends in a fall
+        if (m_race.v >= 0.6f) return false;                  // the blow that came is an ordinary stagger
+        m_phase = FallPhase::None;
+        body.setDown(false);
+        body.setVelocity(over * 0.6f);
+        body.absorbLand(4.0f);
+        return true;
+    }
+    const float v = lengthXZ(over);
+    if (v > 0.2f) aimFall(over * (1.0f / v), 1.0f, m_yaw);
+    m_race.v = 0.0f;
+    m_tilt = 0.10f;
+    m_tiltVel = std::max(v / std::max(comLength(), 0.3f), 0.6f);
+    m_slide = over * 0.45f;
+    m_restTime = lerpf(cfg.restMin, cfg.restMax, rnd01());
+    m_timer = m_rise = 0.0f;
+    m_phase = FallPhase::Falling;
+    followGround(body);
+    return false;
+}
+
+// Down again in the middle of it: the rod lies under where the body is.
+void Knockdown::dropRise(const Character& body) {
+    if (!m_hooked) return;
+    m_hooked = false;
+    m_riser->reset();
+    m_pivot = body.state().pos - m_fallDir * (0.42f * cfg.bodyLength);
+    m_written = body.state().pos;
+    m_catch = true;
 }
 
 // ---------------------------------------------------------------------------
