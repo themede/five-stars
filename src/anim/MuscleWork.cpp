@@ -99,8 +99,8 @@ void MuscleWork::update(const FigureShape& shape, const Mat4* bones, int count, 
         const float bears = heavy * weight * stands * on[i] / (on[0] + on[1]);
         const float heel = saturate((A[i].y - B[i].y - (plan.ankleY - plan.ballY) * size) / (.07f * size));
         const Vec3 under = lerp(A[i], B[i], .45f + .55f * heel);
-        pull[kQuadL + i]  = bears * past(dot(K[i] - under, face)) / (.16f * size * strong(kThighMuscles));
-        pull[kGluteL + i] = bears * past(dot(under - H[i], face)) / (.24f * size * strong(kGluteMuscles));
+        pull[kQuadL + i]  = bears * past(dot(K[i] - under, face)) / (.28f * size * strong(kThighMuscles));
+        pull[kGluteL + i] = bears * past(dot(under - H[i], face)) / (.34f * size * strong(kGluteMuscles));
         pull[kCalfL + i]  = bears * (.10f + .80f * heel) / strong(kCalfMuscles);
         shorter[kCalfL + i] = heel * stands;
         // The shin in the air: thrown forward by the front of the thigh, caught by the back of it (late swing).
@@ -111,12 +111,15 @@ void MuscleWork::update(const FigureShape& shape, const Mat4* bones, int count, 
     }
 
     // The arms: what the elbow and the shoulder must hold to move the hand as it moves.
-    const Vec3 ahead = normalizeSafe(row(bones[4], 2), Vec3(0, 0, 1)), across = normalizeSafe(row(bones[4], 0), Vec3(1, 0, 0));
+    const Vec3 ahead = normalizeSafe(row(bones[4], 2), Vec3(0, 0, 1)), across = normalizeSafe(row(bones[4], 0), Vec3(1, 0, 0)), spine = normalizeSafe(row(bones[4], 1), up);
     for (int i = 0; i < 2; ++i) {
         const Vec3 fore = W[i] - E[i], whole = W[i] - S[i];
         const float bend = std::acos(clampf(dot(normalizeSafe(E[i] - S[i], up * -1.0f), normalizeSafe(fore, up * -1.0f)), -1.0f, 1.0f));
         const float foreMass = .022f * load.mass, armMass = .049f * load.mass;                    // de Leva 1996: forearm with hand, whole arm
-        const Vec3 inHand = (handA[i] + g) * load.held[i] - load.push[i];
+        // Water holds a hand back by its speed: an open palm of .015 m2 with a drag of 1.5.
+        Vec3 drag = m_hand[i].slow * (-11.0f * saturate(load.water) * length(m_hand[i].slow));
+        if (lengthSq(drag) > sq(150.0f)) drag = normalize(drag) * 150.0f;
+        const Vec3 inHand = (handA[i] + g * (1.0f - .9f * saturate(load.water))) * load.held[i] - load.push[i] - drag;
         const Vec3 atElbow = cross(fore * .6f, (handA[i] * .6f + g) * foreMass) + cross(fore * 1.25f, inHand);
         const Vec3 atShoulder = cross(whole * .5f, (handA[i] * .5f + g) * armMass) + cross(whole * 1.1f, inHand);
         const float flex = -dot(atElbow, normalizeSafe(row(bones[i ? 15 : 10], 0), Vec3(1, 0, 0)));    // about the hinge: + bends
@@ -130,7 +133,7 @@ void MuscleWork::update(const FigureShape& shape, const Mat4* bones, int count, 
         const Vec3 drive = handA[i] * (.5f * armMass) + inHand;
         pull[kPecL + i] = past(.6f * dot(drive, ahead) + dot(drive, across) * (i ? -1.0f : 1.0f)) / (260.0f * limb * strong(kChestMuscles));
         // Pulled up on the hands: the broad muscle of the back brings the arm down to the side.
-        pull[kLatL + i] = past(-inHand.y) * smoothstep01((W[i].y - S[i].y + .15f * size) / (.3f * size)) / (420.0f * limb * strong(kBackMuscles));
+        pull[kLatL + i] = past(-dot(inHand, spine)) * smoothstep01((dot(W[i] - S[i], spine) + .15f * size) / (.3f * size)) / (420.0f * limb * strong(kBackMuscles));
         pull[kForearmL + i] = std::max({ .75f * saturate(load.grip[i]), .5f * saturate(pull[kBicepsL + i]), length(inHand) / 420.0f });
         shorter[kBicepsL + i] = smoothstep01((bend - .25f) / 1.9f);
     }

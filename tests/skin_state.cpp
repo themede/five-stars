@@ -77,6 +77,11 @@ int main() {
         const float end = k.blush(); dash.effort = 0; for (int i = 0; i < 600; ++i) k.update(1 / 60.0f, dash, FigureShape());
         check(end > .3f && k.blush() > end, "the red still grows after he has stopped", k.blush());
     }
+    {
+        SkinState k; k.init(1); SkinDrive bad; bad.skinC = std::nanf(""); for (int i = 0; i < 60; ++i) k.update(1 / 60.0f, bad, FigureShape());
+        for (int i = 0; i < 60; ++i) k.update(1 / 60.0f, calm, FigureShape());
+        check(k.pallor() >= 0 && k.goose() >= 0 && k.pallor() < .1f, "a broken number does not stay in him", k.pallor());
+    }
     std::puts("-- veins");
     const float strong = after(hard, 90, 30, figureShape(Figure::Bodybuilder)).veins(), run = after(hard, 90, 30, figureShape(Figure::Runner)).veins(),
                 plain = after(hard, 90, 30).veins(), fat = after(hard, 90, 30, figureShape(Figure::Stout)).veins();
