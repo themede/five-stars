@@ -185,6 +185,7 @@
 #include "anim/Melee.h"
 #include "game/Character.h"
 #include "game/BodyHeat.h"
+#include "game/SkinState.h"
 #include "game/Soldier.h"
 #include "game/Crowd.h"
 #include "game/Wildlife.h"
@@ -1384,6 +1385,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     FaceInput faceIn;
     float facedHealth = 100.0f, faceHurt = 0.0f;
     HandMotion heroHands;
+    // Soft flesh and living skin, docs/anatomy/living.md. For pictures: `-figure 0..7` (Figure in
+    // anim/BodyShape.h) hangs his flesh like that body's, `-living spent|cold|afraid|sweat=1,tan=.9`
+    // holds his skin in a state, `-noliving` turns both off for everybody.
+    LivingBody heroLiving;
+    std::vector<LivingBody> crowdLiving;
+    const bool livingOn = !hasFlag(L"-noliving");
+    const int  heroFigure = hasFlag(L"-figure") ? std::min(std::max((int)flagValue(L"-figure", 0.0f), 0), (int)Figure::Count - 1) : -1;
+    if (const std::string held = flagText(L"-living"); !held.empty()) heroLiving.skin.stage(held.c_str());
 
     // ---- other people ------------------------------------------------------
     const int kCrowdSize = timesSquare ? 44 : 16;
@@ -4181,6 +4190,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (fists.guarding())      tw.extraW += 45.0f;
             heroHeat.setWork(tw);
             heroHeat.update(dt, tenv);
+
+            // What the same weather and work do to his skin, and how his clothes hold him.
+            const Outfit& o = outfits[woman];
+            const auto id = [&](int slot) { return o.item[slot] >= 0 ? wearItem(o.item[slot]).id : ""; };
+            SkinDrive sd;
+            skinCover(id(WS_TOP), o.item[WS_OUTER] >= 0, id(WS_LEGS), sd.cover);
+            sd.effort = hero.effort();
+            sd.coreC = heroHeat.coreC(); sd.skinC = heroHeat.skinC();
+            sd.sweat = heroHeat.sweat(); sd.shiver = heroHeat.shiver();
+            sd.bloodLoss = heroWounds.shock();
+            sd.rinse = std::max(tenv.immersed, saturate(weather.rainRate() / 6.0f) * (1.0f - tenv.shade));
+            sd.sun = tenv.sun * (1.0f - tenv.shade);
+            sd.days = dt / 1440.0f;                                    // a day of the game is 24 minutes
+            const float sex = woman ? 1.0f : 0.0f;
+            heroLiving.be(heroFigure >= 0 ? figureShape((Figure)heroFigure)
+                                          : shapeFromFat(bodyFatShare(heroBody.age, sex, heroBody.bmi()), sex),
+                          sex, o.item[WS_OUTER] >= 0 ? .5f : .2f, 1u);
+            heroLiving.skin.update(dt, sd, heroLiving.shape);
         }
         if (fires.burningCount() > 0) {
             for (int i = 0; i < crowd.count(); ++i) {
@@ -5561,6 +5588,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             hair.update(head, air, dt, seated);
             face.update(head, faceIn, dt);
         }
+        if (livingOn) {
+            heroLiving.flesh.update(heroLiving.hang, playerBones.data(), (int)playerBones.size(), dt);
+            // The people near the lens; the rest have none and cost nothing.
+            crowdLiving.resize((size_t)crowd.count());
+            for (int i = 0; i < crowd.count(); ++i) {
+                const Actor& a = crowd.actor(i);
+                LivingBody& l = crowdLiving[i];
+                if (a.bones.empty() || lengthSq(a.pos() - cam.position()) > sq(18.0f)) { l.flesh.reset(); continue; }
+                const float sex = (float)((i + i / kBodyVariants) & 1);     // the mesh drawCrowd gives them
+                if (!l.born) l.be(shapeFromFat(bodyFatShare(a.phys.age, sex, a.phys.bmi()), sex), sex, .35f, (uint32_t)i + 2u);
+                l.flesh.update(l.hang, a.bones.data(), (int)a.bones.size(), dt);
+                l.skin.update(dt, skinInAir(weather.temperature(), a.ctrl.effort(), a.fleeTimer > 0.0f ? 1.0f : 0.0f), l.shape);
+            }
+        }
 
         // ---- frame constants ----------------------------------------------
         float aspect = (float)win.width() / (float)std::max(1, win.height());
@@ -5782,7 +5823,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 }
                 gfx.setRayOwner(100 + (uint64_t)i);
                 const FacePose look = FaceMotion::idle(totalTime, (uint32_t)i);
-                gfx.setBones(a.bones.data(), (int)a.bones.size(), nullptr, nearHands ? &crowdHands : nullptr, &look);
+                const bool lived = livingOn && i < (int)crowdLiving.size() && crowdLiving[i].flesh.pose().on;
+                gfx.setBones(a.bones.data(), (int)a.bones.size(), nullptr, nearHands ? &crowdHands : nullptr, &look,
+                             lived ? &crowdLiving[i].flesh.pose() : nullptr, lived ? &crowdLiving[i].skin.look() : nullptr);
                 // Cycle outfit, model and complexion at different periods so
                 // a repeat of the same clothing does not create a twin.
                 const int group = i / kBodyVariants;
@@ -5817,7 +5860,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         auto drawPlayer = [&](bool shadowPass) {
             if (playerBones.empty()) return;
             gfx.setRayOwner(1);
-            gfx.setBones(playerBones.data(), (int)playerBones.size(), &hair.pose(), &heroHands.palette(), &face.pose());
+            gfx.setBones(playerBones.data(), (int)playerBones.size(), &hair.pose(), &heroHands.palette(), &face.pose(),
+                         livingOn ? &heroLiving.flesh.pose() : nullptr, livingOn ? &heroLiving.skin.look() : nullptr);
             if (resident.valid() && wardrobes[shown].valid()) {
                 const float far_ = inCabin ? 0.f : length(cam.position() - (cs.pos + Vec3(0, 1.1f, 0)));
                 const bool noHead = inCabin && gfx.pass() != RenderPass::Rays && (!shadowPass || gfx.inDepthPrepass());

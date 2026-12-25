@@ -1,7 +1,7 @@
 # A person built from the inside: bones, muscles, body, face
 
 Written 25 December 2026. Branch `anat/base`. The user's order: geometry of the skeleton, of the muscles and of the
-body made **completely anew, by us**; patching the present heads and bodies is not enough. Textures may be reused.
+body made **completely anew, by us**; patching the present heads and bodies is not enough. Textures are made anew too (section 11).
 
 ## 1. Decision
 
@@ -106,9 +106,9 @@ Muscles and bones have to leave room for the fat and 2 mm of skin inside these g
 3. **Bending**: pose the bones, move the muscle ends with them, shorten and thicken the bellies; what plain skinning gets
    wrong at elbow, knee, shoulder and hip becomes stored corrections. Tests: `soldier_hold`, `body_fit_logic` (ages 8, 35, 75).
 4. **Face that moves**: a smile is the zygomaticus pulling, not a bell curve; the shapes are baked from the face muscles.
-5. **Maps**: pores, colour and roughness on the new unwrap; old textures as a source; no baked light. The skin light on
+5. **Maps**: pores, colour and roughness on the new unwrap; made anew, section 11; no baked light. The skin light on
    `gfx/face` (4dbd804) comes in here, after a look in the game.
-6. **Hair**, brows, lashes, stubble on the new head.
+6. **Hair**, brows, lashes, stubble on the new head. Real strands, never painted into the skin (section 11).
 7. **Clothes**: put the new body behind `torsoField`, `legField`, `armField`, `trunkField` of the wardrobe, rebuild the 141 garments.
 8. **In the game**: frames by day and at night, close and in the crowd, cost against today; then origin/main.
 
@@ -170,6 +170,50 @@ Own files: `anat-carriage`: `src/anim/Carriage.*`, `tests/carriage*.cpp`, `docs/
 
 **No even faces.** Regions build an even person and mirror it. `uneven()` in `person.h` then shifts the finished vertices by a
 millimetre or two (nose, jaw, height of the eyes, cheek); seed 0 stays even. Whoever makes a final mesh applies it.
+
+## 11. Skin maps made anew (the user, 25 December)
+
+The user saw the new head under the present photo maps (`tools\anatomy\face_look.bat out.png -shots head -skin -old man`)
+and refused them: fine as a trial, but the maps must be new and more realistic. What is wrong with them: shadows and
+light of the photo, beard, brows and lashes are baked in, painted hair lies flat, the lids are those of another eye
+(lashes print on the cheek), the skin tone jumps along the middle line and is patched on the neck. `-old` stays a tool for looking only.
+
+1. **Colour** without light or hair: base tone, redness of nose, cheeks, ears and knuckles, thinner bluish skin under the
+   eyes, darker lids and lips, freckles, moles, veins; one continuous tone from face to neck to body. Tone and marks come
+   from the seed, so people differ; dark and light skin are both checked.
+2. **Relief** by region: pores of nose and cheek, fine net of the forehead, lines of lips, lids and knuckles, creases of neck
+   and palm. Wrinkles follow `age` and the pull of the muscles. Large folds stay in the mesh.
+3. **Shine** by region: oily forehead and nose, duller cheeks, wet lips, lid rims and corners of the eye.
+4. **Placed by the marks** of the body (`alare`, `cheilion`, `exocanthion`, ...), not by a photo, so any skull and face gets a map that fits.
+5. **Hair apart**: brows, lashes, stubble, beard and head hair are strands with roots on the new skin; under them only a
+   faint darker scalp. Beard is an option of the person, not of the map.
+6. **Eyes**: iris with depth, limbal ring, veins of the white, shadow of the lid.
+
+Starts when the mesh and unwrap of anat-skin pass their checks on the real head. Works with the skin light and living skin of
+anat-living (section 10). Done when a close face in the game, by day, in shade and at night, holds at 0.5 m in both sexes and
+two skin tones, no seam and no baked shadow is found by fresh eyes, and it is shown to the user beside the trial with the old maps.
+
+## 12. What else makes these people better (plan of 25 December)
+
+Ordered by how much a player sees. Nothing here starts before the rounds of `REVIEW.md` are through, except what is marked **now**,
+which belongs to a part already in work. New work of its own goes to a session of its own after the join.
+
+| # | What | Why it is seen | Who, when |
+| --- | --- | --- | --- |
+| 1 | **A face that moves**: jaw opens, lips close on it, blink, eyes turn and the lids follow, smile, anger, fear, pain, effort; pulled by the muscles we built | a still face is a mask, however good the skin | shapes: anat-face, anat-skull **now**; driving by speech, `Alive::gaze` and fights: own session |
+| 2 | **Bends that hold**: shoulder up, elbow, wrist, fist, hip, knee at 120 degrees, neck turned; stored corrections at the ends | the body is seen moving, not standing | anat-skin with arm, leg, trunk **now** |
+| 3 | **Skin, hair, brows, lashes, eyes** (section 11) | the first thing seen close | anat-textures; strands: own session |
+| 4 | **Women, not altered men**: own proportions, face, fat, hands and gait at every figure | half of the street | all **now** |
+| 5 | **Real variety**: faces of different descent (nose, lids, lips, cheekbones, skull), heights 1.50 to 2.00 m, crooked noses, bags under the eyes, double chin | nobody meets the same face twice | regions **now**; store of shapes: lead |
+| 6 | **Breath and small life**: ribs and belly move with `Alive::breath`, throat swallows, neck cords tighten with effort | a standing person is alive | trunk and skull give the shape **now**; lead wires |
+| 7 | **Contact with the world**: buttocks and thighs flatten on a seat, soles spread, a palm flattens on a wall, clothes press into flesh | people sit, lean and lie all the time | anat-living, after the join |
+| 8 | **Marks of what happened**: bruise that comes slowly and turns yellow, cut, scar, swelling, plaster, on the right place of the anatomy; never a red flash | fights and crashes leave something | anat-living with `Wound.h`, after the join |
+| 9 | **Clothes on every figure**: the wardrobe follows from thin to very stout and bodybuilder without skin showing through | almost everybody is dressed | own session, after the mesh is steady |
+| 10 | **Weight that acts**: mass and its place from the finished body into falls, blows, bumps, seats and car springs | a stout man falls and pushes differently | anat-fitness gives the numbers **now**; lead wires |
+| 11 | **Children and teenagers**: own skull and proportions, not scaled adults; only as ordinary passers-by with clothes | a city without children looks empty | own session, last; not before the grown ones are right |
+| 12 | **Hair of the body, moles, tattoos, teeth that differ, glasses, piercings** | tells people apart close by | with 3 |
+| 13 | **Levels and cost**: near, middle and far mesh, maps by distance, target for 100 people on screen | the city must stay smooth | anat-skin **now**, lead measures |
+| 14 | **A person editor** in the studio panel: sliders for skull, face, figure, age, with random and save | the user can make people without code | after the join |
 
 Risks: a field body can look like a flayed figure under a thin skin (the fat layer decides, so anat-skin starts at once
 on stand-ins); steps 3 and 7 are the most work; the repaired heads on `gfx/face` are the fallback if the new head is late.

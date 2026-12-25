@@ -67,7 +67,10 @@ cbuffer CBBones : register(b2)
     float4 gFaceMouth;   // x jaw, y lips round, z smile, w lips off the teeth
     float4 gFaceBrow;    // x inner raise, y outer raise, z frown, w squint
     float4 gFaceMore;    // x pupil, y sneer, z convergence
+    uint4  gFlesh[3];    // FleshPose, src/anim/SoftFlesh.h
+    uint4  gSkinLook;    // SkinLook, src/game/SkinState.h
 };
+#include "living.hlsli"
 
 // Weather. All zero = fair weather, so every shader behaves exactly as it did
 // before the weather system existed.
@@ -1055,6 +1058,7 @@ void skin(float4 weights, uint4 bones, float3 posIn, float3 nrmIn, out float3 po
     m += gBones[bones.y] * weights.y;
     m += gBones[bones.z] * weights.z;
     m += gBones[bones.w] * weights.w;
+    softFlesh(posIn, nrmIn, weights, bones);
     posOut = mul(float4(posIn, 1.0), m).xyz;
     nrmOut = normalize(mul(float4(nrmIn, 0.0), m).xyz);
 }
