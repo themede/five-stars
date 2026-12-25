@@ -68,6 +68,10 @@ public:
     // The same for the feet: what holds them, or will when they come down.
     bool groundAt(const Vec3& feet, Support& out) const;
 
+    // He walks off the edge of a low thing: a leg reaches down from it, and the
+    // body stays up there until the side of the thing is behind it.
+    bool overEdge(const Vec3& feet, float radius, float ground, Support& out) const;
+
     // He has come over an edge and is on his way down beside it: how far out he
     // has to be for the side not to push him. Zero when he is clear.
     Vec3 offEdge(const Vec3& feet, float radius) const;

@@ -206,14 +206,30 @@ bool StandOn::groundAt(const Vec3& feet, Support& out) const {
     return true;
 }
 
+bool StandOn::overEdge(const Vec3& feet, float radius, float ground, Support& out) const {
+    if (feet.y < ground + 0.02f || feet.y > ground + 0.36f) return false;       // lower is a floor, higher a fall
+    for (const VaultBox& b : m_boxes) {
+        if (b.id < 0 || std::fabs(b.center.y + b.half.y - feet.y) > 0.03f || !(*m_obs)[(size_t)b.id].blocksBody()) continue;
+        const float dx = std::max(std::fabs(feet.x - b.center.x) - b.half.x, 0.0f), dz = std::max(std::fabs(feet.z - b.center.z) - b.half.z, 0.0f);
+        if (dx * dx + dz * dz >= radius * radius) continue;
+        out = Support();
+        out.ok = true;
+        out.y = b.center.y + b.half.y;
+        out.box = b.id;
+        out.vel = velocityOf(b.id, feet);
+        return true;
+    }
+    return false;
+}
+
 Vec3 StandOn::offEdge(const Vec3& feet, float radius) const {
     Vec3 best;
     const auto beside = [&](float top, const Vec3& n, float out) {
         if (feet.y > top + 0.05f || feet.y < top - 0.70f) return;
         if (out > 0.0f && out > length(best)) best = n * out;
     };
-    if (m_obs) for (int i : m_near) {
-        const Obstacle& o = (*m_obs)[(size_t)i];
+    for (const VaultBox& o : m_boxes) {
+        if (o.id < 0 || !(*m_obs)[(size_t)o.id].blocksBody()) continue;
         const Vec3 near_(clampf(feet.x, o.center.x - o.half.x, o.center.x + o.half.x), 0, clampf(feet.z, o.center.z - o.half.z, o.center.z + o.half.z));
         Vec3 d = Vec3(feet.x, 0, feet.z) - near_;
         const float dist = length(d);

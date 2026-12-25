@@ -3938,6 +3938,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 gy = heroStand.y;
                 gn = heroStand.normal;
                 sink = 0.0f;
+            } else if (!jumper.airborne() && !heroVault.active() &&
+                       standOn.overEdge(hero.state().pos, kPlayerRadius, gy, heroStand)) {
+                gy = heroStand.y;
+                sink = 0.0f;
+                // Whoever stops there comes down beside it.
+                hero.teleport(hero.state().pos + clampLength(standOn.offEdge(hero.state().pos, kPlayerRadius + 0.005f), 0.9f * dt));
             } else {
                 heroStand.ok = false;
             }

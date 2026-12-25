@@ -47,6 +47,11 @@ int main() {
     const Vec3 out = on.offEdge(Vec3(1000, 0.40f, 0.35f), 0.30f);
     check(out.z > 0.2f && out.z < 0.30f && std::fabs(out.x) < 1e-4f, "off the edge he goes out, m", out.z);
 
+    on.begin(&obs, nullptr, Vec3(1000, 0.46f, 0.45f));
+    check(!on.overEdge(Vec3(1000, 0.46f, 0.45f), 0.3f, 0.0f, s), "a bench is too high for a leg to reach down", 0.46f);
+    check(on.overEdge(Vec3(1000, 0.46f, 0.45f), 0.3f, 0.15f, s) && s.box == 0, "a low edge holds him till his side is clear", s.y);
+    check(!on.overEdge(Vec3(1000, 0.46f, 0.61f), 0.3f, 0.15f, s), "and then lets him down", 0);
+
     std::printf("[cars]\n");
     static const char* name[] = { "hatchback", "hot hatch", "sports", "muscle", "rally", "van", "ev" };
     for (int k = 0; k < (int)CarKind::Count; ++k) {

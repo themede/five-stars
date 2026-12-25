@@ -516,6 +516,9 @@ void Vault::plan(const Pose* now) {
     default:                planStepUp(t0); break;
     }
     m_T = m_body.t[m_body.n - 1];
+    for (Vec3& v : m_lag) v = Vec3();
+    planHands();
+    planLag();
     planElbowsAndKnees();
 }
 
@@ -545,6 +548,57 @@ float Vault::turnOut(const Vec3& root, const Vec3& end, const Vec3& pole, float 
         was = in;
     }
     return best;
+}
+
+// A hand goes when the body rises out of its reach, not later: it would hold
+// him down and then let him shoot up.
+void Vault::planHands() {
+    Pose p;
+    p.init(m_rig->skel);
+    const float t = m_t;
+    const Vec3 feet = m_feet;
+    m_loose = true;
+    for (int h = 0; h < 2; ++h) {
+        Hand& T = m_handT[h];
+        if (T.n < 4) continue;
+        const float on = T.t[1], off = T.t[2], gone = T.t[3];
+        float last = off;
+        for (int j = 0; j <= 30; ++j) {
+            m_t = lerpf(on, off, j / 30.0f);
+            buildPose(p);
+            if (m_short[h] <= 0.015f * m_k) last = m_t;
+        }
+        if (last > off - 0.01f) continue;
+        last = std::max(last, on + 0.06f);
+        T.t[2] = last;
+        T.t[3] = std::max(last + 0.16f, last + 0.8f * (gone - off));
+    }
+    m_loose = false;
+    m_t = t;
+    m_feet = feet;
+}
+
+void Vault::planLag() {
+    Pose p;
+    p.init(m_rig->skel);
+    const float t = m_t;
+    const Vec3 feet = m_feet;
+    Vec3 raw[kOut + 1];
+    for (Vec3& v : m_lag) v = Vec3();
+    for (int j = 0; j <= kOut; ++j) {
+        m_t = m_T * (float)j / kOut;
+        buildPose(p);
+        raw[j] = m_gave;
+    }
+    m_t = t;
+    m_feet = feet;
+    const float dt = m_T / kOut, fade = 0.30f;
+    for (int j = 1; j <= kOut; ++j) {
+        for (int n = j - 1; n >= 0 && (j - n) * dt < fade; --n) {
+            const Vec3 v = raw[n] * (1.0f - smoothstep01((j - n) * dt / fade));
+            if (lengthSq(v) > lengthSq(m_lag[j])) m_lag[j] = v;
+        }
+    }
 }
 
 void Vault::planElbowsAndKnees() {
@@ -778,7 +832,7 @@ void Vault::planVault(float t0) {
     const int L = m_lead, R = 1 - L;                    // the legs go round on the side of L
     const float k = m_k, l = L ? 1.0f : -1.0f;
     const float high = saturate((m_top / k - 0.64f) / 0.70f);
-    const float q = lerpf(0.90f, 1.10f, high) / lerpf(1.0f, m_pace, 0.75f - 0.35f * high);
+    const float q = lerpf(0.88f, 1.12f, high) / lerpf(1.0f, m_pace, 0.75f - 0.35f * high);
     const auto T = [&](float x) { return t0 + x * q; };
     const float x = m_endX, w = 0.10f * k;
     const float grip = std::min(0.05f * k, m_deep * 0.5f), far_ = m_deep;
@@ -790,19 +844,21 @@ void Vault::planVault(float t0) {
     push(R, T(0.44f), 1.0f);
     push(L, T(0.36f), 0.85f);
     const float over = m_top + 0.20f * k;
-    pass(L, T(0.60f), -0.36f * k, x + l * 0.52f * k, m_top - 0.02f * k, 0.6f);
+    pass(L, T(0.60f), -0.36f * k, x + l * 0.60f * k, m_top - (0.02f + 0.0f * high) * k, 0.6f);
+    pass(L, T(0.70f), -0.20f * k, x + l * 0.82f * k, m_top + 0.16f * k, 0.55f);
     pass(L, T(0.78f), far_ * 0.5f + 0.10f * k, x + l * 0.80f * k, over + 0.05f * k, 0.5f);
     pass(L, T(0.94f), far_ + 0.44f * k, x + l * 0.44f * k, lerpf(m_low, m_top, 0.62f), 0.35f);
     put(L, T(1.14f), m_end + m_foot, x + l * w, m_low);
-    pass(R, T(0.66f), -0.36f * k, x + l * 0.30f * k, m_top - 0.08f * k, 0.8f);
+    pass(R, T(0.66f), -0.36f * k, x + l * 0.34f * k, m_top - (0.08f + 0.0f * high) * k, 0.8f);
+    pass(R, T(0.76f), -0.22f * k, x + l * 0.60f * k, m_top + 0.16f * k, 0.7f);
     pass(R, T(0.84f), far_ * 0.5f + 0.06f * k, x + l * 0.62f * k, over, 0.6f);
     pass(R, T(1.02f), far_ + 0.44f * k, x + l * 0.24f * k, lerpf(m_low, m_top, 0.50f), 0.4f);
     put(R, T(1.24f), m_end + m_foot + 0.10f * k, x - l * w, m_low);
 
     body(T(0.24f), -(0.44f + 0.06f * high) * k, x, m_stand - lerpf(0.10f, 0.17f, high) * k, 0.42f, 0.28f, 0, 0, 1.0f, 1.0f);
-    body(T(0.42f), -(0.38f + 0.05f * high) * k, x + l * 0.03f * k, std::max(m_stand + 0.04f * k, m_top - 0.22f * k), 0.42f, 0.30f, l * 0.10f);
-    body(T(0.62f), -0.20f * k, x + l * 0.16f * k, m_top + 0.17f * k, 0.70f, 0.34f, l * 0.50f, 0, 0, 0);
-    body(T(0.80f), far_ * 0.5f + 0.08f * k, x + l * (0.25f - 0.07f * thick) * k, m_top + (0.27f + 0.03f * thick) * k, 0.44f, 0.30f, l * 0.74f, -l * 0.12f, L ? 0.0f : 0.5f, L ? 0.5f : 0.0f);
+    body(T(0.42f), -(0.38f + 0.05f * high) * k, x + l * 0.03f * k, std::max(m_stand + 0.04f * k, m_top - 0.22f * k), 0.42f - 0.2f * high, 0.30f, l * 0.10f);
+    body(T(0.62f), -(0.20f + 0.12f * high) * k, x + l * 0.16f * k, m_top + (0.17f + 0.06f * high) * k, 0.70f - 0.35f * high, 0.34f, l * 0.50f, 0, 0, 0);
+    body(T(0.80f), far_ * 0.5f + (0.08f - 0.06f * high) * k, x + l * (0.25f - 0.07f * thick) * k, m_top + (0.35f + 0.03f * thick) * k, 0.44f, 0.30f, l * 0.74f, -l * 0.12f, L ? 0.0f : 0.5f, L ? 0.5f : 0.0f);
     body(T(0.98f), far_ + 0.26f * k, x + l * 0.15f * k, std::max(m_top + (0.06f + 0.13f * thick) * k, m_low + 0.86f * k), 0.24f, 0.20f, l * 0.36f, -l * 0.10f, 0.3f, 0.3f);
     body(T(1.16f), m_end - 0.05f * k, x + l * 0.04f * k, m_low + m_stand - 0.13f * k, 0.30f, 0.22f, l * 0.06f, 0, 0.2f, 0.2f);
     body(T(1.30f), m_end + 0.04f * k, x, m_low + m_stand - 0.12f * k, 0.32f, 0.22f);
@@ -837,6 +893,12 @@ void Vault::buildPose(Pose& pose) {
     const Quat  rootRot = Quat::rotY(m_yaw);
     const Vec3  fwd = yawFwd(yaw), right = yawRight(yaw), up(0, 1, 0);
     Vec3 hips = world(b[S], b[X], b[Y]);
+    const Vec3 meant = hips;
+    {
+        const float at = clampf(m_t / m_T, 0.0f, 1.0f) * kOut;
+        const int j = std::min((int)at, kOut - 1);
+        hips += lerp(m_lag[j], m_lag[j + 1], at - j);
+    }
 
     pose.resetToBind(sk);
     pose.localRot[rig.root] = rootRot;
@@ -922,12 +984,15 @@ void Vault::buildPose(Pose& pose) {
         for (int i = 0; i < 2; ++i) {
             const Vec3 d = wrist[i] - pose.worldPos[rig.upperarm[i]];
             const float len = length(d);
-            if (len > armMost) give += d * ((len - armMost) / len * sq(hw[i]) * hw[i]);
+            m_short[i] = len - armMost;
+            if (len > armMost && !m_loose) give += d * ((len - armMost) / len * sq(hw[i]) * hw[i]);
         }
         if (lengthSq(give) < 1.0e-9f) break;
         hips += give;
         place();
     }
+
+    m_gave = hips - meant;
 
     // ---- legs
     for (int i = 0; i < 2; ++i) {
@@ -940,7 +1005,12 @@ void Vault::buildPose(Pose& pose) {
         // A leg in the air is not folded tighter than it goes.
         const float len = length(ankle[i] - hip), least = 0.34f * k;
         if (len < least) ankle[i] = hip + leg * lerpf(least - 0.5f * (least - len), len, m_footHold[i]);
-        Vec3 pole = cross(leg, right) + Vec3(toes.x, 0, toes.z) * 0.25f + up * (0.9f * out * out) + right * (s * 0.16f);
+        // The front of a hanging leg, carried along the shortest way to where it
+        // points now: it does not turn over when the leg goes out and up.
+        const Quat sway = Quat::rotY(yaw) * Quat::rotZ(b[Roll]);
+        const Vec3 down = rotate(sway, Vec3(0, -1, 0)), front = rotate(sway, Vec3(0, 0, 1));
+        const Vec3 ahead = front - (down + leg) * (dot(front, leg) / std::max(1.0f + dot(down, leg), 0.05f));
+        Vec3 pole = ahead + Vec3(toes.x, 0, toes.z) * 0.25f + up * (0.9f * out * out) + right * (s * 0.16f);
         if (m_measure) m_need[i] = turnOut(hip, ankle[i], pole, s, rig.thighLen, rig.calfLen, 0.058f * k, true);
         else pole = turned_(hip, ankle[i], pole, s, outNow(i));
         solveTwoBoneIK(pose, sk, rig.thigh[i], rig.calf[i], ankle[i], pole, rig.thighLen, rig.calfLen, 1.0f);
@@ -975,7 +1045,7 @@ void Vault::buildPose(Pose& pose) {
         const Vec3 bent = pose.worldPos[rig.lowerarm[i]] - lerp(shoulder, free, 0.5f);
         // Reaching up the elbow hangs, bearing down it goes out and back.
         const float low = saturate((to.y + 0.38f * k - shoulder.y) / (0.38f * k));
-        const Vec3 pole = right * (s * lerpf(0.55f, 0.30f, low)) - fwd * 0.60f - up * lerpf(0.10f, 1.0f, low);
+        const Vec3 pole = right * (s * lerpf(0.8f, 0.5f, low)) - fwd * 0.7f - up * lerpf(-0.1f, 0.6f, low);
         Vec3 at = lerp(free, to, w);
         at.y += 0.10f * k * std::sin(PI * w) * (1.0f - w);
         if (hw[i] > 0.0f && hw[i] < 1.0f) {

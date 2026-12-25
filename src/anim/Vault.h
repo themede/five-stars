@@ -225,6 +225,8 @@ private:
     float inside(const Vec3& p, float skin) const;                  // how deep in the thing, m
     float turnOut(const Vec3& root, const Vec3& end, const Vec3& pole, float side, float L1, float L2, float skin, bool shin) const;
     void  planElbowsAndKnees();
+    void  planHands();
+    void  planLag();
     Vec3  world(float s, float x, float y) const;
     void  writeLanding();
 
@@ -253,7 +255,11 @@ private:
     // worked out for the whole move before it starts: a knee makes way early.
     static constexpr int kOut = 48;
     float      m_out[4][kOut + 1] = {};
-    bool       m_measure = false;
+    bool       m_measure = false, m_loose = false;
+    // Feet and hands that hold keep the hips from where they would be; let go,
+    // the hips catch up over a while and are not thrown there.
+    Vec3       m_gave, m_lag[49];
+    float      m_short[2] = {};    // by how much an arm does not reach, m
     float      m_need[4] = {};
     float      m_cut[3] = {};      // ends of Plant, Hang, Swing, s
 
