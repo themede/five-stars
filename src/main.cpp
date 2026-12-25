@@ -229,6 +229,7 @@
 #include "anim/Hands.h"
 #include "anim/HeroMotion.h"
 #include "anim/Vault.h"
+#include "game/BoxFloor.h"
 #include "weapon/Ballistics.h"
 #include "weapon/Weapon.h"
 #include "weapon/WeaponSystem.h"
@@ -1591,12 +1592,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     carplay.setGround(&ground);
     carplay.setWater(&water);
     // On a crate the lid is the floor, all the way to its edge.
-    struct HeroFloor { Ground* g; LooseWorld* loose; bool onLid; } heroFloor{ &ground, &loose, false };
+    struct HeroFloor { Ground* g; LooseWorld* loose; bool onLid; BoxFloor box; } heroFloor{ &ground, &loose, false, { &obstacles } };
     heroMotion.setHeightQuery([](void* user, float x, float z) -> float {
         const HeroFloor* f = static_cast<const HeroFloor*>(user);
         const float h = Ground::heightCb(f->g, x, z);
+        if (!f->onLid) return h;
         LooseWorld::Support s;
-        return f->onLid && f->loose->lidAt(x, z, s) && s.ok ? std::max(h, s.y) : h;
+        const float top = std::max(h, f->box.at(x, z, 0.36f));
+        return f->loose->lidAt(x, z, s) && s.ok ? std::max(top, s.y) : top;
     }, &heroFloor);
     heroFall.setHeightQuery(&Ground::heightCb, &ground);
     crowd.setHeightQuery(&Ground::heightCb, &ground);
@@ -1607,7 +1610,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             return -1.0e9f;
         return s.y;
     };
-    heroFall.setLidQuery(looseLidY, &loose);
+    heroFall.setLidQuery([](void* user, float x, float z) -> float {
+        const HeroFloor* f = static_cast<const HeroFloor*>(user);
+        LooseWorld::Support s;
+        const float top = f->box.at(x, z);
+        return f->loose->lidAt(x, z, s) && s.ok ? std::max(top, s.y) : top;
+    }, &heroFloor);
     crowd.setLidQuery(looseLidY, &loose);
     carplay.car().setLidQuery(looseLidY, &loose);
     crowd.setGround(&ground);
@@ -3908,6 +3916,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 gn = heroStand.normal;
                 sink = 0.0f;
             } else {
+                heroStand.ok = false;
+            }
+            // What never moves is a floor as well, for feet that are up there.
+            heroFloor.box.feetY = hero.state().pos.y;
+            if (const float top = heroFloor.box.at(hero.state().pos.x, hero.state().pos.z); top > gy + 0.02f) {
+                gy = top;
+                gn = Vec3(0, 1, 0);
+                sink = 0.0f;
                 heroStand.ok = false;
             }
             hero.setGroundHeight(gy);
