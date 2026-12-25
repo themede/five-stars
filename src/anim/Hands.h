@@ -33,6 +33,11 @@ constexpr int kFingerFirst    = 32;                      // first palette slot
 constexpr int kFingerPerHand  = kFingers * 3;
 constexpr int kFingerPerBody  = 2 * kFingerPerHand;
 constexpr int kFingerMatrices = 2 * kFingerPerBody;      // the man's, then the woman's
+// Helper bones, computed from the pose each frame so that a bent joint keeps its
+// section (docs/anatomy/arm.md, "Bends"). The palette ends with them.
+constexpr int kArmHelperFirst = kFingerFirst + kFingerMatrices;   // 92, five a side, left first
+constexpr int kLegHelperFirst = kArmHelperFirst + 10;             // 102, five a side, left first
+constexpr int kHelperEnd      = kLegHelperFirst + 10;             // 112
 // side 0 = left, 1 = right, as everywhere; joint 0 = the knuckle.
 constexpr int fingerBone(bool woman, int side, int finger, int joint) {
     return kFingerFirst + (woman ? kFingerPerBody : 0) + side * kFingerPerHand + finger * 3 + joint;
