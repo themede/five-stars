@@ -127,6 +127,7 @@ Films: `node tools/review/film.js <1..4> [case,case]`, sheets in `build_review/<
 | 1 | A jog pushed somebody along in front of him for a second | the push had no side to it | they go off to the side they are on |
 | 1 | Everybody near the player looked at the sky | 1.55 m of height put into a direction | they look at the face |
 | 2 | nothing to mend: falls forwards and back, rises, drops of 1.6 to 6 m, boxes to the waist and the chest, a wall of 2.3 m | | |
+| 2 | the same for 1.55 m and 1.96 m, and stairs up and down: nothing to mend | | |
 | 3 | nothing to mend: 46 s of keys with the player's camera, no jump of the hips over 1.2 m/s in a frame but one shoulder into a passer-by | | |
 
 `touch_bump` has a row for it: "and runs on through him", red on the old source (0.87 s under half his pace), 0 s now.
