@@ -748,7 +748,9 @@ float roadWet(inout float3 c, inout float r, inout float m, inout float ao, inou
               float3 wpos, float h, float pool, float porous, float foot)
 {
     float wet = saturate(gWet.x);
-    if (wet < 0.01) return 0.0;
+    float field = streetWaterWeight(wpos);
+    float mm = field > 0.0 ? streetWater(wpos.xz).x : 0.0;
+    if (wet < 0.01 && mm < 0.05) return 0.0;
     float up = saturate(Ng.y);
     // The film: pores fill first and go dark, then the crowns shine.
     float damp = saturate(wet * 1.7) * lerp(0.35, 1.0, up);
@@ -764,33 +766,18 @@ float roadWet(inout float3 c, inout float r, inout float m, inout float ao, inou
     float level = saturate((wet - 0.25) / 0.75);
     float stand = level * 1.75 - 1.0 + pool * 0.62;
     // relief breaks the shore line: water in the hollows, stones standing clear
-    float water = smoothstep(0.0, 0.16, stand - clamp(h * 120.0, -0.12, 0.16)) * smoothstep(0.80, 0.97, up);
+    float water = smoothstep(0.0, 0.16, stand - clamp(h * 120.0, -0.12, 0.16));
+    // Near the camera the real depth, against the relief of the stones in mm.
+    water = lerp(water, smoothstep(0.0, 1.5, mm - 0.9 - clamp(h * 1000.0, -1.2, 2.5)), field);
+    water *= smoothstep(0.80, 0.97, up);
     if (water > 0.001)
     {
-        c *= lerp(1.0, 0.55, water);
+        c = underStreetWater(c, lerp(4.0, mm, field), water);
         r = lerp(r, 0.035, water);
         m *= 1.0 - water;
         ao = lerp(ao, 1.0, water * 0.8);
-        float3 flatN = float3(0, 1, 0);
-        float rain = saturate(gAtmos.z) * saturate(1.0 - foot * 25.0);
-        if (rain > 0.002)
-        {
-            float2 grad = 0.0;
-            [unroll] for (int k = 0; k < 3; ++k)
-            {
-                float scale = 2.3 + (float)k * 1.15;
-                float2 cp = wpos.xz * scale + float2((float)k * 3.1, (float)k * 1.7);
-                float2 cell = floor(cp);
-                float hh = hash21(cell + float2((float)k * 7.0, 2.3));
-                float phase = frac(gCamPos.w * (1.15 + 0.22 * (float)k) + hh);
-                float2 ctr = 0.25 + 0.5 * hash22(cell + floor(gCamPos.w * (1.15 + 0.22 * (float)k) + hh));
-                float2 fp = frac(cp) - ctr;
-                float d = length(fp) + 1e-4;
-                float ring = sin((d - phase * 0.55) * 46.0) * exp(-abs(d - phase * 0.55) * 14.0) * (1.0 - phase) * saturate(1.0 - d * 2.2);
-                grad += fp / d * ring;
-            }
-            flatN = normalize(float3(grad.x * 0.30 * rain, 1.0, grad.y * 0.30 * rain));
-        }
+        float2 slope = streetRipples(wpos.xz, saturate(gAtmos.z), field > 0.0 ? streetWater(wpos.xz).y * field : 0.0, foot);
+        float3 flatN = normalize(float3(slope.x, 1.0, slope.y));
         N = normalize(lerp(N, flatN, water));
     }
     return water;
@@ -943,7 +930,7 @@ float4 PSRoadPre(RoadOut i) : SV_Target
     float rough = 0.86, metal = 0.0, ao = 1.0;
     float3 base = 0.2;
     float3 N = Ng;
-    if (gWet.x > 0.01)
+    if (gWet.x > 0.01 || gPuddle.y > 0.0)
     {
         Walk w = beginWalk(i);
         float4 ctl = gControl.SampleLevel(gClampS, (w.p - gCtl.xy) * gCtl.zw, 0);

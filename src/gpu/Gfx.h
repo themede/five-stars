@@ -7,7 +7,7 @@
 //  the work underneath:
 //
 //  * Slots. b0..b11 are dynamic uniform buffers in descriptor set 0, pointing
-//    into a per-frame ring; t0..t19 and s0..s5 are push descriptors in set 1.
+//    into a per-frame ring; t0..t20 and s0..s5 are push descriptors in set 1.
 //    Shaders keep their HLSL registers - the compiler maps register to binding
 //    (see shaderArgs()). Vertex and pixel stage share one table, as the engine
 //    never binds two different things to the same register in the two stages.
@@ -44,7 +44,7 @@ constexpr int kCBSlots   = 12;       // b0..b11
 // twelve, and set 0 - everything else, which changes once a pass - stays bound.
 constexpr int kDrawCBFirst = 1, kDrawCBCount = 2;
 inline bool isDrawCB(int slot) { return slot >= kDrawCBFirst && slot < kDrawCBFirst + kDrawCBCount; }
-constexpr int kTexSlots  = 20;       // t0..t19
+constexpr int kTexSlots  = 21;       // t0..t20 (CMakeLists.txt binds the same)
 constexpr int kSampSlots = 6;        // s0..s5
 constexpr int kMaxTargets = 4;
 constexpr uint32_t kCBRange = 8192;  // largest cbuffer a shader may declare

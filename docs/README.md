@@ -3080,7 +3080,7 @@ by the CPU. Screenshots and numbers: `docs/forge/proof/vulkan.md`.
 
 ```
 set B=-spirv -fspv-target-env=vulkan1.3 -fvk-use-dx-layout -fvk-use-dx-position-w
-set R=-fvk-bind-register b1 0 0 2 -fvk-bind-register t3 0 3 1 -fvk-bind-register s2 0 22 1
+set R=-fvk-bind-register b1 0 0 2 -fvk-bind-register t3 0 3 1 -fvk-bind-register s2 0 23 1
 dxc -T vs_6_0 -E VSMain %B% %R% tests\gpu_gfx.hlsl -Fo build\gpu_gfx_vs.spv
 dxc -T ps_6_0 -E PSMain %B% %R% tests\gpu_gfx.hlsl -Fo build\gpu_gfx_ps.spv
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include tests\gpu_gfx.cpp
