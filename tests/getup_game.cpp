@@ -259,7 +259,8 @@ static Seen watch(const Case& c, bool verbose) {
                     if (kneel) stand.push_back(b.pose.worldPos[(size_t)(l < 2 ? b.rig.hand[l] : b.rig.toe[l - 2])]);
                 }
                 if (on) {
-                    const Vec3 w2 = l < 2 && !kneel ? b.pose.worldPos[(size_t)b.rig.hand[l]] + rotate(b.pose.worldRot[(size_t)b.rig.hand[l]], Vec3(0, -0.17f * b.rig.scale, 0)) : w;      // a hand stays on its tips
+                    const Vec3 w2 = l < 2 && !kneel ? b.pose.worldPos[(size_t)b.rig.hand[l]] + rotate(b.pose.worldRot[(size_t)b.rig.hand[l]], Vec3(0, -0.17f * b.rig.scale, 0))      // a hand stays on its tips
+                                  : l >= 2 && !kneel ? b.pose.worldPos[(size_t)b.rig.toe[l - 2]] : w;                            // a foot on its ball, the heel may lift
                     if (!held[l]) anchor[l] = w2;
                     float y = limbLow[(size_t)bone];
                     if (l >= 2) y = std::min(y, limbLow[(size_t)(kneel ? b.rig.thigh[l - 2] : b.rig.toe[l - 2])]);

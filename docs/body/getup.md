@@ -1,0 +1,92 @@
+# Getting up and catching himself
+
+Session `get-up` of [ROUND2.md](ROUND2.md), branch `claude/get-up-67ffe8`, 2026-12-25.
+
+## What the game does now
+
+| Moment | Before | Now |
+| --- | --- | --- |
+| From the front | The body bends in the air and the pelvis goes straight up; hands and feet touch nothing | Palms under the shoulders push, a knee comes under, the other foot is planted, the last hand leaves the thigh |
+| From the back | The same, mirrored | Up over an arm to sitting, feet under, a squat, up |
+| From a side | Snapped to front or back | Over elbow and knee |
+| Pace | One time for all | Longer after a hard landing, with injuries, out of breath, from the age of 40 |
+| A trip or a slip at a walk or a jog | Always a fall: the blow at the ankle was under `sweepHeight` | One to three real steps, head down, arms out; at a full run still a fall |
+| A wall within reach meanwhile | Nothing | Palms on it |
+
+Kerbs and people lying down: the player only dips and keeps the stick. That is the user's decision of 2026-12-25 (the player is
+steady, others react), so it was left alone. A pedestrian who trips over somebody goes through `trip()` and gets the steps.
+
+## How it is built
+
+- `GetUp` and `StepRace` (`Balance.*`) plan where hands, knees and feet stand and when. `BalancePose` draws that.
+  They were made for the physical body. **Drawn** mode (`setDrawn`, `BodyPoser::drawn`) is the same plan shown as it is:
+  no physics corrects it, so the poser itself keeps planted parts on their spots.
+- `Rise` runs `GetUp` for `Knockdown` from Down to None. `Recover` runs `Stumble` for a trip or slip in Stagger.
+  Both work in substeps of at most 1/90 s, and take the starting pose through `senseFromPose`, so any lying pose will do.
+- `RiseGround` collects ground height, loose lids and solids near him once, at the start.
+- Values that differ between the two modes go through `tempo(drawn, carried)`. The physical body keeps its old numbers.
+
+Traps met on the way:
+
+- The plan listening to its own drawn pose slows itself down (hips from 1.4 to 0.45 m/s) and can lock with both knees
+  bent for good. In drawn mode the plan never reads the pose back.
+- A correction repeated 20 times a frame applies a small weight 20 times: use the share of each round.
+- Limits that switch on in one frame (ankle, elbow, knee) are what a jump looks like at 144 fps. Fade them.
+- `film.ps1`: no quotes round the `-cam` value. With them the view is ignored without a word.
+
+## Wiring
+
+Everything is off with `-oldrise`; a `Knockdown` with no hook set behaves as before.
+
+`src/main.cpp`:
+
+1. `RiseWorld riseWorld` with ground, lids and obstacles; `heroRise`, `heroSteps`, and the makers `riseOf`, `stepsOf` for the crowd.
+2. `heroFall.setRise`, `heroFall.setSteps`, `crowd.setRise`, `crowd.setSteps`.
+3. Each frame before `heroFall.update`: `setLimp` on both, `setHurry(moveDir)` on `heroSteps`.
+4. Demos: `-risedemo <deg>[,<m/s>]`, `-tripdemo <gait>[,<stick held>[,<ice>]]`.
+
+**Outside my files.** `Knockdown.*` and `Crowd.*` belong to `people-bump`. I changed them on this branch without an
+answer to my proposal, so the merge needs their eye:
+
+- `src/anim/Knockdown.*`: `RiseHook` with `setRise`/`rise`, `StepHook` with `setSteps`; the hand-over in `update`,
+  `loseFeet` and `reset`.
+- `src/game/Crowd.*`: `setRise`, `setSteps`, and the limp passed to the rise hook.
+
+With `FallBody` of `fall-real` (their note in the shared folder): it carries from "the feet are gone" to "he stands".
+`StepHook` sits before that and does not meet it. For getting up there must be one owner: either `FallBody` ends at Down
+and `Rise` takes the lying pose, or it runs `GetUp` itself and `setRise` is not called for that body. The first is
+simpler and is what the films here show.
+
+## Proof
+
+`tests/getup_game.cpp`: `check` (getting up), `steps` (trips), `sheet <case>` (pictures). Heights 1.55, 1.79, 1.96 m; 20, 30,
+60, 144 fps; one case 1 km from the origin. Films: `tools/getup/film.ps1`.
+
+| Getting up, worst of all cases | Now | Wanted |
+| --- | --- | --- |
+| Gets up; time | all; 1.5 to 2.74 s | all; 1.5 to 3.5 s |
+| Knee that carries moves | 0.010 m | 0.02 |
+| Ball of a foot that carries moves | **0.024 m** (from a side, 1.96 m) | 0.02 |
+| Palm that carries moves | **0.025 m** (from a side, 1.79 m) | 0.02 |
+| Skin in the ground | **0.050 m** (calf, a moment, from a side); from the front 0.031, from the back 0.038 | 0.02 |
+| What carries is above the ground | **0.025 m** | 0.02 |
+| Sharpest single-frame acceleration | **825 m/s2** (a hand, 144 fps) | 90 |
+
+| Trips and slips, 72 runs each | Falls | Ball slides | Toe in the ground | Sharpest acceleration, m/s2 |
+| --- | --- | --- | --- | --- |
+| Trip at a walk | 0 | 0.008 | 0.002 | **814** |
+| The same with a wall 0.75 m ahead | 0 | 0.006 | 0.002 | **2111** (a hand) |
+| Slip at a walk | 0 | **0.028** | 0.016 | **2353** (a shin, 1.96 m, 144 fps) |
+| Trip at a jog | 0 | 0.020 | **0.028** | **2356** (a shin, 1.96 m, 144 fps) |
+| Trip at a run | 72, as meant | | | |
+
+Bold is red. The physical body: `body_balance` 41 ok / 15 FAIL, was 38 / 18. Still red there from PLAN section 9: the rail is
+missed in 9 of 36, a carrying foot slides 11 to 15 cm, the jerk into the gait, 21 nearly dead who do not get up. The game does not
+use that path. `body_hits` has the same reds as the untouched source, `body_core_director` four fewer; the crowd,
+fight, jump, wall and touch tests pass.
+
+## Left
+
+- A railing as such: palms go onto anything solid in reach, the grip round a thin rail was not filmed in the game.
+- The reds above.
+- Lower heights and taller people were checked in the test and its sheets, the game was filmed with the 1.79 m player at 20 fps steps.

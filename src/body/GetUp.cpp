@@ -254,7 +254,7 @@ void GetUp::plan(const BodySense& s) {
         };
         m_poser.floorTilt = Vec3(rise(Vec3(1, 0, 0)), 0.0f, rise(Vec3(0, 0, 1)));
     }
-    m_poser.drawn = m_drawn;
+    m_poser.drawn = m_poser.heelGives = m_drawn;
     m_poser.fixHz = tempo(13.0f, 9.0f);
     m_poser.bodyHz = 2.6f;
     m_poser.trunkHz = 2.6f;
