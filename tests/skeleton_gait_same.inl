@@ -5,7 +5,7 @@
   { 0x75f6b84bd7b157b2ull, 0x2668f52e398ebd32ull, 0x5a226b2d05c77a71ull, },
 },
 { // rough ground
-  { 0x19145a6602f4cef7ull, 0xacf6f47e5f0a9012ull, 0x64d87d553ca289a2ull, },
+  { 0x19145a6602f4cef7ull, 0xacf6f47e5f0a9012ull, 0x7fd7f88d67888720ull, },
   { 0x80da2d78c3b370a8ull, 0x9029c3809e6f7472ull, 0x5a00c9d8a41a9031ull, },
   { 0x5a365ac8c9b7b9d9ull, 0xe9db99c8a0ab578full, 0x39b4c173aba6b7f5ull, },
   { 0xb5318466b9467c2full, 0xc4fad5ede89a4e3eull, 0xd480030c937f51a7ull, },

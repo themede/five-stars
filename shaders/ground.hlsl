@@ -123,7 +123,12 @@ float4 PSMain(VSOut i) : SV_Target
     // Rain ripples: a few overlapping cells so a downpour is a stipple, not
     // a grid of identical rings. Puddles take a harder hit - standing water
     // rings further than a damp pavement.
-    float rainAmt = saturate(gAtmos.z) * saturate(gWet.x) * fadeFine;
+    // Rings need water lying flat: none on a wall, and none on a car, whose drops
+    // are drawn by car_rain.hlsl.
+    float rainAmt = gMaterial.w >= 2.0 ? 0.0 : saturate(gAtmos.z) * saturate(gWet.x) * fadeFine * saturate(N.y * 5.0 - 4.0);
+    // Standing water in the street: the field the tyres and the shoes push about.
+    const float street = gMaterial.w >= 2.0 ? 0.0 : streetWaterWeight(i.wpos) * saturate(i.nrm.y * 6.0 - 5.0);
+    rainAmt *= 1.0 - street;                   // it has rings of its own, below
     if (rainAmt > 0.002)
     {
         float puddle = puddleMask(i.wpos, N);
@@ -180,6 +185,16 @@ float4 PSMain(VSOut i) : SV_Target
     // also smooths the wood, or a downpour will dissolve the window frame.
     float paneMask = 1.0 - smoothstep(.15, .56, roughness);
     applyWeatherSurface(base, roughness, metallic, N, i.wpos);
+    [branch] if (street > 0.0)
+    {
+        float2 sw = streetWater(i.wpos.xz);
+        float water = smoothstep(0.5, 2.4, sw.x) * street, stir = sw.y * street;
+        float foot = sqrt(max(length(ddx(p)) * length(ddy(p)), 1e-10));
+        float2 slope = streetRipples(i.wpos.xz, saturate(gAtmos.z), stir, foot);
+        N = normalize(lerp(N, normalize(float3(slope.x, 1.0, slope.y)), water));
+        base = lerp(base, float3(0.012, 0.011, 0.009), water * (1.0 - exp(-sw.x * 0.055)));
+        churnedWater(base, roughness, i.wpos.xz, stir, max(water, 0.75 * street));
+    }
 
     // The wet street mirroring the sky used to be a hand-written Fresnel over
     // skyColour(). It is not needed any more: a low roughness surface picks the
