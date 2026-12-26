@@ -295,10 +295,19 @@ void keys(Mesh& s) {
 // A plain wall from the seal of the door to behind the end of the dash. In the source the
 // dash touches the body there; ours stands ten centimetres lower and nearer.
 void ends(Mesh& c,float g) {
+    // The middle pillar: height from the road, half width, z of its painted edge.
+    const Vec3 post[]={{.622f,1.57f,-.556f},{.637f,1.54f,-.548f},{.661f,1.50f,-.532f},{.685f,1.45f,-.523f},{.7235f,1.36f,-.5166f},{.7585f,1.2426f,-.5101f},{.781f,1.16f,-.508f},{.792f,1.12f,-.506f}};
     for(float side:{-1.f,1.f}) {
         patch(c,6,10,-side*X,lower,[&](float u,float v){
-            return Vec3(side*(.742f-.024f*u),g+.40f+.70f*v,.550f+.27f*u);
+            return Vec3(side*(.742f-.024f*u),g+.40f+(.70f+.09f*smooth(u*2.f))*v,.550f+.27f*u);
         });
+        // Rubber along the middle pillar, over the bare paint of its edge ...
+        patch(c,1,7,-side*X,plastic,[&](float u,float v){
+            const Vec3 p=post[std::min(7,int(v*7.f+.5f))];
+            return Vec3(side*(p.x-.0025f),g+p.y,p.z+.011f*(2*u-1));
+        });
+        // ... and behind the slit between the door's lining and the pillar's.
+        patch(c,1,4,-side*X,plastic,[&](float u,float v){return Vec3(side*lerpf(.772f,.790f,v),g+lerpf(.30f,1.12f,v),-.535f+.075f*u);});
     }
 }
 } // namespace summitCab
@@ -310,6 +319,10 @@ template<> struct OwnCabin<CarKind::Summit> {
         auto& m=d.m;
         const float g=d.g;
         for(const auto& c:covers) m.live.covers.push_back({c.first,int(c.second)});
+        // A floor under the hairline between the armrest and its panel of switches.
+        for(float side:{-1.f,1.f}) patch(m.panel[side<0?PanelDoorL:PanelDoorR],1,1,Y,plastic,[&](float u,float v){
+            return Vec3(side*lerpf(.688f,.716f,u),g+.873f,lerpf(.18f,.37f,v));
+        });
         // The doors' inside came with the doors: the same materials there.
         for(int side:{PanelDoorL,PanelDoorR}) for(auto& v:m.panel[side].verts)
             for(const auto& c:covers) if(lengthSq(v.col-c.first)<.0000001f) v.uv[0]=-float(c.second);
