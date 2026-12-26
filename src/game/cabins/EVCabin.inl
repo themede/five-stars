@@ -11,6 +11,7 @@ const Vec3 shellTone(.270f,.262f,.246f), linen(.315f,.311f,.302f), oak(.455f,.29
 const Vec3 carpet(.082f,.085f,.090f), mat(.047f,.049f,.053f), ceiling(.385f,.374f,.352f);
 const Vec3 aqua(.24f,.86f,1.f), white(.86f,.93f,.97f), dim(.30f,.38f,.43f), route(.10f,.62f,1.f);
 const Vec3 leaf(.30f,.95f,.58f), glass(.010f,.016f,.023f), street(.105f,.145f,.180f), aglow(.62f,.97f,1.f);
+const Vec3 lineLight=aglow*2.4f;
 
 // How finely things are cut. Corners and short runs keep their count.
 int cuts(int n) { return n<=10?n:std::max(10,int(n*.78f+.5f)); }
@@ -881,6 +882,8 @@ void frontSeat(Mesh& c,Vec3 hip,float s) {
     });
     sheet(c,30,46,shellTone,-Z,[&](float u,float v){return shell(2*u-1,v)-Z*(.0050f*std::sqrt(std::max(0.f,std::sin(PI*u))));});
     sheet(c,28,2,coal,-Y,[&](float u,float v){return lerp(back(2*u-1,0),shell(2*u-1,0),v);});
+    // Inside of the shell, for the seam round the head rest.
+    sheet(c,18,12,cloud,Z,[&](float u,float v){return shell(2*u-1,lerpf(.600f,1.f,v))+Z*.0040f;});
     // On the back of it: a pocket held by a bright bar, a grip under the head rest.
     auto pocket=[&](float u,float v){
         const float x=.70f*(2*u-1);
@@ -1035,9 +1038,12 @@ void door(Mesh& p,float s,float g,bool front) {
     };
     sheet(p,48,14,oak,in,wood);
     tube(p,48,5,.0010f,steel,[&](float t){return wood(t,.20f)+in*.0002f;});
-    tube(p,48,6,.0019f,aglow,[&](float t){const Vec3 q=wood(t,.97f);return q+in*.0040f+Y*.0016f;});
+    // It moves with the door, so it is no lamp: a paint brighter than white.
+    tube(p,48,6,.0022f,lineLight,[&](float t){const Vec3 q=wood(t,.97f);return q+in*.0040f+Y*.0018f;});
     for(float e:{0.f,1.f}) sheet(p,1,12,oak,Z*(2*e-1),[&](float u,float v){const Vec3 q=wood(e,v);return Vec3(lerpf(q.x,s*(wall(q.z)+.004f),u),q.y,q.z);});
     auto ledge=[&](float z){return along(paneLow,z);};
+    // A dark board behind the joints of the panel: without it the street shone through them.
+    sheet(p,40,2,ink,in,[&](float u,float v){const float z=lerpf(zq+.004f,zf-.003f,u);return at(wall(z)+.0095f,lerpf(.535f,ledge(z).y-.040f,v),z);});
     puff(p,40,14,front?night:night,in,.0065f,.020f,[&](float u,float v){
         const float z=lerpf(zq+.002f,zf-.002f,u);
         const float low=oakLine(z)+thick(z)+.0015f,top=ledge(z).y-.034f;
@@ -1101,7 +1107,8 @@ void door(Mesh& p,float s,float g,bool front) {
         for(float e:{0.f,1.f}) sheet(p,3,12,coal,Z*(2*e-1),[&](float u,float v){
             const float z=e?zf:zr,y=lerpf(.292f,ledge(z).y-.010f,v);
             const float out=v<.12f?lerpf(.868f,.884f,v/.12f):lerpf(.884f,.800f,sq(saturate((v-.55f)/.45f)));
-            return at(lerpf(wall(z)+.002f,out,u),y,z+(e?.0006f:-.0006f));
+            // Never past the skin, which leans in towards the glass.
+            return at(lerpf(wall(z)+.002f,std::min(out,flank(y)-.014f-.034f*smooth((y-.82f)*7)),u),y,z+(e?.0006f:-.0006f));
         });
         sheet(p,16,2,coal,-Y,[&](float u,float v){const float z=lerpf(zr,zf,u);return at(lerpf(wall(z)+.006f,.868f,v),.292f,z);});
         // The corner in front of the window, with a small speaker behind slots.
@@ -1111,6 +1118,7 @@ void door(Mesh& p,float s,float g,bool front) {
             return at(lerpf(.728f,.722f,v)-.010f*u,lerpf(lo,std::max(lo+.004f,hi*(1-smooth((z-.560f)/.13f))+lo*smooth((z-.560f)/.13f)),v),z);
         };
         sheet(p,12,6,night,in,[&](float u,float v){return sail(u,v);});
+        sheet(p,8,4,ink,-in,[&](float u,float v){return sail(u,v)-in*.0025f;});
     }
 }
 
@@ -1134,7 +1142,7 @@ void cell(CarBody::CityModel& m,float g) {
             for(int i=-2;i<=2;++i) addBox(c,on(0,i*.0085f,.0024f),{.0011f,.0003f,.1960f},flat,coal);
         }
         sheet(c,8,12,carpet,in,[&](float u,float v){return at(s*(.704f-.010f*v),lerpf(.225f,.640f,v),lerpf(.420f,.830f,u));});
-        sheet(c,8,10,coal,-Z,[&](float u,float v){const float y=lerpf(.270f,.975f,v);return at(s*lerpf(.690f,flank(y)-.014f-.034f*smooth((y-.82f)*7),u),y,.742f);});
+        sheet(c,8,10,coal,-Z,[&](float u,float v){const float y=lerpf(.270f,.975f,v);return at(s*lerpf(.690f-.030f*smooth((y-.56f)*8),flank(y)-.014f-.034f*smooth((y-.82f)*7),u),y,.742f);});
         sheet(c,8,10,coal,Z,[&](float u,float v){const float y=lerpf(.270f,.975f,v);return at(s*lerpf(.698f,flank(y)-.014f,u),y,-.352f);});
         // Lower half of the middle post, between the two doors.
         sheet(c,8,18,night,in,[&](float u,float v){
@@ -1150,6 +1158,23 @@ void cell(CarBody::CityModel& m,float g) {
             return at(s*p.x,p.y,p.z);
         };
         sheet(c,18,20,ceiling,in,post);
+        // The two halves meet; the lower one runs on behind the panel of the rear door; and the
+        // glass between the post and the frame of the front window has a dark inside.
+        sheet(c,12,3,night,in+Y,[&](float u,float v){
+            const float e=1-2*u;
+            return lerp(at(s*(.690f+.012f*sq(e)),.955f,-.376f+.040f*e),post(u,.025f),v);
+        });
+        const Vec3 near0[]={{.700f,.285f,-.410f},{.700f,.620f,-.410f},{.700f,.940f,-.410f},{.722f,.966f,-.400f},{.754f,.981f,-.389f}};
+        const Vec3 deep0[]={{.714f,.285f,-.475f},{.714f,.620f,-.475f},{.714f,.940f,-.475f},{.738f,.972f,-.475f},{.772f,.9895f,-.475f}};
+        sheet(c,2,20,night,in,[&](float u,float v){const Vec3 p=lerp(rail(near0,v),rail(deep0,v),u);return at(s*p.x,p.y,p.z);});
+        sheet(c,4,6,coal,in,[&](float u,float v){
+            const Vec3 f=lerp(Vec3(.763f,.966f,-.194f),Vec3(.638f,1.292f,-.304f),v),b=lerp(Vec3(.773f,.978f,-.392f),Vec3(.630f,1.304f,-.486f),v);
+            const Vec3 p=lerp(f,b,u);
+            return at(s*(p.x-.0045f),p.y,p.z);
+        });
+        // Sill under the rear door.
+        const Vec3 kick[]={{.7020f,.221f,0},{.7025f,.262f,0},{.7040f,.312f,0}};
+        sheet(c,12,4,night,in,[&](float u,float v){const Vec3 p=rail(kick,v);return at(s*p.x,p.y,lerpf(-1.120f,-.400f,u));});
         // Belt: guide on the post, webbing straight down beside the seat, tongue.
         {
             const Vec3 high=post(.5f,.46f),waist=at(s*.6870f,.955f,-.376f),foot=at(s*.6700f,.300f,-.352f);
@@ -1173,6 +1198,7 @@ void cell(CarBody::CityModel& m,float g) {
         };
         sheet(c,34,14,ceiling,in-Z,[&](float u,float v){return pillar(u,lerpf(.200f,1.f,v));});
         sheet(c,34,5,coal,in-Z,[&](float u,float v){return pillar(u,.206f*v);});
+        sheet(c,10,4,ink,Z-in,[&](float u,float v){return pillar(.30f*u,v)-(in-Z)*.0025f;});
         for(int i=0;i<7;++i) {
             tube(c,4,5,.0016f,coal,[&](float t){return pillar(.090f+.016f*i,lerpf(.32f,.68f,t))+(in-Z)*.0004f;});
         }
@@ -1186,14 +1212,27 @@ void cell(CarBody::CityModel& m,float g) {
         // Rear pillar, from the last side window to the rear screen.
         const Vec3 tail[]={{.448f,1.088f,-1.812f},{.480f,1.118f,-1.735f},{.480f,1.180f,-1.580f},{.478f,1.214f,-1.488f},{.462f,1.234f,-1.436f}};
         const Vec3 last[]={{.708f,1.040f,-1.345f},{.690f,1.066f,-1.372f},{.660f,1.100f,-1.384f},{.638f,1.124f,-1.388f},{.622f,1.142f,-1.400f}};
-        sheet(c,22,16,ceiling,in+Z,[&](float u,float v){
+        auto rearPost=[&](float u,float v){
             const Vec3 p=lerp(rail(last,v),rail(tail,v),u);
             const float w=.020f*std::sin(PI*u);
             return at(s*(p.x-w*.7f),p.y,p.z+w*.7f);
+        };
+        sheet(c,22,16,ceiling,in+Z,rearPost);
+        // It runs on behind the lining above and beside the shelf below.
+        sheet(c,22,2,ceiling,in+Z,[&](float u,float v){
+            Vec3 p=rearPost(u,.985f);
+            p.y=std::min(p.y+.045f*v,g+skin(p.x,p.z)-.006f);
+            return p+Vec3(s*.003f,0,-.004f-.008f*v);
         });
+        sheet(c,22,2,ceiling,in+Z,[&](float u,float v){return rearPost(u,.015f)+Vec3(s*(.003f+.004f*v),-.045f*v,-.003f);});
     }
     for(float s:{-1.f,1.f}) sheet(c,8,16,night,X*-s,[&](float u,float v){
         return at(s*lerpf(.6890f,.6720f,u),lerpf(.420f,.990f,v),lerpf(-1.070f,-1.105f-.150f*v,u));
+    });
+    // Scuttle: from the dark edge of the dash under the windscreen to the tub in front of it.
+    sheet(c,40,3,ink,Y,[&](float u,float v){
+        const float x=.722f*(2*u-1),a=std::fabs(x);
+        return at(x,lerpf(.9535f,.9715f-1.25f*std::max(0.f,a-.640f),v),lerpf(cowl(std::min(a,dashEnd))+.050f,.985f,v));
     });
     // Shelf behind the bench, up to the rear screen, with two speakers and a brake light.
     auto shelf=[&](float u,float v){
@@ -1234,10 +1273,13 @@ void cell(CarBody::CityModel& m,float g) {
         return at(x,skin(x,z)-.0070f,z);
     });
     // Header: up to the glass, two slim blinds, the lamps between them, the mirror.
-    sheet(c,40,3,ceiling,-Z,[&](float u,float v){
+    auto header=[&](float u,float v){
         const float x=.530f*(2*u-1);
         return at(x,lerpf(lining(x,.036f)-.001f,1.334f-.050f*sq(sq(x/.55f)),v),lerpf(.036f,.074f-.018f*sq(x/.5f),v));
-    });
+    };
+    // The part that lies on the glass is dark: it shows from outside.
+    sheet(c,40,1,ceiling,-Z,[&](float u,float v){return header(u,.30f*v);});
+    sheet(c,40,2,coal,-Z,[&](float u,float v){return header(u,lerpf(.30f,1.f,v));});
     for(float s:{-1.f,1.f}) {
         auto blind=[&](float x,float y,float z){return at(s*.330f+x,lining(s*.330f+x,-.014f+y)-.004f-z,-.014f+y);};
         key(c,.1680f,.0410f,.0120f,.0110f,.0055f,ceiling*.93f,blind,44);
@@ -1306,7 +1348,7 @@ void build(Design& d) {
             {night,Cover::Hide},{coal,Cover::Polymer},{ash,Cover::Polymer},{ink,Cover::Polymer},{mat,Cover::Polymer},
             {cloud,Cover::Hide},{airy,Cover::Perforated},{airy*.075f+night*.6f,Cover::Perforated},{seam,Cover::Cloth},{seam*1.7f,Cover::Cloth},
             {shellTone,Cover::Polymer},{linen,Cover::Cloth},{oak,Cover::Walnut},{carpet,Cover::Suede},{ceiling,Cover::Hide},
-            {ceiling*.93f,Cover::Hide},{piano,Cover::Lacquer},{steel,Cover::Brushed},{silver,Cover::Polymer},{aglow,Cover::Polymer}})
+            {ceiling*.93f,Cover::Hide},{piano,Cover::Lacquer},{steel,Cover::Brushed},{silver,Cover::Polymer},{aglow,Cover::Polymer},{lineLight,Cover::Polymer}})
         live.covers.push_back({p.first,int(p.second)});
     cell(m,g);
     dashboard(m.cabin,m.glow,g);
