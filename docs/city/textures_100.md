@@ -282,6 +282,15 @@ wall; a post, a door or a table top is one piece of wood with its grain along it
 or a step is one dressed stone. The test does the same and then prints, for each plain surface, the colours that
 still wear the most square metres: the next to get a tile of their own.
 
+### What it costs
+
+RTX 5070, 1600x900, `tools\green\measure.ps1 -Cost tile`: all kinds in their own tiles and in the first eight by
+turns within one run. On the card no difference: a street 3.36 ms, an avenue 2.53, the ballroom 2.81, within
+0.1 ms either way. What the kinds cost is draws. Of 3650 draws of the city in a street 1400 are there because a
+house is of ten materials and not of four; that was 1.4 ms of the processor. So a piece of the city keeps all its
+kinds in one pair of buffers (`Renderer::createSimplePieces`) and goes into the depth and the shadows as one
+mesh: 5560 draws in all passes for 8890, 2.35 ms for 3.66. The kinds take 690 MB of video memory.
+
 ### Traps
 
 - The shader divides a tile by its mean brightness, not by its mean colour. A brown tile under brown paint is twice
@@ -290,6 +299,6 @@ still wear the most square metres: the next to get a tile of their own.
 - On a wall of the game v grows upwards: a tile hangs upside down. Whatever has a top is painted with `v = 1 - v`.
 - A new kind goes at the end of `NySkin`, its tile at the same place in `kinds` in main.cpp, its name in
   `tests/ny_surfaces.cpp`, its stand-in in `nyBase`. That test fails when a kind covers less than 3000 m2.
-- Every kind in a chunk is a draw call: a block keeps to three kinds of wall.
+- Every kind in a chunk is a draw call in the picture (not in the shadows): a block keeps to three kinds of wall.
 - Packed tiles are kept as `packed*.cache` beside their pictures; the first start after a bake encodes them again
   and takes a minute or two on a busy machine.

@@ -77,6 +77,8 @@ public:
         SimpleMeshData dirt;                   // NyGrime.h
         GpuMesh mesh[(int)NySkin::Count], panes, lines, lenses, grime;
         std::vector<uint8_t> worn;             // which of them there are: a handful out of a hundred
+        GpuMesh whole;                         // all of `mesh` in one draw, for the depth and the shadows; it holds their buffers
+        uint32_t standing = 0;                 // its indices before the pavements and lawns, which cast nothing
         void bound();
     };
 

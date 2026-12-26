@@ -49,6 +49,22 @@ wind and the noise that the park has loaded.
 grass goes a little to straw. A leaf has the colour its tree turns (`seasonCrown`), or is already brown.
 Close by the leaves are small meshes, farther they are painted on the ground.
 
+## What it costs
+
+RTX 5070, 1600x900, standing on the lawn at one in the afternoon, 2026-12-26. Off and on by turns within one run,
+the quickest tenth of the frames, for other games run on the same card:
+
+| | card |
+|---|---|
+| everything else in the picture | 1.86 ms |
+| ground: soil, edges, leaves | +0.47 |
+| 608 thousand blades of grass | +0.81 |
+| hedges in sight | +0.01 |
+| all of it | +1.28 |
+
+The time from frame to frame did not change (6.73 ms, +0.01): there the processor is what the card waits for.
+85 MB on the card. Nothing stands in for what is switched off, so the true price is a little lower.
+
 ## To look and to measure
 
 ```

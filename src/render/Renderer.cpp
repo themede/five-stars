@@ -17,9 +17,10 @@
 namespace pm {
 
 void GpuMesh::release() {
-    if (vb) { vb->release(); vb = nullptr; }
-    if (ib) { ib->release(); ib = nullptr; }
-    indexCount = 0; vbBytes = ibBytes = 0;
+    if (vb && !piece) vb->release();
+    if (ib && !piece) ib->release();
+    vb = ib = nullptr; piece = false;
+    indexCount = first = 0; vbBytes = ibBytes = 0;
 }
 
 template <class T> static void releaseObj(T*& p) { if (p) { p->release(); p = nullptr; } }
@@ -521,7 +522,7 @@ void Renderer::drawMesh(const GpuMesh& mesh, const Program& p) {
     m_gpu.setTopology(gpu::Topology::Triangles);
     m_gpu.setVertexBuffer(mesh.vb, mesh.stride);
     m_gpu.setIndexBuffer(mesh.ib);
-    m_gpu.drawIndexed(mesh.indexCount);
+    m_gpu.drawIndexed(mesh.indexCount, mesh.first);
 }
 
 // ---------------------------------------------------------------------------
@@ -813,7 +814,7 @@ static void rayMatrix(const Mat4& m, float out[12]) {
 void Renderer::addStaticRay(const GpuMesh& mesh, const Mat4& world, const Vec3& tint) {
     // Where it is, from the matrix alone: meshes do not know their size.
     gpu::RayDraw d;
-    d.vb = mesh.vb; d.ib = mesh.ib; d.stride = mesh.stride; d.count = mesh.indexCount;
+    d.vb = mesh.vb; d.ib = mesh.ib; d.stride = mesh.stride; d.count = mesh.indexCount; d.first = mesh.first;
     rayMatrix(world, d.world);
     gpu::RayRecord& r = d.rec;
     r.format = (uint32_t)gpu::RayFormat::Simple;
@@ -1191,6 +1192,34 @@ GpuMesh Renderer::createSimpleMesh(const std::vector<SimpleVertex>& v, const std
     m.indexCount = (uint32_t)i.size();
     m.stride = sizeof(PackedVertex);
     return m;
+}
+
+GpuMesh Renderer::createSimplePieces(const std::vector<SimplePiece>& pieces) {
+    GpuMesh all;
+    std::vector<PackedVertex> v;
+    std::vector<uint32_t> idx;
+    size_t nv = 0, ni = 0;
+    for (const SimplePiece& p : pieces) if (!p.verts->empty() && !p.idx->empty()) { nv += p.verts->size(); ni += p.idx->size(); }
+    if (!ni) return all;
+    v.reserve(nv); idx.reserve(ni);
+    all.stride = sizeof(PackedVertex);
+    for (const SimplePiece& p : pieces) {
+        *p.to = GpuMesh();
+        if (p.verts->empty() || p.idx->empty()) continue;
+        const uint32_t base = (uint32_t)v.size(), first = (uint32_t)idx.size();
+        idx.insert(idx.end(), p.idx->begin(), p.idx->end());
+        m_orient.add(orientToNormals(p.verts->data(), p.verts->size(), idx.data() + first, p.idx->size()));
+        for (size_t i = first; i < idx.size(); ++i) idx[i] += base;
+        const std::vector<PackedVertex> own = packed(*p.verts);
+        v.insert(v.end(), own.begin(), own.end());
+        p.to->first = first; p.to->indexCount = (uint32_t)p.idx->size(); p.to->stride = all.stride; p.to->piece = true;
+    }
+    all.vb = m_gpu.createBuffer(v.size() * sizeof(PackedVertex), gpu::BufVertex, v.data());
+    all.ib = m_gpu.createBuffer(idx.size() * sizeof(uint32_t), gpu::BufIndex, idx.data());
+    if (!all.vb || !all.ib) { all.release(); for (const SimplePiece& p : pieces) *p.to = GpuMesh(); return all; }
+    all.indexCount = (uint32_t)idx.size();
+    for (const SimplePiece& p : pieces) if (p.to->piece) { p.to->vb = all.vb; p.to->ib = all.ib; }
+    return all;
 }
 
 void Renderer::updateDynamicMesh(GpuMesh& m, const std::vector<SimpleVertex>& v,

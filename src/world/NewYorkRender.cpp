@@ -229,6 +229,7 @@ void NewYorkRender::release() {
     m_near.clear();
     auto drop = [](Chunk& c) {
         for (GpuMesh& m : c.mesh) m.release();
+        c.whole.release();
         c.panes.release();
         c.grime.release();
         c.lines.release();
@@ -257,6 +258,11 @@ void bakeNyGround(const std::vector<NyRect>& cuts, SimpleMeshData& sheet) {
     squares({ ny::kShoreX, -2000.0f, kings::kEastX, 2000.0f }, [&](const NyRect& q) { for (const NyRect& r : nyWithout(q, land)) lay(r, -11.3f); });
 }
 
+// Ground: it takes shadows and casts none.
+static bool lies(NySkin s) {
+    return nyBase(s) == NySkin::Pavement || s == NySkin::Grass || s == NySkin::Sand || s == NySkin::WetSand || s == NySkin::RoadSlab;
+}
+
 bool NewYorkRender::uploadChunk(Renderer& gfx, Chunk& c) {
     bool ok = true;
     for (SimpleVertex& v : c.skin[(int)NySkin::Ironwork].verts) v.col = v.col * Vec3(1.28f, 1.0f, .64f);      // black under a blue sky is navy: the paint is a warm one
@@ -268,10 +274,17 @@ bool NewYorkRender::uploadChunk(Renderer& gfx, Chunk& c) {
         SimpleMeshData().verts.swap(from.verts);
         SimpleMeshData().idx.swap(from.idx);
     };
-    c.worn.clear();
+    std::vector<Renderer::SimplePiece> pieces;
+    for (int flat = 0; flat < 2; ++flat)
+        for (int i = 0; i < (int)NySkin::Count; ++i)
+            if (lies((NySkin)i) == (flat == 1)) pieces.push_back({ &c.skin[i].verts, &c.skin[i].idx, &c.mesh[i] });
+    c.whole = gfx.createSimplePieces(pieces);
+    c.worn.clear(); c.standing = 0;
     for (int i = 0; i < (int)NySkin::Count; ++i) {
-        send(c.mesh[i], c.skin[i]);
+        ok = ok && (c.skin[i].idx.empty() || c.mesh[i].vb);
         if (c.mesh[i].vb) c.worn.push_back((uint8_t)i);
+        if (!lies((NySkin)i)) c.standing += c.mesh[i].indexCount;
+        c.skin[i] = SimpleMeshData();
     }
     static_assert((int)NySkin::Count <= 256, "worn holds a kind in a byte");
     send(c.panes, c.glass);
@@ -479,15 +492,18 @@ void NewYorkRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float l
     // to ask every chunk for every kind, in every pass, is a hundred thousand questions a frame.
     static thread_local std::vector<Seen> of[(int)NySkin::Count];
     for (auto& list : of) list.clear();
-    for (const Seen& i : seen) for (uint8_t s : i.c->worn) of[s].push_back(i);
-    for (int s = 0; s < (int)NySkin::Count; ++s) {
-        const bool flat = nyBase((NySkin)s) == NySkin::Pavement || s == (int)NySkin::Grass || s == (int)NySkin::Sand || s == (int)NySkin::WetSand || s == (int)NySkin::RoadSlab;
-        if ((shadow && flat) || of[s].empty()) continue;
-        if (!depthOnly) {
-            gfx.setMaterial(nyMaterial((NySkin)s));
-            gfx.setSurface(m_tiles.skin[plainTiles ? (int)nyBase((NySkin)s) : s]);
+    if (depthOnly) {                                          // no material: a piece of the city is one mesh
+        for (const Seen& i : seen) {
+            GpuMesh m = i.c->whole;
+            if (shadow) m.indexCount = i.c->standing;
+            if (m.vb && m.indexCount) { gfx.drawStatic(m, *i.at, Vec3(1), true); ++draws; }
         }
-        for (const Seen& i : of[s]) gfx.drawStatic(i.c->mesh[s], *i.at, Vec3(1), depthOnly);
+    } else for (const Seen& i : seen) for (uint8_t s : i.c->worn) of[s].push_back(i);
+    for (int s = 0; s < (int)NySkin::Count; ++s) {
+        if (of[s].empty()) continue;
+        gfx.setMaterial(nyMaterial((NySkin)s));
+        gfx.setSurface(m_tiles.skin[plainTiles ? (int)nyBase((NySkin)s) : s]);
+        for (const Seen& i : of[s]) gfx.drawStatic(i.c->mesh[s], *i.at, Vec3(1), false);
         draws += (int)of[s].size();
     }
     if (!shadow) {

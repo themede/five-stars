@@ -179,7 +179,9 @@ struct GpuMesh {
     gpu::DeviceBuffer* vb = nullptr;
     gpu::DeviceBuffer* ib = nullptr;
     uint32_t indexCount = 0;
+    uint32_t first = 0;                     // where its indices begin: a piece of a mesh of many, see createSimplePieces
     uint32_t stride = 0;
+    bool piece = false;                     // the buffers are the whole's, who frees them
     // Bytes the buffers can hold. Only meshes made by updateDynamicMesh grow;
     // an immutable mesh is exactly its own size.
     uint32_t vbBytes = 0, ibBytes = 0;
@@ -370,6 +372,10 @@ public:
     // ---- geometry ----
     GpuMesh createSkinMesh(const std::vector<SkinVertex>& verts, const std::vector<uint32_t>& idx);
     GpuMesh createSimpleMesh(const std::vector<SimpleVertex>& verts, const std::vector<uint32_t>& idx);
+    // Several meshes in one pair of buffers: each can be drawn on its own, and in a pass that asks for no
+    // material all of them at once as the mesh returned. The empty ones stay empty.
+    struct SimplePiece { const std::vector<SimpleVertex>* verts; const std::vector<uint32_t>* idx; GpuMesh* to; };
+    GpuMesh createSimplePieces(const std::vector<SimplePiece>& pieces);
     // What the two above had to turn round so far (MeshOrient.h): triangles
     // whose generator wound them against their own normals.
     // A mesh the CPU rewrites - a dented car body, a physics viewer's beams.
