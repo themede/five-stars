@@ -478,7 +478,7 @@ void Cab::dashTop() {
     }
     skin(c,60,2,ink,[&](float u,float v){return pad_(2*u-1,1)-Y*(.30f*v)-Z*.004f*v;},true);
     // Foot of the pillar, between the dash and the front of the door.
-    for(float s:{-1.f,1.f}) skin(c,8,4,moulding,[&](float u,float v){return P(s*lerpf(.690f,.775f,v),lerpf(.874f,.890f,u),lerpf(.560f,.850f,u));},s<0);
+    for(float s:{-1.f,1.f}) skin(c,8,4,moulding,[&](float u,float v){const float z=lerpf(.560f,.850f,u);return P(s*lerpf(.690f,.775f-.022f*smooth((z-.720f)/.1f),v),lerpf(.874f,.890f,u),z);},s<0);
 }
 
 // ---- hood over the dials, knees, column --------------------------------------------------
@@ -1540,5 +1540,18 @@ template<> struct OwnCabin<CarKind::HotHatch> {
             hothatchCab::skin(m,4,6,hothatchCab::ink,[&](float u,float v){const float y=lerpf(.250f,.530f,v);return wall(lerpf(.760f,.875f-.120f*std::max(0.f,y-.420f),u),y);},s<0);
         }
         cover(m,start,Cover::Polymer);
+        // The driver looks at the bonnet a little from below, and it has no underside: the wipers
+        // and louvres hung in the air. A dark wall under its rear edge, just outside the glass.
+        static const float edge[][3]={{0,.968f,.947f},{.20f,.970f,.947f},{.30f,.967f,.947f},{.35f,.959f,.947f},{.40f,.951f,.947f},{.45f,.939f,.945f},
+            {.50f,.923f,.942f},{.55f,.907f,.938f},{.60f,.887f,.935f},{.65f,.862f,.934f},{.70f,.866f,.931f},{.74f,.872f,.901f}};
+        const int last=int(sizeof edge/sizeof edge[0])-1;
+        Mesh& shell=d.m.shell;
+        const size_t under=shell.verts.size();
+        for(float s:{-1.f,1.f}) hothatchCab::skin(shell,last,2,hothatchCab::ink,[&](float u,float v){
+            const float* e=edge[int(u*last+.5f)];
+            const float drop=.105f*v;
+            return Vec3(s*e[0],d.g+e[2]-.002f-drop,e[1]+1.25f*drop);
+        },s<0);
+        cover(shell,under,Cover::Polymer);
     }
 };
