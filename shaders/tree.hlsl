@@ -388,9 +388,14 @@ float3 shadeLeaf(Leaf l, float3 wpos, float2 pixel)
     Surface s = makeSurface(l.Nf, wpos, 0.0, l.rough, 0.0, ao * ao);
     s.reflectance = 0.36;
     c += evalIBL(s, wpos) * saturate(l.sky * 0.8) * 0.75;
-    c += directLight(s, L, gLightColor.rgb, sh * 0.8);
+    // A blade is never so flat that it mirrors the sun: its sheen is spread out, and at most
+    // about twice as bright as its colour.
+    float3 gloss = directLight(s, L, gLightColor.rgb, sh * 0.8);
+    float  most = 0.07 * max(gLightColor.r, max(gLightColor.g, gLightColor.b)) + 1e-4;
+    c += gloss / (1.0 + max(gloss.r, max(gloss.g, gloss.b)) / most);
 
     Surface lamp = s;
+    lamp.roughness = max(s.roughness, 0.68);
     lamp.baseColor = l.albedo;
     lamp.N = normalize(l.N + l.Nf * 0.6);
     c += evalPunctualLights(lamp, wpos);

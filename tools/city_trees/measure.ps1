@@ -22,6 +22,7 @@ foreach ($v in $Views -split ',') {
   $env:PM_GFX_PROFILE = $null; $env:PM_FULL_LOAD = $null
   if (-not $p.WaitForExit(240000)) { $p.Kill(); "${v}: stopped after 240 s"; continue }
   if (-not (Test-Path "$cwd\bench.txt")) { "${v}: no report, exit $($p.ExitCode)"; continue }
-  "${v} ${Extra}:"
+  $used, $room = foreach ($k in 'driver_usage_peak_mib', 'driver_budget_mib') { [double]((Select-String -Path "$cwd\bench.txt" -Pattern "^$k ([\d.]+)").Matches[0].Groups[1].Value) }
+  "${v} ${Extra}: $(if ($room -lt $used) { "NOT VALID, $room MB of room for $used" })"
   Select-String -Path "$cwd\bench.txt" -Pattern '^(tree|pictures_mib|driver_usage|driver_budget|median_ms)' | ForEach-Object { '   ' + $_.Line }
 }

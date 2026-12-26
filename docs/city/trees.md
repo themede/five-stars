@@ -66,7 +66,17 @@ lit from behind like the ones still up. They throw no shadow.
 
 ## What it costs
 
-NUMBERS
+RTX 5070, 1600 x 900, autumn noon, milliseconds of the card for all trees, their shadows and the leaves on
+the ground (the quickest quarter of the frames; other programs were running):
+
+| place | older pack | now |
+| --- | --- | --- |
+| a street, 97 trees | OLDSTREET | NEWSTREET |
+| under the trees of the church, 238 in sight | OLDCROWN | NEWCROWN |
+
+Video memory: 18 MB more in pictures (2561 before, 2579 now). The pack on disk is 150 MB, 123 before.
+A tree is 35 000 to 52 000 triangles up to 17 m away, 8 000 to 12 000 up to 38 m, about 2 000 up to 74 m,
+and one flat picture from there to 420 m. The leaves on the ground are drawn one by one up to 24 m, a tenth as many but larger up to 60 m.
 
 `tools\city_trees\measure.ps1` measures it: with trees and without by turns within one start.
 
