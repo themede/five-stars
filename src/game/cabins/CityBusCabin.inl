@@ -330,7 +330,7 @@ void Cab::reline() {
             // Door jambs and the outer edges of the pillars belong to the outside.
             const float outer=p.x<0?-n.x:n.x;
             if(!floor && !screen && std::fabs(p.x)>1.045f && (outer>.25f || std::fabs(n.z)>.4f || std::fabs(n.y)>.7f))continue;
-            if(!floor && !screen && std::fabs(p.x)>.90f && outer>.25f)continue;
+            if(!screen && std::fabs(p.x)>.90f && outer>.25f)continue;
             const bool front=p.y<1.53f && p.z>2.90f;
             const bool pole=within && !screen && std::fabs(p.x)<.80f && p.z>-2.95f;
             give(i,floor?mat:front?low:pole?silver*.8f:cream,floor || front?-float(Cover::Polymer):0.f);
@@ -362,8 +362,8 @@ void Cab::ground() {
     slab(c,at(.680f,.797f,2.690f),Quat::rotX(HALF_PI),.325f,.215f,.030f,.010f,low,.003f);
     for(float x=.385f;x<.99f;x+=.034f)addBox(c,at(x,.7985f,2.690f),{.0042f,.0018f,.190f},flat,mat);
     skin(c,6,14,low,[&](float u,float v){
-        const float a=smooth(v*1.4f);
-        return at(lerpf(.300f,1.015f,u),lerpf(.788f,1.405f,v),lerpf(2.905f,3.030f,a)+.045f*v*v);
+        const float z=lerpf(2.905f,3.030f,smooth(v*1.4f))+.045f*v*v;
+        return at(lerpf(.300f,1.024f-.1425f*(z-2.5f),u),lerpf(.788f,1.405f,v),z);
     },[](float,float){return Y*.4f-Z;});
     // The wall goes on past the panel to the front.
     skin(c,6,4,cream,[&](float u,float v){const float z=lerpf(2.870f,3.095f,u);return at(1.021f-.1425f*(z-2.5f),lerpf(.790f,1.480f,v),z);},[](float,float){return -X;});
