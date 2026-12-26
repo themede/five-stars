@@ -178,7 +178,7 @@ void Builder::floor(float x0, float x1, float z0, float z1, Boards k, const Vec3
     default: {
         const float each = k == Boards::Checks ? .42f : .24f; const int nx = std::max(1, (int)std::lround(w / each)), nz = std::max(1, (int)std::lround(d / each));
         for (int j = 0; j < nz; ++j) for (int i = 0; i < nx; ++i)
-            p.floor(K::Stone, x0 + w * (float)i / (float)nx, x0 + w * (float)(i + 1) / (float)nx, z0 + d * (float)j / (float)nz, z0 + d * (float)(j + 1) / (float)nz, 0, k == Boards::Tiles ? ((i % 4 == 0 && j % 4 == 0) ? b : a * g.in(.92f, 1.04f)) : (i + j) % 2 ? a : b);
+            p.floor(K::Lino, x0 + w * (float)i / (float)nx, x0 + w * (float)(i + 1) / (float)nx, z0 + d * (float)j / (float)nz, z0 + d * (float)(j + 1) / (float)nz, 0, k == Boards::Tiles ? ((i % 4 == 0 && j % 4 == 0) ? b : a * g.in(.92f, 1.04f)) : (i + j) % 2 ? a : b);
     } }
 }
 

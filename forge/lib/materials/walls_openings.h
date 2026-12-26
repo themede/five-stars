@@ -73,21 +73,16 @@ struct Sashes {
         Vec3 c = casing ? Vec3(.248f,.246f,.236f) : (a.upper ? Vec3(.775f,.745f,.675f) : Vec3(.755f,.722f,.650f));
         if (pane > 0) c = c*.97f;
         c = c*(1 + .045f*brush + .05f*cloud + .035f*fine + .03f*(rnd(seed+a.part,3)-.5f));
-        const float dust = saturate(.5f + .9f*cloud), deep = saturate(-around.relief/.0026f), low = saturate(-around.edge/.0008f);
-        c = mulv(c, lerp(Vec3(1,1,1), Vec3(.63f,.585f,.52f), saturate(.60f*deep*dust + .35f*low + .28f*around.run*saturate(.5f+fbm2(u,v,140,12,2,seed+32)))));
+        const float low = saturate(-around.edge/.0008f);
+        c = c*(1 - kit::kShade*saturate(.6f*saturate(-around.relief/.0026f) + .4f*low));
         c = c*(1 - .55f*b.m[1]);
         c = lerp(c, casing ? Vec3(.37f,.32f,.275f) : Vec3(.56f,.485f,.405f)*(1+.25f*brush), .85f*b.m[2]);
         c = c*(1 + .10f*saturate(around.edge/.0006f));
-        // the pane: a dark room with the sky in it, dust in the corners, dried rain
-        const float corner = sst(.055f,.008f,pane), film = saturate(.5f + .8f*fbm2(u,v, 9,12,4,seed+33));
-        const float drop = spots(u + .001f*fine, v, 150,170,seed+34, .06f, .10f,.36f), ring = drop > 0 ? sst(0.f,.12f,drop)*sst(.55f,.15f,drop) : 0;
-        const float drip = sst(.12f,.5f, fbm2(u,v, 120,3,2,seed+35))*sst(.0f,.5f, fbm2(u,v,8,5,2,seed+36));
+        // the pane: a dark room with the sky in it
         Vec3 g = lerp(Vec3(.165f,.220f,.252f), Vec3(.395f,.505f,.585f), sst(-.1f,1.1f,v + .05f*fbm2(u,v,4,3,2,seed+37)));
-        const float dirt = saturate(.55f*corner*film + .10f*drip + .22f*ring + .06f*film);
-        g = lerp(g, Vec3(.46f,.515f,.535f), .55f*dirt);
         g = g*(.50f + .50f*sst(.0095f,.045f,pane))*(1 + .010f*noise2(u,v,470,470,seed+38));   // the grain breaks up the steps of 8 bits
         p.c = lerp(c, g, clear);
-        p.r = lerpf(.60f + .05f*fine + .08f*low + .16f*b.m[2] + .04f*brush, .098f + .045f*dirt, clear);
+        p.r = lerpf(.60f + .05f*fine + .08f*low + .16f*b.m[2] + .04f*brush, .098f, clear);
     }
 };
 
@@ -117,20 +112,17 @@ struct Shopfront {
         Vec3 c = Vec3(.392f,.378f,.352f)*(1 + .10f*brushed + .07f*cloud);
         const float scuff = sst(.30f,.55f, fbm2(u,v, 60,90,3,seed+6))*sst(.8f,.1f,y); 
         c = lerp(c, Vec3(.50f,.485f,.455f), .5f*scuff);
-        c = mulv(c, lerp(Vec3(1,1,1), Vec3(.42f,.40f,.37f), saturate(.8f*low + .25f*sst(.25f,.0f,y))));
+        c = mulv(c, lerp(Vec3(1,1,1), Vec3(.42f,.40f,.37f), saturate(.4f*low)));
         const Vec3 rubber = Vec3(.105f,.103f,.100f)*(1 + .3f*fine);
         c = lerp(rubber, c, metal);
-        // street dust along the bottom, a hand here and there, the arcs of the squeegee
-        const float splash = sst(.42f,.02f, y - .10f*fbm2(u,v, 9,3,3,seed+7))*saturate(.55f + .8f*fbm2(u,v, 90,120,3,seed+8));
-        const float edge = sst(.030f,.0f,e-.0485f)*saturate(.5f+cloud);
+        // the arcs of the squeegee
         const float px = u + .05f*noise2(u,v,3,3,seed+9), arc = std::sqrt(sq(px-.5f)*1.2f + sq(fr(v*3)-1.2f)*.35f);
         const float wipe = sst(.15f,.6f, noise2(fr(arc*1.0f), .5f, 90, 1, seed+10))*sst(-.1f,.4f,noise2(u,v,4,7,seed+11));
-        const float hand = sst(.22f,.50f, fbm2(u,v, 16,30,3,seed+12))*sst(.35f,.05f,std::fabs(y-1.15f));
-        const float dirt = saturate(.60f*splash + .55f*edge + .10f*wipe + .20f*hand);
+        const float film = .10f*wipe;
         Vec3 g = lerp(Vec3(.122f,.172f,.205f), Vec3(.285f,.398f,.490f), sst(-.1f,1.1f,v));
-        g = lerp(g, Vec3(.40f,.455f,.475f), .42f*dirt)*(.72f + .28f*sst(.0485f,.075f,e))*(1 + .010f*noise2(u,v,470,470,seed+13));
+        g = lerp(g, Vec3(.40f,.455f,.475f), .42f*film)*(.72f + .28f*sst(.0485f,.075f,e))*(1 + .010f*noise2(u,v,470,470,seed+13));
         p.c = lerp(c, g, glass); p.m = metal;
-        p.r = lerpf(lerpf(.86f, .585f + .05f*brushed + .12f*low + .06f*scuff, metal), .072f + .070f*dirt, glass);
+        p.r = lerpf(lerpf(.86f, .585f + .05f*brushed + .12f*low + .06f*scuff, metal), .072f + .070f*film, glass);
     }
 };
 

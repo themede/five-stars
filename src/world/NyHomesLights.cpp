@@ -31,7 +31,7 @@ void pot(Pen& p, float x, float y, float z, float r, float h, const Coat& c) {
     p.turnedOn(K::Stone, x, y + .55f * h, z, { { .845f * r, 0 }, { .885f * r, .10f * h } }, c.b, 11);
 }
 // Something woven, lying flat: rings of colour from the edge in.
-void woven(Pen& p, float x0, float x1, float z0, float z1, float y, const Vec3& col) { p.floor(K::Plaster, x0, x1, z0, z1, y, col); }
+void woven(Pen& p, float x0, float x1, float z0, float z1, float y, const Vec3& col) { p.floor(K::Carpet, x0, x1, z0, z1, y, col); }
 void fringe(Pen& p, float x, float z0, float z1, float s, const Vec3& col) {
     const int n = (int)((z1 - z0) / .06f);
     for (int i = 0; i < n; ++i) { const float z = z0 + (z1 - z0) * ((float)i + .5f) / (float)n; p.floor(K::Plaster, std::min(x, x + s * .05f), std::max(x, x + s * .05f), z - .012f, z + .012f, .010f, col); }

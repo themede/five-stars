@@ -338,6 +338,9 @@ public:
     // deck) and is pulled a few steps of depth nearer, so distance cannot make
     // the two fight.
     void setDecal(bool on);
+    // Dirt lying over what is already drawn (world/NyGrime.h): multiplies the picture, writes
+    // no depth. `amount` 0 leaves everything clean, 1 is as it was laid.
+    void drawGrime(const std::vector<const GpuMesh*>& sheets, float amount);
 
     // Where the .hlsl files were found, for a pass that compiles its own.
     const std::wstring& shaderDir() const { return m_shaderDir; }
@@ -385,8 +388,6 @@ public:
     // that has no scan of its own still uses.
     void setSurface(const SurfaceTexture* s) { m_surface = s; }
     const SurfaceTexture* surface() const { return m_surface; }
-    // Indoors: a worn surface without the soot runs and splash the street leaves on it.
-    void setClean(bool on) { m_clean = on; }
     // The per-slice scans for the skinned character. One draw call, one
     // array index per vertex - the same shape the detail maps already had.
     void setSurfaceArray(const SurfaceArray* a) { m_surfaceArray = a; }
@@ -522,7 +523,6 @@ private:
     struct GlassPane { const GpuMesh* mesh; Mat4 world; };
     std::vector<GlassPane> m_glass;
     const SurfaceTexture* m_surface = nullptr;
-    bool m_clean = false;
     const SurfaceArray*   m_surfaceArray = nullptr;
     Mat4       m_prevViewProj = Mat4::identity();
     PunctualLight m_lights[kMaxLights];
@@ -549,7 +549,7 @@ private:
     gpu::Texture* m_streetWater = nullptr;               // world/StreetWater owns it
     std::vector<uint8_t> m_frameBytes, m_weatherBytes;   // b0 and b3, for the compute passes
 
-    Program m_progSkin, m_progGround, m_progShadowSkin, m_progShadowStatic, m_progLine, m_progSky, m_progLampHaze;
+    Program m_progSkin, m_progGround, m_progGrime, m_progShadowSkin, m_progShadowStatic, m_progLine, m_progSky, m_progLampHaze;
     Program m_progWater;
     Program m_progPrepassSkin, m_progPrepassStatic;
     Program m_progParticle;

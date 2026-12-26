@@ -468,11 +468,11 @@ void museumGarden(Inner& s) {
     const float a0 = kCourtA1 + .6f, a1 = kStairA0, a2 = kBackA, hw = kPassW, g = kGlassFloor;
     const Vec3 plain(.58f, .56f, .52f), slate(.20f, .22f, .23f);
     // The way down: plain modern walls, one line of light, posters of past shows.
-    s.tiles(S, a0 - .6f, a1, -hw, hw, kFloor + .014f, 1.2f, plain, plain * .9f);
+    s.tiles(NySkin::Terrazzo, a0 - .6f, a1, -hw, hw, kFloor + .014f, 1.2f, plain, plain * .9f);
     const int n = 22;
     const float rise = (kFloor - g) / (float)n, tread = .36f, foot = a1 + tread * (float)n;
     s.flight(s.at(foot, 0, g), kWest, hw - .05f, n, rise, tread, plain, S, 0);
-    s.tiles(S, foot, a2, -hw, hw, g + .014f, 1.2f, slate, slate * 1.15f);
+    s.tiles(NySkin::Terrazzo, foot, a2, -hw, hw, g + .014f, 1.2f, slate, slate * 1.15f);
     s.solid(a1, a2, -hw, hw, 0, g);
     for (float q : { -1.0f, 1.0f }) {
         const Wall w = s.alongA(q * hw, q > 0 ? kSouth : kNorth);
@@ -490,7 +490,7 @@ void museumGarden(Inner& s) {
 
     // The hall itself: a winter garden with a pool, a cafe among palms.
     const float h1 = kGlassA, w = kGlassW - .35f;
-    s.tiles(S, a2, h1, -w, w, g + .014f, 2.5f, slate * 1.5f, slate * 1.35f);
+    s.tiles(NySkin::Terrazzo, a2, h1, -w, w, g + .014f, 2.5f, slate * 1.5f, slate * 1.35f);
     const Vec3 c = s.at(173.0f, 6.0f, g);
     auto basin = [&](const Vec3& at, float ha, float hd, float h, const Vec3& in, bool water) {
         const std::vector<Vec3> r = rect(at - Vec3(ha, 0, hd), at + Vec3(ha, 0, hd));

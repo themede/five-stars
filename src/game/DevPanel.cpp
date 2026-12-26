@@ -326,6 +326,7 @@ void DevPanel::pageRender(DevUI& ui, DevBindings& b) {
     bool pointShadows = g.pointShadows();
     if (ui.checkbox(L"Тени от ламп", &pointShadows)) g.setPointShadows(pointShadows);
     ui.keyHint(L"F11");
+    if (b.dirt) ui.slider(L"Грязь в городе", b.dirt, 0.0f, 2.0f, L"%.2f×", 0.05f);
     ui.checkbox(L"Глубина резкости", &post.dof);
     ui.checkbox(L"Смаз движения", &post.motionBlur);
     if (post.motionBlur)

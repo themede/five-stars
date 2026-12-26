@@ -23,7 +23,7 @@ struct Bench {
 
     void vestibule() {
         const float a0 = kInWest, a1 = 71.9f, w = 8.7f, top = 10.6f;
-        s.tiles(S, a0 - .4f, a1 + .6f, -w, w, y + .013f, 1.45f, kGranDim, kGreenStone * 1.6f);
+        s.tiles(NySkin::Terrazzo, a0 - .4f, a1 + .6f, -w, w, y + .013f, 1.45f, kGranDim, kGreenStone * 1.6f);
         std::vector<Open> doors, above;
         for (int i = -1; i <= 1; ++i) doors.push_back({ wOf(i), y, kDoorTop, kDoorHalf, -1 });
         const Wall west = s.alongW(a0, kEast);
@@ -58,7 +58,7 @@ struct Bench {
     void rotunda() {
         const float r = kRound, a0 = kMidA - r, a1 = kMidA + r, in = 8.6f, ring = 9.2f, g = kGallery, sky = 20.0f;
         const Vec3 c = s.at(kMidA, 0, y);
-        s.tiles(S, a0, a1, -r, r, y + .013f, 1.15f, kPale, kPale * .85f);
+        s.tiles(NySkin::Terrazzo, a0, a1, -r, r, y + .013f, 1.15f, kPale, kPale * .85f);
         // The floor: a star of sixteen points in green and red, a scale of brass on it.
         Mesh& f = s.midAt(c, S);
         annulus(f, c + kUpY * .025f, 7.0f, 7.7f, kGreenStone * 1.5f, kGreenStone * 1.5f, 40); annulus(f, c + kUpY * .025f, 6.6f, 6.85f, kRedStone, kRedStone, 40);

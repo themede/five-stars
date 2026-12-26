@@ -78,13 +78,18 @@ what is missing. `Settings, Accessibility, Language` chooses; before it, Windows
 | Pause, settings, journal, save, load, questions | `PauseMenu.cpp`, `PauseMenuDraw.cpp` | new |
 | Chapter cards, the hands game, job summary, job table | Story, Tales, JobBoard | old look: stage 4 |
 | Big map | `CityMap*` | its own session |
-| Start menu, saves at start | start screen | stage 2 |
+| Start menu, new game, loading | `StartMenu.cpp` | new |
+| Settings and saves at the start | the pause menu's own pages (`PauseMenu::pagesOnly`) | new |
 | Phone | `Phone*` | stage 3 |
 | Shops, bank, trade | `ShopMenu*`, `TradeDesk*` | stage 3 |
 | Homes, wardrobe, job board, towers, games | | stage 4 |
 
 Still open: stories, jobs and tales are written in English only, so a Russian player reads their
 text in English inside Russian screens; the wardrobe has no English.
+
+Behind the start menu and the loading hangs a photograph of the district, taken in the game:
+`assets/ui/start_*.jpg`, made again by `tools/ui/backdrops.sh`. `DevUI::picture()` shows it, and
+`dropPictures()` lets it go once the city stands. Without the file there is a plain dusk.
 
 ## Looking at a screen
 
@@ -94,7 +99,8 @@ Without the game or the card, over a photographed street:
     build_test/ui_look/ui_look.exe drive street.png 1920 1080 build_shot/look ru
 
 Scenes: `parts foot armed drive down`, and the menu: `root display game hud sound controls comfort
-journal0..3 save load quit key`.
+journal0..3 save load quit key`; before the game: `start first new host visit startload startset loading`
+(give `assets/ui/start_newyork.jpg` as the street).
 
 In the game (every pixel kept, `build_shot/ui_<name>/`):
 
@@ -103,11 +109,13 @@ In the game (every pixel kept, `build_shot/ui_<name>/`):
     bash tools/ui/shot.sh pause  -newyork -at 0,0,0 -afoot -pause 5 -shot 6
     ... -pause 5 -page 3 -press E@6;E@7 -shotfrom 5.5 -sequence 60 -shot 12      # through the settings
 
+    CITY_ASSETS=$PWD/assets bash tools/ui/shot.sh start -menu 2 [-page 1..4]     # new game, saves, settings, loading
+
 `-lang en|ru` sets the language, `SETTINGS="..."` in the environment writes a settings.txt first.
 
 Cost: `-gpulog -bench 400` writes `gpu_timings.txt`; the `overlay` line is the interface.
 
-Tests: `hud`, `pause_menu`, `settings`, `journal`, `minimap`, `devui_panel`, the story, tale, job and
+Tests: `hud`, `pause_menu`, `start_menu`, `settings`, `journal`, `minimap`, `devui_panel`, the story, tale, job and
 chatter screens. `tests/ui_words.h` answers what a screen says and whether anything lies over anything.
 
 After a change of `DevUI.h` build the game and run `tools/city/lib.sh` before any test: they link

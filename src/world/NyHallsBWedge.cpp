@@ -108,7 +108,7 @@ struct Floor {
 void lobby(Inner& s) {
     Floor f(s, 0, .75f);
     const float a0 = 70.0f, a1 = kLobbyA1, w0 = kSouthW + .5f, top = kLobbyTop, h = .04f;
-    f.sheet(NySkin::Stone, a0, a1, w0, h, 1.25f, 1.25f, kFloorTile, kFloorDark, true);
+    f.sheet(NySkin::Terrazzo, a0, a1, w0, h, 1.25f, 1.25f, kFloorTile, kFloorDark, true);
     f.sheet(NySkin::Plaster, a0, a1, w0, top, 7.4f, 7.0f, kCream * .9f, kCream * .9f, false);
     f.beams(a0, a1, w0, top, 3.7f, .42f, .2f, kCream * .75f, NySkin::Plaster);
     const Wall south = s.alongA(w0, kNorth), east = s.alongW(a1, kWest), lane = f.laneWall();

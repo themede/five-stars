@@ -7,6 +7,8 @@ skinned.hlsl  VSMain            vs
 skinned.hlsl  PSMain            ps
 ground.hlsl   VSMain            vs
 ground.hlsl   PSMain            ps
+grime.hlsl    VSMain            vs
+grime.hlsl    PSMain            ps
 shadow.hlsl   VSSkin            vs
 shadow.hlsl   VSStatic          vs
 shadow.hlsl   PSMain            ps
@@ -48,6 +50,7 @@ devui.hlsl    VSMain            vs
 devui.hlsl    PSMain            ps
 devui.hlsl    VSBlur            vs
 devui.hlsl    PSBlur            ps
+devui.hlsl    PSPicture         ps
 # modules with programs of their own (Renderer::registerProgram)
 props.hlsl    VSMain            vs
 props.hlsl    PSMain            ps

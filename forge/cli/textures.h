@@ -3,7 +3,7 @@
 //
 //   forge textures                     every material on one sheet
 //   forge textures brick,oak           those, each with its own folder of pictures
-//   forge textures walls               a family: walls, ground, organic
+//   forge textures walls               a family: walls, ground, organic, floors
 //
 // Pictures of <name> go to build\forge\look\textures\<name>\, the sheet of a
 // run over several materials to build\forge\look\textures\sheet.png.

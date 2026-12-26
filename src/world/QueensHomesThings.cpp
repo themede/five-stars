@@ -19,7 +19,7 @@ void rose(Kit& k, float x, float z, float high, const Vec3& bloom, uint32_t& rng
 }
 void bed(Kit& k, float x0, float x1, float z0, float z1, const Vec3& soil, const Vec3& edge) {
     if (x0 > x1) std::swap(x0, x1);
-    k.flat(k[S::Plaster], x0, z0, x1, z1, .06f, soil);
+    k.flat(k[S::Soil], x0, z0, x1, z1, .06f, soil);
     for (float z : { z0, z1 }) k.box(k[S::Stone], .5f * (x0 + x1), .055f, z, .5f * (x1 - x0) + .05f, .055f, .05f, edge, Front | Back | Top);
     for (float x : { x0, x1 }) k.box(k[S::Stone], x, .055f, .5f * (z0 + z1), .05f, .050f, .5f * (z1 - z0), edge, Right | Left | Top);
 }
@@ -41,7 +41,7 @@ void figWrapped(Kit& k, float x, float z, float high, const Vec3& wrap) {
 }
 void canes(Kit& k, float x0, float x1, float z0, float z1, int rows, uint32_t& rng) {
     if (x0 > x1) std::swap(x0, x1);
-    k.flat(k[S::Plaster], x0, z0, x1, z1, .035f, kEarth);
+    k.flat(k[S::Soil], x0, z0, x1, z1, .035f, kEarth);
     const int n = std::max(2, (int)((x1 - x0) / .95f));
     for (int r = 0; r < rows; ++r) {
         const float z = lerpf(z0, z1, ((float)r + .5f) / (float)rows);

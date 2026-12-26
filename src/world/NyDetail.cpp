@@ -171,13 +171,13 @@ static void face(SimpleMeshData& m, const Vec3& p, const Vec3& x, const Vec3& y,
     quad(m, p - x - y, p + x - y, p + x + y, p - x + y, col);
 }
 
-void box(SimpleMeshData& m, const Vec3& c, const Vec3& h, const Vec3& col, const Vec3* roof) {
+void box(SimpleMeshData& m, const Vec3& c, const Vec3& h, const Vec3& col, const Vec3* roof, SimpleMeshData* lid) {
     const Vec3 x(h.x, 0, 0), y(0, h.y, 0), z(0, 0, h.z);
     face(m, c + z, x, y, col);
     face(m, c - z, -x, y, col);
     face(m, c + x, -z, y, col);
     face(m, c - x, z, y, col);
-    face(m, c + y, x, -z, roof ? *roof : col);
+    face(lid ? *lid : m, c + y, x, -z, roof ? *roof : col);
     if (c.y - h.y > 0.05f) face(m, c - y, x, z, col);
 }
 
