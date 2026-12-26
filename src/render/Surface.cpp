@@ -399,6 +399,10 @@ bool SurfaceTexture::load(gpu::Device* dev, gpu::Device* /*ctx*/,
 
     PackedSurface p;
     if (maps.packed && packSurface(maps, p, error)) {
+        if (maps.soft && !p.relief && p.width >= 2048) {
+            for (bc::Encoded& m : p.map) if (m.mips.size() > 1) m.mips.erase(m.mips.begin());
+            p.width /= 2; p.height /= 2;
+        }
         m_width = p.width;
         m_height = p.height;
         m_albedoMean = p.albedoMean;

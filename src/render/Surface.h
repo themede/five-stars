@@ -58,6 +58,9 @@ struct SurfaceMaps {
     // Keep it block compressed on the card: a quarter of the memory, a half where
     // the normal map carries a relief, which stays as it is.
     bool  packed = false;
+    // Leave the finest level on the disk: paint, polished stone and bare concrete have
+    // nothing in it, and it is three quarters of the memory. Packed maps only.
+    bool  soft = false;
     // tile_Height.png of a baked tile, and what it means: see tiles::Tile.
     std::string height;
     float deep = 0;

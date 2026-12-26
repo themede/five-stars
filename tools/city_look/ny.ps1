@@ -24,7 +24,6 @@ $places = [ordered]@{
   class       = '607.6,1.8,252.6,615,1.5,261'
   ward        = '582.6,1.8,201.4,592,1.2,210'
   post        = '395.6,1.8,299.0,404,2.2,307'
-  hotel       = '17.4,1.8,293.2,24,1.8,306'
   ballroom    = '9,1.8,258.6,30,3.2,276'
 }
 $pick = @($places.Keys | Where-Object { -not $Only -or ($Only -split ',') -contains $_ })

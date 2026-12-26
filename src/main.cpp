@@ -3044,7 +3044,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         auto warn = [&](const std::string& e) {
             if (!e.empty()) MessageBoxA(win.hwnd(), e.c_str(), "Surface", MB_ICONWARNING);
         };
-        auto loadTile = [&](SurfaceTexture& tex, tiles::Tile spec, bool modulate, bool panel = false, bool pale = false) {
+        auto loadTile = [&](SurfaceTexture& tex, tiles::Tile spec, bool modulate, bool panel = false, bool pale = false, bool soft = false) {
             if (!useTiles) return false;
             const std::string dir = tileLibrary + spec.name;
             if (!isDir(dir)) return false;
@@ -3055,6 +3055,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 m.fitBox = panel;
                 m.weathering = !panel;
                 m.pale = pale;
+                m.soft = soft;
                 m.packed = !hasFlag(L"-rawtiles");
                 m.deep = spec.deep; m.across = spec.across; m.rows = spec.rows;
                 if (tex.load(gfx.device(), gfx.context(), m, serr)) return true;
@@ -3128,11 +3129,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 switch (s) {
                 case NySkin::Varnished: case NySkin::Softwood: case NySkin::Herringbone: case NySkin::FloorStrip: case NySkin::PlySheet:
                 case NySkin::Burlap: case NySkin::Wicker: case NySkin::GoldLeaf: case NySkin::BrightCopper: case NySkin::Rust: case NySkin::QuarryTile:
-                case NySkin::GreenMarble: case NySkin::SienaMarble: case NySkin::RoseMarble: case NySkin::Woods: return true;
+                case NySkin::GreenMarble: case NySkin::SienaMarble: case NySkin::RoseMarble: case NySkin::Woods: case NySkin::Bronze:
+                case NySkin::WallPaint: return true;           // a white wall in a room is a warm white
                 default: return false;
                 }
             };
-            for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); ++i) loadTile(wallSurface[i], kinds[i], true, false, paintedTrue((NySkin)((size_t)NySkin::BrickBurnt + i)));
+            // What has no fine detail to lose.
+            auto smooth = [](NySkin s) {
+                switch (s) {
+                case NySkin::WallPaint: case NySkin::Screed: case NySkin::RoadSlab: case NySkin::WetSand: case NySkin::SilverRoof: case NySkin::Marble:
+                case NySkin::BlackMarble: case NySkin::GreenMarble: case NySkin::SienaMarble: case NySkin::RoseMarble: case NySkin::BoardConcrete: return true;
+                default: return false;
+                }
+            };
+            for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); ++i) {
+                const NySkin s = (NySkin)((size_t)NySkin::BrickBurnt + i);
+                loadTile(wallSurface[i], kinds[i], true, false, paintedTrue(s), smooth(s));
+            }
         }
         if (!loadTile(plasterSurface, tiles::plaster, true)) fallback(plasterSurface, "plaster001", .18f);
         if (!loadTile(pavingSurface, tiles::plaza, false)) fallback(pavingSurface, "pavingstones070", .85f);
@@ -10296,6 +10309,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (benchSeen >= 120 && benchSeen % 12 >= 5) dirtMs[(benchSeen / 12) % 2].push_back((float)gfx.device()->lastGpuMs());
                 nycRender.dirt = (float)(((benchSeen + 1) / 12) % 2);
             }
+            // `-tilecost`: every kind of surface in its own tile, and all in the first eight, by turns.
+            static const bool tileCost = hasFlag(L"-tilecost");
+            static std::vector<float> tileMs[2];
+            if (tileCost) {
+                if (benchSeen >= 120 && benchSeen % 12 >= 5) tileMs[(benchSeen / 12) % 2].push_back((float)gfx.device()->lastGpuMs());
+                nycRender.plainTiles = ((benchSeen + 1) / 12) % 2 == 0;
+            }
             if (++benchSeen > 120)
                 benchMs.push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) /
                                   (float)freq.QuadPart);
@@ -10319,6 +10339,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         auto at = [&](int on, float q) { return dirtMs[on][(size_t)(q * (float)(dirtMs[on].size() - 1))]; };
                         fprintf(bf, "dirt_card_ms without %.3f, dirt +%.3f; lower quarter %.3f, +%.3f\n", at(0, .5f), at(1, .5f) - at(0, .5f), at(0, .25f), at(1, .25f) - at(0, .25f));
                     }
+                    if (tileMs[0].size() > 8 && tileMs[1].size() > 8) {
+                        for (auto& v : tileMs) std::sort(v.begin(), v.end());
+                        auto at = [&](int own, float q) { return tileMs[own][(size_t)(q * (float)(tileMs[own].size() - 1))]; };
+                        fprintf(bf, "tile_card_ms plain %.3f, own tiles +%.3f; lower quarter %.3f, +%.3f\n", at(0, .5f), at(1, .5f) - at(0, .5f), at(0, .25f), at(1, .25f) - at(0, .25f));
+                    }
+                    fprintf(bf, "city_draws %d, of them for having many kinds %d\n", nycRender.stats().draws, nycRender.stats().asBases);
                     if (green.ready()) fprintf(bf, "%s\n", green.report().c_str());
                     if (greenCost && !greenMs[0][0].empty() && !greenMs[3][0].empty()) {
                         auto mid = [](std::vector<float>& v) { std::sort(v.begin(), v.end()); return v[v.size() / 2]; };

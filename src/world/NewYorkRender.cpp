@@ -460,7 +460,7 @@ void NewYorkRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float l
         if (shadow && flat) continue;
         if (!depthOnly) {
             gfx.setMaterial(nyMaterial((NySkin)s));
-            gfx.setSurface(m_tiles.skin[s]);
+            gfx.setSurface(m_tiles.skin[plainTiles ? (int)nyBase((NySkin)s) : s]);
         }
         for (const Seen& i : seen) {
             const GpuMesh& m = i.c->mesh[s];
@@ -545,6 +545,17 @@ void NewYorkRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float l
         m_stats.nearBlocks = nearDrawn;
         m_stats.nearTris = nearTris;
         m_stats.draws = draws;
+        // How many draws there would be with the eight first materials only.
+        if (!depthOnly) {
+            m_stats.asBases = 0;
+            for (const Seen& i : seen) {
+                uint32_t bases = 0;
+                int own = 0;
+                for (int s = 0; s < (int)NySkin::Count; ++s) if (i.c->mesh[s].vb) { bases |= 1u << (int)nyBase((NySkin)s); ++own; }
+                for (; bases; bases &= bases - 1) --own;
+                m_stats.asBases += own;                       // the draws the many kinds have added
+            }
+        }
     }
 }
 

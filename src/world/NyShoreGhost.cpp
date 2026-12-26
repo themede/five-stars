@@ -242,7 +242,7 @@ void ghostHotel(Sheets& s) {
     {
         Hand q = at(Piano);
         q.box(S::Wood, 0, .55f, 0, .85f, .55f, .30f, hue::black * 2);
-        q.box(S::Wood, 0, 1.18f, -.12f, .85f, .10f, .18f, hue::black * 2);
+        q.box(S::Wood, 0, 1.19f, -.12f, .85f, .09f, .18f, hue::black * 2);
         q.box(S::Wood, 0, .74f, .40f, .8f, .03f, .14f, hue::black * 2);
         for (int i = 0; i < 30; ++i)
             q.box(S::Moulded, -.75f + .0517f * (float)i, .785f, .41f, .023f, .014f, .12f, i % 7 == 2 || i % 7 == 5 ? hue::black : kBone);

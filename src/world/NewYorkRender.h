@@ -58,8 +58,9 @@ public:
     void release();
 
     float dirt = 1.0f;                     // how much of the dirt is shown: 0 a city just washed
+    bool  plainTiles = false;              // -tilecost: each kind in the tile of its stand-in (nyBase)
 
-    struct Stats { int chunks = 0, drawn = 0, nearBlocks = 0, draws = 0; size_t farTris = 0, nearTris = 0; };
+    struct Stats { int chunks = 0, drawn = 0, nearBlocks = 0, draws = 0, asBases = 0; size_t farTris = 0, nearTris = 0; };
     const Stats& stats() const { return m_stats; }
     struct Chunk;
     // The far halves, for the map: the same meshes under other colours.

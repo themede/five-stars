@@ -3,6 +3,16 @@
 The user, 2026-12-26: take one texture at a time and bring it to the level of the park path; at least a
 hundred rounds. This page is the list and the journal.
 
+## Bake first
+
+The tiles are not in git. After pulling, in a worktree whose `assets/materials` are its own folders and not links:
+
+    forge textures --export
+
+That is every family, a tile in one to five seconds. A tile that is missing falls back to the one the place wore
+before (`nyBase` in `src/world/NewYork.h`); the first start of the game after it packs the pictures for the card
+and takes one to five minutes.
+
 ## A round
 
 1. Look: the tile on its own (`forge textures <name> --maps game`) and the place in the street.
@@ -20,7 +30,8 @@ Rules that hold for every tile: `docs/forge/TEXTURES.md`; clean material only, d
 (`docs/city/surfaces.md`); the mean colour of a tinted tile stays, or every tint in the city shifts.
 
 Card memory: a packed 2048 px tile is 17 MB, 34 with relief, a 1024 px one a quarter of that. The whole
-list may add 700 MB at most.
+list may add 700 MB at most. The 91 kinds take 690: eight of 512 px, 49 of 1024, 34 of 2048, and eleven of those last
+(paint, polished stone, bare concrete, sand) leave their finest level on the disk, see `smooth` in main.cpp.
 
 ## The order
 
