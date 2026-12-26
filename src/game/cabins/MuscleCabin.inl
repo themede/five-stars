@@ -257,6 +257,14 @@ struct Cabin {
             if(!tub) for(int k=0;k<3;++k) s.idx[kept++]=s.idx[i+k];
         }
         s.idx.resize(kept);
+        // The scoop of the bonnet is open to the road: a dark tray behind its mouth, part of the bonnet.
+        Mesh& lid=m.panel[PanelHood];
+        const size_t from=lid.verts.size();
+        const float x1=.238f,zf=1.935f,zr=1.560f,low=.884f,high=.988f;
+        skin(lid,4,4,deep,[&](float u,float v){return at(lerpf(-x1,x1,u),low,lerpf(zf,zr,v));},1);
+        skin(lid,4,2,deep,[&](float u,float v){return at(lerpf(-x1,x1,u),lerpf(low,high,v),zr);},1);
+        for(float e:{-1.f,1.f}) skin(lid,6,2,deep,[&](float u,float v){const float z=lerpf(zf,zr,u);return at(e*x1,lerpf(low,lerpf(.890f,.975f,smooth((zf-z)*5)),v),z);},-e);
+        dress(lid,from);
         // The body turns its paint in round the side windows; from the seats that lip is a black seal.
         SimpleVertex seal{};
         for(auto& v:s.verts) if(lengthSq(v.col-Vec3(.012f,.016f,.021f))<1e-6f) {seal=v;break;}
@@ -561,6 +569,8 @@ struct Cabin {
             const Quat turn=Quat::rotY(s*-.18f)*Quat::rotZ(s*.16f);
             soft(c,b,{.026f,thick*1.25f,thick*1.15f},thick*.9f,.0010f,hard,turn,6);
             cord(metal,3,[&](float t){return b+dir*lerpf(.0245f,.0275f,t);},thick*1.02f,satin,14);
+            const Vec3 e1=normalize(cross(dir,axis)),e2=cross(dir,e1);
+            skin(metal,14,2,satin,[&](float u,float v){return b+dir*.0275f+(e1*std::cos(u*TWO_PI)+e2*std::sin(u*TWO_PI))*(thick*1.02f*(1-v));},1);
             for(int j=0;j<3;++j) stroke(lit,axis,b-dir*(.013f-.009f*j)+axis*(thick*1.2f+.0012f)-up*.003f,b-dir*(.013f-.009f*j)+axis*(thick*1.2f+.0012f)+up*.003f,.0011f,white);
         };
         stalk(-1,.108f,.0082f);
@@ -1083,9 +1093,9 @@ struct Cabin {
         const size_t from=p.verts.size();
         const float z0=-.706f,z1=.606f,sill=.965f;
         auto wall=[&](float z,float t) {
-            Vec3 q=lining(sill-.018f*smooth((z-.480f)*9),t);
+            Vec3 q=lining(sill-.004f*smooth((z-.480f)*9),t);
             q.x+=.030f*smooth((z-.420f)*9);      // makes way for the end of the dash
-            const float glass=lerpf(.813f,.785f,smooth((z-.470f)*8));      // the skin leans in above the belt
+            const float glass=lerpf(.813f,.779f,smooth((z-.470f)*8));      // the skin leans in above the belt
             return at(s*std::min(q.x,lerpf(.850f,glass,smooth((q.y-.915f)*32))),q.y,z);
         };
         const float cut[]={0,.375f,.5f,1.f};
@@ -1178,7 +1188,17 @@ struct Cabin {
             skin(c,k>1?26:36,k==1?4:14,tone[k],[&](float u,float v){return wall(lerpf(za,k>1?zb:tail,u),lerpf(cut[k],cut[k+1],v));},s);
         skin(c,24,3,hard,[&](float u,float v){const Vec3 a=wall(za,u);return Vec3(lerpf(a.x,lerpf(s*.860f,a.x,smooth((a.y-g-.905f)*40)),v),a.y,a.z+.002f*v);},s);
         // Rubber seal behind the gap of the door.
-        skin(c,2,10,deep,[&](float u,float v){const float y=lerpf(.300f,.984f,v);return at(s*(liningX(.958f,y)+.020f),y,lerpf(-.686f,-.735f,u));},-s);
+        skin(c,2,16,deep,[&](float u,float v){const float y=lerpf(.300f,.966f,v);return at(s*lerpf(liningX(.958f,y)+.020f,.795f,smooth((y-.925f)*40)),y,lerpf(-.680f,-.800f,u));},-s);
+        skin(c,16,2,hard,[&](float u,float v){return lerp(wall(za,u*.26f),at(s*.795f,.900f,za),v)+Vec3(0,0,.001f);},s);
+        skin(c,1,2,hard,[&](float u,float v){return at(s*lerpf(.780f,.819f,u),lerpf(.900f,.981f,v),za+.0015f);},s);
+        // Front edge of the door: the same seal, and a corner piece up to the trim of the windscreen pillar.
+        skin(c,2,12,deep,[&](float u,float v){const float y=lerpf(.262f,.900f,v);return at(s*std::min(liningX(.958f,y)+.052f,.835f),y,lerpf(.588f,.655f,u));},s);
+        skin(c,14,6,pillar,[&](float u,float v) {
+            const float z=lerpf(.505f,.665f,u),y=lerpf(.860f,.985f-.028f*smooth((z-.540f)*12),v);
+            return at(s*(lerpf(.812f,.795f,smooth((z-.520f)*12.5f))-.5f*std::max(0.f,y-.968f)),y,z);
+        },s);
+        // Behind the rear wing: seen from outside through the arch and the gap of the bumper.
+        skin(c,8,5,deep,[&](float u,float v){return at(s*.618f,lerpf(.300f,.985f,v),lerpf(-1.190f,-2.420f,u));},s);
         // From the sill of the window up to the trim of the rear pillar.
         skin(c,20,4,pillar,[&](float u,float v) {
             const float z=lerpf(-1.112f,tail,u);

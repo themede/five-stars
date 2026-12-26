@@ -1423,6 +1423,25 @@ void glassSeal(Design& d) {
         return Vec3(s*p.x,p.y+d.g,p.z);
     });
 }
+// The three mouths of the front bumper led nowhere: the walls behind them face the other way
+// and are not drawn, so one looked through the nose at the road and the seats. Black ducts
+// close them, with the ribs of the radiator in the middle one.
+void noseDucts(Design& d) {
+    Mesh& m=d.m.shell;
+    static const float lip[]={2.235f,2.235f,2.230f,2.225f,2.210f,2.180f,2.155f,2.120f,2.080f,2.015f,1.930f};   // every 8 cm from the middle
+    auto duct=[&](float a,float b,float low,float top) {
+        auto at=[&](float u,float y,float deep){const float x=lerpf(a,b,u);return Vec3(x,y+d.g,table(lip,std::fabs(x)/.80f)-.13f*deep);};
+        surf(m,12,1,Z,hollow,[&](float u,float v){return at(u,lerpf(low,top,v),1);});
+        surf(m,12,1,Y,hollow,[&](float u,float v){return at(u,low,v);});
+        surf(m,12,1,-Y,hollow,[&](float u,float v){return at(u,top,v);});
+        surf(m,1,1,X,hollow,[&](float u,float v){return at(0,lerpf(low,top,v),u);});
+        surf(m,1,1,-X,hollow,[&](float u,float v){return at(1,lerpf(low,top,v),u);});
+    };
+    duct(-.3900f,.3900f,.1600f,.3620f);
+    duct(-.7600f,-.4050f,.2000f,.3250f);
+    duct(.4050f,.7600f,.2000f,.3250f);
+    if(d.close) for(int i=0;i<10;++i) addBox(m,Vec3(0,d.g+.1720f+.0200f*i,2.1080f),{.3000f,.0022f,.0050f},Quat(),satin);
+}
 void paintRoof(Design& d) {
     blacken(d.m.shell,d.g);
     for(int i:{PanelDoorL,PanelDoorR}) blacken(d.m.panel[i],d.g);
@@ -1469,5 +1488,5 @@ template<> struct OwnCabin<CarKind::Sora> {
             join(m.panel[i?PanelDoorR:PanelDoorL],lit[i],g);
         }
     }
-    static void body(Design& d) { soraCab::paintRoof(d); soraCab::tailPipes(d); soraCab::glassSeal(d); }
+    static void body(Design& d) { soraCab::paintRoof(d); soraCab::tailPipes(d); soraCab::glassSeal(d); soraCab::noseDucts(d); }
 };

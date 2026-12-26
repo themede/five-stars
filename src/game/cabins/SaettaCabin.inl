@@ -871,7 +871,8 @@ void Room::seat(float side) {
             skin(c,21,rows,false,nero,[&](float u,float v){return skinAt(lerpf(seam,1.f,u),v,s,0);},
                  [&](float,float v){return hip+spine(v)+X*(s*width(v)*.80f)-normal(v)*.022f;});
             // Piping on the edge of the insert and a double seam on the bolster.
-            hose(c,rows,7,.0026f,ochre,[&](float t){return skinAt(seam,back?lerpf(.13f,.99f,t):.78f*t,s,.0022f);},false);
+            // On the back it ends where the insert does, sunk under the piping across.
+            hose(c,rows,7,.0026f,ochre,[&](float t){return skinAt(seam,back?lerpf(.13f,last+.004f,t):.78f*t,s,.0022f-(back?.0050f*smooth((t-.96f)/.04f):0.f));},false);
             for(float k:{.505f,.560f}) sew(c,rows*3,thread,[&](float t){return skinAt(k,.02f+.94f*t,s,.0003f);},
                 [&](float t){const float v=.02f+.94f*t;return normalizeSafe(skinAt(k,v,s,.01f)-skinAt(k*.8f,v,s,-.05f),Y);});
         }
@@ -1126,7 +1127,8 @@ void Room::bulkhead() {
         if((i-cols/2-(row0+j)+600)%cells==0) {emitTri(c,a,b,e,Z);emitTri(c,a,e,t,Z);}
         else {emitTri(c,a,b,t,Z);emitTri(c,b,e,t,Z);}
     }
-    patch(c,8,2,Z,nero,[&](float u,float v){return at(.735f*(2*u-1),lerpf(.160f,.300f,v),z);});
+    // Runs up behind the foot of the quilt: ended level with it, it let the daylight in.
+    patch(c,8,2,Z,nero,[&](float u,float v){return at(.735f*(2*u-1),lerpf(.160f,.325f,v),z-.0025f*v);});
     patch(c,1,1,-Z,frameBlack,[&](float u,float v){return at(.700f*(2*u-1),lerpf(.160f,.930f,v),z-.004f);});
     for(int k=-20;k<=20;++k) for(float s:{-1.f,1.f}) {
         // Only where the seam is on the panel and can be seen: between and above the seats.

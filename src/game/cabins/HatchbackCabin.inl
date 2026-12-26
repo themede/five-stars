@@ -140,30 +140,65 @@ void put(Mesh& m,const Face& f,float off,Vec3 col) {
 }
 // The outer skin is one-sided. Its greenhouse once more, turned inwards and a few
 // millimetres in: the lining then ends exactly where the windows do.
+// Under it, right against the skin, the same in one more coat, and the frames of the
+// windows in rubber: the model draws neither from inside, so every seam showed the sky.
 void line(const Mesh& skin,Mesh& to,float g,float off,float low,bool door) {
     const std::vector<uint32_t> idx=skin.idx;
     const std::vector<SimpleVertex> verts=skin.verts;
     for(size_t i=0;i+2<idx.size();i+=3) {
         Face f;
-        bool paint=true;
+        bool paint=true,frame=true;
         float top=-9,z0=9,z1=-9;
         for(int k=0;k<3;k++) {
             const auto& v=verts[idx[i+k]];
             paint&=v.col.x==1 && v.col.y==1 && v.col.z==1;
+            frame&=v.uv[0]!=-float(Cover::Hide) && (std::max(v.col.x,v.col.z)<.06f || lengthSq(v.col-polished)<1e-6f);
             f.push_back({v.pos,normalizeSafe(v.nrm,Y)});
             top=std::max(top,v.pos.y-g); z0=std::min(z0,v.pos.z); z1=std::max(z1,v.pos.z);
         }
-        if(!paint || top<low || z0>.62f || z1<-1.86f) continue;
+        if((!paint && !frame) || top<low || z0>.62f || z1<-1.86f) continue;
         const Vec3 c=(f[0].p+f[1].p+f[2].p)*(1/3.f);
         const Vec3 n=cross(f[1].p-f[0].p,f[2].p-f[0].p);
-        if(dot(n,c-Vec3(0,g+1.02f,clampf(c.z,-1.35f,.20f)))<=0) continue;
+        const bool outer=dot(n,c-Vec3(0,g+1.02f,clampf(c.z,-1.35f,.20f)))>0;
+        bool unseen=outer;                                      // from the front seats, the middle or the back
+        for(float z:{.10f,-.45f,-1.10f}) unseen|=dot(n,c-Vec3(0,g+1.23f,z))>0;
+        if(!unseen) continue;
         f=cut(f,[&](Vec3 p){return p.y-g-low;});
+        if(frame) {put(to,f,.0008f,roll);continue;}
+        put(to,f,.0014f,c.y-g>1.425f || c.z<-1.475f?lintel:enamel);
+        if(!outer) continue;
         if(door) {put(to,f,off,enamel);continue;}
         // Cloth from the rail over the doors upwards and on the wide rear pillars.
         const Face ahead=cut(f,[&](Vec3 p){return p.z+1.475f;});
         put(to,cut(f,[&](Vec3 p){return -1.475f-p.z;}),off,lintel);
         put(to,cut(ahead,[&](Vec3 p){return p.y-g-1.425f;}),off,lintel);
         put(to,cut(ahead,[&](Vec3 p){return 1.425f+g-p.y;}),off,enamel);
+    }
+}
+// The rain rail of the model stands a little inside the pillars. Its faces that look at
+// the driver are painted like the lining around them.
+void rail(Mesh& sh,float g) {
+    for(size_t i=0,n=sh.idx.size();i+2<n;i+=3) {
+        SimpleVertex v[3];
+        for(int k=0;k<3;k++) v[k]=sh.verts[sh.idx[i+k]];
+        const Vec3 c=(v[0].pos+v[1].pos+v[2].pos)*(1/3.f);
+        if(v[0].col.x!=1 || v[0].col.y!=1 || v[0].col.z!=1 || c.y-g<1.04f || c.z>.60f || c.z<-1.70f || std::fabs(c.x)<.55f) continue;
+        const Vec3 face=normalizeSafe(cross(v[1].pos-v[0].pos,v[2].pos-v[0].pos),Y);
+        // A tongue a millimetre thick at its joint cuts through the lining: away with it.
+        bool tongue=true;
+        for(const auto& p:v) tongue&=std::fabs(p.pos.x)<.712f && p.pos.z>.41f && p.pos.z<.465f && p.pos.y-g>1.118f && p.pos.y-g<1.135f;
+        if(tongue) {
+            sh.idx[i+1]=sh.idx[i+2]=sh.idx[i];
+            continue;
+        }
+        // Before and behind the door its edge lies under the closed door and shows inside only.
+        const float out=face.x*(c.x>0?1.f:-1.f);
+        const bool edge=out<.3f && ((c.z>.15f && face.z<-.3f) || (c.z<-.60f && c.z>-.80f && face.z>.3f));
+        if(out>-.5f && !edge) continue;
+        for(int k=0;k<3;k++) {
+            v[k].col=enamel; v[k].uv[0]=-float(Cover::Lacquer);
+            sh.idx[i+k]=uint32_t(sh.verts.size()); sh.verts.push_back(v[k]);
+        }
     }
 }
 // Inner face of a door and of the panel behind it, distance from the middle of the car.
@@ -502,7 +537,8 @@ void ground(CarBody::CityModel& m,float g) {
     // Ribbed rubber over the pan. The ribs run fore and aft and die out at the edges.
     for(float s:{-1.f,1.f}) {
         patch(c,104,6,Y,mat,[&](float u,float v){
-            const float x=.095f+.575f*u,z=lerpf(back,.600f,v);
+            // On under the toe board, so that its corners by the wheel arch are closed.
+            const float x=.095f+.575f*u,z=lerpf(back,.664f,v);
             const float in=smooth(u*22)*smooth((1-u)*22);
             return Vec3(s*x,g+kFloor+.0030f*in*sq(std::sin(x*PI/.0225f)),z);
         });
@@ -527,11 +563,19 @@ void ground(CarBody::CityModel& m,float g) {
             return Vec3(s*(lerpf(.600f,.716f,std::cos(a))-arch),g+h,lerpf(.594f,.6565f,std::sin(a))-arch*.5f);
         });
         // Posts the door closes against: the slit beside it must not look out on the road.
-        for(float e:{0.f,1.f}) patch(c,5,16,Z*(e?1.f:-1.f),enamel,[&](float u,float v){
-            const float z=e?-.7535f:.5945f,h=lerpf(kFloor-.004f,e?1.049f:1.040f,v);
-            return Vec3(s*lerpf(e?.700f:.690f,skinX(z,h),u),g+h,z);
+        // The rear one is seen from the back seat too, so it has two sides, and a black
+        // strip beyond the rubber: that part shows in the shut line from outside.
+        for(int e:{0,1,2}) for(int rim=0;rim<(e?2:1);rim++) patch(c,rim?1:5,16,Z*(e==1?1.f:-1.f),rim?roll:enamel,[&](float u,float v){
+            const float z=e?-.7535f-.0010f*(e-1):.5945f,h=lerpf(kFloor-.004f,e?1.049f:1.040f,v);
+            const float edge=skinX(z,h)-(e?.012f:0);
+            return Vec3(s*(rim?edge+.023f*u:lerpf(e?.700f:.690f,edge,u)),g+h,z);
         });
     }
+    // The jamb outside the rear post: past the open edge of the door one saw through the skin.
+    for(float s:{-1.f,1.f}) patch(c,2,16,-X*s,enamel,[&](float u,float v){
+        const float z=lerpf(-.7540f,-.7280f,u),h=lerpf(.384f,1.049f,v);
+        return Vec3(s*(skinX(z,h)+.0060f),g+h,z);
+    });
     // Toe board, bulkhead behind it, both under black felt.
     patch(c,40,16,Y-Z,roll,[&](float u,float v){
         const float a=v*HALF_PI;
@@ -787,6 +831,14 @@ void door(Mesh& m,float s,float g) {
     patch(m,30,3,-Y,enamel,[&](float u,float v){return skin(lerpf(z0,z1,u),.408f,-.016f)+X*(s*.055f*v);});
     // One unbroken rubber round the glass.
     bar(m,96,8,roll,.0092f,[&](float t){const Vec3 p=through(doorGlass,t);return Vec3(s*(p.x-.0075f),g+p.y+(p.y-1.23f)*.014f,p.z+(p.z+.19f)*.007f);});
+    // Along the pillar the paint ends further in than the glass: a lip of the rubber
+    // reaches over that step and under the lining.
+    patch(m,40,3,-X*s-Z*.5f,roll,[&](float u,float v){
+        const float t=lerpf(.195f,.560f,u);
+        const Vec3 p=through(doorGlass,t),along=through(doorGlass,t+.004f)-through(doorGlass,t-.004f);
+        const Vec3 out=normalizeSafe(Vec3(0,-along.z,along.y),Z);
+        return Vec3(s*(p.x-.0105f),g+p.y,p.z)+out*(.027f*v*std::pow(std::max(0.f,std::sin(PI*u)),.35f));
+    });
     card(m,s,-.085f,.676f,.500f,.226f,.52f,polished,skin);
 
     const Vec3 in=-X*s;
@@ -968,7 +1020,7 @@ void overhead(CarBody::CityModel& m,float g) {
     bar(m.metal,10,10,silver,.0042f,[&](float t){return lerp(root+Vec3(0,-.012f,.002f),p+Vec3(0,.010f,.010f),t);});
     for(float side:{-1.f,1.f}) patch(side>0?c:m.shell,24,12,Z*side,side>0?pale:Vec3(.39f,.52f,.63f),[&](float u,float v){
         const Vec3 r=round(std::sin(HALF_PI*(2*u-1)),std::sin(HALF_PI*(2*v-1)),4.5f);
-        const float k=side>0?1.f:.95f;
+        const float k=side>0?1.f:.97f;
         return p+Vec3(.088f*k*r.x,.0265f*k*r.y,side>0?.014f*std::pow(std::max(0.f,1-std::pow(r.z,6.f)),.5f):-.0035f);
     });
     for(int k=0;k<72;k++) {
@@ -989,6 +1041,7 @@ template<> struct OwnCabin<CarKind::Hatchback> {
         m.live.covers.push_back({lintel*.72f,int(Cover::Cloth)});
         m.live.tank=40.f;
         line(m.shell,m.cabin,g,.0075f,1.000f,false);
+        rail(m.shell,g);
         ground(m,g);
         dash(m,g);
         switches(m,g);

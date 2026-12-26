@@ -1350,8 +1350,9 @@ void tub(Design& d) {
         patch(c,4,6,X*s,jet,[&](float u,float v){return P(s*.742f,lerpf(.340f,.920f,v),lerpf(-.198f,-.345f,u));});
         patch(c,3,3,Z,coal,[&](float u,float v){return P(s*lerpf(.700f,.770f,u),lerpf(.860f,lerpf(.937f,.908f,u),v),-.199f);});
         auto aft=[&](float t){const float y=lerpf(1.115f,.330f,t);return at(s*broad(y)*.985f,y,.002f);};
-        patch(c,30,8,-X*s+Z*.5f,coal,[&](float u,float v){return lerp(front(u),aft(u),v)-X*(s*.010f*std::sin(PI*v));});
-        patch(c,4,4,-Y-X*s,night,[&](float u,float v){return lerp(lerp(hem(1),front(0),u)+Z*.010f-Y*.002f,lerp(at(s*.520f,1.140f,.002f),aft(0),u),v);});
+        // Its top row is straight and goes 5 mm up behind the filler, or the sky shows between them.
+        patch(c,30,8,-X*s+Z*.5f,coal,[&](float u,float v){return lerp(front(u),aft(u),v)-X*(s*.010f*std::sin(PI*v)*smooth(u*6))+Y*(.005f*saturate(1-u*30));});
+        patch(c,4,4,-Y-X*s,night,[&](float u,float v){return lerp(lerp(hem(1),front(0),u)+Z*.010f+Y*.002f,lerp(at(s*.520f,1.140f,.002f),aft(0),u),v);});
         // Belt: from a hexagonal guide on the post to the sill, with its tongue.
         {
             const Vec3 a=P(s*.655f,.935f,-.232f),b=P(s*.684f,.415f,-.205f);

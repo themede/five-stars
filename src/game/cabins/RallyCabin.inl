@@ -1111,12 +1111,17 @@ void exhaust(Design& d) {
 void skirts(Design& d) {
     Mesh& m=d.m.shell; const Vec3 rubber=cityCar::carbon;
     for(size_t k=0;k+2<m.idx.size();k+=3) {
-        float out=0,low=9,high=-9,back=9,front=-9; bool dark=true;
+        float out=0,in=9,low=9,high=-9,back=9,front=-9; bool dark=true;
         for(int j=0;j<3;++j) {
             const auto& v=m.verts[m.idx[k+j]]; dark=dark && length(v.col-rubber)<.002f;
-            out=std::max(out,fabsf(v.pos.x)); low=std::min(low,v.pos.y-d.g); high=std::max(high,v.pos.y-d.g); back=std::min(back,v.pos.z); front=std::max(front,v.pos.z);
+            out=std::max(out,fabsf(v.pos.x)); in=std::min(in,fabsf(v.pos.x)); low=std::min(low,v.pos.y-d.g); high=std::max(high,v.pos.y-d.g); back=std::min(back,v.pos.z); front=std::max(front,v.pos.z);
         }
-        if(!dark || out<.868f || low<.165f || high>.3125f || back<-1.056f || back>.72f || front>.752f) continue;
+        if(!dark || low<.165f || high>.3125f || back<-1.056f || back>.72f || front>.758f) continue;
+        if(out<.868f) {
+            // The sill behind the skirt shows above it as a light wedge: only its outer face, the inner one is seen from the seats.
+            const Vec3 a=m.verts[m.idx[k]].pos,n=cross(m.verts[m.idx[k+1]].pos-a,m.verts[m.idx[k+2]].pos-a);
+            if(in<.810f || low<.228f || n.x*a.x<=0) continue;
+        } else if(front>.752f) continue;
         for(int j=0;j<3;++j) {
             SimpleVertex v=m.verts[m.idx[k+j]]; v.col=d.paint;
             m.idx[k+j]=(uint32_t)m.verts.size(); m.verts.push_back(v);

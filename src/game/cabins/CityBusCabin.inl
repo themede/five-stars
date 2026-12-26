@@ -326,9 +326,13 @@ void Cab::reline() {
             const bool screen=p.z>1.74f && p.z<1.79f;
             const bool within=std::fabs(p.x)<.955f && p.y>.93f && p.y<3.02f && p.z<2.70f && p.z>-3.f;
             const bool across=std::fabs(n.z)>.5f && std::fabs(p.x)<1.116f && p.y>.93f && p.z<2.70f;
+            // Narrow bevels that face the room are the lining's, and so is a fold behind the driver's door.
+            const float outer=p.x<0?-n.x:n.x;
+            const bool room=outer<-.5f && std::fabs(p.x)<1.112f && p.y>.93f && p.y<3.02f && p.z<2.70f ||
+                p.x<-1.09f && p.x>-1.10f && p.y>1.60f && p.y<1.63f && p.z>1.89f && p.z<1.999f && n.z<.5f;
+            if(room) {give(i,cream,0.f);continue;}
             if(!floor && !within && !across && (dot(n,away)>=-.05f || p.y<.60f || std::fabs(n.y)>.55f && std::fabs(p.x)>1.09f))continue;
             // Door jambs and the outer edges of the pillars belong to the outside.
-            const float outer=p.x<0?-n.x:n.x;
             if(!floor && !screen && std::fabs(p.x)>1.045f && (outer>.25f || std::fabs(n.z)>.4f || std::fabs(n.y)>.7f))continue;
             if(!screen && std::fabs(p.x)>.90f && outer>.25f)continue;
             const bool front=p.y<1.53f && p.z>2.90f;
@@ -361,13 +365,14 @@ void Cab::ground() {
     // The well in front of the other seat: a ribbed mat and a lining up to the shelf.
     slab(c,at(.680f,.797f,2.690f),Quat::rotX(HALF_PI),.325f,.215f,.030f,.010f,low,.003f);
     for(float x=.385f;x<.99f;x+=.034f)addBox(c,at(x,.7985f,2.690f),{.0042f,.0018f,.190f},flat,mat);
-    skin(c,6,14,low,[&](float u,float v){
+    auto lining=[&](float u,float v){
         const float z=lerpf(2.905f,3.030f,smooth(v*1.4f))+.045f*v*v;
         return at(lerpf(.300f,1.024f-.1425f*(z-2.5f),u),lerpf(.788f,1.405f,v),z);
-    },[](float,float){return Y*.4f-Z;});
+    };
+    skin(c,6,14,low,lining,[](float,float){return Y*.4f-Z;});
     // The wall goes on past the panel to the front.
     skin(c,6,4,cream,[&](float u,float v){const float z=lerpf(2.870f,3.095f,u);return at(1.021f-.1425f*(z-2.5f),lerpf(.790f,1.480f,v),z);},[](float,float){return -X;});
-    for(float y:{.985f,1.185f})hose(c,bend({at(.330f,y,2.996f+.1f*(y-.985f)),at(.948f,y,2.996f+.1f*(y-.985f))},.01f,2),.0045f,black,8);
+    for(float v:{.32f,.64f})hose(c,bend({lining(.03f,v),lining(.985f,v)},.01f,2),.0045f,black,8);
     // The board: a sloped riser, the top and the toe board up to the front wall.
     patch(c,2,3,Y-Z,mat,[&](float u,float v){const float z=lerpf(left-.01f,left+.045f,v);return at(lerpf(edge(-1,z),-.20f,u),lerpf(floorY,podium,v),z);});
     patch(c,2,3,Y,mat,[&](float u,float v){const float z=lerpf(left+.045f,2.985f,v);return at(lerpf(edge(-1,z),-.20f,u),podium,z);});
@@ -1372,6 +1377,21 @@ void mirrors(Design& d) {
         else patch(mirror,1,1,out,glass,[&](float u,float v){return at+x*((2*u-1)*(w-.012f))+y*((2*v-1)*(h-.014f));});
     }
 }
+// The end of the exhaust is closed on the model: a dark face inside its bevel reads as the bore.
+void bore(Design& d) {
+    const Vec3 end(-1.0151f,d.g+.3175f,-.1146f),axis(-.9876f,-.1352f,-.0803f),soot(.006f,.006f,.007f);
+    Mesh& s=d.m.shell;
+    for(size_t i=0,count=s.idx.size();i<count;i+=3) {
+        const Vec3 a=s.verts[s.idx[i]].pos,e=s.verts[s.idx[i+1]].pos,f=s.verts[s.idx[i+2]].pos;
+        if(lengthSq((a+e+f)*(1.f/3)-end)>sq(.030f) || dot(normalizeSafe(cross(e-a,f-a),Y),axis)<.95f)continue;
+        for(int k=0;k<3;++k) {
+            SimpleVertex v=s.verts[s.idx[i+k]];
+            v.col=soot; v.uv[0]=-float(Cover::Polymer);
+            s.idx[i+k]=uint32_t(s.verts.size());
+            s.verts.push_back(v);
+        }
+    }
+}
 } // namespace citybusCab
 
 template<> struct OwnCabin<CarKind::CityBus> {
@@ -1397,5 +1417,8 @@ template<> struct OwnCabin<CarKind::CityBus> {
         cab.rightWall();
         cab.overhead();
     }
-    static void body(Design& d) {citybusCab::mirrors(d);}
+    static void body(Design& d) {
+        citybusCab::mirrors(d);
+        if(d.close)citybusCab::bore(d);
+    }
 };

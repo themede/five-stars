@@ -510,10 +510,10 @@ void instruments(Cab& k) {
             if(hot && j<fine) for(int t=0;t<4;t++) { const float e=2*sweep/fine/4; stroke(k.b,n,s+ray(a+e*t)*(r-.004f),s+ray(a+e*(t+1))*(r-.004f),.0032f,red); }
             if(main) dialNumber(k.b,q,s+ray(a)*(i?.0385f:.0372f),i?j/step*10:j/step*20,i?.185f:.168f,hot?red:chalk);
         }
-        if(i) { // x100 1/min
+        if(i) { // x100 1/min, under the hub, where the ring is open
             lcdLegend(k.b,s+up*.0195f-X*.0075f,q,"RPM",1.25f,chalk);
-            dialNumber(k.b,q,s+up*.0265f+X*.003f,100,.085f,dusk);
-            for(float t:{-1.f,1.f}) stroke(k.b,n,s+up*(.0265f+.0013f*t)-X*.0092f,s+up*(.0265f-.0013f*t)-X*.0066f,.0007f,dusk);
+            dialNumber(k.b,q,s-up*.0270f+X*.003f,100,.120f,chalk);
+            for(float t:{-1.f,1.f}) stroke(k.b,n,s-up*(.0270f+.0017f*t)-X*.0118f,s-up*(.0270f-.0017f*t)-X*.0084f,.0009f,chalk);
         } else lcdLegend(k.b,s+up*.0210f-X*.0075f,q,"MPH",1.35f,chalk);
         knob(k.c,o-n*.001f,n,.0088f,.0072f,pitch,28);
         knob(k.c,o+n*.0055f,n,.0052f,.0022f,coal,20);
@@ -834,7 +834,7 @@ void floorAndSides(Cab& k) {
             auto l=trace(sill(z,true),false,4);
             l.pop_back();
             l.push_back({k.at(s*.880f,.512f,z),&tread});
-            for(size_t i=0;i+1<l.size();i++) face3(k.c,k.at(s*.86f,.50f,z),l[i].p,l[i+1].p,slate,z==a?Z:Z*-1.f);
+            for(size_t i=0;i+1<l.size();i++) face3(k.c,k.at(s*.86f,.50f,z),l[i].p,l[i+1].p,tread,z==a?Z:Z*-1.f);
         }
         for(int i=0;i<6;i++) boss(k.c,k.at(s*.860f,.4125f,a+.09f+.106f*i),up90,.034f,.030f,.004f,{{0,0},{-.002f,.0022f}},slate,true,2);
         // Kick panel beside the feet, up to the underside of the dashboard.
@@ -1450,7 +1450,17 @@ void rearDoors(Cab& k) {
     for(float h:{.640f,1.120f,1.700f,2.170f}) boss(w,in(.038f,h,.0f),Quat::rotY(PI),.017f,.022f,.004f,{{0,-.004f},{0,.016f},{-.003f,.020f}},coal);
     boss(w,in(.115f,1.135f,.0f),Quat::rotY(PI),.060f,.024f,.012f,{{0,-.002f},{0,.010f},{-.004f,.014f}},coal,true,4);
     bar(w,spline({in(.080f,1.135f,.014f),in(.100f,1.135f,.036f),in(.165f,1.130f,.036f)},5),Z,.0060f,.0120f,pitch,12);
-    boss(w,in(0,1.38f,.010f),Quat::rotY(PI),.017f,.840f,.008f,{{0,-.020f},{0,0},{-.005f,.006f}},soot,true,3); // the seal between them
+    { // the seal between them. It leans with the doors, a straight one came out through the sheet near the roof
+        const auto sh=steps(.545f,2.215f,16);
+        const float sx[]={-.017f,-.017f,-.011f,.011f,.017f,.017f},sz[]={-.012f,.008f,.016f,.016f,.008f,-.012f};
+        for(size_t j=0;j+1<sh.size();j++) for(int i=0;i<5;i++) {
+            auto P=[&](int a,float h){return in(sx[a],h,sz[a]);};
+            quad(w,P(i,sh[j]),P(i+1,sh[j]),P(i+1,sh[j+1]),P(i,sh[j+1]),soot,i<1?-X:i<2?normalize(Z-X):i<3?Z:i<4?normalize(Z+X):X);
+        }
+        const auto dh=steps(.500f,2.250f,16); // dark behind the crack, for the street
+        for(size_t j=0;j+1<dh.size();j++) quad(w,in(-.045f,dh[j],-.022f),in(.045f,dh[j],-.022f),in(.045f,dh[j+1],-.022f),in(-.045f,dh[j+1],-.022f),soot,-Z);
+        for(float h:{.545f,2.215f}) for(int i=1;i<4;i++) quad(w,in(sx[0],h,sz[0]),in(sx[i],h,sz[i]),in(sx[i+1],h,sz[i+1]),in(sx[5],h,sz[5]),soot,h<1?-Y:Y);
+    }
     weld(w,v0,i0);
     for(size_t i=v0;i<w.verts.size();i++) {
         auto& v=w.verts[i];
@@ -1476,6 +1486,18 @@ void mirrors(Design& d) {
             v.nrm=normalize(aim+Vec3((v.pos.x-s*1.110f)*(low?3.f:1.2f),(h-(low?1.250f:1.395f))*(low?4.f:1.6f),0));
         }
     }
+}
+// The model has nothing between the trim of the front wheel arch and the edge of the front door:
+// one saw the sky there. The black band of the doors goes on behind the trim.
+void archGap(Design& d) {
+    static const float t[][3]={{.445f,.975f,.915f},{.480f,.986f,.918f},{.511f,.999f,.925f},{.543f,1.014f,.938f},{.573f,1.031f,.950f},{.603f,1.051f,.965f},{.630f,1.074f,.977f},{.656f,1.099f,.990f},{.676f,1.120f,1.000f},{.700f,1.120f,1.005f}};
+    Mesh& m=d.m.shell;
+    const size_t v0=m.verts.size();
+    for(float s:{-1.f,1.f}) for(size_t j=0;j+1<sizeof t/sizeof *t;j++) {
+        auto P=[&](size_t a,int i){return Vec3(s*.979f,d.g+t[a][0],t[a][i]);};
+        quad(m,P(j,1),P(j,2),P(j+1,2),P(j+1,1),Vec3(.032f,.036f,.042f),X*s);
+    }
+    for(size_t i=v0;i<m.verts.size();i++) { m.verts[i].nrm=X*(m.verts[i].pos.x<0?-1.f:1.f); m.verts[i].uv[0]=-4.f; }
 }
 } // namespace vanCab
 
@@ -1504,8 +1526,9 @@ template<> struct OwnCabin<CarKind::Van> {
         weld(m.lever,0,0);
         auto paint=[&](Vec3 c,Cover to){m.live.covers.push_back({c,int(to)});};
         paint(tweed,Cover::Cloth); paint(blue,Cover::Plaid); paint(foam,Cover::Cloth); paint(welt,Cover::Hide); paint(strap,Cover::Cloth);
-        paint(lining,Cover::Hide); paint(sheet,Cover::Lacquer); // Suede is blotchy on a pale roof paint(plyA,Cover::Walnut); paint(plyB,Cover::Walnut); paint(plyC,Cover::Walnut);
+        paint(lining,Cover::Hide); paint(sheet,Cover::Lacquer); // Suede is blotchy on a pale roof
+        paint(plyA,Cover::Walnut); paint(plyB,Cover::Walnut); paint(plyC,Cover::Walnut);
         paint(zinc,Cover::Brushed); paint(lens,Cover::Lacquer);
     }
-    static void body(Design& d) { vanCab::mirrors(d); }
+    static void body(Design& d) { vanCab::mirrors(d); if(d.close) vanCab::archGap(d); }
 };

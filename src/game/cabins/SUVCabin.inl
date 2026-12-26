@@ -226,6 +226,7 @@ struct Room {
     void tailDoor();
     void roofInside();
     void posts();
+    void exhaust();
     void build();
 };
 
@@ -1046,6 +1047,10 @@ void Room::posts() {
         pad(paint,at(s*.905f,1.000f,-1.1250f),{.040f,.240f,.0360f},.008f,enamel);
         rivets(paint,at(s*.810f,.66f,-.2780f),at(s*.810f,1.18f,-.2780f),7,in,.0042f,enamel);
         rivets(paint,at(s*.865f,.86f,-1.1250f),at(s*.865f,1.20f,-1.1250f),6,in,.0042f,enamel);
+        // The outer edge of the wheel box is lit like the wall beside it in the source, a white
+        // corner by the door. A folded strip lies over it.
+        pad(paint,at(s*.8968f,.8803f,-1.0240f),{.0148f,.0026f,.0690f},.0012f,enamel,Quat::rotX(-.0366f));
+        rivets(paint,at(s*.8968f,.8844f,-.9750f),at(s*.8968f,.8810f,-1.0700f),3,Y,.0036f,enamel);
         // The skin under the rear side windows: a rail and a row of rivets over a pressed swage.
         rivets(paint,at(s*.8705f,1.180f,-1.250f),at(s*.8705f,1.180f,-2.330f),18,in,.0042f,enamel);
 
@@ -1081,6 +1086,22 @@ void Room::posts() {
     }
 }
 
+// The source has no exhaust. The long station wagon lets its pipe out on the left, between the
+// mud flap and the step; assets/cars/pipes/SUV.txt names the same end for the smoke.
+void Room::exhaust() {
+    const Vec3 scale(.150f,.136f,.124f),end=at(-.516f,.345f,-2.520f),out=normalize(Vec3(0,-.174f,-.985f));
+    const auto line=bent({at(end.x,.470f,-1.920f),at(end.x,.383f,-2.040f),end-out*.180f,end-out*.050f},.060f,6);
+    tube(trim,line,.0245f,scale,18);
+    // The open end: a wall two and a half millimetres thick, soot inside.
+    lathe(trim,end-out*.052f,out,{{.0245f,0},{.0245f,.0512f},{.0238f,.0520f},{.0226f,.0520f},{.0220f,.0512f}},scale,18);
+    lathe(c,end-out*.0008f,out,{{.0220f,0},{.0220f,-.0480f},{0,-.0480f}},shadow,18);
+    // Hung from the floor on a strap, with a clamp round the pipe.
+    const Vec3 hold=end-out*.200f;
+    lathe(trim,hold-out*.011f,out,{{.0245f,0},{.0268f,0},{.0268f,.022f},{.0245f,.022f}},steel,18);
+    pad(trim,hold+Y*.0440f,{.0100f,.0220f,.0016f},.0010f,steel);
+    bolt(trim,hold+Vec3(0,.034f,-.0016f),Z*-1.f,.0050f);
+}
+
 void Room::build() {
     lining();
     bulkhead();
@@ -1105,6 +1126,7 @@ void Room::build() {
     tailDoor();
     roofInside();
     posts();
+    exhaust();
     using C=Cover;
     m.live.covers={
         {alloy,int(C::Brushed)},{alloyDull,int(C::Brushed)},{steel,int(C::Brushed)},{vinyl,int(C::Hide)},{pleat,int(C::Hide)},

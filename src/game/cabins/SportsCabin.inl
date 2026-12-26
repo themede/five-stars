@@ -258,6 +258,14 @@ void pedals(Design& d) {
         addCyl(c,knee,top,.0085f,dark,14);
     }
 }
+// The lining of the source stops short between the pillar and the bulkhead: through the slot in the
+// back of the seat one looked past it, out behind the engine. A corner of carpet closes it.
+void corners(Design& d) {
+    for(float s:{-1.f,1.f}) patch(d.m.cabin,12,4,Vec3(-.6f*s,0,.8f),carpet,[&](float u,float v) {
+        const float a=sq(1-u),b=2*u*(1-u),c=u*u;
+        return Vec3(s*(.720f*(a+b)+.440f*c),d.g+lerpf(.28f,.82f,v),-(.395f*a+.590f*b+.585f*c));
+    });
+}
 // ---- the outside, near and traffic model alike --------------------------------------
 template<class F> void drop(Mesh& m,const F& gone) {
     Mesh out;
@@ -401,6 +409,7 @@ template<> struct OwnCabin<CarKind::Sports> {
         rimMarks(d.m,carSpec(CarKind::Sports).engine.redlineRpm);
         print(d.m,d.g);
         pedals(d);
+        corners(d);
     }
     static void body(Design& d) { sportsCab::outside(d); }
 };
