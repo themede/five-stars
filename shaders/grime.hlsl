@@ -17,7 +17,7 @@ struct VSOut
     float4 clip : SV_POSITION;
     float3 wpos : TEXCOORD0;
     nointerpolation float3 what : TEXCOORD1;
-    float3 at   : TEXCOORD2;  // metres in the piece, amount
+    float4 at   : TEXCOORD2;  // metres in the piece, amount, how much of it the haze lets through
     nointerpolation float2 dir : TEXCOORD3;
 };
 
@@ -26,7 +26,10 @@ VSOut VSMain(VSIn i)
     VSOut o;
     o.wpos = mul(float4(i.pos, 1.0), gWorld).xyz;
     o.what = i.col;
-    o.at = float3(i.uv, max(i.tan.x, 0.0));
+    // The haze in front of the wall is not dirty: only what came through it is dimmed. Pieces
+    // are a few metres across, so the corners are enough to know it.
+    float through = saturate(dot(applyFog(float3(1, 1, 1), o.wpos) - applyFog(float3(0, 0, 0), o.wpos), 0.3333));
+    o.at = float4(i.uv, max(i.tan.x, 0.0), through);
     o.dir = i.nrm.xz;
     o.clip = mul(float4(o.wpos, 1.0), gViewProj);
     return o;
@@ -85,6 +88,7 @@ float4 PSMain(VSOut i) : SV_Target
     {
         const float2 c = q - size * 0.5;
         const float R = size.x * 0.5, r = length(c) / R;
+        if (r > 1.0) discard;                                   // the corners of a round one
         const float2 own = c + seed * float2(131.0, 77.0);
         if (kind == 3)
         {
@@ -130,7 +134,5 @@ float4 PSMain(VSOut i) : SV_Target
     }
     cover = saturate(cover * gDetailParams.w) * (1.0 - smoothstep(0.65 * reach, reach, dist));
     clip(cover - 0.004);
-    // The haze in front of the wall is not dirty: only what came through it is dimmed.
-    float through = saturate(dot(applyFog(float3(1, 1, 1), i.wpos) - applyFog(float3(0, 0, 0), i.wpos), 0.3333));
-    return float4(lerp(float3(1, 1, 1), left, cover * through), 1.0);
+    return float4(lerp(float3(1, 1, 1), left, cover * i.at.w), 1.0);
 }
