@@ -1087,6 +1087,9 @@ void bucket(const Cab& k,float x) {
     };
     sheet(c,2,16,X*in,web,belt);
     sheet(c,2,16,X*-in,web,belt);
+    // Behind the slot of the slider the pillar is hollow, and the street showed through.
+    sheet(c,4,6,X*in,pit,[&](float u,float v){const float y=lerpf(1.070f,1.270f,v);return k.at(-in*(.6640f-.50f*(y-1.167f)),y,lerpf(-.535f,-.395f,u));});
+    sheet(c,2,2,X*in-Y*.5f,pit,[&](float u,float v){const float y=lerpf(1.305f,1.356f,v);return k.at(-in*(.5830f-.50f*(y-1.335f)),y,lerpf(-.430f,-.3765f,u));});
     pad(c,k.at(-in*.6560f,.625f,-.4430f),{.0040f,.0230f,.0290f},.003f,alloy);
     pad(c,k.at(-in*.6500f,.592f,-.4430f),{.0060f,.0150f,.0280f},.004f,plastic);
 }
@@ -1200,12 +1203,19 @@ void doorCard(const Cab& k,Mesh& m,float s,float z0,float z1,float rise,bool fro
         const float a=HALF_PI*v,q=z(u),slim=front?smooth((q-.56f)/.13f):0.f;
         return at(wall(.945f,q)+(.040f-.022f*slim)*(1-std::sin(a)),.945f+(.064f-.018f*slim)*std::cos(a),q);
     });
+    // The rubber that wipes the glass closes the crack between the card and the sill of the body.
+    sheet(m,36,2,in,plastic,[&](float u,float v){
+        const float q=z(u),slim=front?smooth((q-.56f)/.13f):0.f,top=front?1.0245f-.018f*slim:1.0375f-.028f*(q+.58f)-rise;
+        return at(wall(.945f,q)+.040f-.022f*slim+.0035f*v,lerpf(1.0080f-.018f*slim,top,v),q);
+    });
     stitches(m,int(130*(z1-z0)),in,[&](float t){const float q=z(lerpf(.01f,.99f,t));return at(wall(.945f,q)+.0008f,.955f,q)+in*.0022f;},.0013f);
     // The band: carbon between two lines of metal, sinking to the front.
     auto band=[&](float u,float v){const float q=z(u),lo=.892f-.004f*u;return at(wall(.93f,q)+.0030f,lerpf(lo,.9435f,v),q);};
     sheet(m,36,2,in,twill,[&](float u,float v){return band(u,v);});
     for(float e:{0.f,1.f})rod(m,36,5,.0015f,alloy,[&](float t){return band(t,e)+in*.0022f;});
     sheet(m,36,1,Y,pit,[&](float u,float v){return band(u,0)+in*(.004f*v);});
+    // A dark skin behind the joints of shoulder, band and panel.
+    sheet(m,36,3,in,pit,[&](float u,float v){const float q=z(u),y=lerpf(.880f,.957f,v);return at(wall(y,q)+.0065f,y,q);});
     // Leather panel above the arm rest.
     auto panel=[&](float u,float v){const float q=z(u),y=lerpf(.728f,.8895f,v);return at(wall(y,q)-.0045f*std::sin(PI*v),y,q);};
     sheet(m,36,7,in,cognac,panel);
@@ -1255,10 +1265,10 @@ void doorCard(const Cab& k,Mesh& m,float s,float z0,float z1,float rise,bool fro
         pad(m,w(x,y,.0050f),{count>1?.0110f:.0130f,.0062f,.0030f},.0024f,plastic,w.q);
         addBox(m,w(x,y-.0050f,.0076f),{count>1?.0085f:.0100f,.0009f,.0005f},w.q,alloy);
     }
-    // Front and rear ends of the card.
-    for(float e:{0.f,1.f})sheet(m,1,16,Z*(2*e-1),plastic,[&](float u,float v){
-        const float y=lerpf(.328f,.985f,v);
-        return at(wall(std::min(y,.95f),z(e))+(.075f-(front&&e>.5f?.050f*smooth((y-.72f)/.18f):0.f))*u,y,z(e));
+    // Front and rear ends of the card, as full as the arm rest where that comes to its end.
+    for(float e:{0.f,1.f})sheet(m,1,44,Z*(2*e-1),plastic,[&](float u,float v){
+        const float y=lerpf(.328f,.985f,v),a=wave(clampf((.728f-y)/.0756f,0,1)),full=.012f*(.72f*std::pow(a,.55f)+.28f*a);
+        return at(wall(std::min(y,.95f),z(e))-(full+.0065f)*(1-u)+(.075f-(front&&e>.5f?.050f*smooth((y-.72f)/.18f):0.f))*u,y,z(e));
     });
 }
 
@@ -1283,8 +1293,8 @@ void room(const Cab& k) {
         plate(c,k.at(s*.700f,.3490f,.130f),quatFromBasis(Z,X*-1.f,Y*-1.f),.330f,.0200f,.006f,.0040f,plastic);
         addBox(c,k.at(s*.700f,.3497f,.130f),{.0035f,.0008f,.300f},flat,dusk);
         sheet(c,10,24,in,hide,[&](float u,float v){
-            const float z=lerpf(-.590f,-.488f,u),y=lerpf(.335f,1.000f,v);
-            return k.at(s*(.706f-.026f*std::sin(PI*u)-.014f*smooth((y-.62f)/.3f)),y,z);
+            const float z=lerpf(-.590f,-.488f,u),y=lerpf(.335f,1.036f,v);
+            return k.at(s*(.706f-.026f*std::sin(PI*u)*(1-.6f*smooth((y-.99f)/.04f))-.014f*smooth((y-.62f)/.3f)+.008f*smooth((y-1.f)/.03f)),y,z);
         });
         // Mat with a sewn edge.
         const float x0=s*.365f;
@@ -1293,7 +1303,7 @@ void room(const Cab& k) {
         plate(c,k.at(x0,.2325f,-.610f),quatFromBasis(X,Z,Y*-1.f),.200f,.055f,.020f,.0060f,web);
         // Side of the bench by the rear door, up to the C pillar.
         sheet(c,10,18,in+Z,hide,[&](float u,float v){
-            const float z=lerpf(-1.205f,-1.420f,u),y=lerpf(.330f,1.052f,v);
+            const float z=lerpf(-1.193f,-1.420f,u),y=lerpf(.330f,1.052f,v);
             return k.at(s*lerpf(.7060f,.6660f+.030f*smooth((y-.86f)/.17f),smooth(u*1.7f)),y,z);
         });
         doorCard(k,c,s,-1.205f,-.586f,.0180f,false);
