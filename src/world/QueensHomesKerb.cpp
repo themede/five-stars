@@ -16,8 +16,7 @@ bool taken(const NyBlock& b, const Vec3& c, float r) {
 }
 void bag(Kit& k, float x, float z, float r, uint32_t& g) {
     const Vec3 col = rnd(g) < .8f ? ink::black * 1.3f : Vec3(.52f, .52f, .54f);
-    k.lathe(k[S::BlackBag], x, 0, z, { { .85f * r, 0 }, { r, .55f * r }, { .55f * r, 1.2f * r }, { .04f, 1.42f * r }, { .10f, 1.42f * r + .12f } },
-        col, 5);
+    k.sack(k[S::BlackBag], x, 0, z, r, 1.75f * r, col);
 }
 void rubbish(Kit& k, uint32_t& g) {
     const int n = 2 + dice(g, 2);

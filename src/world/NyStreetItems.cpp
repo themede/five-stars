@@ -1,6 +1,7 @@
 // NyStreetItems.cpp - what stands along a kerb. Every maker draws round the origin,
 // x along the kerb, facing +z, which is the pavement. Behind it, at -z, is the road,
 // so nothing here reaches further back than half its depth.
+#include "NyShapes.h"
 #include "NyStreetKit.h"
 #include <algorithm>
 
@@ -23,31 +24,54 @@ void parasol(Kit& k, float x, float z, float r, float y, const Vec3& a, const Ve
 void bicycle(Kit& k, const Vec3& paint) {
     SimpleMeshData& m = k[S::Metal];
     const Vec3 rear(0, 0.33f, -0.52f), front(0, 0.33f, 0.53f), crank(0, 0.30f, -0.08f), seat(0, 0.80f, -0.26f), stem(0, 0.82f, 0.36f);
-    k.hoop(m, rear, Vec3(1, 0, 0), 0.28f, 0.335f, ink::black, 7);
-    k.hoop(m, front, Vec3(1, 0, 0), 0.28f, 0.335f, ink::black, 7);
-    k.pipe(m, rear, seat, 0.013f, paint, 3);
-    k.pipe(m, crank, seat, 0.018f, paint, 3);
-    k.pipe(m, crank, stem, 0.020f, paint, 3);
-    k.pipe(m, seat, stem, 0.018f, paint, 3);
-    k.pipe(m, front, Vec3(0, 1.0f, 0.31f), 0.016f, paint, 3);
-    k.box(k[S::Moulded], 0, 0.88f, -0.28f, 0.07f, 0.03f, 0.13f, ink::black, Right | Left | Top);
-    k.pipe(m, Vec3(-.27f, 1.0f, 0.31f), Vec3(.27f, 1.0f, 0.31f), 0.014f, ink::black, 3);
+    for (const Vec3& hub : { rear, front }) {
+        k.tyre(k[S::Moulded], hub, Vec3(1, 0, 0), 0.305f, 0.337f, 0.034f, ink::black, 14);
+        k.hoop(m, hub, Vec3(1, 0, 0), 0.292f, 0.310f, ink::steel, 12);
+        k.pipe(m, hub - Vec3(.05f, 0, 0), hub + Vec3(.05f, 0, 0), 0.022f, ink::steel, 3);
+        // Spokes in crossing pairs, each a hair's breadth: a wheel is not a hole.
+        for (int i = 0; i < 5; ++i) {
+            const float t = PI * (float)i / 5.0f;
+            const Vec3 o(0, std::cos(t) * 0.295f, std::sin(t) * 0.295f);
+            k.sheet(m, Vec3(1, 0, 0), hub - o + Vec3(0, .003f * std::sin(t), -.003f * std::cos(t)), hub - o - Vec3(0, .003f * std::sin(t), -.003f * std::cos(t)),
+                    hub + o - Vec3(0, .003f * std::sin(t), -.003f * std::cos(t)), hub + o + Vec3(0, .003f * std::sin(t), -.003f * std::cos(t)), ink::zinc, true);
+        }
+    }
+    // The chain and what it runs on.
+    k.disc(m, crank + Vec3(.045f, 0, 0), Vec3(1, 0, 0), 0.085f, ink::steel, 8);
+    k.pipe(m, crank + Vec3(.045f, .082f, 0), rear + Vec3(.045f, .035f, 0), 0.006f, ink::black, 3);
+    k.pipe(m, crank + Vec3(.045f, -.082f, 0), rear + Vec3(.045f, -.035f, 0), 0.006f, ink::black, 3);
+    for (float s : { -1.0f, 1.0f }) {
+        k.pipe(m, crank + Vec3(0, 0, 0), crank + Vec3(.09f * s, -.12f * s, .10f * s), 0.010f, ink::steel, 3);
+        k.box(k[S::Moulded], .13f * s, crank.y - .13f * s, crank.z + .10f * s, 0.045f, 0.010f, 0.030f, ink::black, Whole);
+        k.pipe(m, Vec3(.045f * s, rear.y, rear.z), crank + Vec3(.03f * s, 0, 0), 0.010f, paint, 3);
+    }
+    k.pipe(m, rear, seat, 0.012f, paint, 4);
+    k.pipe(m, crank, seat, 0.017f, paint, 5);
+    k.pipe(m, crank, stem, 0.019f, paint, 5);
+    k.pipe(m, seat, stem, 0.017f, paint, 5);
+    k.pipe(m, front, Vec3(0, 1.0f, 0.31f), 0.015f, paint, 4);
+    k.pipe(m, seat, Vec3(0, 0.88f, -0.285f), 0.012f, ink::steel, 4);
+    // A saddle: broad behind, a nose in front.
+    k.ball(k[S::Moulded], 0, 0.89f, -0.33f, 0.075f, 0.030f, 0.085f, ink::black, 3, 6);
+    k.ball(k[S::Moulded], 0, 0.895f, -0.22f, 0.028f, 0.022f, 0.090f, ink::black, 3, 4);
+    k.pipe(m, Vec3(-.27f, 1.0f, 0.31f), Vec3(.27f, 1.0f, 0.31f), 0.012f, ink::steel, 4);
+    for (float s : { -1.0f, 1.0f }) k.pipe(k[S::Moulded], Vec3(.17f * s, 1.0f, 0.31f), Vec3(.285f * s, 1.0f, 0.31f), 0.017f, ink::black, 5);
 }
 
 namespace {
 
 void meter(Kit& k, uint32_t&, float) {
     SimpleMeshData& m = k[S::Metal];
-    k.pipe(m, Vec3(0, 0, 0), Vec3(0, 1.08f, 0), 0.034f, ink::steel, 3);
-    k.box(m, 0, 1.25f, 0, 0.095f, 0.18f, 0.065f, Vec3(.13f, .14f, .15f), Whole);
+    k.pipe(m, Vec3(0, 0, 0), Vec3(0, 1.08f, 0), 0.034f, ink::steel, 7);
+    k.dressed(m, 0, 1.25f, 0, 0.095f, 0.18f, 0.065f, 0.030f, Vec3(.13f, .14f, .15f), true);
     k.sheet(k[S::Plaster], Vec3(0, 0, 1), Vec3(-.055f, 1.23f, .069f), Vec3(.055f, 1.23f, .069f), Vec3(.055f, 1.32f, .069f), Vec3(-.055f, 1.32f, .069f), Vec3(.30f, .36f, .31f));
     k.solid(0, 0.7f, 0, 0.09f, 0.7f, 0.07f);
 }
 
 void payBox(Kit& k, uint32_t&, float) {
     SimpleMeshData& p = k[S::Plaster];
-    k.box(k[S::Ironwork], 0, 0.05f, 0, 0.24f, 0.05f, 0.20f, ink::iron);
-    k.box(p, 0, 0.88f, 0, 0.19f, 0.78f, 0.15f, Vec3(.30f, .33f, .35f));
+    k.dressed(k[S::Ironwork], 0, 0.05f, 0, 0.24f, 0.05f, 0.20f, 0.02f, ink::iron);
+    k.dressed(p, 0, 0.88f, 0, 0.19f, 0.78f, 0.15f, 0.025f, Vec3(.30f, .33f, .35f));
     k.box(p, 0, 1.40f, 0.151f, 0.17f, 0.20f, 0.012f, ink::blue);
     k.sheet(k[S::Metal], Vec3(0, 0, 1), Vec3(-.10f, 1.36f, .168f), Vec3(.10f, 1.36f, .168f), Vec3(.10f, 1.50f, .168f), Vec3(-.10f, 1.50f, .168f), ink::pane);
     k.sign("PAY", 0, 1.27f, 0.168f, 0.07f, ink::white);
@@ -69,7 +93,10 @@ void papers(Kit& k, uint32_t& rng, float len) {
         const float h = 0.47f + 0.05f * (float)(c % 3);
         SimpleMeshData& p = k[S::Plaster];
         k.box(k[S::Ironwork], x, 0.09f, lean, 0.17f, 0.09f, 0.14f, ink::iron, Front | Back);
-        k.box(p, x, 0.16f + h, lean, 0.225f, h, 0.20f, paint[c]);
+        k.dressed(p, x, 0.16f + h, lean, 0.225f, h, 0.20f, 0.022f, paint[c]);
+        // The handle of the door, and the slot the coins used to go in.
+        k.box(k[S::Ironwork], x, 0.16f + 2.0f * h - .535f, lean + .212f, .07f, .010f, .012f, ink::iron, Front | Top | Under);
+        k.dressed(k[S::Ironwork], x + .15f, 0.16f + 2.0f * h + .035f, lean - .06f, .045f, .045f, .06f, .010f, ink::iron);
         const float top = 0.16f + 2.0f * h;
         k.sheet(k[S::Metal], Vec3(0, 0, 1), Vec3(x - .18f, top - .50f, lean + .204f), Vec3(x + .18f, top - .50f, lean + .204f), Vec3(x + .18f, top - .17f, lean + .204f), Vec3(x - .18f, top - .17f, lean + .204f), ink::pane);
         k.sheet(p, Vec3(0, 0, 1), Vec3(x - .13f, top - .47f, lean + .209f), Vec3(x + .13f, top - .47f, lean + .209f), Vec3(x + .13f, top - .23f, lean + .209f), Vec3(x - .13f, top - .23f, lean + .209f), Vec3(.60f, .58f, .53f));
@@ -110,7 +137,7 @@ void phone(Kit& k, uint32_t& rng, float) {
         k.box(m, 0.06f, 1.55f, z + 0.10f * (float)s, 0.055f, 0.07f, 0.006f, ink::zinc, s > 0 ? Front : Back);
         if (rnd(rng) < 0.7f) k.pipe(m, Vec3(-.12f, 1.43f, z + .11f * (float)s), Vec3(.02f, 1.20f, z + .09f * (float)s), 0.008f, ink::zinc, 3);
     }
-    k.box(p, 0, 2.20f, 0, 0.47f, 0.12f, 0.38f, ink::blue, Whole);
+    k.dressed(p, 0, 2.20f, 0, 0.47f, 0.12f, 0.38f, 0.03f, ink::blue, true);
     k.sign("PHONE", 0, 2.20f, 0.386f, 0.13f, ink::white);
     k.solid(0, 1.16f, 0, 0.45f, 1.16f, 0.37f);
 }
@@ -137,9 +164,9 @@ void screen(Kit& k, uint32_t& rng, float) {
 
 void alarmPost(Kit& k, uint32_t&, float) {
     SimpleMeshData& p = k[S::Plaster];
-    k.lathe(p, 0, 0, 0, { { .19f, 0 }, { .19f, .10f }, { .08f, .25f }, { .08f, .95f } }, ink::red, 6);
-    k.box(p, 0, 1.23f, 0, 0.155f, 0.28f, 0.115f, ink::red, Whole);
-    k.lathe(p, 0, 1.51f, 0, { { .13f, 0 }, { .04f, .13f }, { 0, .24f } }, ink::red, 5);
+    k.lathe(p, 0, 0, 0, { { .19f, 0 }, { .19f, .08f }, { .10f, .19f }, { .075f, .32f }, { .070f, .88f }, { .10f, .94f } }, ink::red, 9);
+    k.dressed(p, 0, 1.23f, 0, 0.155f, 0.28f, 0.115f, 0.030f, ink::red, true);
+    k.lathe(p, 0, 1.51f, 0, { { .115f, 0 }, { .10f, .035f }, { .03f, .12f }, { .045f, .165f }, { 0, .24f } }, ink::red, 7);
     k.box(p, 0, 1.27f, 0.12f, 0.11f, 0.15f, 0.008f, ink::white, Front);
     k.box(k[S::ZincSheet], 0, 1.21f, 0.135f, 0.035f, 0.05f, 0.012f, ink::zinc, Front | Top | Left | Right);
     k.solid(0, 0.87f, 0, 0.17f, 0.87f, 0.15f);
@@ -150,6 +177,7 @@ void relayBox(Kit& k, uint32_t&, float) {
     const Vec3 olive(.10f, .12f, .055f);
     SimpleMeshData& p = k[S::Plaster];
     for (int s : { -1, 1 }) k.box(p, 0.30f * (float)s, 0.08f, 0, 0.03f, 0.08f, 0.26f, olive * 0.7f, Sides);
+    const size_t body = p.verts.size();
     k.box(p, 0, 0.68f, 0, 0.36f, 0.52f, 0.30f, olive, Sides | Under);
     // A rounded lid in four flats.
     const float z[5] = { -.30f, -.21f, 0, .21f, .30f }, y[5] = { 1.20f, 1.34f, 1.40f, 1.34f, 1.20f };
@@ -157,30 +185,56 @@ void relayBox(Kit& k, uint32_t&, float) {
         k.sheet(p, Vec3(0, y[i] + y[i + 1] - 2.3f, z[i] + z[i + 1]), Vec3(-.36f, y[i], z[i]), Vec3(.36f, y[i], z[i]), Vec3(.36f, y[i + 1], z[i + 1]), Vec3(-.36f, y[i + 1], z[i + 1]), olive);
         for (float s : { -1.0f, 1.0f }) k.tri(p, Vec3(s, 0, 0), Vec3(.36f * s, 1.20f, 0), Vec3(.36f * s, y[i], z[i]), Vec3(.36f * s, y[i + 1], z[i + 1]), olive);
     }
+    nymesh::soften(p, body, 45.0f);
     k.box(p, 0, 0.75f, 0.305f, 0.29f, 0.36f, 0.008f, olive * 1.25f, Sides);
     k.box(k[S::ZincSheet], 0.22f, 0.78f, 0.32f, 0.025f, 0.05f, 0.012f, ink::zinc, Sides | Top);
     k.solid(0, 0.70f, 0, 0.36f, 0.70f, 0.30f);
 }
 
+// A plant in a tub: leaves that arch out of one root, and flower heads on stalks among them.
+void clump(Kit& k, float x, float y, float z, float r, float h, const Vec3& petal, uint32_t s) {
+    const Vec3 kUp(0, 1, 0);
+    s = s * 2654435761u + 0x9e3779b9u;
+    if (!s) s = 1;
+    SimpleMeshData &g = k[S::Grass], &b = k[S::Plaster];
+    const int leaves = 15;
+    for (int i = 0; i < leaves; ++i) {
+        const float a = TWO_PI * ((float)i * .382f + .05f * rnd(s)), low = (float)i / (float)leaves;     // the outer ones lie down, the inner stand
+        const float reach = r * (1.25f - .85f * low) * pick(s, .85f, 1.15f), top = h * (.75f + 1.05f * low) * pick(s, .85f, 1.15f), wide = pick(s, .030f, .046f);
+        const Vec3 o(std::sin(a), 0, std::cos(a)), side(o.z, 0, -o.x), root(x + .03f * o.x, y - .01f, z + .03f * o.z);
+        const Vec3 mid = root + o * (.55f * reach) + kUp * (.86f * top), tip = root + o * reach + kUp * (top * (.55f + .4f * low));
+        const Vec3 green = Vec3(.30f, .46f, .20f) * pick(s, .75f, 1.2f), up = normalizeSafe(kUp + o * .4f, kUp);
+        const Vec3 l = mid - side * wide, q = mid + side * wide;
+        k.tri(g, up, root, l, q, green * .8f); k.tri(g, up, l, tip, q, green);
+        k.tri(g, -up, root, l, q, green * .55f); k.tri(g, -up, l, tip, q, green * .6f);
+    }
+    for (int i = 0; i < 4; ++i) {
+        const float a = TWO_PI * (.25f * (float)i + .12f * rnd(s)), q = r * pick(s, .15f, .75f), high = h * pick(s, 1.35f, 1.95f), w = pick(s, .030f, .044f);
+        const Vec3 c(x + q * std::sin(a), y + high, z + q * std::cos(a));
+        k.lathe(b, c.x, c.y - .5f * w, c.z, { { .2f * w, 0 }, { w, .5f * w }, { 0, 1.0f * w } }, petal * pick(s, .8f, 1.0f), 6);
+        k.pipe(g, Vec3(x + .3f * (c.x - x), y, z + .3f * (c.z - z)), c, .005f, Vec3(.26f, .40f, .18f), 3);
+    }
+}
+
 void planter(Kit& k, uint32_t& rng, float len) {
     SimpleMeshData& s = k[S::Stone];
     const float w = 0.5f * len;
-    k.box(s, 0, 0.30f, 0, w, 0.30f, 0.40f, ink::concrete, Sides);
+    // Cast in one piece: a foot that stands back, a body, a rim with a rounded edge.
+    k.box(s, 0, 0.035f, 0, w - .05f, 0.035f, 0.34f, ink::concrete * .7f, Sides);
+    k.dressed(s, 0, 0.305f, 0, w, 0.245f, 0.40f, 0.035f, ink::concrete, true);
     for (float e : { -1.0f, 1.0f }) {
-        k.box(s, 0, 0.61f, 0.40f * e, w + 0.04f, 0.045f, 0.05f, ink::concrete * 1.12f, Front | Back | Top);
-        k.box(s, (w - 0.01f) * e, 0.61f, 0, 0.05f, 0.045f, 0.35f, ink::concrete * 1.12f, Top | Left | Right);
+        k.dressed(s, 0, 0.595f, 0.385f * e, w + 0.04f, 0.055f, 0.055f, 0.016f, ink::concrete * 1.12f, true);
+        k.dressed(s, (w - 0.015f) * e, 0.595f, 0, 0.055f, 0.055f, 0.33f, 0.016f, ink::concrete * 1.12f, true);
     }
-    k.flat(k[S::Soil], -w + 0.04f, -.35f, w - 0.04f, .35f, 0.59f, ink::soil);
+    k.flat(k[S::Soil], -w + 0.04f, -.34f, w - 0.04f, .34f, 0.60f, ink::soil);
     static const Vec3 bloom[4] = { { .62f, .10f, .20f }, { .70f, .52f, .08f }, { .45f, .14f, .48f }, { .70f, .68f, .62f } };
     const Vec3 petal = bloom[dice(rng, 4)];
     const int n = std::max(2, (int)(len / 0.6f));
     for (int i = 0; i < n; ++i) {
         const float x = ((float)i + 0.5f) / (float)n * 2.0f * w - w, r = pick(rng, 0.20f, 0.28f), h = pick(rng, 0.22f, 0.42f);
-        k.ball(k[S::Grass], x, 0.62f + h * 0.8f, pick(rng, -.06f, .06f), r, h, r, Vec3(.55f, .70f, .40f), 3, 5);
-        for (int j = 0; j < 2; ++j) {
-            const float a = pick(rng, 0, TWO_PI), q = r * 0.75f;
-            k.box(k[S::Plaster], x + q * std::sin(a), 0.64f + h * pick(rng, 1.1f, 1.7f), q * std::cos(a), 0.035f, 0.03f, 0.035f, petal);
-        }
+        const float z = pick(rng, -.06f, .06f);
+        clump(k, x, .60f, z, r, h, petal, (uint32_t)i * 7919u + (uint32_t)(int32_t)std::lround((r + h) * 1.0e5f));
+        for (int j = 0; j < 4; ++j) rnd(rng);              // what the old flowers drew: the street goes on as it was
     }
     k.solid(0, 0.33f, 0, w, 0.33f, 0.42f, Surface::Concrete);
 }
@@ -189,14 +243,12 @@ void bollards(Kit& k, uint32_t&, float len) {
     const int n = std::max(2, (int)std::lround(len / 1.5f));
     for (int i = 0; i < n; ++i) {
         const float x = ((float)i - 0.5f * (float)(n - 1)) * 1.5f;
-        k.lathe(k[S::ZincSheet], x, 0, 0, { { .10f, 0 }, { .095f, .88f }, { 0, .96f } }, ink::zinc, 7);
+        k.lathe(k[S::ZincSheet], x, 0, 0, { { .125f, 0 }, { .10f, .05f }, { .097f, .80f }, { .109f, .82f }, { .088f, .90f }, { 0, .96f } }, ink::zinc, 9);
         k.solid(x, 0.48f, 0, 0.10f, 0.48f, 0.10f);
     }
 }
 
-void bag(Kit& k, float x, float y, float z, float r, float h, const Vec3& col) {
-    k.lathe(k[S::Plaster], x, y, z, { { .72f * r, 0 }, { r, .32f * h }, { .55f * r, .76f * h }, { 0, h } }, col, 5);
-}
+void bag(Kit& k, float x, float y, float z, float r, float h, const Vec3& col) { k.sack(k[S::BlackBag], x, y, z, r, h * .92f, col); }
 
 // Collection night. Black for refuse, clear blue for bottles, and a chair nobody wants.
 void bags(Kit& k, uint32_t& rng, float len) {
@@ -218,15 +270,33 @@ void cans(Kit& k, uint32_t& rng, float len) {
         const float x = ((float)i - 0.5f * (float)(n - 1)) * 0.66f;
         const int kind = dice(rng, 3);
         if (kind < 2) {                                     // galvanised, with its lid on askew
-            k.lathe(k[S::ZincSheet], x, 0, 0, { { .24f, 0 }, { .28f, .72f }, { .30f, .74f }, { 0, .86f } }, ink::zinc * (kind ? 0.8f : 1.0f), 7);
+            const Vec3 c = ink::zinc * (kind ? 0.8f : 1.0f);
+            SimpleMeshData& z = k[S::ZincSheet];
+            k.lathe(z, x, 0, 0, { { .235f, 0 }, { .262f, .36f }, { .285f, .72f } }, c, 10);
+            const float a = 2.3f * x + (float)kind, ox = .022f * std::sin(a), oz = .022f * std::cos(a);
+            k.lathe(z, x + ox, 0, oz, { { .305f, .700f }, { .308f, .748f }, { 0, .828f } }, c * 1.08f, 10);
+            // The lid's handle, and one on each side.
+            k.pipe(z, Vec3(x + ox - .07f, .81f, oz), Vec3(x + ox - .05f, .865f, oz), .009f, c * .8f, 3);
+            k.pipe(z, Vec3(x + ox - .05f, .865f, oz), Vec3(x + ox + .05f, .865f, oz), .009f, c * .8f, 3);
+            k.pipe(z, Vec3(x + ox + .05f, .865f, oz), Vec3(x + ox + .07f, .81f, oz), .009f, c * .8f, 3);
+            for (float s : { -1.0f, 1.0f }) k.box(z, x + s * .278f, .56f, 0, .022f, .012f, .06f, c * .8f, Whole);
         } else {
             const Vec3 c = rnd(rng) < 0.5f ? ink::green : Vec3(.07f, .07f, .08f);
             SimpleMeshData& p = k[S::Plaster];
-            k.sheet(p, Vec3(0, 0, 1), Vec3(x - .22f, .08f, .22f), Vec3(x + .22f, .08f, .22f), Vec3(x + .28f, .95f, .30f), Vec3(x - .28f, .95f, .30f), c);
-            k.sheet(p, Vec3(0, 0, -1), Vec3(x - .22f, .08f, -.22f), Vec3(x + .22f, .08f, -.22f), Vec3(x + .28f, .95f, -.28f), Vec3(x - .28f, .95f, -.28f), c);
-            for (float s : { -1.0f, 1.0f })
-                k.sheet(p, Vec3(s, 0, 0), Vec3(x + s * .22f, .08f, -.22f), Vec3(x + s * .22f, .08f, .22f), Vec3(x + s * .28f, .95f, .30f), Vec3(x + s * .28f, .95f, -.28f), c);
-            k.box(p, x, 0.985f, 0.01f, 0.30f, 0.035f, 0.32f, c * 1.4f, Whole);
+            // Blown in a mould: it widens upwards and has no sharp corner. On two wheels.
+            static const float cx[8] = { -.72f, .72f, 1, 1, .72f, -.72f, -1, -1 }, cz[8] = { 1, 1, .72f, -.72f, -1, -1, -.72f, .72f };
+            const size_t body = p.verts.size();
+            for (int j = 0; j < 8; ++j) {
+                const int l = (j + 1) & 7;
+                auto low = [&](int q) { return Vec3(x + .22f * cx[q], .06f, .22f * cz[q]); };
+                auto top = [&](int q) { return Vec3(x + .275f * cx[q], .93f, .01f + .285f * cz[q]); };
+                k.sheet(p, Vec3(cx[j] + cx[l], 0, cz[j] + cz[l]), low(j), low(l), top(l), top(j), c);
+            }
+            nymesh::soften(p, body, 50.0f);
+            k.dressed(p, x, 0.915f, 0.01f, 0.293f, 0.022f, 0.303f, 0.012f, c * 1.1f, true);
+            k.dressed(p, x, 0.970f, 0.01f, 0.30f, 0.035f, 0.315f, 0.024f, c * 1.4f, true);
+            k.dressed(p, x, 0.985f, 0.33f, 0.09f, 0.018f, 0.02f, 0.008f, c * 1.4f, true);
+            for (float s : { -1.0f, 1.0f }) k.tyre(k[S::Moulded], Vec3(x + .235f * s, .095f, -.20f), Vec3(1, 0, 0), .045f, .095f, .05f, ink::black, 8);
         }
     }
     k.solid(0, 0.46f, 0, 0.33f * (float)n, 0.46f, 0.30f);

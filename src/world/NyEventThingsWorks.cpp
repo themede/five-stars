@@ -106,7 +106,7 @@ void pit(NyPart& p) {
     }
 }
 void heap(NyPart& p) {
-    crag(p.of(NySkin::Stone), Vec3(), Vec3(1.3f, .8f, 1.0f), 12, Vec3(.26f, .20f, .14f), 13);
+    nymesh::heap(p.of(NySkin::Stone), Vec3(), Vec3(1.3f, .8f, 1.0f), 12, Vec3(.26f, .20f, .14f));
     uint32_t rng = 3;
     for (int i = 0; i < 9; ++i) crag(p.of(NySkin::Stone), Vec3(pick(rng, -1.6f, 1.6f), 0, pick(rng, -1.3f, 1.3f)), Vec3(.18f, .16f, .15f), 40u + (uint32_t)i, Vec3(.22f, .21f, .20f), 6);
 }

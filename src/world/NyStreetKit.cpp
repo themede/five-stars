@@ -1,4 +1,5 @@
 #include "NyStreetKit.h"
+#include "NyShapes.h"
 #include "NySubway.h"
 #include <algorithm>
 #include <cstring>
@@ -45,7 +46,14 @@ void Kit::pipe(SimpleMeshData& m, const Vec3& a, const Vec3& b, float r, const V
     auto rim = [&](int i) { const float t = TWO_PI * ((float)i + 0.5f) / (float)sides; return u * (std::cos(t) * r) + v * (std::sin(t) * r); };
     for (int i = 0; i < sides; ++i) {
         const Vec3 p = rim(i), q = rim(i + 1);
+        const size_t first = m.verts.size();
         nymesh::facing(m, p + q, A + p, A + q, B + q, B + p, col);
+        // A tube is round to the light however few sides it has; a square post is not a tube.
+        if (sides == 4 && r > 0.03f) continue;
+        for (size_t v2 = first; v2 < m.verts.size(); ++v2) {
+            const Vec3 o = m.verts[v2].pos - A;
+            m.verts[v2].nrm = normalizeSafe(o - d * dot(o, d), m.verts[v2].nrm);
+        }
     }
 }
 
@@ -56,6 +64,17 @@ void Kit::disc(SimpleMeshData& m, const Vec3& c, const Vec3& axis, float r, cons
     // Quads from one corner: half the triangles of a fan about the middle.
     for (int i = 1; i + 1 < sides; ++i) nymesh::tri(m, n, rim(0), rim(i), rim(i + 1), col);
 }
+
+void Kit::dressed(SimpleMeshData& m, float x, float y, float z, float hx, float hy, float hz, float cut, const Vec3& col, bool under) {
+    nymesh::dressed(m, f.at(x, y, z), f.dir(hx, 0, 0), Vec3(0, hy, 0), f.dir(0, 0, hz), cut, col, under);
+}
+
+void Kit::tyre(SimpleMeshData& m, const Vec3& c, const Vec3& axis, float r0, float r1, float thick, const Vec3& col, int sides) {
+    nymesh::tyre(m, at(c), f.dir(axis.x, axis.y, axis.z), r0, r1, thick, col, sides);
+}
+
+void Kit::hung(SimpleMeshData& m, const Vec3& out, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, float slack, const Vec3& col) { nymesh::hung(m, at(a), at(b), at(c), at(d), f.dir(out.x, out.y, out.z), slack, col); }
+void Kit::sack(SimpleMeshData& m, float x, float y, float z, float r, float h, const Vec3& col) { nymesh::sack(m, f.at(x, y, z), r, h, col); }
 
 void Kit::hoop(SimpleMeshData& m, const Vec3& c, const Vec3& axis, float r0, float r1, const Vec3& col, int sides) {
     const Vec3 C = at(c), n = normalizeSafe(f.dir(axis.x, axis.y, axis.z), Vec3(0, 1, 0));

@@ -62,6 +62,11 @@ public:
     void disc(SimpleMeshData& m, const Vec3& c, const Vec3& axis, float r, const Vec3& col, int sides);
     // A flat hoop seen from both sides: a bicycle's wheel, a basket's rim.
     void hoop(SimpleMeshData& m, const Vec3& c, const Vec3& axis, float r0, float r1, const Vec3& col, int sides);
+    // The same three with a form to them (NyShapes.h): an edge that catches the light, a tyre, a tied sack.
+    void dressed(SimpleMeshData& m, float x, float y, float z, float hx, float hy, float hz, float cut, const Vec3& col, bool under = false);
+    void tyre(SimpleMeshData& m, const Vec3& c, const Vec3& axis, float r0, float r1, float thick, const Vec3& col, int sides);
+    void hung(SimpleMeshData& m, const Vec3& out, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, float slack, const Vec3& col);
+    void sack(SimpleMeshData& m, float x, float y, float z, float r, float h, const Vec3& col);
     void lathe(SimpleMeshData& m, float x, float y, float z, const std::vector<nymesh::Ring>& r, const Vec3& col, int sides);
     void ball(SimpleMeshData& m, float x, float y, float z, float hx, float hy, float hz, const Vec3& col, int rings = 3, int sides = 6);
     // Capitals and figures, `high` tall, centred on c. `right` and `up` as the reader
@@ -145,7 +150,7 @@ void shed(Kit& k, uint32_t& rng, float len, float deep, float net);
 enum class Car : int { Saloon = 0, Estate, Van, Pickup, BoxTruck, Taxi, Count };
 struct CarSize { float len, wide, high; };
 CarSize carSize(Car c);
-void car(Kit& k, Car c, const Vec3& paint);                 // centre on the ground, facing +z
+void car(Kit& k, Car c, const Vec3& paint, int model = 1);                 // centre on the ground, facing +z; model 2 is the coarse one, for a wreck
 void carSolid(Kit& k, Car c);                               // only when square to the axes
 Vec3 carPaint(uint32_t& rng);
 void foodTruck(Kit& k, uint32_t& rng);                      // hatch on its right hand side
@@ -154,6 +159,8 @@ void skip(Kit& k, uint32_t& rng, float len);
 void parasol(Kit& k, float x, float z, float r, float y, const Vec3& a, const Vec3& b);
 
 void buildYards(const NewYork& city, Plan& plan, Sheets& sheets, NyDetail& out);
+// The highways from below: bracing, drains, lights, painted columns, bays on the ground.
+void buildUnderpass(const NewYork& city, Plan& plan, Sheets& sheets, NyDetail& out);
 void buildMarks(const NewYork& city, const RoadNet& net, Plan& plan, Sheets& sheets, NyDetail& out);
 
 } // namespace nystreet

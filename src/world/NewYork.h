@@ -243,6 +243,13 @@ public:
     const NyBlock& site(NySite s) const { return m_blocks[(size_t)m_site[(int)s]]; }
     const Decks& decks() const { return m_decks; }
     const std::vector<CityLamp>& lamps() const { return m_lamps; }
+    // Those that stand on a post of their own on the ground: the lights of a highway hang
+    // from masts on its deck, and a post for them would come up through the road.
+    std::vector<CityLamp> posts() const {
+        std::vector<CityLamp> out;
+        for (const CityLamp& l : m_lamps) if (m_decks.ceiling(l.pos.x, l.pos.z, 0.5f) > l.pos.y) out.push_back(l);
+        return out;
+    }
     const std::vector<NyLabel>& labels() const { return m_labels; }
 
     // Boxes to collide with around p: the blocks', the highway's, the bridge's.

@@ -113,6 +113,137 @@ void stoop(CityBatches& m, const Wall& wall, bool detailed) {
     }
 }
 
+// A sheet between any four points, turned to be seen from `toward`.
+void sheet(SimpleMeshData& m, const Vec3& toward, Vec3 a, Vec3 b, Vec3 c, Vec3 d, Vec3 tint) {
+    if (dot(cross(b-a,d-a),toward) < 0) std::swap(b,d);
+    quad(m,a,b,c,d,tint);
+}
+// Turned iron and zinc: `n` sides, light going round it, open at both ends.
+void drum(SimpleMeshData& m, const Vec3& foot, float r0, float r1, float high, int n, Vec3 tint) {
+    if (unwanted(m)) return;
+    for (int i=0; i<n; ++i) {
+        const float a=TWO_PI*(float)i/(float)n, b=TWO_PI*(float)(i+1)/(float)n;
+        const Vec3 p(std::sin(a),0,std::cos(a)), q(std::sin(b),0,std::cos(b));
+        const size_t first=m.verts.size();
+        quad(m,foot+p*r0,foot+q*r0,foot+q*r1+up*high,foot+p*r1+up*high,tint);
+        for (int k=0; k<4; ++k) m.verts[first+(size_t)k].nrm = (k==1||k==2) ? q : p;
+    }
+}
+void lid(SimpleMeshData& m, const Vec3& c, float r, float rise, int n, Vec3 tint) {
+    if (unwanted(m)) return;
+    for (int i=0; i<n; i+=2) {
+        auto rim=[&](int k) { const float a=TWO_PI*(float)k/(float)n; return c+Vec3(std::sin(a),0,std::cos(a))*r; };
+        const size_t first=m.verts.size();
+        quad(m,c+up*rise,rim(i),rim(i+1),rim(i+2),tint);
+        for (int k=0; k<4; ++k) m.verts[first+(size_t)k].nrm = normalize(up*r*1.6f+(m.verts[first+(size_t)k].pos-c));
+    }
+}
+
+// What lies beside a stoop: the way down to the cellar. A sloping pair of steel leaves
+// between stone cheeks, or a railed-off area with the ash cans in it. The place is the
+// one the plain block had: 1.4 wide, a metre out from the wall.
+void areaway(CityBatches& m, const Wall& wall, float x) {
+    const Vec3& o=wall.origin;
+    const uint32_t h=((uint32_t)(int)std::lround(o.x*3.1f)*73856093u ^ (uint32_t)(int)std::lround(o.z*2.7f)*19349663u)*2654435761u >> 9;
+    static const Vec3 leafs[] = { Vec3(.115f,.120f,.122f), Vec3(.060f,.075f,.066f), Vec3(.150f,.142f,.130f), Vec3(.120f,.052f,.040f), Vec3(.050f,.055f,.062f) };
+    const Vec3 steel=leafs[(h>>5)%5];
+    const Vec3& right=wall.right; const Vec3& out=wall.out;
+    auto P=[&](float a,float b,float c) { return wall.at(x+a,b,c); };
+    if (h%5 < 3) {
+        // The leaves fall from .60 at the wall to .27 at the kerb; the cheeks stand a hand above them.
+        const float back=.03f, front=1.05f, top=.60f, low=.27f, t=.105f, lip=.055f;
+        auto y=[&](float z) { return top+(low-top)*(z-back)/(front-back); };
+        const Vec3 slope=normalize(up*(front-back)+out*(top-low));
+        for (float s : {-1.f,1.f}) {
+            const float a=s*.70f, b=s*(.70f-t), c=s*(.70f-.018f), e=s*(.70f-t+.018f);
+            const float z=front+.02f, yb=y(back)+lip, yf=y(front)+lip;
+            sheet(m.masonry,right*s,P(a,0,back),P(a,0,z),P(a,yf-.02f,z),P(a,yb-.02f,back),granite);
+            sheet(m.masonry,right*-s,P(b,.1f,back),P(b,.1f,z),P(b,yf-.02f,z),P(b,yb-.02f,back),granite);
+            sheet(m.masonry,out,P(a,0,z),P(b,0,z),P(b,yf-.02f,z),P(a,yf-.02f,z),granite);
+            // The arris is rounded by a hundred years of deliveries.
+            sheet(m.masonry,right*s+up,P(a,yf-.02f,z),P(a,yb-.02f,back),P(c,yb,back),P(c,yf,z-.018f),limestone);
+            sheet(m.masonry,right*-s+up,P(b,yf-.02f,z),P(b,yb-.02f,back),P(e,yb,back),P(e,yf,z-.018f),limestone);
+            sheet(m.masonry,slope,P(c,yf,z-.018f),P(e,yf,z-.018f),P(e,yb,back),P(c,yb,back),limestone);
+            sheet(m.masonry,out+up,P(a,yf-.02f,z),P(b,yf-.02f,z),P(e,yf,z-.018f),P(c,yf,z-.018f),limestone);
+        }
+        const float w=.70f-t;
+        sheet(m.masonry,out,P(-w,0,front),P(w,0,front),P(w,low-.03f,front),P(-w,low-.03f,front),granite);
+        sheet(m.masonry,up,P(-w,low-.03f,front),P(w,low-.03f,front),P(w,low-.03f,front-.12f),P(-w,low-.03f,front-.12f),limestone);
+        for (float s : {-1.f,1.f}) {
+            const float a=s*.006f, b=s*(w-.004f), z0=back+.02f, z1=front-.03f, thick=.016f;
+            auto Q=[&](float u,float z,float lift) { return P(u,y(z),z)+slope*lift; };
+            sheet(m.iron,slope,Q(a,z0,0),Q(b,z0,0),Q(b,z1,0),Q(a,z1,0),steel);
+            sheet(m.iron,out,Q(a,z1,-thick),Q(b,z1,-thick),Q(b,z1,0),Q(a,z1,0),steel*.7f);
+            // Folded rims, the raised bars people do not slip on, a ring to lift it by, hinges.
+            const float n0=a+s*.012f, n1=b-s*.012f;
+            auto bar=[&](float u0,float v0,float u1,float v1) {
+                const float lift=.010f; const Vec3 c=(Q(u0,v0,0)+Q(u1,v1,0))*.5f;
+                const Vec3 p=Q(u0,v0,0), q=Q(u1,v0,0), r=Q(u1,v1,0), d=Q(u0,v1,0);
+                auto raise=[&](const Vec3& k) { return k+slope*lift+(c-k)*.02f; };
+                sheet(m.iron,slope,raise(p),raise(q),raise(r),raise(d),steel*1.35f);
+                sheet(m.iron,out+slope*.4f,d,r,raise(r),raise(d),steel);
+                sheet(m.iron,right+slope*.4f,(dot(q-p,right)>0?q:p),(dot(q-p,right)>0?r:d),raise(dot(q-p,right)>0?r:d),raise(dot(q-p,right)>0?q:p),steel);
+                sheet(m.iron,slope*.4f-right,(dot(q-p,right)>0?p:q),(dot(q-p,right)>0?d:r),raise(dot(q-p,right)>0?d:r),raise(dot(q-p,right)>0?p:q),steel*.8f);
+            };
+            bar(n0,z0+.01f,n0+s*.030f,z1-.01f); bar(n1-s*.030f,z0+.01f,n1,z1-.01f);
+            bar(n0+s*.035f,z1-.045f,n1-s*.035f,z1-.012f); bar(n0+s*.035f,z0+.012f,n1-s*.035f,z0+.045f);
+            for (int i=1; i<6; ++i) { const float z=z0+(z1-z0)*(float)i/6.f; bar(n0+s*.055f,z-.007f,n1-s*.055f,z+.007f); }
+            const float hx=a+s*.075f, hz=z1-.16f;
+            for (float d : {-.045f,.045f}) wall.box(m.iron,x+hx,y(hz+d)+.018f,hz+d,.008f,.022f,.008f,rail);
+            wall.box(m.iron,x+hx,y(hz)+.040f,hz,.008f,.008f,.053f,rail);
+            for (float z : {z0+.13f,z1-.13f}) wall.box(m.iron,x+s*(w-.02f),y(z)+.014f,z,.030f,.012f,.035f,rail);
+        }
+        return;
+    }
+    // The area: a stone kerb on three sides, railings let into it, two steel leaves flush in
+    // the flags, and what stands about there.
+    const float z1=1.02f, k=.070f;
+    auto kerb=[&](float x0,float x1,float za,float zb) {
+        const float c=.018f, hi=.17f;
+        const Vec3 a0=P(x0,0,za), b0=P(x1,0,za), c0=P(x1,0,zb), d0=P(x0,0,zb);
+        const Vec3 u=up*(hi-c), v=up*hi, i=right*c, j=out*c;
+        sheet(m.masonry,out,d0,c0,c0+u,d0+u,granite);        sheet(m.masonry,-out,a0,b0,b0+u,a0+u,granite);
+        sheet(m.masonry,right,b0,c0,c0+u,b0+u,granite);      sheet(m.masonry,-right,a0,d0,d0+u,a0+u,granite);
+        sheet(m.masonry,out+up,d0+u,c0+u,c0+v-i-j,d0+v+i-j,limestone);   sheet(m.masonry,up-out,a0+u,b0+u,b0+v-i+j,a0+v+i+j,limestone);
+        sheet(m.masonry,right+up,b0+u,c0+u,c0+v-i-j,b0+v-i+j,limestone); sheet(m.masonry,up-right,a0+u,d0+u,d0+v+i-j,a0+v+i+j,limestone);
+        sheet(m.masonry,up,a0+v+i+j,b0+v-i+j,c0+v-i-j,d0+v+i-j,limestone);
+    };
+    kerb(-.72f,.72f,z1-k,z1+k);
+    kerb(-.72f,-.72f+2*k,.04f,z1-k); kerb(.72f-2*k,.72f,.04f,z1-k);
+    const float fx=.72f-k, head=1.02f;
+    // A paling: square iron with a spear on it.
+    auto paling=[&](float px,float pz,float r,float high,float spear) {
+        const Vec3 c=P(px,0,pz), X=right*r, Z=out*r;
+        for (int i=0; i<4; ++i) {
+            const Vec3 n = i==0?out: i==1?right: i==2?-out: -right, e = i==0||i==2 ? X : Z, f = i==0?Z: i==1?X: i==2?-Z: -X;
+            sheet(m.iron,n,c+f-e+up*.16f,c+f+e+up*.16f,c+f+e+up*high,c+f-e+up*high,rail);
+            sheet(m.iron,n+up*.2f,c+(f-e)*1.7f+up*(high+spear*.25f),c+(f+e)*1.7f+up*(high+spear*.25f),c+up*(high+spear),c+up*(high+spear),rail);
+            sheet(m.iron,n-up*.3f,c+f-e+up*high,c+f+e+up*high,c+(f+e)*1.7f+up*(high+spear*.25f),c+(f-e)*1.7f+up*(high+spear*.25f),rail);
+        }
+    };
+    for (float ry : {.30f,.90f}) {
+        wall.box(m.iron,x,ry,z1,fx,.012f,.018f,rail);
+        for (float s : {-1.f,1.f}) wall.box(m.iron,x+s*fx,ry,.5f*(z1+.06f),.018f,.012f,.5f*(z1-.06f),rail);
+    }
+    for (int i=1; i<10; ++i) paling(-fx+2*fx*(float)i/10.f,z1,.0085f,head-.05f,.09f);
+    for (float s : {-1.f,1.f}) {
+        for (int i=1; i<7; ++i) paling(s*fx,z1-(z1-.08f)*(float)i/7.f,.0085f,head-.05f,.09f);
+        paling(s*fx,z1,.022f,head,.12f); paling(s*fx,.085f,.022f,head,.12f);
+    }
+    for (float s : {-1.f,1.f}) {
+        sheet(m.iron,up,P(s*.01f,.022f,.16f),P(s*.46f,.022f,.16f),P(s*.46f,.022f,.72f),P(s*.01f,.022f,.72f),steel);
+        wall.box(m.iron,x+s*.09f,.030f,.60f,.012f,.008f,.045f,rail);
+    }
+    const Vec3 zinc(.36f,.37f,.37f);
+    const int cans=1+(int)((h>>9)%2);
+    for (int i=0; i<cans; ++i) {
+        const Vec3 c=P((i?.27f:-.25f)+.03f*(float)((h>>(11+i))%3),.02f,.30f+.05f*(float)((h>>(14+i))%3));
+        drum(m.iron,c,.185f,.205f,.27f,12,zinc); drum(m.iron,c+up*.27f,.213f,.213f,.022f,12,zinc*1.1f); drum(m.iron,c+up*.292f,.205f,.222f,.28f,12,zinc);
+        drum(m.iron,c+up*.555f,.236f,.238f,.045f,12,zinc*1.05f); lid(m.iron,c+up*.600f,.238f,.055f,12,zinc*1.1f);
+        wall.box(m.iron,dot(c-wall.origin,right),.692f,dot(c-wall.origin,out),.055f,.008f,.010f,zinc*.7f);
+    }
+}
+
 void balcony(CityBatches& m, const Wall& wall, float x,float y) {
     wall.box(m.iron,x,y,.55f,1.15f,.064f,.55f,rail);
     wall.box(m.iron,x,y+.94f,1.065f,1.15f,.034f,.037f,rail);
@@ -242,11 +373,7 @@ void facade(CityBatches& m, const CityFacade& b, int id) {
         if (b.upper) continue;
         if (front && b.kind==CityFacade::Brownstone) {
             stoop(m,wall,b.detail);
-            if (b.detail) {
-                const float x=-across*.55f*sign;
-                wall.box(m.masonry,x,.28f,.55f,.70f,.28f,.50f,granite);
-                wall.box(m.masonry,x,.578f,.55f,.73f,.024f,.53f,limestone);
-            }
+            if (b.detail) areaway(m,wall,-across*.55f*sign);
         }
         if (front && tower) {
             if (b.detail && height<24.f) {

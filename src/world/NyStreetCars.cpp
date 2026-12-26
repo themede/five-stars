@@ -1,11 +1,16 @@
 // NyStreetCars.cpp - vehicles that are parked and stay parked.
 //
-// A body is lofted: its outline from the side is a list of heights, its sides are
-// two bands that lean in above and below the widest line, and the lower band has
-// real wheel arches cut out of it. The cabin is a second, narrower box of slopes
-// with panes laid on it. About three hundred triangles each.
+// Cars, estates, vans, pickups and cabs are the models of NyCars, the middle one of their
+// three distances: what stands in a yard is the same make as what drives past it. Only the
+// moving van is made here. Its body is lofted: its outline from the side is a list of
+// heights, its sides are two bands that lean in above and below the widest line, and the
+// lower band has real wheel arches cut out of it.
 #include "NyStreetKit.h"
+#include "NyCars.h"
+#include "NyShapes.h"
 #include <algorithm>
+#include <map>
+#include <mutex>
 
 namespace pm {
 namespace nystreet {
@@ -29,15 +34,64 @@ const Shape kShape[(int)Car::Count] = {
     { 4.85f, 1.86f, 1.50f, .22f, .62f, 1.45f, -1.42f, .33f, 6, { { 2.42f, .60f }, { 2.25f, .74f }, { 1.00f, .93f }, { -1.66f, .97f }, { -2.30f, .93f }, { -2.42f, .70f } }, 1.04f, .27f, -.98f, -1.72f, 2 } };
 
 void wheel(Kit& k, float x, float z, float r, float side) {
-    SimpleMeshData& m = k[S::Plaster];
-    k.disc(m, Vec3(x, r, z), Vec3(side, 0, 0), r, ink::black, 10);
-    k.disc(k[S::Brushed], Vec3(x + side * .012f, r, z), Vec3(side, 0, 0), r * .62f, ink::steel, 7);
-    for (int i = 0; i < 10; ++i) {
-        const float a = TWO_PI * (float)i / 10.0f, b = TWO_PI * (float)(i + 1) / 10.0f;
-        const Vec3 p(0, r * std::cos(a), r * std::sin(a)), q(0, r * std::cos(b), r * std::sin(b)), c(x, r, z), in(-side * .21f, 0, 0);
-        if (p.y + q.y > r) continue;                       // the arch hides the top
-        k.sheet(m, p + q, c + p, c + q, c + q + in, c + p + in, ink::black);
+    // A tyre with shoulders, a dished rim in it, a hub.
+    SimpleMeshData& m = k[S::Moulded];
+    k.tyre(m, Vec3(x - side * .10f, r, z), Vec3(1, 0, 0), r * .62f, r, .23f, ink::black, 18);
+    k.disc(m, Vec3(x - side * .02f, r, z), Vec3(side, 0, 0), r * .72f, ink::black, 14);
+    k.disc(k[S::Brushed], Vec3(x - side * .012f, r, z), Vec3(side, 0, 0), r * .60f, ink::steel, 14);
+    k.disc(m, Vec3(x - side * .006f, r, z), Vec3(side, 0, 0), r * .40f, ink::steel * .5f, 12);
+    k.disc(k[S::Brushed], Vec3(x + side * .004f, r, z), Vec3(side, 0, 0), r * .20f, ink::zinc, 9);
+}
+
+// A car that never drives off shows nobody its underside.
+void unseen(SimpleMeshData& m) {
+    size_t to = 0;
+    for (size_t i = 0; i + 2 < m.idx.size(); i += 3) {
+        const Vec3 &a = m.verts[m.idx[i]].pos, &b = m.verts[m.idx[i + 1]].pos, &c = m.verts[m.idx[i + 2]].pos;
+        if (normalizeSafe(cross(b - a, c - a), Vec3(0, 1, 0)).y < -.8f && std::max(a.y, std::max(b.y, c.y)) < .55f) continue;
+        for (size_t k = 0; k < 3; ++k) m.idx[to++] = m.idx[i + k];
     }
+    m.idx.resize(to);
+    std::vector<uint32_t> at(m.verts.size(), ~0u);
+    std::vector<SimpleVertex> kept;
+    for (uint32_t& i : m.idx) {
+        if (at[i] == ~0u) { at[i] = (uint32_t)kept.size(); kept.push_back(m.verts[i]); }
+        i = at[i];
+    }
+    m.verts = std::move(kept);
+}
+
+// The model for what somebody asked for. Made once, kept: a dozen of them serve every yard.
+const NyCarModel& modelOf(Car c, uint32_t h, int model) {
+    static const NyCarId fit[5][3] = { { NyCarId::Halden, NyCarId::Civility, NyCarId::Baronet }, { NyCarId::Outfield, NyCarId::Tamarack, NyCarId::Drover },
+                                       { NyCarId::Packhorse, NyCarId::Packhorse, NyCarId::Packhorse }, { NyCarId::Haymaker, NyCarId::Stevedore, NyCarId::Haymaker },
+                                       { NyCarId::Fareway, NyCarId::Fareway, NyCarId::Fareway } };
+    static std::mutex lock;
+    static std::map<int, NyCarModel> made;
+    const NyCarId id = fit[c == Car::Taxi ? 4 : (int)c][h % 3];
+    const int look = (h >> 4) & 1;
+    const std::lock_guard<std::mutex> hold(lock);
+    const int key = ((int)id * 2 + look) * 4 + model;
+    auto it = made.find(key);
+    if (it == made.end()) {
+        it = made.emplace(key, makeNyCar(id, model, look)).first;
+        for (SimpleMeshData* m : { &it->second.paint, &it->second.trim, &it->second.gloss }) unseen(*m);
+        for (SimpleMeshData* m : { &it->second.trim, &it->second.gloss }) for (SimpleVertex& v : m->verts) v.pos += v.nrm * .003f;     // rubber and glass lie on the paint, not in it
+    }
+    return it->second;
+}
+
+void stand(Kit& k, SimpleMeshData& to, const SimpleMeshData& from, const Vec3& tint) {
+    const uint32_t base = (uint32_t)to.verts.size();
+    for (SimpleVertex v : from.verts) {
+        v.pos = k.at(v.pos);
+        v.nrm = k.f.dir(v.nrm.x, v.nrm.y, v.nrm.z);
+        const Vec3 t = k.f.dir((float)v.tan[0], (float)v.tan[1], (float)v.tan[2]);
+        v.tan[0] = (int8_t)t.x; v.tan[1] = (int8_t)t.y; v.tan[2] = (int8_t)t.z;
+        v.col = v.col * tint;
+        to.verts.push_back(v);
+    }
+    for (uint32_t i : from.idx) to.idx.push_back(base + i);
 }
 
 } // namespace
@@ -56,7 +110,16 @@ void carSolid(Kit& k, Car c) {
     k.solid(0, .5f * s.high, 0, .5f * s.wide, .5f * s.high, .5f * s.len);
 }
 
-void car(Kit& k, Car c, const Vec3& paint) {
+void car(Kit& k, Car c, const Vec3& paint, int model) {
+    if (c != Car::BoxTruck) {
+        const Vec3 o = k.at(Vec3());
+        const uint32_t h = ((uint32_t)(int)std::lround(o.x * 7.0f) * 73856093u ^ (uint32_t)(int)std::lround(o.z * 11.0f) * 19349663u) * 2654435761u >> 11;
+        const NyCarModel& m = modelOf(c, h, model);
+        stand(k, k[S::SteelPaint], m.paint, paint);
+        for (const SimpleMeshData* p : { &m.trim, &m.wheels }) stand(k, k[S::Moulded], *p, Vec3(1, 1, 1));
+        stand(k, k[S::Chrome], m.gloss, Vec3(1, 1, 1));
+        return;
+    }
     Shape s = kShape[(int)c];
     for (int i = 0; i < s.n; ++i) s.top[i].y = std::max(s.top[i].y, s.belt + .035f);
     SimpleMeshData& p = k[S::Plaster];

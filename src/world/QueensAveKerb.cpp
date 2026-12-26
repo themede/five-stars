@@ -1,6 +1,7 @@
 // QueensAveKerb.cpp - between the walkers and the iron columns: whoever sells from a
 // box, a cart or a blanket, and where one waits for the bus.
 #include "QueensAve.h"
+#include "NyShapes.h"
 #include "QueensEl.h"
 
 namespace pm { namespace queenspart { namespace ave { namespace {
@@ -112,8 +113,16 @@ void newsBoxes(Pen& p, Dice& g) {
     for (int i = 0; i < n; ++i) {
         const float x = .52f * ((float)i - .5f * (float)(n - 1));
         const Vec3 c = kLoud[(i * 5 + n) % 12];
-        p.slab(S::Metal, x - .21f, x + .21f, .34f, 1.12f, -.2f, .2f, c, Whole);
-        p.slab(S::Ironwork, x - .04f, x + .04f, 0, .34f, -.04f, .04f, ink::iron, Standing);
+        // A steel box with folded edges on a post with a foot; a door that drops, a handle, the coin works on top.
+        const Vec3 X = p.f.at(1, 0, 0) - p.f.at(0, 0, 0), Z = p.f.at(0, 0, 1) - p.f.at(0, 0, 0);
+        auto shaped = [&](S skin, float cx, float cy, float cz, float hx, float hy, float hz, float cut, const Vec3& col) {
+            nymesh::dressed(p.of(skin), p.f.at(cx, cy, cz), X * hx, kUp * hy, Z * hz, cut, col, true); };
+        shaped(S::Metal, x, .73f, 0, .21f, .39f, .20f, .022f, c);
+        shaped(S::Metal, x + .13f, 1.165f, -.05f, .055f, .05f, .07f, .012f, c * .8f);
+        p.pipe(S::Ironwork, Vec3(x, .03f, 0), Vec3(x, .36f, 0), .038f, ink::iron, 7);
+        shaped(S::Ironwork, x, .018f, 0, .15f, .018f, .15f, .010f, ink::iron);
+        p.slab(S::Chrome, x - .07f, x + .07f, .60f, .625f, .20f, .222f, ink::chrome, Whole);
+        for (float e : { -.172f, .172f }) p.slab(S::Metal, x + e - .012f, x + e + .012f, .64f, 1.04f, .20f, .212f, c * .7f, Whole);
         p.face(p.of(S::Paper), x - .16f, x + .16f, .66f, 1.02f, .204f, ink::paper);
         p.face(p.of(S::Moulded), x - .13f, x + .13f, .92f, .98f, .208f, ink::black);
         p.face(p.of(S::Plaster), x - .13f, x + .02f, .72f, .88f, .208f, ink::steel);

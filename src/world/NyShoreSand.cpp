@@ -137,8 +137,15 @@ void beachThings(Sheets& s) {
         for (float z = -872; z > -962; z -= 3.0f) {
             const Vec3 c(x + pick(rng, -.7f, .7f), sandAt(z) - .3f, z);
             const float top = 1.0f + std::min(0.0f, (z + 900) * .012f) - c.y;
-            crag(s.wide.at(c).of(S::Stone), c, Vec3(pick(rng, 2.0f, 2.8f), top * pick(rng, .82f, 1.12f), pick(rng, 1.8f, 2.5f)),
+            crag(s.wide.at(c).of(S::Stucco), c, Vec3(pick(rng, 2.0f, 2.8f), top * pick(rng, .82f, 1.12f), pick(rng, 1.8f, 2.5f)),
                 7u + (uint32_t)dice(rng, 1 << 20), hue::stone * pick(rng, .55f, .9f), 7);
+            uint32_t own = (uint32_t)(int)std::lround(x * 5.0f) * 2654435761u ^ (uint32_t)(int)std::lround(-z * 10.0f) * 40503u | 1u;
+            for (int i = 0; i < (z > -915.0f ? 3 : 1); ++i) {          // what is wedged between them and has rolled off
+                const float e = i == 0 ? -1.0f : i == 1 ? 1.0f : (dice(own, 2) ? .4f : -.4f), r = pick(own, .55f, 1.15f), up = i == 2 ? .55f * top : 0.0f;
+                const Vec3 q(c.x + e * pick(own, 2.0f, 2.9f), sandAt(z) - .25f + up, z + pick(own, .7f, 2.3f));
+                const float high = r * pick(own, .65f, .95f), tone = pick(own, .5f, .95f), long_ = pick(own, .8f, 1.25f);
+                nymesh::rock(s.mid.at(q).of(S::Stucco), q, Vec3(r * long_, high, r), 7u + (uint32_t)dice(own, 1 << 20), hue::stone * tone, 8);
+            }
             if ((int)(-z) % 4 == 0) s.out.solid(Vec3(x, -2.1f + std::min(0.0f, (z + 900) * .012f), z), Vec3(1.7f, 2.8f, 6), Surface::Stone);
         }
     // A hire place: rows of folded chairs and boards under a sail; a raft beached; a line of posts with rules nobody reads.

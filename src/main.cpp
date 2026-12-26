@@ -3204,7 +3204,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!houses.createGpu(gfx, assetRoot)) OutputDebugStringA((houses.lastError() + "\n").c_str());
     }
     CityRender cityRender;
-    if (!cityRender.create(gfx, village, newYork ? nyc.lamps() : lamps, stoneSurface, windowSurface, doorSurface,
+    if (!cityRender.create(gfx, village, newYork ? nyc.posts() : lamps, stoneSurface, windowSurface, doorSurface,
                            woodSurface, metalSurface, shopSigns, wayfinding,
                            houses.valid() ? &houses : nullptr, &awningSurface)) {
         // Keep the original geometry visible if the static buffers failed to upload.

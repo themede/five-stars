@@ -2,6 +2,7 @@
 // pavement, stalls, terraces, works. Makers draw round the origin,
 // x along the wall, facing +z, which is the street; the shed alone faces the wall.
 #include "NyStreetKit.h"
+#include "NyShapes.h"
 #include <algorithm>
 
 namespace pm {
@@ -60,6 +61,7 @@ void shed(Kit& k, uint32_t& rng, float len, float deep, float net) {
     const int lifts = std::max(2, (int)((net - foot) / 2.7f));
     const Vec3 mesh = rnd(rng) < .7f ? Vec3(.05f, .20f, .11f) : Vec3(.09f, .10f, .11f);
     const float lift = (net - foot) / (float)lifts;
+    SimpleMeshData& cloth = k[S::Tarpaulin];
     for (int i = 0; i <= bays; ++i) {
         k.pipe(m, Vec3(col(i), foot, a), Vec3(col(i), net + 1.0f, a), .028f, pipe, 3);
         k.pipe(m, Vec3(col(i), foot, b), Vec3(col(i), net, b), .028f, pipe, 3);
@@ -75,10 +77,13 @@ void shed(Kit& k, uint32_t& rng, float len, float deep, float net) {
             if (rnd(rng) < .13f) continue;
             const float Y0 = foot + lift * (float)j + .04f, Y1 = Y0 + lift - .10f;
             const Vec3 c = mesh * pick(rng, .82f, 1.2f);
-            k.sheet(p, Vec3(0, 0, -1), Vec3(col(i), Y0, a - .07f), Vec3(col(i + 1), Y0, a - .07f), Vec3(col(i + 1), Y1, a - .07f), Vec3(col(i), Y1, a - .07f), c, true);
+            k.hung(cloth, Vec3(0, 0, -1), Vec3(col(i), Y0, a - .07f), Vec3(col(i + 1), Y0, a - .07f), Vec3(col(i + 1), Y1, a - .07f), Vec3(col(i), Y1, a - .07f), .16f, c);
         }
     for (float s : { -1.0f, 1.0f })
-        k.sheet(p, Vec3(s, 0, 0), Vec3(s * (h - .02f), foot, a), Vec3(s * (h - .02f), foot, b), Vec3(s * (h - .02f), net, b), Vec3(s * (h - .02f), net, a), mesh * .9f, true);
+        for (int j = 0; j < lifts; ++j) {
+            const float Y0 = foot + lift * (float)j, Y1 = Y0 + lift - .05f;
+            k.hung(cloth, Vec3(s, 0, 0), Vec3(s * (h - .02f), Y0, a), Vec3(s * (h - .02f), Y0, b), Vec3(s * (h - .02f), Y1, b), Vec3(s * (h - .02f), Y1, a), .07f, mesh * (.86f + .05f * (float)(j % 3)));
+        }
 }
 
 void skip(Kit& k, uint32_t& rng, float len) {
@@ -97,7 +102,13 @@ void skip(Kit& k, uint32_t& rng, float len) {
     const int n = 4 + (int)(len);
     for (int i = 0; i < n; ++i) {
         const float x = lerpf(-w + .5f, w - .5f, ((float)i + .5f) / (float)n);
-        k.ball(k[S::BoardConcrete], x, .85f, pick(rng, -.2f, .2f), pick(rng, .35f, .5f), pick(rng, .25f, .42f), .42f, ink::concrete * pick(rng, .6f, 1.05f), 3, 6);
+        const float back = pick(rng, -.2f, .2f), wide = pick(rng, .35f, .5f), high = pick(rng, .25f, .42f) * 1.5f;
+        const Vec3 half(wide, high, .42f), at = k.at(Vec3(x, .62f, back)), tone = ink::concrete * pick(rng, .6f, 1.05f);
+        const uint32_t seed = (uint32_t)(int32_t)std::lround(at.x * 53.0f) * 73856093u ^ (uint32_t)(int32_t)std::lround(at.z * 59.0f) * 19349663u;
+        // Broken brickwork and slabs, one lump on another.
+        nymesh::rock(k[S::BoardConcrete], at, half, seed | 1u, tone, 9);
+        for (int j = 0; j < 2; ++j) { const float t = 2.8f * (float)j + (float)(seed % 7u);
+            nymesh::rock(k[j ? S::Brick : S::BoardConcrete], at + Vec3(.26f * std::sin(t), half.y * .55f, .26f * std::cos(t)), Vec3(.17f, .16f + .05f * (float)j, .13f), (seed >> 3) + (uint32_t)j * 977u + 1u, j ? Vec3(.40f, .20f, .14f) : tone * 1.15f, 6); }
     }
     for (int i = 0; i < 4; ++i)
         k.pipe(k[S::Softwood], Vec3(pick(rng, -.6f, .6f) * w, .8f, pick(rng, -.3f, .3f)), Vec3(pick(rng, -.8f, .8f) * w, pick(rng, 1.4f, 1.7f), pick(rng, -.5f, .5f)), .035f, ink::ply);

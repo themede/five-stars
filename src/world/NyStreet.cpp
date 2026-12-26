@@ -56,6 +56,7 @@ public:
     void run() {
         // The big things first; the small ones find room round them.
         buildYards(m_city, m_plan, m_sheets, m_out);
+        buildUnderpass(m_city, m_plan, m_sheets, m_out);
         std::vector<Side> sides;
         for (const NyBlock& b : m_city.blocks()) sidesOf(b, sides);
         buildMarks(m_city, m_net, m_plan, m_sheets, m_out);

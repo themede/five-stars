@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstring>
 #include "NyDetail.h"
+#include "NyShapes.h"
 
 namespace pm {
 namespace nykit {
@@ -185,7 +186,12 @@ inline void wall(NyDetail& d, SimpleMeshData& m, const Vec3& at, const Vec3& r, 
 
 // A lump of bedrock: broken faces, a flattish top. `half.y` is its height over `c`.
 inline void crag(SimpleMeshData& m, const Vec3& c, const Vec3& half, uint32_t seed, const Vec3& col, int sides = 11) {
+    nymesh::rock(m, c, half, seed, col, std::max(10, sides + 2));
+}
+// Scrap as it fell: a lump of many small faces. Loose stuff that runs is nymesh::heap.
+inline void mound(SimpleMeshData& m, const Vec3& c, const Vec3& half, uint32_t seed, const Vec3& col, int sides = 11) {
     static const float share[6] = { 1.04f, .97f, .86f, .66f, .36f, 0 }, rise[6] = { -.06f, .34f, .66f, .90f, 1.0f, 1.0f };
+    const size_t first = m.verts.size();
     std::vector<Vec3> v;
     for (int j = 0; j < 6; ++j)
         for (int i = 0; i < sides; ++i) {
@@ -204,6 +210,7 @@ inline void crag(SimpleMeshData& m, const Vec3& c, const Vec3& half, uint32_t se
             tri(m, out, p, q, r, t);
             if (j < 4) tri(m, out, p, r, s, t * .96f);
         }
+    nymesh::soften(m, first, 48.0f);
 }
 } // namespace nykit
 } // namespace pm

@@ -49,7 +49,12 @@ void pipe(SimpleMeshData& m, const Vec3& a, const Vec3& b, float ra, float rb, c
     for (int i = 0; i < sides; ++i) {
         const float s = TWO_PI * (float)i / (float)sides, e = TWO_PI * (float)(i + 1) / (float)sides;
         const Vec3 p = x * std::cos(s) + y * std::sin(s), q = x * std::cos(e) + y * std::sin(e);
+        const size_t first = m.verts.size();
         facing(m, p + q, a + p * ra, a + q * ra, b + q * rb, b + p * rb, col);
+        for (size_t v = first; v < m.verts.size(); ++v) {            // round to the light, few sides or not
+            const Vec3 d = normalizeSafe(b - a, kUp), o = m.verts[v].pos - a, n = o - d * dot(o, d);
+            m.verts[v].nrm = normalizeSafe(n, m.verts[v].nrm);
+        }
     }
 }
 void disc(SimpleMeshData& m, const Vec3& c, const Vec3& axis, float r, const Vec3& col, int sides) {
