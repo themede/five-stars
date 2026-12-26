@@ -286,10 +286,12 @@ still wear the most square metres: the next to get a tile of their own.
 
 RTX 5070, 1600x900, `tools\green\measure.ps1 -Cost tile`: all kinds in their own tiles and in the first eight by
 turns within one run. On the card no difference: a street 3.36 ms, an avenue 2.53, the ballroom 2.81, within
-0.1 ms either way. What the kinds cost is draws. Of 3650 draws of the city in a street 1400 are there because a
-house is of ten materials and not of four; that was 1.4 ms of the processor. So a piece of the city keeps all its
-kinds in one pair of buffers (`Renderer::createSimplePieces`) and goes into the depth and the shadows as one
-mesh: 5560 draws in all passes for 8890, 2.35 ms for 3.66. The kinds take 690 MB of video memory.
+0.1 ms either way. What the kinds cost is draws: of the 3650 draws of the city in a street 1400 are there because
+a house is of ten materials and not of four. So a piece of the city keeps all its kinds in one pair of buffers
+(`Renderer::createSimplePieces`) and goes into the depth and the shadows as one mesh. All passes of that street,
+before and after, two runs: 8890 draws and 3.66 ms of the processor, 5560 and 2.35; an avenue 5880 and 2.75, 3540
+and 1.95. What the 1400 draws alone cost was not measured.
+The kinds take 690 MB of video memory.
 
 ### Traps
 
