@@ -1341,11 +1341,11 @@ void NewYork::solidsNear(const Vec3& p, float radius, std::vector<Solid>& out) c
             }
             if (f.out.x != 0.0f) std::swap(h.x, h.z);
             const Vec3 c = f.base + Vec3(0, h.y, 0);
-            if (close(c, h)) out.push_back({ c, h, Surface::Metal, false });
+            if (close(c, h)) out.push_back({ c, h, Surface::Metal, false, false, f.kind == FixtureKind::Hydrant || f.kind == FixtureKind::Bin });
         }
         for (const CityLamp& l : b.lamps) {
             const Vec3 c(l.pos.x, 0.5f * l.pos.y, l.pos.z), h(.09f, 0.5f * l.pos.y, .09f);
-            if (close(c, h)) out.push_back({ c, h, Surface::Metal, false });
+            if (close(c, h)) out.push_back({ c, h, Surface::Metal, false, false, true });
         }
     }
     for (const Decks::Solid& s : m_decks.solids())

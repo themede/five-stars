@@ -98,10 +98,12 @@ void NewYorkRender::bakeFar(const NyBlock& b, const std::vector<NyRect>& cuts, i
     for (const CityLamp& l : b.lamps) {
         SimpleMeshData& m = out.skin[(int)NySkin::Metal];
         const Vec3 col(.10f, .12f, .12f), foot(l.pos.x, 0, l.pos.z);
-        box(out.glow, l.pos, Vec3(0.16f, 0.10f, 0.16f), l.color);
-        if (l.pos.y < 5.0f) continue;                    // the short ones are lanterns, in the near half
-        beam(m, foot, foot + Vec3(0, l.pos.y + 0.5f, 0), 0.075f, col);
-        box(m, foot + Vec3(0, 0.35f, 0), Vec3(0.17f, 0.35f, 0.17f), col);
+        out.own(foot, [&] {
+            box(out.glow, l.pos, Vec3(0.16f, 0.10f, 0.16f), l.color);
+            if (l.pos.y < 5.0f) return;                  // the short ones are lanterns, in the near half
+            beam(m, foot, foot + Vec3(0, l.pos.y + 0.5f, 0), 0.075f, col);
+            box(m, foot + Vec3(0, 0.35f, 0), Vec3(0.17f, 0.35f, 0.17f), col);
+        });
     }
     CityBatches panes;
     int n = id * 64;
@@ -113,8 +115,11 @@ void NewYorkRender::bakeFar(const NyBlock& b, const std::vector<NyRect>& cuts, i
 void NewYorkRender::bakeNear(const NyBlock& b, int id, CityBatches& out) {
     int n = id * 64;
     for (const CityFacade& f : b.facades) CityRender::bakeFacade(out, f, ++n, CityRender::Part::Relief);
-    for (const CityFixture& f : b.fixtures) CityRender::bakeFixture(out, f);
-    for (const CityLamp& l : b.lamps) if (l.pos.y < 5.0f) CityRender::bakeLantern(out, l);
+    for (const CityFixture& f : b.fixtures) {
+        if (f.kind == FixtureKind::Hydrant || f.kind == FixtureKind::Bin) out.own(f.base, [&] { CityRender::bakeFixture(out, f); });
+        else CityRender::bakeFixture(out, f);
+    }
+    for (const CityLamp& l : b.lamps) if (l.pos.y < 5.0f) out.own(Vec3(l.pos.x, 0, l.pos.z), [&] { CityRender::bakeLantern(out, l); });
 }
 
 // ================================ loading ====================================
@@ -238,6 +243,36 @@ void NewYorkRender::place(int model, const std::vector<Mat4>& at) {
     if (model >= 0 && model < (int)m_moving.size()) m_moving[(size_t)model].at = at;
 }
 
+void NewYorkRender::hide(const Vec3& foot, bool on) {
+    m_hidden.erase(std::remove_if(m_hidden.begin(), m_hidden.end(), [&](const Vec3& f) { return sameFoot(f, foot); }), m_hidden.end());
+    if (on) m_hidden.push_back(foot);
+    for (Chunk& c : m_chunks)
+        for (const NyPart::Own& o : c.owned) if (sameFoot(o.foot, foot)) c.meshOf(o.sheet).gap(o.first, o.count, on);
+    for (const auto& n : m_near) if (n->state == 2) n->render.hide(foot, on);
+}
+
+namespace {
+Material skinMaterial(int s) {
+    static const Material kinds[(int)NySkin::Count] = {
+        Materials::stone(), Materials::stone(), Materials::stone(), Materials::gunmetal(),
+        Materials::wood(), Materials::concrete(), Materials::concrete(), Materials::dirt() };
+    Material m = kinds[s];
+    if (s == (int)NySkin::Metal) { m.metallic = 0.35f; m.roughness = 0.55f; }
+    return m;
+}
+}
+
+void NewYorkRender::drawOwned(Renderer& gfx, const Vec3& foot, const Mat4& moved, bool depthOnly) const {
+    for (const Chunk& c : m_chunks) {
+        if (c.owned.empty() || foot.x < c.lo.x - 1 || foot.x > c.hi.x + 1 || foot.z < c.lo.z - 1 || foot.z > c.hi.z + 1) continue;
+        for (const NyPart::Own& o : c.owned) {
+            if (o.sheet >= (int)NySkin::Count || !sameFoot(o.foot, foot)) continue;       // its light is out
+            if (!depthOnly) { gfx.setMaterial(skinMaterial(o.sheet)); gfx.setSurface(m_tiles.skin[o.sheet]); }
+            gfx.drawStatic(c.mesh[o.sheet].part(o.first, o.count), moved, Vec3(1), depthOnly);
+        }
+    }
+}
+
 void NewYorkRender::worker() {
     for (;;) {
         std::shared_ptr<Near> job;
@@ -292,6 +327,7 @@ void NewYorkRender::update(Renderer& gfx, const Vec3& eye, bool wait) {
         for (const SimpleMeshData* m : { &d.masonry, &d.oak, &d.iron, &d.fabric, &d.timber, &d.hardware, &d.signs, &d.directions, &d.lenses })
             n->tris += m->idx.size() / 3;
         n->render.upload(gfx, d, m_tiles.city);
+        for (const Vec3& f : m_hidden) n->render.hide(f, true);
         n->data = CityBatches{};
         n->state = 2;
         if (!wait) break;                 // one a frame
@@ -329,18 +365,13 @@ void NewYorkRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float l
             if (view.sees(c - Vec3(r, r, r), c + Vec3(r, r, r))) seen.push_back({ &m.mesh, &at });
         }
     }
-    static const Material kinds[(int)NySkin::Count] = {
-        Materials::stone(), Materials::stone(), Materials::stone(), Materials::gunmetal(),
-        Materials::wood(), Materials::concrete(), Materials::concrete(), Materials::dirt() };
     int draws = 0;
     // By material, so a surface is bound once for the whole city.
     for (int s = 0; s < (int)NySkin::Count; ++s) {
         const bool flat = s == (int)NySkin::Pavement || s == (int)NySkin::Grass;
         if (shadow && flat) continue;
         if (!depthOnly) {
-            Material m = kinds[s];
-            if (s == (int)NySkin::Metal) { m.metallic = 0.35f; m.roughness = 0.55f; }
-            gfx.setMaterial(m);
+            gfx.setMaterial(skinMaterial(s));
             gfx.setSurface(m_tiles.skin[s]);
         }
         for (const Seen& i : seen) {

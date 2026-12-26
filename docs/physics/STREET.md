@@ -1,6 +1,6 @@
 # Street things: what stands on the map and how a car knocks it down
 
-Plan of 2026-12-26, read at 8c770c9 (`origin/main` that day). A list and a plan: no game code was changed.
+Plan of 2026-12-26, read at 8c770c9 (`origin/main` that day). A list and a plan; stage 1 was built the same day (section 6).
 Numbers marked **measured** came from running the real city and the real physics layer in a throwaway program;
 the rest is read from the code or worked out on paper, and says so.
 
@@ -502,6 +502,36 @@ Each can be played, tested and filmed by itself.
 - **Checked:** car's loss within a third of table 3.2; the same at 15 / 30 / 60 fps, 3.5 km out and on a slope; a cone at 90 km/h stops within 40 m; all asleep in 6 s;
   nothing under the ground; after driving 100 m away and back the thing is still down; no hole or double in the picture; frame cost before and after.
 - **Filmed:** new flag `-knockdemo <kind> <km/h> <offset>`: a car runs at one thing, square and with the wing, from the side at eye height, with frames 0.1 s apart.
+
+#### Stage 1 as built (2026-12-26)
+
+- **Who is who:** a thing is known by where its foot stands (`sameFoot`, 4 cm). Renderers, lamps and solids are asked with that place, so nobody keeps numbers in step.
+- **Files:** `src/world/StreetKinds.*` (what each is made of), `src/game/StreetHit.*` (planting, the car's stand-in, what lies), `src/game/StreetGame.*` (the district's list, drawing, water, papers, dark lamps),
+  `tests/street_things.cpp`, `tools/street/film.ps1` and `cost.ps1`. There is no `StreetThings.*`, `HydrantJet.*` or `tests/street_hit.cpp`: they came out too small for files of their own.
+- **Leaving the picture:** `GpuMesh::gaps` are stretches of indices drawn round. A fallen lamp's mast and banner, a cone and a barrier are drawn out of the very mesh they were baked into (`drawOwned`).
+- **The car:** every frame a box with its mass and speed stands in for it among the things; what the box lost goes back to the car. Walls are scenery: things meet them, the stand-in does not (the car's own code keeps it out).
+- **A car put down on top of a post** is not thrown off it: the post is planted only once the car has moved away.
+- **Works fence:** the one solid box over the open cover became a thin one for each of its two frames.
+
+Measured in the test (60 fps, 1,400 kg, square on):
+
+| km/h lost at | 20 | 50 | 90 |
+|---|---|---|---|
+| traffic light | 2.3 | 3.3 | 5.3 |
+| hydrant | 3.3 | 3.4 | 5.5 |
+| bin | 0.6 | 1.4 | 2.0 |
+| tall lamp | 6.0 | 6.3 | 8.7 |
+| low lamp | 3.2 | 4.0 | 6.3 |
+| cone | 0.1 | 0.2 | 0.4 |
+| barrier | 0.3 | 0.6 | 1.2 |
+
+A car that keeps its foot down shoves a post along for 25 m before it lets go, so at 90 km/h posts end up to 70 m away; a cone 40 m. All sleep within 6 s.
+The frame rate (15 / 30 / 60), 3.5 km from the origin and a slope change the loss by less than 0.3 km/h.
+
+@@COST@@
+
+- **Not there yet:** traffic, people and bullets do not knock these down (stages 3, 4); nothing is saved; a thing goes back up when the player is 320 m away or 150 others lie.
+- **Filming:** `tools\street\film.ps1 -Scenes 'hydrant,50;cone,50;away;back'`. The nearest good place may have a seasonal stall in it: the fifth number picks the next one.
 
 ### Stage 2. The whole pavement
 

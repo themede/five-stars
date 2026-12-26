@@ -20,8 +20,10 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <algorithm>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 #include "../core/Math.h"
 #include "ShaderUtil.h"
@@ -184,6 +186,25 @@ struct GpuMesh {
     // an immutable mesh is exactly its own size.
     uint32_t vbBytes = 0, ibBytes = 0;
     bool twoSided = false;                  // open sheets (hair cards): drawSkinned does not cull them
+    // Indices left out, sorted: something that was baked in here has gone elsewhere
+    // (game/StreetHit.h). Drawn round, not copied.
+    uint32_t first = 0;                     // where in the buffer this one begins
+    std::vector<std::pair<uint32_t, uint32_t>> gaps;      // from the start of the buffer: first, count
+    void gap(uint32_t from, uint32_t count, bool on) {
+        const std::pair<uint32_t, uint32_t> g(from, count);
+        const auto at = std::lower_bound(gaps.begin(), gaps.end(), g);
+        const bool have = at != gaps.end() && *at == g;
+        if (on && !have && count) gaps.insert(at, g);
+        if (!on && have) gaps.erase(at);
+    }
+    // The same buffers, only these indices. Not to be released.
+    GpuMesh part(uint32_t from, uint32_t count) const { GpuMesh m; m.vb = vb; m.ib = ib; m.stride = stride; m.first = from; m.indexCount = count; return m; }
+    template <class F> void runs(F f) const {
+        uint32_t at = first;
+        const uint32_t end = first + indexCount;
+        for (const auto& g : gaps) { if (g.first > at) f(at, g.first - at); at = g.first + g.second; }
+        if (at < end) f(at, end - at);
+    }
     void release();
 };
 

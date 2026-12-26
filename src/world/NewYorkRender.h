@@ -52,6 +52,10 @@ public:
     // range before it returns - for the first frame and for pictures.
     void update(Renderer& gfx, const Vec3& eye, bool wait = false);
     void draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float lampDim);
+    // A thing that stood at `foot` (StreetKinds.h) has left its place, or is back in it.
+    void hide(const Vec3& foot, bool on);
+    // What of it was baked into the district's own parts, moved by `moved` (world to world).
+    void drawOwned(Renderer& gfx, const Vec3& foot, const Mat4& moved, bool depthOnly) const;
     void addShopLight(Renderer& gfx, const Vec3& eye, float lampDim) const;
     void release();
 
@@ -63,6 +67,7 @@ public:
         Vec3 lo = Vec3(1e9f, 1e9f, 1e9f), hi = Vec3(-1e9f, -1e9f, -1e9f);
         GpuMesh mesh[(int)NySkin::Count], panes, lines, lenses;
         void bound();
+        GpuMesh& meshOf(int sheet) { return sheet == kPaint ? lines : sheet == kGlow ? lenses : mesh[sheet]; }
     };
 
 private:
@@ -90,6 +95,7 @@ private:
     std::condition_variable m_wake;
     std::vector<std::thread> m_threads;
     bool m_quit = false;
+    std::vector<Vec3> m_hidden;
     Stats m_stats;
 };
 

@@ -139,7 +139,8 @@ void banners(SignSite& c) {
         if (best > 4) continue;
         const Wall w(foot + kUpward * 4.35f, cross(kUpward, in));   // cross(n, up) is then `in`
         if (!c.space.free(w, .20f, .84f, -.86f, .86f, -.04f, .04f)) continue;
-        postBanner(c.inks(foot), w, hoodAt(foot.x, foot.z));
+        const Inks k = c.inks(foot);
+        k.mid->own(foot, [&] { postBanner(k, w, hoodAt(foot.x, foot.z)); });
         c.space.take(w, .20f, .84f, -.86f, .86f, -.04f, .04f);
         ++c.n.banners;
     }

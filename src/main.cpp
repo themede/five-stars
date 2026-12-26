@@ -132,6 +132,7 @@
 //                -risedemo <degrees>[,<m/s>] (knocked down that way, and up again) -oldrise (the old way up)
 //                -tripdemo <gait>[,<1 = the stick stays held>[,<1 = ice>[,<deg>]]] (his feet held back at 1.8 s, and caught)
 //                -crouchdemo (lower, walk low, stop, rise)
+//                -knockdemo <kind>[,<km/h>[,<aside m>[,<view>]]][;...] -knockfor <s> (a car against the street, game/StreetGame.h) -nostreetphys
 //                -keys <w2,fwa1.5,l0.5,s2> (a timetable for the keys, input/FootInput.h)
 //                -route <ow3,w2,fwd1> (with -rundemo: a timetable along the path, letters as in -keys)
 //                -bones <file.csv> (every bone of the player and the people near him, each frame)
@@ -327,6 +328,7 @@
 #include "game/Phone.h"
 #include "game/Garage.h"
 #include "game/StreetEvent.h"
+#include "game/StreetGame.h"
 #include "net/Session.h"
 #include "net/Remotes.h"
 #include "game/Jumper.h"
@@ -3317,6 +3319,26 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // enough for the last lot to be running out.
     Vec3 poolAt(1e9f, 0, 1e9f);
     std::vector<NewYork::Solid> poolNear;
+    // street things: what a car knocks down (docs/physics/STREET.md). `slotThing` is
+    // which of them a slot of the pool holds: the car meets those through StreetHit.
+    StreetGame streetGame;
+    GroundProbe streetProbe = carProbe;
+    std::vector<int> slotThing((size_t)poolSlots, -1);
+    const bool streetFalls = newYork && !carplay.crash() && !hasFlag(L"-nostreetphys");
+    if (streetFalls) {
+        streetGame.init(nyc, roads, nycDetail, nycRender, cityRender, metalSurface.valid() ? &metalSurface : nullptr, &GroundProbe::cb, &streetProbe);
+        streetGame.onChange = [&](int thing, bool down) {
+            if (!down) { poolAt = Vec3(1e9f, 0, 1e9f); return; }
+            const Vec3 nowhere(0.0f, -1000.0f, 0.0f);
+            for (size_t i = 0; i < slotThing.size(); ++i) {
+                if (slotThing[i] != thing) continue;
+                const size_t k = (size_t)poolBase + i;
+                obstacles[k] = Obstacle{ nowhere, Vec3() };
+                world.boxes[k].mn = world.boxes[k].mx = nowhere;
+            }
+        };
+    }
+    std::vector<StreetHit::Wall> streetWalls;
     auto refreshPool = [&](const Vec3& at) {
         if (!newYork || lengthXZ(at - poolAt) < 14.0f) return;
         poolAt = at;
@@ -3330,6 +3352,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         poolNear.insert(poolNear.begin(), curbSolids.begin(), curbSolids.end());
         for (const NewYork::Solid& s : seasons.solids()) if (lengthXZ(s.center - at) < 45.0f) poolNear.insert(poolNear.begin(), s);
         const Vec3 nowhere(0.0f, -1000.0f, 0.0f);
+        if (streetFalls) {
+            poolNear.erase(std::remove_if(poolNear.begin(), poolNear.end(), [&](const NewYork::Solid& s) { return s.thing && streetGame.hit().down(s.center); }), poolNear.end());
+            streetWalls.clear();
+            for (const NewYork::Solid& s : poolNear)
+                if (!s.thing && !s.rail && (int)streetWalls.size() < StreetHit::kWalls) streetWalls.push_back({ s.center, s.half });
+            streetGame.hit().setWalls(streetWalls);
+        }
         for (int i = 0; i < poolSlots - kEventSlots; ++i) {          // the last are the events'
             const size_t k = (size_t)(poolBase + i);
             const bool have = i < (int)poolNear.size();
@@ -3337,7 +3366,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                           : NewYork::Solid{ nowhere, Vec3(), Surface::Stone, false };
             obstacles[k] = Obstacle{ s.center, s.half, s.deck };
             // The car rides decks and is held by rails; Decks knows both exactly.
-            carBlocks[k] = s.deck || s.rail ? SolidBox{ nowhere, Vec3() } : SolidBox{ s.center, s.half };
+            slotThing[(size_t)i] = streetFalls && have && s.thing ? streetGame.hit().find(s.center) : -1;
+            carBlocks[k] = s.deck || s.rail || slotThing[(size_t)i] >= 0 ? SolidBox{ nowhere, Vec3() } : SolidBox{ s.center, s.half };
             world.boxes[k].mn = s.center - s.half;
             world.boxes[k].mx = s.center + s.half;
             world.boxes[k].surface = s.surface;
@@ -3354,7 +3384,72 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             cam.setOrbit(yaw, 0.12f); cam.snap(hero.state());
         }
     }
-    refreshPool(spawnPos);
+    // `-knockdemo <kind>[,<km/h>[,<aside m>[,<view>[,<which place>]]]][;<another>...]`: the car runs at the nearest
+    // one with a clear way, then at the next, `-knockfor` seconds each. Kinds: world/StreetKinds.cpp.
+    // View 0 from the side, 1 from behind the car.
+    // `away` and `back` in the list: off 250 m and home again. What each cost goes to stderr.
+    std::vector<std::string> knocks;
+    if (streetFalls)
+        for (std::string all = flagText(L"-knockdemo"); !all.empty();) {
+            const size_t end = std::min(all.find(';'), all.size());
+            knocks.push_back(all.substr(0, end));
+            all.erase(0, std::min(end + 1, all.size()));
+        }
+    size_t knockAt = 0;
+    float knockLeft = 0.0f, knockMs = 0.0f, knockWorst = 0.0f, knockTook = 0.0f, knockV0 = 0.0f, knockLow = 0.0f;
+    int knockFrames = 0;
+    Vec3 knockSpot, knockWay, knockEye, knockLook;
+    auto knockTold = [&] {
+        if (knockFrames)
+            std::fprintf(stderr, "knock %s: %.1f km/h, the street took %.1f, lowest %.1f, now %.1f; down %d, lying parts %d, physics %.2f ms a frame, worst %.2f\n", knocks[knockAt - 1].c_str(),
+                         knockV0 * 3.6f, knockTook * 3.6f, knockLow * 3.6f, lengthXZ(carplay.car().velocity()) * 3.6f, streetGame.hit().stats().down, (int)streetGame.hit().pieces().size(), knockMs / (float)knockFrames, knockWorst);
+    };
+    auto nextKnock = [&] {
+        knockTold();
+        if (knockAt >= knocks.size()) { knockLeft = 1e9f; return; }
+        knockLeft = flagValue(L"-knockfor", 2.6f);
+        knockMs = knockWorst = knockTook = 0.0f; knockFrames = 0;
+        char kind[24] = "hydrant";
+        float kmh = 50.0f, aside = 0.0f; int view = 0, pick = 0;
+        sscanf_s(knocks[knockAt++].c_str(), "%23[^,],%f,%f,%d,%d", kind, (unsigned)sizeof kind, &kmh, &aside, &view, &pick);
+        // `away` and `back`: off to the far end of the district and home again, with all that lies left lying.
+        if (!std::strcmp(kind, "away") || !std::strcmp(kind, "back")) {
+            const bool off = kind[0] == 'a' && kind[1] == 'w';
+            const Vec3 to = off ? knockSpot + Vec3(0, 0, knockSpot.z > 0 ? -250.0f : 250.0f) : knockSpot + knockWay * 30.0f;
+            carplay.place(Vec3(to.x, ground.heightAt(to.x, to.z), to.z), 0.0f);
+            cam.setFixedView(off ? to + Vec3(6, 3, 0) : knockEye, off ? to : knockLook, 0.0f);
+            hero.teleport(to);
+            gfx.postfx().resetHistory();
+            poolAt = Vec3(1e9f, 0, 1e9f);
+            refreshPool(to);
+            std::fprintf(stderr, "knock %s: down %d, lying parts %d\n", kind, streetGame.hit().stats().down, (int)streetGame.hit().pieces().size());
+            return;
+        }
+        streetGame.reset();
+        Vec3 foot, way, out;
+        std::vector<Vec3> kerb;
+        for (size_t i = 0; i < curb.places().size(); ++i) if (curb.planned((int)i, 0, flagValue(L"-hour", 14.0f)).here) kerb.push_back(curb.places()[i].at);
+        if (!streetGame.stage(streetKindOf(kind), spawnPos, nyc, kerb, pick, foot, way, out)) { std::fprintf(stderr, "knock %s: none with a clear way\n", kind); return; }
+        const float speed = kmh / 3.6f, run = std::min(9.0f, 4.0f + 0.4f * speed);
+        knockV0 = knockLow = speed;
+        const Vec3 r(way.z, 0, -way.x), at = foot - way * (run + 2.4f) + r * aside;
+        carplay.enter();
+        carplay.repair();
+        carplay.place(Vec3(at.x, ground.heightAt(at.x, at.z), at.z), std::atan2(way.x, way.z));
+        Vehicle& v = carplay.car();
+        carplay.push(v.forward() * (v.spec.mass * speed), v.position());
+        for (int i = 0; i < WheelCount; ++i) v.setWheelMotion(i, speed / v.tyreRadius(i), v.wheel(i).compression, 0.0f);
+        knockSpot = foot; knockWay = way;
+        knockEye = view == 0 ? foot + out * 8.5f + way * 5.0f + Vec3(0, 2.3f, 0) : at - way * 5.5f + r * 1.2f + Vec3(0, 2.6f, 0);
+        knockLook = view == 0 ? foot + way * 3.0f + Vec3(0, 1.3f, 0) : foot + way * 6.0f + Vec3(0, 0.8f, 0);
+        cam.setFixedView(knockEye, knockLook, 0.0f);
+        hero.teleport(at);
+        gfx.postfx().resetHistory();
+        poolAt = Vec3(1e9f, 0, 1e9f);
+        refreshPool(foot);
+        std::fprintf(stderr, "knock %s: at %.1f, %.1f\n", kind, foot.x, foot.z);
+    };
+    if (!knocks.empty()) nextKnock(); else refreshPool(spawnPos);
     // The stalls, stages and lorries of an event come and go, so theirs are set every frame.
     auto placeEventSolids = [&] {
         solidNow.clear();
@@ -4863,6 +4958,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             carplay.repair();
             barriers.reset();
             debris.clear();
+            if (streetFalls) streetGame.reset();
             for (size_t i = 0; i < props.size(); ++i) {
                 if (loose.ownsProp((int)i)) continue;
                 if (!props[i].gone) continue;
@@ -5177,6 +5273,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (newYork) {
             if (towersIn.version() != towerSolids) { towerSolids = towersIn.version(); poolAt = Vec3(1e9f, 0, 1e9f); }  // towers:
             heroProbe.tops = towersIn.tops() ? towersIn.tops() : &nycTops;  // towers:
+            if (!knocks.empty() && (knockLeft -= dt) <= 0.0f) nextKnock();
             refreshPool(driving ? carplay.car().position() : hero.state().pos);
             float up;
             const Vec3 at = hero.state().pos;
@@ -5274,6 +5371,36 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // the speed along it.
             Vehicle& v = carplay.car();
             holdOnDeck(v, nyc.decks(), v.position().y - v.spec.cgHeight + 0.15f);
+            if (streetFalls) {                                      // street things:
+                const MovingHull h = carplay.bodyHull();
+                const StreetCar sc{ h.center, h.half, h.rot, h.vel, h.angVel, h.mass };
+                streetProbe.refY = v.position().y - v.spec.cgHeight;
+                ULONG64 cyc0 = 0, cyc1 = 0;
+                if (!knocks.empty()) QueryThreadCycleTime(GetCurrentThread(), &cyc0);
+                const StreetPush p = streetGame.update(dt, &sc, cam.position(), cam.forward(), weather.out().wind);
+                if (p.any) v.setBodyState(v.position() + p.dx, normalize(Quat::rotY(p.dyaw) * v.rotation()), v.velocity() + p.dv, v.angularVel() + Vec3(0, p.dw, 0));
+                if (!knocks.empty()) {
+                    QueryThreadCycleTime(GetCurrentThread(), &cyc1);        // our own work, whoever else wants the processor
+                    knockTook += lengthXZ(p.dv);
+                    const auto& st = streetGame.hit().stats();
+                    if (lengthXZ(p.dv) > 0.8f || st.ms > 4.0f) {
+                        std::fprintf(stderr, "knock   %.2f s: car %.1f %.1f at %.1f km/h, took %.1f; %.1f ms (planting %.1f, %.1f M cycles), planted %d, awake %d;", totalTime, v.position().x, v.position().z,
+                                     lengthXZ(v.velocity()) * 3.6f, lengthXZ(p.dv) * 3.6f, st.ms, st.plantMs, (double)(cyc1 - cyc0) * 1e-6, st.planted, st.awake);
+                        for (const StreetPiece& q : streetGame.hit().pieces())
+                            if (lengthXZ(q.pos - v.position()) < 6.0f) std::fprintf(stderr, " %s%d %.1f %.1f %.1f", streetName(streetGame.hit().thing(q.thing).kind), q.piece, q.pos.x, q.pos.y, q.pos.z);
+                        std::fprintf(stderr, "\n");
+                    }
+                    const float ms = streetGame.hit().stats().ms;
+                    knockMs += ms; ++knockFrames; knockWorst = std::max(knockWorst, ms); knockLow = std::min(knockLow, lengthXZ(v.velocity()));
+                }
+                if (p.energy > 450.0f) carplay.takeBlast(p.at, p.energy * 0.22f, 0.50f);
+                int heard = 0;
+                for (const StreetNews& n : streetGame.hit().news) {
+                    if (n.kind == StreetNews::Down) startleAll(n.at, 14.0f + std::min(p.energy * 0.0015f, 24.0f), 0.6f);
+                    if (heard < 5) { earMix.impact(n.at, n.kind == StreetNews::Down ? std::max(p.energy, 250.0f) : n.energy * 3.0f); ++heard; }
+                }
+                streetGame.hit().news.clear();
+            }
 
             // The city's own vehicles: they brake for what is in front of them, and
             // what still runs into one is held off.
@@ -8106,7 +8233,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             const Vec3 lampEye = cam.position();
             const auto cutOff = [&](const Vec3& p) {                     // the current is off in this street
                 for (const NyRect& r : events.scene().dark) if (p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1) return true;
-                return false;
+                return streetFalls && streetGame.dark(p);
             };
             const auto lampRank = [&](const Lamp& l) {
                 Vec3 d = l.pos - lampEye;
@@ -8664,6 +8791,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     alsoThere.push_back(p);
                 }
                 for (const DriverFigure& f : drivers.figures()) alsoThere.push_back(driverPerson(f));
+                if (streetFalls) streetGame.dress(townScene);
                 eventsDraw.update(townScene, nycSeconds, FolkFrustum{ cam.position(), fwd, right, cross(fwd, right), th, as }, &alsoThere);
                 seasonsDraw.update(seasonsLife.scene(), nycSeconds, FolkFrustum{ cam.position(), fwd, right, cross(fwd, right), th, as });
                 policeDraw.update(police, nycSeconds, FolkFrustum{ cam.position(), fwd, right, cross(fwd, right), th, as });
@@ -9029,6 +9157,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // casts nothing into a cascade, but occlusion needs a floor to land on.
             if (withGround) { if (streetFloor.ready()) streetFloor.draw(gfx); else roads.draw(gfx, true); }
             roads.drawSignals(gfx, true);
+            if (streetFalls) streetGame.draw(gfx, true, cam.position());
             drawPlayer(true);
             drawCrowd(true);
             for (size_t i = 0; i < props.size(); ++i) {
@@ -9142,6 +9271,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // because that is what it is - a surface laid on top of it.
         if (streetFloor.ready()) streetFloor.draw(gfx); else roads.draw(gfx, false);
         roads.drawSignals(gfx, false);
+        if (streetFalls) streetGame.draw(gfx, false, cam.position());
         gfx.setMaterial(Materials::concrete());
         for (size_t pi = 0; pi < props.size(); ++pi) {
             const Prop& p = props[pi];

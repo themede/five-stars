@@ -73,6 +73,14 @@ public:
 
     void solid(float x, float y, float z, float hx, float hy, float hz, Surface s = Surface::Metal);
     void lamp(float x, float y, float z, const Vec3& col, float power, float range);
+    // What `make` draws stands on a foot at x, z and can be knocked off it. A box to
+    // walk into is the caller's business: thingSolid, with the foot under its middle.
+    template <class F> void thing(StreetKind kind, float x, float z, F make) {
+        const Vec3 foot = f.at(x, 0, z);
+        m_part->own(foot, make);
+        m_out->things.push_back({ kind, foot, std::atan2(f.z.x, f.z.z), 1.0f });
+    }
+    void thingSolid(float x, float y, float z, float hx, float hy, float hz, Surface s) { solid(x, y, z, hx, hy, hz, s); m_out->solids.back().thing = true; }
     Vec3 at(const Vec3& p) const { return f.at(p.x, p.y, p.z); }
 
     Frame f;

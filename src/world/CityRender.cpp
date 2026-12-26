@@ -1,5 +1,6 @@
 #include "CityRender.h"
 #include "Facades.h"
+#include "StreetKinds.h"
 #include "../render/MeshBuilder.h"
 #include <algorithm>
 #include <cmath>
@@ -382,7 +383,7 @@ bool CityRender::create(Renderer& gfx, const City& city, const std::vector<CityL
     if (houses) data.shopfronts = houses->shopfronts();
     else for (const CityFacade& b : city.facades())
         if (b.kind != CityFacade::Church) facade(data,b,++id);
-    for (const CityLamp& lamp : lamps) lantern(data,lamp);
+    for (const CityLamp& lamp : lamps) data.own(Vec3(lamp.pos.x,0,lamp.pos.z), [&] { lantern(data,lamp); });
     for (const CityFixture& item : city.fixtures()) streetFurniture(data,item);
     // Follow the actual tread bounds so the illuminated nosings never
     // affect the height query or project above the steps.
@@ -416,6 +417,7 @@ bool CityRender::upload(Renderer& gfx, CityBatches& data, const CityTiles& tiles
     directionTile = usable(tiles.directions);
     awningTile = usable(tiles.awnings);
     shopfronts.swap(data.shopfronts);
+    owned.swap(data.owned);
     windowTile = usable(tiles.windows);
     doorTile = usable(tiles.door);
     return true;
@@ -473,6 +475,11 @@ void CityRender::draw(Renderer& gfx, bool depthOnly, float lampDim) const {
     if (!depthOnly) gfx.setSurface(nullptr);
 }
 
+void CityRender::hide(const Vec3& foot, bool on) {
+    GpuMesh* const all[CityBatches::kBatches] = { &masonry, &glass, &oak, &iron, &fabric, &timber, &hardware, &signs, &directions, &lenses };
+    for (const CityBatches::Own& o : owned) if (sameFoot(o.foot, foot)) all[o.batch]->gap(o.first, o.count, on);
+}
+
 void CityRender::release() {
     masonry.release();
     glass.release();
@@ -486,6 +493,7 @@ void CityRender::release() {
     lenses.release();
     woodTile = metalTile = signTile = directionTile = nullptr;
     shopfronts.clear();
+    owned.clear();
     stoneTile = windowTile = doorTile = awningTile = nullptr;
 }
 

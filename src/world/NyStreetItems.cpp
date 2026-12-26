@@ -395,10 +395,12 @@ void cart(Kit& k, uint32_t& rng, float) {
 }
 
 void coneAt(Kit& k, float x, float z) {
-    SimpleMeshData& p = k[S::Plaster];
-    k.box(p, x, .025f, z, .17f, .025f, .17f, ink::black);
-    k.lathe(p, x, .05f, z, { { .12f, 0 }, { .035f, .62f }, { 0, .64f } }, ink::orange, 7);
-    k.lathe(p, x, .29f, z, { { .096f, 0 }, { .078f, .14f } }, ink::white, 7);
+    k.thing(StreetKind::Cone, x, z, [&] {
+        SimpleMeshData& p = k[S::Plaster];
+        k.box(p, x, .025f, z, .17f, .025f, .17f, ink::black);
+        k.lathe(p, x, .05f, z, { { .12f, 0 }, { .035f, .62f }, { 0, .64f } }, ink::orange, 7);
+        k.lathe(p, x, .29f, z, { { .096f, 0 }, { .078f, .14f } }, ink::white, 7);
+    });
 }
 
 // An open cover with its lid off, fenced in: the quick kind of works.
@@ -409,14 +411,16 @@ void cones(Kit& k, uint32_t&, float len) {
     k.hoop(k[S::Metal], Vec3(0, .032f, 0), Vec3(0, 1, 0), .30f, .37f, ink::steel, 12);
     k.disc(k[S::Metal], Vec3(.68f, .05f, .02f), Vec3(0, 1, 0), .33f, ink::steel * .6f, 12);
     for (float z : { -.40f, .40f }) {
-        for (float y : { .52f, .92f })
-            for (int i = 0; i < 4; ++i)
-                k.box(p, -.55f + (.32f * (float)i - .48f) * .9f, y, z, .144f, .07f, .014f, (i & 1) ? ink::white : ink::orange, Front | Back);
-        for (float x : { -1.08f, -.02f }) k.pipe(k[S::Metal], Vec3(x, 0, z), Vec3(x, 1.02f, z), .02f, ink::steel);
+        k.thing(StreetKind::Barrier, -.55f, z, [&] {
+            for (float y : { .52f, .92f })
+                for (int i = 0; i < 4; ++i)
+                    k.box(p, -.55f + (.32f * (float)i - .48f) * .9f, y, z, .144f, .07f, .014f, (i & 1) ? ink::white : ink::orange, Front | Back);
+            for (float x : { -1.08f, -.02f }) k.pipe(k[S::Metal], Vec3(x, 0, z), Vec3(x, 1.02f, z), .02f, ink::steel);
+        });
+        k.thingSolid(-.55f, .5f, z, .54f, .5f, .04f, Surface::Wood);
     }
     coneAt(k, -w + .20f, 0);
     coneAt(k, w - .20f, 0);
-    k.solid(-.55f, .5f, 0, .54f, .5f, .42f);
 }
 
 } // namespace

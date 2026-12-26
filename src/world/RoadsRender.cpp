@@ -211,7 +211,17 @@ bool RoadNet::createMeshes(Renderer& r) {
         for (int s : {-1,1})
             signalBox(box,{s*.15f,y+.085f,.23f},{.009f,.063f,.065f},black);
     }
-    m_poleMesh = r.createSimpleMesh(box.verts, box.idx);
+    // The post first, then what sits on it: the two come apart (game/StreetHit.h).
+    std::vector<uint32_t> order;
+    for (int part : { 0, 1 }) {
+        for (size_t i = 0; i + 2 < box.idx.size(); i += 3) {
+            float low = 1e9f;
+            for (int k = 0; k < 3; ++k) low = std::min(low, box.verts[box.idx[i + (size_t)k]].pos.y);
+            if ((low > 2.9f) == (part == 1)) order.insert(order.end(), box.idx.begin() + (std::ptrdiff_t)i, box.idx.begin() + (std::ptrdiff_t)i + 3);
+        }
+        if (!part) m_poleSplit = (uint32_t)order.size();
+    }
+    m_poleMesh = r.createSimpleMesh(box.verts, order);
     signalDisc(lens,{0,0,.181f},.132f,Vec3(1));
     m_headMesh = r.createSimpleMesh(lens.verts, lens.idx);
 
@@ -267,17 +277,14 @@ void RoadNet::drawSignals(Renderer& r, bool shadowPass) const {
     if (!shadowPass) r.setSurface(nullptr);
 
     for (const SignalHead& h : m_heads) {
-        if (m_viewR > 0.0f && lengthXZ(h.pos - m_viewP) > m_viewR) continue;
+        if (h.down || (m_viewR > 0.0f && lengthXZ(h.pos - m_viewP) > m_viewR)) continue;
         if (!shadowPass) {
             Material m;
             m.roughness = 0.55f;
             m.metallic = 0.7f;
             r.setMaterial(m);
         }
-        const RoadLink& link=m_links[h.link];
-        const LaneRef in{h.link, link.a==h.node ? 1 : 0, 0};
-        const Vec3 facing=-laneDirAt(in, laneLength(in));
-        const Quat rotation=Quat::rotY(std::atan2(facing.x,facing.z));
+        const Quat rotation=Quat::rotY(headYaw((int)(&h - m_heads.data())));
         r.drawStatic(m_poleMesh,matFromQuatPos(rotation,h.pos),Vec3(1),shadowPass);
 
         const Light l = light(h.node, h.link);
@@ -296,6 +303,17 @@ void RoadNet::drawSignals(Renderer& r, bool shadowPass) const {
         const float y=l==Light::Green ? 3.18f : l==Light::Yellow ? 3.55f : 3.92f;
         r.drawStatic(m_headMesh,matFromQuatPos(rotation,h.pos+Vec3(0,y,0)),colour,shadowPass);
     }
+}
+
+void RoadNet::drawLooseSignal(Renderer& r, int part, const Mat4& at, bool shadowPass) const {
+    if (!shadowPass) {
+        Material m;
+        m.roughness = 0.55f;
+        m.metallic = 0.7f;
+        r.setMaterial(m);
+        r.setSurface(nullptr);
+    }
+    r.drawStatic(part ? m_poleMesh.part(m_poleSplit, m_poleMesh.indexCount - m_poleSplit) : m_poleMesh.part(0, m_poleSplit), at, Vec3(1), shadowPass);
 }
 
 void RoadNet::debugDraw(Renderer& r) const {

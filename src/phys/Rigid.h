@@ -109,6 +109,7 @@ struct RigidBody {
     bool  awake = true;
     bool  kinematic = false;                // moved by the game, infinite mass: by v and w, or put at x with v set to match (without v it pushes nothing)
     bool  alive = true;
+    bool  noScenery = false;                // goes through StaticWorld::scenery() shapes: somebody else keeps it out of them
     bool  ropePiece = false;                // Rope.h made it, chained or cut loose
     bool  whirls = false;                   // turning fast enough to be carried by its angular momentum this sub step
     float still = 0.0f;

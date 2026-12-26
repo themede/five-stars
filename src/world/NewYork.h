@@ -193,7 +193,8 @@ public:
 
     // Boxes to collide with around p: the blocks', the highway's, the bridge's.
     // `rail` boxes are for people and bullets: a car asks Decks::hold instead.
-    struct Solid { Vec3 center, half; Surface surface; bool deck; bool rail = false; };
+    struct Solid { Vec3 center, half; Surface surface; bool deck; bool rail = false;
+                   bool thing = false; };        // stands on a foot of its own under its centre, and can be knocked off it (StreetKinds.h)
     void solidsNear(const Vec3& p, float radius, std::vector<Solid>& out) const;
     // Every fixed solid's top, for feet. Trees and posts are left out.
     void standTops(StandTops& out) const;

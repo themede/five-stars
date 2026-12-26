@@ -13,6 +13,7 @@
 #include <vector>
 #include "City.h"
 #include "NewYork.h"
+#include "StreetKinds.h"
 #include "../render/MeshBuilder.h"
 #include "../render/Renderer.h"
 
@@ -30,6 +31,18 @@ struct NyPart {
     float range = 0.0f;
     bool  lit = false;             // the glow burns by day too: a train, a room (found by itself)
     bool  clean = false;           // mostly in a room: no soot from the street on it (found by itself)
+    // Which triangles are a thing that can be knocked off its foot, by its foot.
+    // Sheet: a skin, or kPaint, kGlow.
+    struct Own { Vec3 foot; int sheet; uint32_t first, count; };
+    std::vector<Own> owned;
+    static constexpr int kPaint = (int)NySkin::Count, kGlow = kPaint + 1, kSheets = kPaint + 2;
+    SimpleMeshData& sheet(int i) { return i == kPaint ? paint : i == kGlow ? glow : skin[i]; }
+    template <class F> void own(const Vec3& foot, F make) {
+        uint32_t was[kSheets];
+        for (int i = 0; i < kSheets; ++i) was[i] = (uint32_t)sheet(i).idx.size();
+        make();
+        for (int i = 0; i < kSheets; ++i) if (const uint32_t now = (uint32_t)sheet(i).idx.size(); now > was[i]) owned.push_back({ foot, i, was[i], now - was[i] });
+    }
 
     SimpleMeshData& of(NySkin s) { return skin[(int)s]; }
     bool   empty() const;
@@ -76,6 +89,7 @@ struct NyDetail {
     std::vector<CityLamp>       lamps;     // light sources, on after dark
     std::vector<NyLabel>        labels;    // names for the map
     std::vector<NyTree>         trees;     // drawn by the vegetation system
+    std::vector<StreetThing>    things;    // what a car knocks down, besides the blocks' own lamps and fixtures
 
     void solid(const Vec3& c, const Vec3& half, Surface s = Surface::Stone) { solids.push_back({ c, half, s, false, false }); }
 };
