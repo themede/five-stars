@@ -5,6 +5,7 @@
 #include <map>
 #include "../src/world/NewYorkRender.h"
 #include "../src/world/NyGrime.h"
+#include "../src/world/NyParts.h"
 using namespace pm;
 
 static int g_bad = 0;
@@ -12,6 +13,21 @@ static void check(bool ok, const char* what) { if (!ok) ++g_bad; std::printf("  
 
 int main() {
     RoadNet net; NewYork city; NewYork::layRoads(net); city.build(net);
+    // The felt of the roofs, by squares of 8 m: what lies under it nobody sees.
+    NyDetail detail; buildNyParts(city, net, detail);
+    std::map<std::pair<int, int>, std::vector<std::pair<Vec3, Vec3>>> felt;
+    auto square = [](float x) { return (int)std::floor(x / 8.0f); };
+    for (const NyPart& p : detail.parts) {
+        const SimpleMeshData& m = p.skin[(int)NySkin::Roofing];
+        for (size_t i = 0; i + 2 < m.idx.size(); i += 3) {
+            const Vec3 &a = m.verts[m.idx[i]].pos, &b = m.verts[m.idx[i + 1]].pos, &c = m.verts[m.idx[i + 2]].pos;
+            if (m.verts[m.idx[i]].nrm.y < .9f) continue;
+            const Vec3 lo = minV(a, minV(b, c)), hi = maxV(a, maxV(b, c));
+            if (std::min(hi.x - lo.x, hi.z - lo.z) < 2.6f) continue;          // tar along a lap, a patch: newer than the marks
+            for (int x = square(lo.x); x <= square(hi.x); ++x) for (int z = square(lo.z); z <= square(hi.z); ++z) felt[{ x, z }].push_back({ lo, hi });
+        }
+    }
+    size_t buried = 0;
     size_t kinds[7] = {}, whole = 0, all = 0, away = 0, overHole = 0, loud = 0, adrift = 0;
     auto count = [&](const SimpleMeshData& m, const NyBlock* b, const std::vector<NyRect>& holes) {
         if (m.verts.size() % 4 || m.idx.size() != m.verts.size() / 4 * 6) check(false, "pieces are quads");
@@ -39,6 +55,9 @@ int main() {
                 const float rim = std::min(std::min(mid.x - b->px0, b->px1 - mid.x), std::min(mid.z - b->pz0, b->pz1 - mid.z));
                 adrift += to > .5f && rim > .8f;
             }
+            if (k == (int)Grime::Pond)
+                for (const auto& f : felt[{ square(mid.x), square(mid.z) }])
+                    if (mid.x > f.first.x && mid.x < f.second.x && mid.z > f.first.z && mid.z < f.second.z && f.first.y > mid.y && f.first.y < mid.y + .3f) { ++buried; break; }
             if (mid.y < .1f) for (const NyRect& r : holes) if (mid.x > r.x0 && mid.x < r.x1 && mid.z > r.z0 && mid.z < r.z1) { ++overHole; break; }
         }
     };
@@ -81,6 +100,7 @@ int main() {
     check(away == 0, "a block's dirt stays on the block");
     check(overHole == 0, "none hangs over a hole in the ground");
     check(adrift == 0, "dust on the pavement lies at a wall, a step or a kerb");
+    check(buried == 0, "no tide mark of a roof lies under its felt");
     check(loud == 0, "amounts are between nothing and full");
     check(all < 400000, "fewer than 400 thousand pieces");
     std::printf("%d failed\n", g_bad);

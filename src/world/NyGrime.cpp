@@ -8,6 +8,8 @@ namespace {
 
 constexpr float kPave = .015f, kRoad = .027f;            // over the pavement (.012) and the road (.020)
 constexpr float kFoot = .85f, kInner = .60f;             // reach from a wall, from a kerb
+constexpr float kFaint = .15f;                          // less than this nobody sees, so it is not laid
+constexpr float kFelt = .055f;                          // over the mats NyRoofsPlant rolls out on a roof (.045)
 
 float chance(float x, float z, float k) {
     const float s = std::sin(x * 12.9898f + z * 78.233f + k * 37.719f) * 43758.547f;
@@ -18,7 +20,7 @@ float chance(const Vec3& p, float k) { return chance(p.x + p.y * 3.17f, p.z, k);
 // Some houses are looked after, some never were.
 float kept(const Vec3& p) {
     const float h = chance(p, 91);
-    return h < .35f ? .16f : h < .75f ? .52f : .92f;
+    return h < .30f ? .16f : h < .70f ? .60f : 1.0f;
 }
 // Runs along an edge without a step from one piece to the next.
 float along(float s, float k) {
@@ -106,7 +108,7 @@ void NyGrime::block(const NyBlock& b, const NyEdges& edges, const std::vector<Ny
             const Vec3 key = x.center + Vec3((float)i * 1.7f, 0, (float)i * .9f);
             const float h = std::min(lerpf(.8f, 2.6f, chance(key, 31)), .45f * std::min(x.half.x, x.half.z)), a = lerpf(.45f, 1.0f, chance(key, 32));
             const float px = x.center.x + (2 * chance(key, 33) - 1) * (x.half.x - h - .3f), pz = x.center.z + (2 * chance(key, 34) - 1) * (x.half.z - h - .3f);
-            floor(Grime::Pond, { px - h, pz - h, px + h, pz + h }, x.center.y + x.half.y + .012f, { a, a, a, a }, chance(key, 35));
+            floor(Grime::Pond, { px - h, pz - h, px + h, pz + h }, x.center.y + x.half.y + kFelt, { a, a, a, a }, chance(key, 35));
         }
     }
     // Under the sills. The front of a house has one keeper: near panes share an amount.
@@ -119,8 +121,9 @@ void NyGrime::block(const NyBlock& b, const NyEdges& edges, const std::vector<Ny
         const Vec3 n = v[0].nrm, right = cross(Vec3(0, 1, 0), n), mid = (lo + hi) * .5f;
         const float wide = std::fabs(dot(hi - lo, right));
         const float often = kept(Vec3(std::floor(mid.x / 9.0f), n.x + 2 * n.z, std::floor(mid.z / 9.0f)));
-        if (lo.y < 1.0f || wide < .5f || chance(mid, 41) > (.04f + .42f * often) * (mark > 2.7f ? .35f : 1.0f)) continue;      // an office has it washed
+        if (lo.y < 1.0f || wide < .5f || chance(mid, 41) > (.04f + .46f * often) * (mark > 2.7f ? .35f : 1.0f)) continue;      // an office has it washed
         const float over = .12f, high = std::min(lerpf(.45f, 1.5f, chance(mid, 42)), lo.y - .3f), a = often * lerpf(.45f, 1.0f, chance(mid, 43));
+        if (a < kFaint) continue;
         wall(Grime::Streak, Vec3(mid.x, lo.y - .08f, mid.z) - right * (.5f * wide + over), right, n, wide + 2 * over, high, a, a * lerpf(.4f, 1.0f, chance(mid, 44)), chance(mid, 45));
     }
 }
@@ -189,6 +192,7 @@ void NyGrime::walls(const SimpleMeshData& m, const std::function<bool(const Vec3
                 const Vec3 key = mid + right * (step * (float)k);
                 if (chance(key, 71) > .15f + .60f * often) continue;
                 const float w = step * lerpf(.45f, 1.0f, chance(key, 72)), off = (step - w) * chance(key, 73), a = often * lerpf(.4f, .9f, chance(key, 74));
+                if (a < kFaint) continue;
                 wall(Grime::Streak, left + right * (step * (float)k + off) + Vec3(0, hi.y, 0), right, n, w, std::min(lerpf(.9f, 3.2f, chance(key, 75)), high), a, a, chance(key, 76));
             }
         }

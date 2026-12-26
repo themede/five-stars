@@ -58,7 +58,7 @@ float4 PSMain(VSOut i) : SV_Target
         float drops = smoothstep(0.62, 0.80, finishNoise(p * 27.0) * 0.6 + finishNoise(p * 61.0) * 0.4) * (1.0 - smoothstep(rise * 0.6, 1.0, up)) * saturate(1.0 - dist / 30.0);
         cover = saturate(body * (0.55 + 0.6 * finishFbm(p * float2(5.0, 7.0))) + 0.45 * drops) * lies * smoothstep(0.0, 0.10, 1.0 - up + 0.02) * smoothstep(0.0, 0.12, 1.0 - up);
         cover *= 1.0 - smoothstep(0.80, 1.0, up);
-        left = float3(0.50, 0.465, 0.42);
+        left = float3(0.40, 0.365, 0.32);
     }
     else if (kind == 2)
     {
@@ -74,7 +74,7 @@ float4 PSMain(VSOut i) : SV_Target
         float fall = 1.0 - smoothstep(0.12 * len, len, q.y);
         cover = saturate(smoothstep(0.34, 0.86, 0.42 * broad + 0.38 * thread + 0.20 * fine) * 0.80 + ends * (0.35 + 0.5 * thread))
               * fall * smoothstep(0.0, 0.07, e) * smoothstep(0.0, 0.03, q.y) * lies;
-        left = float3(0.50, 0.485, 0.46);
+        left = float3(0.40, 0.385, 0.36);
         reach = 150.0;
     }
     else
