@@ -248,7 +248,7 @@ void StartMenu::draw(DevUI& ui, float w, float h) const {
     const bool under = m_before != m_shown && ui.picture(kPlaces[m_before].picture, 1.0f, zoom, shift);
     if (!ui.picture(kPlaces[m_shown].picture, ease(m_mix), zoom, shift) && !under) behindAll(p, w, h);
     // Dark behind the column, whatever hangs there, and clear from the middle on.
-    const float side = L.column.x + L.column.w;
+    const float side = std::floor(L.column.x + L.column.w);      // whole pixels: no seam where the two meet
     p.fade({ 0, 0, side, h }, faded(kNight, 0.88f), faded(kNight, 0.70f));
     p.fade({ side, 0, 0.32f * w, h }, faded(kNight, 0.70f), faded(kNight, 0.0f));
     p.fade({ 0, 0.72f * h, w, 0.28f * h }, faded(kNight, 0.0f), faded(kNight, 0.62f), true);
