@@ -1042,7 +1042,7 @@ void pillars(Cab& k) {
         return Line{{k.at(.851f,1.898f,z),0,&lining},{side,.03f},{R(.765f,.044f),.07f},{R(.60f,.046f),.10f},{R(.30f,.036f),.10f},{R(0,.034f),0},
             {R(-.30f,.036f),.10f},{R(-.60f,.046f),.10f},{R(-.765f,.044f),.07f},{Vec3(-side.x,side.y,side.z),.03f},{k.at(-.851f,1.898f,z),0}};
     };
-    loft(k.c,steps(-.560f,.200f,18),-1,false,5,roofLine);
+    loft(k.c,steps(wallZ-.020f,.200f,18),-1,false,5,roofLine);
     { // the back of the shelf
         const auto l=trace(roofLine(.200f),false,5);
         for(size_t i=0;i+1<l.size();i++) { Vec3 a=l[i].p,b=l[i+1].p; a.y=b.y=k.g+1.920f; quad(k.c,l[i].p,l[i+1].p,b,a,slate,-Z); }
@@ -1220,14 +1220,16 @@ void partition(Cab& k) {
     };
     std::vector<float> hs={carpet,h0,h1,2.30f,2.326f};
     for(float a:{.640f,.775f,.910f,1.800f,1.925f,2.050f,2.175f}) for(int i=-4;i<=4;i++) hs.push_back(a+.010f*i);
-    hs=merged(merged(hs,steps(carpet,2.30f,14)),{h0,h1});
+    hs=merged(merged(hs,steps(carpet,2.18f,14)),{h0,h1,2.20f,2.22f,2.24f,2.26f,2.28f,2.315f});
     auto wall=[&](float h,float back,float x)->Vec3 {
-        const float X0=wallX(h)-.004f,s=signf(x),a=std::fabs(x);
+        const float X0=wallX(h)-.004f,s=signf(x),u=std::fabs(x);
         // From the side of the car it turns back, then runs straight across.
         const float x1=std::min(.895f,X0-.025f),x2=std::min(.810f,X0-.060f);
+        // The columns keep to the bends, so the edge stays smooth where the car grows narrow.
+        const float a=u<wx?u:u<.76f?lerpf(wx,x2-.05f,(u-wx)/(.76f-wx)):u<.81f?x2-(.81f-u):u<.895f?lerpf(x2,x1,(u-.81f)/.085f):lerpf(x1,X0,saturate((u-.895f)/.100f));
         float z=a>x1?lerpf(-.395f,-.352f,saturate((a-x1)/std::max(.001f,X0-x1))):a>x2?lerpf(wallZ,-.395f,smooth((a-x2)/std::max(.001f,x1-x2))):wallZ;
         z-=a<x2?press(h)*smooth((x2-a)/.05f)*(h>h0-.03f && h<h1+.03f?0.f:1.f):0.f;
-        return k.at(s*std::min(a,X0),h,z-back);
+        return k.at(s*std::min(a,X0),std::min(h,roofAt(std::min(a,X0),z)-.030f),z-back); // its top follows the roof
     };
     std::vector<float> xs={-1.f,-.96f,-.93f,-.895f,-.875f,-.855f,-.835f,-.81f,-.79f,-.775f,-.76f};
     xs=merged(xs,steps(-.76f,-wx,5));
