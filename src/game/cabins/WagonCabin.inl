@@ -1088,7 +1088,7 @@ void bucket(const Cab& k,float x) {
     sheet(c,2,16,X*in,web,belt);
     sheet(c,2,16,X*-in,web,belt);
     // Behind the slot of the slider the pillar is hollow, and the street showed through.
-    sheet(c,4,6,X*in,pit,[&](float u,float v){const float y=lerpf(1.070f,1.270f,v);return k.at(-in*(.6640f-.50f*(y-1.167f)),y,lerpf(-.535f,-.395f,u));});
+    sheet(c,4,6,X*in,pit,[&](float u,float v){const float y=lerpf(1.070f,1.270f,v);return k.at(-in*(.6460f+.018f*smooth(u*1.6f)-.50f*(y-1.167f)),y,lerpf(-.541f,-.395f,u));});
     sheet(c,2,2,X*in-Y*.5f,pit,[&](float u,float v){const float y=lerpf(1.305f,1.356f,v);return k.at(-in*(.5830f-.50f*(y-1.335f)),y,lerpf(-.430f,-.3765f,u));});
     pad(c,k.at(-in*.6560f,.625f,-.4430f),{.0040f,.0230f,.0290f},.003f,alloy);
     pad(c,k.at(-in*.6500f,.592f,-.4430f),{.0060f,.0150f,.0280f},.004f,plastic);
@@ -1293,8 +1293,15 @@ void room(const Cab& k) {
         plate(c,k.at(s*.700f,.3490f,.130f),quatFromBasis(Z,X*-1.f,Y*-1.f),.330f,.0200f,.006f,.0040f,plastic);
         addBox(c,k.at(s*.700f,.3497f,.130f),{.0035f,.0008f,.300f},flat,dusk);
         sheet(c,10,24,in,hide,[&](float u,float v){
-            const float z=lerpf(-.590f,-.488f,u),y=lerpf(.335f,1.036f,v);
+            const float z=lerpf(-.590f,-.472f,u),y=lerpf(.335f,1.036f,v);
             return k.at(s*(.706f-.026f*std::sin(PI*u)*(1-.6f*smooth((y-.99f)/.04f))-.014f*smooth((y-.62f)/.3f)+.008f*smooth((y-1.f)/.03f)),y,z);
+        });
+        // Black strip between the lining of the front pillar and the glass: enamel shone through there.
+        sheet(c,12,1,in,pit,[&](float u,float v){
+            static const float ix[][2]={{.34f,.606f},{.372f,.615f},{.508f,.648f},{.670f,.686f}},iy[][2]={{.34f,1.212f},{.372f,1.193f},{.508f,1.112f},{.670f,1.001f}};
+            static const float ox[][2]={{.34f,.622f},{.372f,.632f},{.508f,.666f},{.670f,.704f}},oy[][2]={{.34f,1.235f},{.372f,1.217f},{.508f,1.133f},{.670f,1.022f}};
+            const float q=lerpf(.670f,.340f,u);
+            return k.at(s*lerpf(curve(ix,q),curve(ox,q),v),lerpf(curve(iy,q),curve(oy,q),v),q+.003f*v);
         });
         // Mat with a sewn edge.
         const float x0=s*.365f;
