@@ -719,13 +719,44 @@ float4 PSReflections(VSOut i) : SV_Target
         // that passes behind a thin object reports a hit on it.
         if (diff > 0.0 && diff < gSsr.y + step)
         {
-            hit = gSrc.SampleLevel(gLinear, uv, 0).rgb;
-            hitUv = uv;
+            // Somewhere in this last stride: halve it until the place is known, or a sign
+            // comes back cut into dashes as wide as the stride. A ray that merely went
+            // behind something never closes in on it, and marches on.
+            float3 a = pos - R * (step / 1.22), b = pos;
+            float2 at = uv;
+            [loop] for (int k = 0; k < 6; ++k)
+            {
+                const float3 m = (a + b) * 0.5;
+                const float2 mUv = uvOfWorld(m);
+                const float mz = gGeometry.SampleLevel(gLinear, mUv, 0).a;
+                const float d = dot(m - gCamPosT.xyz, gCamRay0.xyz) - mz;
+                if (mz > 0.0 && d > 0.0) { b = m; at = mUv; diff = d; } else a = m;
+            }
+            if (diff > gSsr.y) continue;
+            hitUv = at;
+            pos = b;
             found = 1.0;
             break;
         }
     }
     if (found <= 0.0) return float4(scene, 1.0);
+    hit = gSrc.SampleLevel(gLinear, hitUv, 0).rgb;
+    if (N.y > 0.95 && metallic < 0.5)
+    {
+        // Wet ground is never a mirror: ripples draw a light out towards the eye, the
+        // longer the farther away it is from the ground it is seen in. Even steps of two
+        // pixels at most and no noise: nothing after this pass would average it away.
+        const float along = length(pos - P), path = along + length(P - gCamPosT.xyz);
+        const float spread = min(along * (0.012 + 0.3 * roughness) / path, 0.02);
+        float3 sum = 0.0; float all = 0.0;
+        [unroll] for (int t = -9; t <= 9; ++t)
+        {
+            const float o = t / 9.0, w = 1.0 - 0.8 * abs(o);
+            sum += gSrc.SampleLevel(gLinear, hitUv + float2(0.0, o * spread), 0).rgb * w;
+            all += w;
+        }
+        hit = sum / all;
+    }
 
     // Fade at the screen border, or reflections vanish in a hard line exactly
     // where the frame ends and the eye is drawn straight to it.

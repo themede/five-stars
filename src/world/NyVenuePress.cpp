@@ -63,9 +63,9 @@ void console(VenueHouse& w, const Face& f) {                       // a slope of
     for (int i = 0; i < 24; ++i) {
         const Vec3 c = o + f.r * (-1.36f + .118f * (float)i) + n * .02f;
         rod(q.glow, c + up * .58f, c + up * .58f + n * .012f, .022f, .018f, g.chance(.7f) ? kNeonGreen * .8f : kNeonGold, 7);
-        block(q.of(K::Plaster), c + up * g.in(.12f, .34f) + n * .02f, f.r * .022f, n * .018f, up * .03f, i % 6 == 0 ? kRed : kInkK * 2.5f);
+        block(q.of(K::Moulded), c + up * g.in(.12f, .34f) + n * .02f, f.r * .022f, n * .018f, up * .03f, i % 6 == 0 ? kRed : kInkK * 2.5f);
     }
-    rod(q.of(K::Plaster), o + f.r * 1.3f + up * .15f + n * .02f, o + f.r * 1.3f + up * .15f + n * .07f, .06f, .055f, kRed * 1.2f, 12);
+    rod(q.of(K::Moulded), o + f.r * 1.3f + up * .15f + n * .02f, o + f.r * 1.3f + up * .15f + n * .07f, .06f, .055f, kRed * 1.2f, 12);
     solidOn(w.s, f, -1.5f, 1.5f, 0, 1.05f, -.36f, .36f, Surface::Metal);
 }
 void unit(VenueHouse& w, float u, int no) {
@@ -137,13 +137,13 @@ void press(VenueHouse& w) {
         beam(w.h.things.at(c).of(K::Metal), s.at(-.3f, .4f, 0), s.at(0, .95f, 0), .05f, kPressG * 1.4f);
         beam(w.h.things.at(c).of(K::Metal), s.at(.3f, .4f, 0), s.at(0, .95f, 0), .05f, kPressG * 1.4f);
     }
-    rod(w.h.things.at(c).of(K::Metal), c - w.s.plan.in * 1.05f, c + w.s.plan.in * 1.05f, .05f, .05f, kChrome, 9);
+    rod(w.h.things.at(c).of(K::Chrome), c - w.s.plan.in * 1.05f, c + w.s.plan.in * 1.05f, .05f, .05f, kChrome, 9);
     w.s.solid(2.7f, 4.1f, kFoot, kFoot + 1.6f, kPressV - 1.0f, kPressV + 1.0f, Surface::Default);
     for (int i = 0; i < 6; ++i) for (int k = 0; k < (i < 4 ? 2 : 1); ++k) {
         const Vec3 o = w.h.at(1.45f + (i < 4 ? 0.0f : 1.4f), kFoot + .62f + 1.22f * (float)k, 24.4f + 1.32f * (float)(i % 4)), x = w.s.plan.r * .62f;
         rod(w.of3(o, K::Plaster), o - x, o + x, .61f, .61f, kNewsp * (i & 1 ? .93f : 1.0f), 20);
-        for (float e : { -1.01f, 1.01f }) { rod(w.of3(o, K::Plaster), o + x * (e * .99f), o + x * e, .10f, .10f, kCard * .6f, 10); }
-        rod(w.of3(o, K::Plaster), o - x * .3f, o + x * .3f, .62f, .62f, kCard, 20);
+        for (float e : { -1.01f, 1.01f }) { rod(w.of3(o, K::Paper), o + x * (e * .99f), o + x * e, .10f, .10f, kCard * .6f, 10); }
+        rod(w.of3(o, K::Paper), o - x * .3f, o + x * .3f, .62f, .62f, kCard, 20);
     }
     w.s.solid(.8f, 2.1f, kFoot, kFoot + 2.4f, 23.8f, 28.95f, Surface::Default);
     w.s.solid(2.1f, 3.5f, kFoot, kFoot + 1.2f, 23.8f, 26.3f, Surface::Default);
@@ -200,7 +200,7 @@ void hall(VenueHouse& w, int room) {
         for (float e : { -.19f, .19f }) {
             const Vec3 d = normalize(kChain[i + 1] - kChain[i]), s = normalizeSafe(cross(kUp, d), Vec3(1, 0, 0));
             const Vec3 p = kChain[i] + s * e + kUp * .05f, q = kChain[i + 1] + s * e + kUp * .05f;
-            beam(w.of3(w.h.at(.5f * (p.x + q.x), 0, .5f * (p.z + q.z)), K::Metal), w.h.at(p.x, p.y, p.z), w.h.at(q.x, q.y, q.z), .018f, kSteel);
+            beam(w.of3(w.h.at(.5f * (p.x + q.x), 0, .5f * (p.z + q.z)), K::Brushed), w.h.at(p.x, p.y, p.z), w.h.at(q.x, q.y, q.z), .018f, kSteel);
         }
     const Face t = w.stand(6.4f, kFoot, 30.2f, kToFront);
     crate(w.thing(t).of(K::Metal), t, -2.0f, 2.0f, .92f, 1.0f, -.6f, .6f, kInoxP, 0);
@@ -231,7 +231,7 @@ void hall(VenueHouse& w, int room) {
         for (int i = 0; i < 14; ++i) {
             const float x = w.x(room, 0, 26.6f) + .62f * (float)i;
             if (x > w.x(room, 0, 14.6f) - .5f && x < w.x(room, 0, 12.0f) + .5f) continue;
-            crate(w.of3(a.at(x, 0, 0), K::Metal), a, x - .26f, x + .26f, 1.1f, 1.9f, .05f, .065f, kChrome, 0);
+            crate(w.of3(a.at(x, 0, 0), K::Chrome), a, x - .26f, x + .26f, 1.1f, 1.9f, .05f, .065f, kChrome, 0);
             for (int k = 0; k < 6; ++k)
                 panel(w.of3(a.at(x, 0, 0), K::Plaster), a, x - .22f, x + .02f + .04f * (float)((k * 3 + i) % 5), 1.18f + .1f * (float)k,
                       1.22f + .1f * (float)k, .069f, kHaze * .5f);
@@ -289,7 +289,7 @@ void newsroom(VenueHouse& w, int room, int edit) {
         for (int i = 0; i < 6; ++i) {
             const float x = w.x(room, 2, 1.4f + 1.35f * (float)i);
             NyPart& q = w.h.things.at(b.at(x, 0, 0));
-            crate(q.of(K::Wood), b, x - .42f, x + .42f, 1.4f, 2.6f, .02f, .05f, kWalnut, 0);
+            crate(q.of(K::Varnished), b, x - .42f, x + .42f, 1.4f, 2.6f, .02f, .05f, kWalnut, 0);
             panel(q.of(K::Plaster), b, x - .38f, x + .38f, 1.44f, 2.56f, .055f, kNewsp * 1.1f);
             panel(q.of(K::Plaster), b, x - .34f, x + .34f, 2.38f, 2.50f, .059f, kInkK * 2);
             panel(q.of(K::Plaster), b, x - .34f, x + (i & 1 ? .05f : .34f), 1.86f, 2.30f, .059f, i % 3 ? kHaze * .8f : Vec3(.40f, .12f, .08f));
@@ -307,7 +307,7 @@ void newsroom(VenueHouse& w, int room, int edit) {
         look(w, b, w.x(room, 2, 4.8f), .95f, "The day the bridge opened. The day it was opened again");
     }
     const Face d = w.stand(15.2f, kFoot, 8.7f, kToLeft);          // the night desk, everybody's paper on it
-    buffet(w, d, -1.0f, 1.0f, 1.0f, .7f, K::Wood, kWalnut * 1.6f, kPressG * 1.4f, 3);
+    buffet(w, d, -1.0f, 1.0f, 1.0f, .7f, K::Varnished, kWalnut * 1.6f, kPressG * 1.4f, 3);
     papers(w.thing(d).of(K::Plaster), d, -.2f, 1.0f, -.35f, 9, 1130);
     w.person(d, 0, -1.05f, Act::Work, "the night editor, saying no");
     w.person(d, -.5f, .8f, Act::Stand, "being told no", true);
@@ -397,7 +397,7 @@ void pressHall(const Plan& plan, NyDetail& out) {
     }
     {
         const Vec3 c = o.at(8.9f, 13.6f, -1.2f);
-        rod(s.of(K::Metal), c - kUp * 1.9f, c - kUp * 1.0f, .12f, .10f, kIron, 9);
+        rod(s.of(K::Ironwork), c - kUp * 1.9f, c - kUp * 1.0f, .12f, .10f, kIron, 9);
         ball(s.of(K::Metal), c, Vec3(1.1f, 1.1f, 1.1f), kPressG * 2, 10, 18);
         for (int k = 0; k < 3; ++k) {
             const float a = 1.047f * (float)k;
@@ -445,7 +445,7 @@ void pressHallMoves(VenueMoves& m) {
         for (int i = 0; i < 14; ++i) {
             const float a = TWO_PI * (float)i / 14, b = TWO_PI * (float)(i + 1) / 14;
             const Vec3 d(std::cos(a), std::sin(a), 0), e(std::cos(b), std::sin(b), 0), z(0, 0, kWebHalf);
-            facing(q.of(K::Metal), d + e, d * .24f - z, e * .24f - z, e * .24f + z, d * .24f + z, i % 7 == 0 ? kSteel : kInkK * 2);
+            facing(q.of(K::Brushed), d + e, d * .24f - z, e * .24f - z, e * .24f + z, d * .24f + z, i % 7 == 0 ? kSteel : kInkK * 2);
         }
         small = m.add(std::move(q), 36);
     }
@@ -458,7 +458,7 @@ void pressHallMoves(VenueMoves& m) {
             for (float s : { 1.0f, -1.0f })
                 facing(q.of(K::Plaster), n * s, a - z + n * (.003f * s), b - z + n * (.003f * s), b + z + n * (.003f * s), a + z + n * (.003f * s),
                        kNewsp * 1.12f);
-            rod(q.of(K::Metal), b - z * 1.08f - n * .05f, b + z * 1.08f - n * .05f, .045f, .045f, kChrome, 9);
+            rod(q.of(K::Chrome), b - z * 1.08f - n * .05f, b + z * 1.08f - n * .05f, .045f, .045f, kChrome, 9);
         }
         web = m.add(std::move(q), 48);
     }

@@ -220,7 +220,8 @@ struct PausePainter {
 
     void page() const {
         const Box panel = at(L.panel);
-        p.fill(panel, UiColor(0.020f, 0.026f, 0.038f, 0.50f), kRound * s);
+        if (M.pagesOnly) p.glass(panel, UiColor(0.030f, 0.038f, 0.054f, 0.76f));        // the street behind it is not veiled
+        else p.fill(panel, UiColor(0.020f, 0.026f, 0.038f, 0.50f), kRound * s);
         p.outline(panel, UiColor(1, 1, 1, 0.075f), kRound * s, p.hair());
         if (M.m_ask != PauseAsk::None) { card(); return; }
         if (M.m_page != PausePage::Root) {
@@ -259,7 +260,7 @@ struct PausePainter {
             if (M.m_page == PausePage::Settings) add(across, L"Change");
             if (M.tabCount()) add({ L"Q", L"E" }, L"Page");
             if (M.m_page == PausePage::Journal && M.m_tab == 1) add({ L"Enter" }, L"Mark on the map");
-            if (M.m_page == PausePage::Save || M.m_page == PausePage::Load) { add({ L"Enter" }, L"Use"); add({ L"Del" }, L"Delete"); }
+            if (M.m_page == PausePage::Save || M.m_page == PausePage::Load) { add({ L"Enter" }, M.m_page == PausePage::Save ? L"Save" : L"Load"); add({ L"Del" }, L"Delete"); }
             add({ L"Esc" }, M.m_page == PausePage::Root ? L"Back to the game" : L"Back");
         }
         const float x = L.column.x + 14.0f * s;
@@ -273,10 +274,12 @@ void PauseMenu::draw(DevUI& ui, float w, float h) const {
     const PauseLayout L = layout(ui, w, h);
     const float e = ease(m_show);
     PausePainter p(*this, L, ui, e);
-    p.p.glass({ 0, 0, w, h }, kVeil, 0.0f);
-    p.p.fade({ 0, 0, 0.5f * w, h }, UiColor(0.01f, 0.014f, 0.022f, 0.55f), UiColor(0.01f, 0.014f, 0.022f, 0.0f));
+    if (!pagesOnly) {
+        p.p.glass({ 0, 0, w, h }, kVeil, 0.0f);
+        p.p.fade({ 0, 0, 0.5f * w, h }, UiColor(0.01f, 0.014f, 0.022f, 0.55f), UiColor(0.01f, 0.014f, 0.022f, 0.0f));
+    }
     p.p.dx = -(1.0f - e) * std::min(22.0f * L.s, 0.5f * L.column.x);
-    p.column();
+    if (!pagesOnly) p.column();
     p.legend(w, h);
     p.p.dx = -p.p.dx;
     p.page();

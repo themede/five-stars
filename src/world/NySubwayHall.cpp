@@ -28,7 +28,6 @@ void tiling(Kit& k, const Panel& p, float half, float frieze, const Look& l, boo
     plate(k.mesh(Base, S::Plaster, p.o), p, -half, frieze - 0.13f, half, frieze + 0.13f, 0.010f, l.band);
     SimpleMeshData& c = k.mesh(Close, S::Plaster, p.o);
     for (float h : { frieze - 0.155f, frieze + 0.13f }) plate(c, p, -half, h, half, h + 0.025f, 0.014f, l.accent);
-    for (float h = 0.55f; h < frieze - 0.2f; h += 0.36f) plate(c, p, -half, h, half, h + 0.007f, 0.004f, l.tile * 0.72f);
     const int n = std::max(1, (int)(2.0f * half / 0.62f));
     for (int i = 0; i < n; ++i) {
         const float x = -half + 2.0f * half * ((float)i + 0.5f) / (float)n;
@@ -45,9 +44,9 @@ void shaft(Kit& k, const Way& w, const Flight& f, float from, float high, float 
     const Steps stone{ ink::concrete * 1.15f, ink::concrete * 0.8f, ink::yellow, S::Stone, false };
     stepsDown(k, w, f, stone, f.yBot - 0.3f, pair ? railY(kFifth, end) + kClear + 1.2f : 1e9f);
     k.solid(w, f.a0, f.yBot - 0.3f, std::min(f.foot(), end), f.a1, f.yBot, std::max(f.foot(), end));
-    k.box(Shell, S::Pavement, w, f.a0, f.yBot - 0.1f, std::min(f.foot(), end), f.a1, f.yBot, std::max(f.foot(), end), l.floor, Top);
+    k.box(Shell, S::Terrazzo, w, f.a0, f.yBot - 0.1f, std::min(f.foot(), end), f.a1, f.yBot, std::max(f.foot(), end), l.floor, Top);
     for (int e : { 0, 1 }) {
-        Wall q{ true, e ? f.a1 : f.a0 - 0.3f, 0.3f, s0, s1, f.yBot, high, l.tile, l.tile, e ? 1 : 2, S::Plaster, {} };
+        Wall q{ true, e ? f.a1 : f.a0 - 0.3f, 0.3f, s0, s1, f.yBot, high, l.tile, l.tile, e ? 1 : 2, S::WallTile, {} };
         k.wall(w, q);
         handrail(k, w, f, e ? f.a1 - 0.08f : f.a0 + 0.08f, ink::steel);
         // A band of colour that goes down with the steps.
@@ -111,7 +110,7 @@ public:
             if (std::min(f.top, e) < h.s1 && std::max(f.top, e) > h.s0) holes.push_back({ f.a0, std::min(f.top, e), f.a1, std::max(f.top, e) });
         }
         const Rect2 all{ -h.half, h.s0, h.half, h.s1 };
-        k.deck(w, all, kSlabLow, kHallY, holes, l.floor * 1.05f, l.ceiling * 0.8f, Top);
+        k.deck(w, all, kSlabLow, kHallY, holes, l.floor * 1.05f, l.ceiling * 0.8f, Top, S::Terrazzo);
         for (float a = -h.half + 1.0f; a < h.half; a += 2.05f) for (float s = h.s0; s < h.s1 - 0.1f; s += 3.0f) {      // joints in the terrazzo
             const float e = std::min(s + 3.0f, h.s1);
             bool open = true;
@@ -141,7 +140,7 @@ private:
         for (int e : { 0, 1 }) for (const Gap& g : hallDoors(id, e ? 1 : -1)) gap[e].push_back(g);        // to other lines
         for (int i = 0; i < 4; ++i) {
             const bool along = i < 2, up = (i & 1) != 0;
-            Wall q{ along, along ? (up ? h.half : -h.half - 0.3f) : (up ? h.s1 : h.s0 - 0.3f), 0.3f, along ? h.s0 : -h.half, along ? h.s1 : h.half, kHallY, high, l.tile, l.tile, up ? 1 : 2, S::Plaster, gap[i] };
+            Wall q{ along, along ? (up ? h.half : -h.half - 0.3f) : (up ? h.s1 : h.s0 - 0.3f), 0.3f, along ? h.s0 : -h.half, along ? h.s1 : h.half, kHallY, high, l.tile, l.tile, up ? 1 : 2, S::WallTile, gap[i] };
             k.wall(w, q);
             // Tiling and things to look at, bay by bay, between the openings.
             const float u0 = q.u0, u1 = q.u1;
@@ -202,7 +201,7 @@ private:
                 for (const Rect2& q : holes) blocked = blocked || (a > q.a0 - 0.7f && a < q.a1 + 0.7f && s > q.s0 - 1.6f && s < q.s1 + 1.6f);
                 for (const Stair& q : mine) blocked = blocked || ((float)q.side * a > 0 && std::fabs(s - (q.top + (float)q.dir * (kFlight + 0.5f * kLand))) < 0.2f && std::fabs(a) > h.half - 2.0f);
                 if (blocked) continue;
-                k.box(Base, S::Plaster, w, a - 0.24f, kHallY, s - 0.24f, a + 0.24f, kHallTop, s + 0.24f, l.tile, Round);
+                k.box(Base, S::WallTile, w, a - 0.24f, kHallY, s - 0.24f, a + 0.24f, kHallTop, s + 0.24f, l.tile, Round);
                 for (float b : { 0.0f, 1.5f }) k.box(Fine, S::Plaster, w, a - 0.252f, kHallY + b, s - 0.252f, a + 0.252f, kHallY + b + 0.2f, s + 0.252f, b > 0 ? l.band : l.base, Whole);
                 k.solid(w, a - 0.24f, kHallY, s - 0.24f, a + 0.24f, kHallTop, s + 0.24f);
             }
@@ -334,7 +333,7 @@ void layStair(Kit& k, const Stair& q) {
     for (float a : { lo + 0.07f, hi - 0.07f }) handrail(k, w, f, a, ink::steel);
 
     // The well: outer wall, inner wall above the hall's, the end, the cover.
-    Wall outer{ true, e > 0 ? hi : lo - 0.25f, 0.25f, std::min(q.top, end), std::max(q.top, end), kHallY, 0.0f, l.tile, l.tile, e > 0 ? 1 : 2, S::Plaster, {} };
+    Wall outer{ true, e > 0 ? hi : lo - 0.25f, 0.25f, std::min(q.top, end), std::max(q.top, end), kHallY, 0.0f, l.tile, l.tile, e > 0 ? 1 : 2, S::WallTile, {} };
     Wall inner = outer;
     inner.at = e > 0 ? lo - 0.02f : hi; inner.thick = 0.02f; inner.faces = e > 0 ? 2 : 1; inner.solid = false;
     inner.gaps = { { std::min(foot, end - d * 0.12f), std::max(foot, end - d * 0.12f), kHallY, kHallY + 2.3f } };
@@ -345,13 +344,13 @@ void layStair(Kit& k, const Stair& q) {
         k.wall(w, *v); k.wall(w, past);
     }
     k.solid(w, in - e * 0.32f, kHallTop, std::min(q.top, foot), in, 0.0f, std::max(q.top, foot));
-    Wall last{ false, d > 0 ? end : end - 0.25f, 0.25f, lo - 0.3f, hi, kHallY, kHallTop, l.tile, l.tile, d > 0 ? 1 : 2, S::Plaster, {} };
+    Wall last{ false, d > 0 ? end : end - 0.25f, 0.25f, lo - 0.3f, hi, kHallY, kHallTop, l.tile, l.tile, d > 0 ? 1 : 2, S::WallTile, {} };
     k.wall(w, last);
     const Rect2 sill{ e > 0 ? lo - 0.32f : lo, std::min(foot, end), e > 0 ? hi : hi + 0.32f, std::max(foot, end) };     // through the hall's wall
-    k.deck(w, sill, kHallY - 0.3f, kHallY, {}, l.floor, l.floor, Top);
+    k.deck(w, sill, kHallY - 0.3f, kHallY, {}, l.floor, l.floor, Top, S::Terrazzo);
     k.deck(w, { lo, std::min(foot, end), hi, std::max(foot, end) }, kHallTop, kHallTop + 0.3f, {}, l.ceiling, l.ceiling, Low);
     const Panel lintel = panelOn(w, false, foot, -q.dir, 0.5f * (lo + hi), kHallTop);
-    plate(k.mesh(Base, S::Plaster, lintel.o), lintel, -0.74f, 0, 0.74f, -kHallTop, 0, l.tile);
+    plate(k.mesh(Base, S::WallTile, lintel.o), lintel, -0.74f, 0, 0.74f, -kHallTop, 0, l.tile);
     plate(k.mesh(Fine, S::Plaster, lintel.o), lintel, -0.74f, 0.05f, 0.74f, 0.35f, 0.012f, l.band);
     tileWord(k.mesh(Fine, S::Plaster, lintel.o), lintel, streetWords(t).c_str(), 0, 0.20f, 0.15f, 0.018f, ink::white);
     for (float a : { lo + 0.012f, hi - 0.012f }) {       // a band down each side with the steps
@@ -428,7 +427,7 @@ void layTransfer(Kit& k) {
     Chamber c{ { f.a0, s0, f.a1, f.top }, kHallY, high, l.tile, l.floor, l.ceiling };
     c.walls = A0 | A1;
     chamber(k, w, c);
-    k.deck(w, { f.a0, s0 - 0.3f, f.a1, s0 }, kHallY - 0.3f, kHallY, {}, l.floor, l.floor, Top);         // the sill of the hall's wall
+    k.deck(w, { f.a0, s0 - 0.3f, f.a1, s0 }, kHallY - 0.3f, kHallY, {}, l.floor, l.floor, Top, S::Terrazzo);         // the sill of the hall's wall
     for (int e : { 0, 1 }) {
         const Panel p = panelOn(w, true, e ? f.a1 : f.a0, e ? -1 : 1, 0.5f * (s0 + f.top), kHallY);
         tiling(k, p, 0.5f * (f.top - s0), 2.2f, l, false);

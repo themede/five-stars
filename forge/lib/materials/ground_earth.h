@@ -88,7 +88,7 @@ inline void soilTile(Swatch& sw, int seed) {
 struct Turf {
     float spacing = .0125f;                      // between tufts
     float length = .050f, spread = .5f;          // blade, metres; share of random lengths
-    float dry = .10f, lean = .35f;               // share of straw; pull of the mower, one way
+    float dry = .15f, lean = .35f;               // share of straw; pull of the mower, one way
     float cover = 1;
 };
 inline void turf(Swatch& sw, int seed, const Turf& g) {
@@ -108,8 +108,8 @@ inline void turf(Swatch& sw, int seed, const Turf& g) {
             Blade d; d.dry = rng.chance(g.dry); d.len = g.length*tall*rng.in(1 - g.spread, 1.f);
             float az = rng()*2*kPi, up = rng.in(.55f, 1.35f), droop = rng.in(.4f, 2.0f);
             if (d.dry) { up = rng.in(.05f, .5f); droop = .6f; }
-            Vec3 fresh = lerp(Vec3(.385f, .465f, .245f), Vec3(.545f, .610f, .350f), rng()*.45f + .55f*age);
-            fresh = lerp(fresh, Vec3(.355f, .450f, .285f), hue*.55f);
+            Vec3 fresh = lerp(Vec3(.320f, .420f, .205f), Vec3(.585f, .625f, .345f), rng()*.35f + .65f*age);
+            fresh = lerp(fresh, Vec3(.320f, .435f, .270f), hue*.60f);
             d.c = d.dry ? lerp(Vec3(.62f, .55f, .36f), Vec3(.46f, .385f, .255f), rng()) : fresh;
             d.r = d.dry ? .95f : rng.in(.84f, .94f);     // a single blade is glossier, a lawn from standing height is not
             // Walk along the blade: it turns from upright to lying down.
@@ -149,7 +149,7 @@ inline void lawnTile(Swatch& sw, int seed) {
     Earth e; e.dark = Vec3(.23f, .195f, .145f); e.pale = Vec3(.38f, .325f, .24f); e.twigs = 3; e.stones = .3f; e.relief = .5f;
     earth(sw, seed, e);
     turf(sw, seed, Turf());
-    even(sw, .24f, .92f, .9f, .8f);
+    even(sw, .24f, .92f, .6f, .8f);
 }
 
 } } // namespace materials::under

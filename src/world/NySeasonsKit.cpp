@@ -353,7 +353,7 @@ void lantern(Kit& k, const Vec3& c, float r, float high, const Vec3& col, const 
         }
     if (!k.rough)
         for (float y : { 0.0f, -high })
-            k.lathe(k[S::Metal], c.x, c.y + y - .02f * high, c.z, { { r * .44f, 0 }, { r * .46f, high * .06f }, { 0, high * .07f } }, kGold, 6);
+            k.lathe(k[S::GoldLeaf], c.x, c.y + y - .02f * high, c.z, { { r * .44f, 0 }, { r * .46f, high * .06f }, { 0, high * .07f } }, kGold, 6);
     if (tassel && !k.rough) {
         k.pipe(m, c - Vec3(0, high, 0), c - Vec3(0, high * 1.16f, 0), .012f, kGold, 3);
         k.lathe(m, c.x, c.y - high * 1.55f, c.z, { { r * .16f, 0 }, { r * .12f, high * .30f }, { r * .05f, high * .40f } }, col, 4);
@@ -438,8 +438,8 @@ void beast(Kit& k, const Vec3& foot, const Beast& b, float yaw) {
     if (!b.lit) {
         q.disc(q[S::Plaster], Vec3(0, .60f, -.34f) * h, Vec3(0, 0, -1), .135f * h, b.coat * .85f, 6);
         q.disc(q[S::Plaster], Vec3(0, .62f, .32f) * h, Vec3(0, 0, 1), .135f * h, b.coat * .92f, 6);
-        q.disc(q[S::Plaster], Vec3(0, .60f + .32f * b.neck, .60f) * h, Vec3(0, 0, 1), .055f * h, kDark, 6);
-        q.pipe(q[S::Plaster], Vec3(0, .64f, -.35f) * h, Vec3(0, .56f, -.42f) * h, .025f * h, kWhite, 4);
+        q.disc(q[S::Moulded], Vec3(0, .60f + .32f * b.neck, .60f) * h, Vec3(0, 0, 1), .055f * h, kDark, 6);
+        q.pipe(q[S::Moulded], Vec3(0, .64f, -.35f) * h, Vec3(0, .56f, -.42f) * h, .025f * h, kWhite, 4);
     }
     const float y = .70f + .34f * b.neck;
     for (float e : { -1.0f, 1.0f }) {

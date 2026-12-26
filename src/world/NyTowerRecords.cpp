@@ -104,17 +104,17 @@ void goldDiscs(Storey& k, const Face& f, float x0, float x1, float y) {
         const float x = lerpf(x0, x1, ((float)i + .5f) / (float)n);
         NyPart& q = k.part(shifted(f, x));
         bar(q.of(K::Wood), f, x - .25f, x + .25f, y, y + .62f, 0, .025f, kStageBlack * 2, 0);
-        panel(q.of(K::Plaster), f, x - .22f, x + .22f, y + .03f, y + .59f, .028f, i % 3 == 2 ? kBeaconBlue * 2 : kLinen * .8f);
+        panel(q.of(K::Linen), f, x - .22f, x + .22f, y + .03f, y + .59f, .028f, i % 3 == 2 ? kBeaconBlue * 2 : kLinen * .8f);
         rod(q.of(K::Metal), f.at(x, y + .36f, .028f), f.at(x, y + .36f, .036f), .19f, .19f, i % 4 == 1 ? kChrome : kGold * 1.5f, 22);
         rod(q.of(K::Plaster), f.at(x, y + .36f, .036f), f.at(x, y + .36f, .039f), .065f, .065f, kBeacon, 12);
-        bar(q.of(K::Metal), f, x - .08f, x + .08f, y + .07f, y + .12f, .028f, .034f, kBrass, 0);
+        bar(q.of(K::Bronze), f, x - .08f, x + .08f, y + .07f, y + .12f, .028f, .034f, kBrass, 0);
     }
 }
 void barreMirror(Storey& k, const Face& f, float x0, float x1) {
     for (float x = x0; x < x1 - .4f; x += 1.6f) mirrorOn(k.w, f, x + .02f, std::min(x1, x + 1.6f) - .02f, .12f, 2.35f, kSteel);
     NyPart& q = k.part(shifted(f, .5f * (x0 + x1)));
     rod(q.of(K::Wood), f.at(x0, 1.05f, .22f), f.at(x1, 1.05f, .22f), .024f, .024f, kOak * 1.4f, 8);
-    for (float x = x0 + .3f; x < x1; x += 1.6f) beam(q.of(K::Metal), f.at(x, 1.02f, .02f), f.at(x, 1.05f, .22f), .012f, kChrome);
+    for (float x = x0 + .3f; x < x1; x += 1.6f) beam(q.of(K::Chrome), f.at(x, 1.02f, .02f), f.at(x, 1.05f, .22f), .012f, kChrome);
 }
 
 namespace {
@@ -233,7 +233,7 @@ void noises(const Den& e) {
     NyPart& b = e.k.part(h);
     for (float x : { -.4f, .4f }) crate(b.of(K::Wood), h, x - .03f, x + .03f, 0, .8f, -.25f, .25f, kOak, kNoFoot);
     rod(b.of(K::Wood), h.at(-.36f, .78f, 0), h.at(.36f, .78f, 0), .26f, .26f, kLinen * .7f, 14);
-    beam(b.of(K::Metal), h.at(.43f, .78f, 0), h.at(.52f, .95f, 0), .014f, kSteel);
+    beam(b.of(K::Brushed), h.at(.43f, .78f, 0), h.at(.52f, .95f, 0), .014f, kSteel);
     e.k.solid(h, -.45f, .45f, 0, 1.0f, -.27f, .27f);
     for (int i = 0; i < 3; ++i) {
         const Face o = e.at(1.0f + .85f * (float)i, e.d - .9f, ToDoor);
@@ -296,8 +296,8 @@ void amplifier(const Den& e, float x, float z, int looks) {
     const Face f = e.at(x, z, looks);
     NyPart& q = e.k.part(f);
     crate(q.of(K::Wood), f, -.33f, .33f, .02f, .62f, -.14f, .14f, kStageBlack * 1.6f, 0);
-    panel(q.of(K::Plaster), f, -.29f, .29f, .05f, .47f, .143f, kLinen * .5f);
-    crate(q.of(K::Metal), f, -.29f, .29f, .50f, .59f, .14f, .15f, kChrome, 0);
+    panel(q.of(K::Linen), f, -.29f, .29f, .05f, .47f, .143f, kLinen * .5f);
+    crate(q.of(K::Chrome), f, -.29f, .29f, .50f, .59f, .14f, .15f, kChrome, 0);
     crate(q.glow, f, .22f, .245f, .53f, .56f, .15f, .156f, kNeonRed, 0);
     e.k.solid(f, -.33f, .33f, 0, .62f, -.14f, .15f);
 }
@@ -365,9 +365,9 @@ void vocalBooth(const Den& e) {                                 // so quiet one 
     // A stand with the words on it.
     NyPart& q = e.k.part(v);
     const Vec3 up = normalize(kUp - v.n * .4f), out = normalize(v.n + kUp * .4f), c = v.at(.6f, 1.15f, .1f);
-    lathe(q.of(K::Metal), v.at(.6f, 0, .1f), { { .16f, 0 }, { .15f, .02f }, { .015f, .04f }, { .015f, 1.05f } }, kChrome, 9);
+    lathe(q.of(K::Chrome), v.at(.6f, 0, .1f), { { .16f, 0 }, { .15f, .02f }, { .015f, .04f }, { .015f, 1.05f } }, kChrome, 9);
     block(q.of(K::Metal), c, v.r * .2f, up * .15f, out * .008f, kSlate);
-    block(q.of(K::Plaster), c + out * .012f, v.r * .14f, up * .12f, out * .003f, kPaper);
+    block(q.of(K::Paper), c + out * .012f, v.r * .14f, up * .12f, out * .003f, kPaper);
     e.rug(.5f * e.w - .9f, .5f * e.w + .9f, .3f * e.d, .85f * e.d, kBeaconBlue * 2, kFelt);
     e.dish(.5f * e.w, .58f * e.d, 55, kStageBlack * 2, .6f);
 }
@@ -409,8 +409,8 @@ void instruments(const Den& e) {
         rod(q.of(K::Wood), l.at(x, 1.02f, .05f), l.at(x, 1.02f, .13f), .18f, .18f, body[i % 4], 16);
         rod(q.of(K::Wood), l.at(x, 1.24f, .05f), l.at(x, 1.24f, .13f), .14f, .14f, body[i % 4], 16);
         rod(q.of(K::Plaster), l.at(x, 1.17f, .13f), l.at(x, 1.17f, .134f), .05f, .05f, kStageBlack, 12);
-        bar(q.of(K::Wood), l, x - .025f, x + .025f, 1.3f, 1.92f, .07f, .11f, kWalnut, 0);
-        bar(q.of(K::Wood), l, x - .045f, x + .045f, 1.90f, 2.06f, .02f, .09f, kWalnut * 1.4f, 0);
+        bar(q.of(K::Varnished), l, x - .025f, x + .025f, 1.3f, 1.92f, .07f, .11f, kWalnut, 0);
+        bar(q.of(K::Varnished), l, x - .045f, x + .045f, 1.90f, 2.06f, .02f, .09f, kWalnut * 1.4f, 0);
         bar(q.of(K::Plaster), l, x - .2f, x + .2f, .02f, .5f, .03f, .18f, kStageBlack * (i & 1 ? 1.2f : 2.2f), 0);
     }
     e.k.solid(l, 1.35f, l.len - .1f, 0, .5f, 0, .2f);
@@ -426,7 +426,7 @@ void latheRoom(const Den& e) {                                  // the disc ever
     NyPart& q = e.k.part(t);
     Mesh &m = q.of(K::Metal), &p = q.of(K::Plaster);
     crate(m, t, -.75f, .75f, 0, .74f, -.6f, 0, kSteel * .7f, kNoFoot);
-    crate(q.of(K::Stone), t, -.8f, .8f, .74f, .80f, -.64f, .04f, kGranite, 0);
+    crate(q.of(K::Granite), t, -.8f, .8f, .74f, .80f, -.64f, .04f, kGranite, 0);
     rod(m, t.at(-.15f, .80f, -.3f), t.at(-.15f, .90f, -.3f), .24f, .24f, kChrome, 24);
     rod(p, t.at(-.15f, .901f, -.3f), t.at(-.15f, .907f, -.3f), .22f, .22f, Vec3(.05f, .06f, .05f), 24);
     for (float c : { .12f, .16f, .20f }) for (int i = 0; i < 20; ++i) {      // the groove as far as it has got
@@ -571,13 +571,13 @@ void tableRead(const Den& e) {                                  // the first tim
     const Face c = e.at(.5f * e.w, .54f * e.d, ToDoor);
     NyPart& q = e.k.part(c);
     crate(q.of(K::Wood), c, -a, a, .71f, .75f, -b, b, kOak * 1.2f, 0);
-    for (float x : { -a + .1f, a - .1f }) for (float d : { -b + .1f, b - .1f }) beam(q.of(K::Metal), c.at(x, 0, d), c.at(x, .71f, d), .025f, kChrome);
+    for (float x : { -a + .1f, a - .1f }) for (float d : { -b + .1f, b - .1f }) beam(q.of(K::Chrome), c.at(x, 0, d), c.at(x, .71f, d), .025f, kChrome);
     e.k.solid(c, -a, a, 0, .75f, -b, b);
     spotsAround(e.k, c, a, b, std::max(1, (int)(2 * a / .85f)), true, Seat::Slat, kBeacon, FolkAct::SitRead, TowerUse::Work, "actor");
     for (int i = 0; i < 8; ++i) {
         const float x = a * (2 * ((float)(i % 4) + .5f) / 4.0f - 1), s = i < 4 ? -1.0f : 1.0f;
         papers(q.of(K::Plaster), c, x, .752f, s * (b - .28f), 3, (uint32_t)i);
-        mugAt(q.of(K::Plaster), c.at(x + .22f, .752f, s * (b - .3f)), i & 1 ? kPaper : kBeacon);
+        mugAt(q.of(K::Paper), c.at(x + .22f, .752f, s * (b - .3f)), i & 1 ? kPaper : kBeacon);
     }
     e.k.act(c, 0, b + .75f, TowerAct::Read, "Read the part nobody wants", 22, .8f);
     e.spots(2.2f, 65);

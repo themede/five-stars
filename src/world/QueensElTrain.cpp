@@ -289,7 +289,7 @@ struct Trains final : Ride {
         }
         for (int i : { Minute, Hour }) {
             const float l = i == Minute ? .23f : .15f, w = i == Minute ? .010f : .016f;
-            facing(part(i).of(NySkin::Metal), Z, Vec3(-w, -.05f, 0), Vec3(w, -.05f, 0), Vec3(w * .5f, l, 0), Vec3(-w * .5f, l, 0), kIron);
+            facing(part(i).of(NySkin::Ironwork), Z, Vec3(-w, -.05f, 0), Vec3(w, -.05f, 0), Vec3(w * .5f, l, 0), Vec3(-w * .5f, l, 0), kIron);
             part(i).range = 60.0f;
         }
         for (int i : { Red, Green }) { rod(part(i).glow, Vec3(0, 0, 0), Vec3(0, 0, .02f), .07f, .065f, i == Red ? Vec3(1.0f, .05f, .03f) : Vec3(.08f,

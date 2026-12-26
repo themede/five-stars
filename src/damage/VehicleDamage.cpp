@@ -165,12 +165,12 @@ void VehicleDamage::init(const ChassisSpec& ch, const Vec3* wheelLocal, uint32_t
         const float sx = side ? 1.0f : -1.0f;
         LampGeom lg;
         lg.pos = Vec3(sx * 0.34f * W, g + 0.46f * H, 0.505f * L);
-        lg.dir = normalize(Vec3(sx * 0.08f, -0.14f, 1.0f));
+        lg.dir = normalize(Vec3(sx * 0.08f, -0.07f, 1.0f));
         lg.half = Vec3(0.078f, 0.078f, 0.030f);
         lg.color = Vec3(1.00f, 0.96f, 0.88f);
         lg.intensity = 240.0f;
         lg.range = 34.0f;
-        lg.outerDeg = 38.0f;
+        lg.outerDeg = 28.0f;
         lg.head = true;
         m_lampGeom[side ? LampHeadR : LampHeadL] = lg;
 

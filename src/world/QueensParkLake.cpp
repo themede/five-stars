@@ -60,7 +60,7 @@ void boathouse(Grounds& g) {
     box(w, c + kUp * (high + 2.9f), Vec3(.8f, .7f, .8f), trim);
     hip(p.of(S::Metal), c + kUp * (high + 3.6f), .8f, .8f, .9f, .25f, Vec3(.16f, .28f, .24f));
     for (float s : { -1.0f, 1.0f }) { const Vec3 o(0, 0, s); box(p.of(S::Metal), c + Vec3(0, 3.02f, s * (hz + .16f)), Vec3(2.6f, .26f, .03f),
-        kParkGreen); text(p.of(S::Metal), c + Vec3(0, 2.88f, s * (hz + .20f)), o, .30f, "THE PADDLE CAFE", kGilt); }
+        kParkGreen); text(p.of(S::GoldLeaf), c + Vec3(0, 2.88f, s * (hz + .20f)), o, .30f, "THE PADDLE CAFE", kGilt); }
     // Inside: boards, a counter with an urn and cakes, stools, tables by the windows, oars on the wall.
     Mesh& f = g.fine(c, S::Wood);
     Mesh& m = g.fine(c, S::Metal);
@@ -102,11 +102,11 @@ void boathouse(Grounds& g) {
     g.d.labels.push_back({ "Boathouse", c, 2 });
     // Terrace tables under parasols; the jetty, and boats that wait at it.
     for (float x : { -8.6f, 8.6f }) { const Vec3 q = c + Vec3(x * .82f, .046f, -hz - 1.5f);
-        table(g, Vec3(q.x, 0, q.z), true, 0x5B8u + (uint32_t)(x > 0) * 77u); parasol(g.fine(c, S::Metal), q, 1.4f, 2.6f, kParkGreen * 2.5f, kWhite); }
+        table(g, Vec3(q.x, 0, q.z), true, 0x5B8u + (uint32_t)(x > 0) * 77u); parasol(g.fine(c, S::Enamel), q, 1.4f, 2.6f, kParkGreen * 2.5f, kWhite); }
     const float z1 = c.z - hz - 2.4f, z0 = z1 - 15;
-    for (float z = z0 + .15f; z < z1; z += .3f) box(g.of(c, S::Wood), Vec3(c.x, .33f, z), Vec3(1.3f, .03f, .14f), kPlank * pick(r, .82f, 1.1f));
+    for (float z = z0 + .15f; z < z1; z += .3f) box(g.of(c, S::Planks), Vec3(c.x, .33f, z), Vec3(1.3f, .03f, .14f), kPlank * pick(r, .82f, 1.1f));
     g.d.solid(Vec3(c.x, .18f, .5f * (z0 + z1)), Vec3(1.3f, .18f, .5f * (z1 - z0)), Surface::Wood);
-    box(g.of(c, S::Wood), Vec3(c.x, .09f, z1 + .2f), Vec3(1.3f, .09f, .2f), kPlank);
+    box(g.of(c, S::Planks), Vec3(c.x, .09f, z1 + .2f), Vec3(1.3f, .09f, .2f), kPlank);
     g.d.solid(Vec3(c.x, .09f, z1 + .2f), Vec3(1.3f, .09f, .2f), Surface::Wood);
     for (float z = z0 + .2f; z < z1; z += 3.6f) for (float s : { -1.36f, 1.36f }) { rod(g.of(c, S::Wood), Vec3(c.x + s, 0, z),
         Vec3(c.x + s, .95f, z), .09f, .08f, kPlank * .6f, 7); }
@@ -203,11 +203,11 @@ void lake(Grounds& g) {
         lathe(st, p, { { 3.5f, 0 }, { 3.5f, .12f }, { 0, .125f } }, kFlag, 16);
         for (int i = 0; i < 8; ++i) {
             const Vec3 q = onRing(p, 3.0f, (float)i, 8);
-            lathe(g.far_(isle, S::Wood), q, { { .13f, .12f }, { .10f, .4f }, { .09f, 2.7f }, { .15f, 2.85f } }, kWhite, 8);
+            lathe(g.far_(isle, S::SignBoard), q, { { .13f, .12f }, { .10f, .4f }, { .09f, 2.7f }, { .15f, 2.85f } }, kWhite, 8);
             g.d.solid(q + kUp * 1.4f, Vec3(.1f, 1.4f, .1f), Surface::Wood);
             if (i != 6) { const Vec3 e = onRing(p, 3.0f, (float)i + 1, 8); if (i != 5) railing(g.fine(isle, S::Wood), q + kUp * .12f, e + kUp * .12f,
-                .85f, .3f, kWhite, 2, .018f); beam(g.far_(isle, S::Wood), q + kUp * 2.8f, e + kUp * 2.8f, .10f, kWhite); }
-            else beam(g.far_(isle, S::Wood), q + kUp * 2.8f, onRing(p, 3.0f, 7, 8, 2.8f), .10f, kWhite);
+                .85f, .3f, kWhite, 2, .018f); beam(g.far_(isle, S::SignBoard), q + kUp * 2.8f, e + kUp * 2.8f, .10f, kWhite); }
+            else beam(g.far_(isle, S::SignBoard), q + kUp * 2.8f, onRing(p, 3.0f, 7, 8, 2.8f), .10f, kWhite);
         }
         lathe(g.far_(isle, S::Metal), p + kUp * 2.85f, { { 0, .02f }, { 3.7f, 0 }, { 3.7f, .1f }, { 1.9f, .95f }, { .7f, 1.9f }, { .1f, 2.6f },
             { 0, 3.3f } }, Vec3(.18f, .32f, .28f), 16);
@@ -288,7 +288,7 @@ void museum(Grounds& g, const Here& h) {
         1.58f, .86f, Surface::Concrete); }
     d.box(st, 0, 3.0f, 1.0f, 1.5f, .2f, .86f, kConcrete);
     d.box(g.far_(c, S::Metal), 0, 3.75f, 1.55f, 4.4f, .42f, .06f, night);
-    text(g.far_(c, S::Metal), d.p(0, 3.5f, 1.62f), d.out, .5f, "CITY IN MINIATURE", kWhite, .015f);
+    text(g.far_(c, S::Enamel), d.p(0, 3.5f, 1.62f), d.out, .5f, "CITY IN MINIATURE", kWhite, .015f);
     g.d.lamps.push_back({ d.p(0, 2.7f, 1.9f), kWarm, 220, 14, 78, 30 });
     g.slab(c.x - 6, c.z - hz - 11, c.x + 6, c.z - hz - 1.0f, .044f, kFlag);
 
@@ -381,15 +381,15 @@ void museum(Grounds& g, const Here& h) {
     railing(w, c + Vec3(-tx - .1f, .82f, tz + .1f), c + Vec3(tx + .1f, .82f, tz + .1f), .16f, 1.4f, kGilt, 1, .012f);
     for (float s : { -1.0f, 1.0f }) railing(w, c + Vec3(s * (tx + .1f), .82f, -tz - .1f), c + Vec3(s * (tx + .1f), .82f, tz + .1f), .16f, 1.4f,
         kGilt, 1, .012f);
-    text(q.of(S::Metal), c + Vec3(0, .45f, -tz + .235f), Vec3(0, 0, -1), .2f, "ONE STEP IS FOUR HUNDRED METRES", kGilt);
+    text(q.of(S::GoldLeaf), c + Vec3(0, .45f, -tz + .235f), Vec3(0, 0, -1), .2f, "ONE STEP IS FOUR HUNDRED METRES", kGilt);
     // Round the walls: the fair in glass cases, what it promised, a bench, a keeper.
     static const char* const said[4] = { "THE CAR THAT FLIES", "A HOUSE UNDER THE SEA", "THE PICTURE TELEPHONE", "BREAD FROM THE SUN" };
     for (int i = 0; i < 4; ++i) {
         const Side f(c + Vec3((i & 1 ? 1.0f : -1.0f) * (hx - .75f), 0, i / 2 ? 4.2f : -4.2f), Vec3(i & 1 ? -1.0f : 1.0f, 0, 0));
         f.box(q.of(S::Wood), 0, .42f, 0, .95f, .42f, .38f, Vec3(.12f, .08f, .055f));
         solidAt(g.d, f, 0, .8f, 0, .95f, .8f, .38f, Surface::Glass);
-        for (float a : { -.93f, .93f }) for (float o : { -.36f, .36f }) f.box(q.of(S::Metal), a, 1.2f, o, .02f, .38f, .02f, kGilt);
-        f.box(q.of(S::Metal), 0, 1.6f, 0, .95f, .02f, .38f, kGilt);
+        for (float a : { -.93f, .93f }) for (float o : { -.36f, .36f }) f.box(q.of(S::GoldLeaf), a, 1.2f, o, .02f, .38f, .02f, kGilt);
+        f.box(q.of(S::GoldLeaf), 0, 1.6f, 0, .95f, .02f, .38f, kGilt);
         f.sheet(q.of(S::Plaster), -.95f, .95f, 1.9f, 2.4f, -.58f, Vec3(.60f, .55f, .42f));
         text(q.of(S::Plaster), f.p(0, 2.08f, -.565f), f.out, .11f, said[i], kIron);
         const Vec3 o = f.p(0, .85f, 0);

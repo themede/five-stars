@@ -51,6 +51,7 @@ struct HeadMarks {
 };
 HeadMarks loftedMarks();                 // MeshBuilder::buildCharacter
 HeadMarks portraitMarks(bool woman);     // forge's people: assets/character/{man,woman,ped_*}
+HeadMarks anatomicalMarks(bool woman);   // forge/lib/anatomy: assets/character/{new_man,new_woman}
 // By the material tag forge writes on a face (SkinVertex::mat[3]): 104 a man,
 // 105 a woman, anything else the lofted head.
 HeadMarks marksForTag(int tag);

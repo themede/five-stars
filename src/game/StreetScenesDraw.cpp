@@ -1,6 +1,7 @@
 // The one file of the scenes that knows there is a graphics card.
 #include "StreetScenesDraw.h"
 #include "Folk.h"
+#include "FolkSpeech.h"
 #include "Soldier.h"
 #include "../render/Renderer.h"
 #include <algorithm>
@@ -54,12 +55,22 @@ void StreetScenesDraw::update(const StreetScenes& s, double seconds, const FolkF
         b.town = town ? dressed(a) : -1;
         b.place = matFromQuatPos(Quat::rotY(a.yaw), a.pos);
         scenePose(a, s.sites()[(size_t)o.site], seconds, m_pose, m_held);
+        b.says = 0.0f;
+        if (a.posed == ScenePose::Act) {
+            FolkWho who; who.seed = a.seed; who.pair = a.pair; who.role = a.role;
+            if (a.speed < .2f) b.says = folkSays(a.act, (float)std::fmod(seconds, 7200.0) + 10.0f * folk::unit(a.pair ? a.pair : a.seed, 77), who);
+        } else if (a.posed == ScenePose::Quarrel || a.posed == ScenePose::Preach || a.posed == ScenePose::Sing || a.posed == ScenePose::HoldMic) b.says = .85f;
+        else if (a.posed == ScenePose::Cheer || a.posed == ScenePose::Laugh) b.says = .6f;
         b.bones.resize((size_t)m_mesh.skel.skinCount());      // no sockets: with them the fingers are not placed
         folkBones(m_pose, m_mesh, b.place, b.bones.data());
         if (o.away > 45.0f) continue;                                          // a cup is nothing at that distance
         for (int i = 0; i < m_pose.items; ++i) m_props->add(m_pose.item[i].prop, matFromQuatPos(m_pose.item[i].rot, m_pose.item[i].pos) * b.place);
         for (const SceneHeld& h : m_held) m_things->add(h.what, h.at * b.place);
     }
+}
+
+void StreetScenesDraw::faces(std::vector<FolkFace>& out) const {
+    for (size_t i = 0; i < m_count; ++i) if (const Shown& b = m_shown[i]; b.town >= 0 && b.away < 14.0f) out.push_back({ transformPoint(b.place, Vec3(0, 1.6f, 0)), b.town, b.says });
 }
 
 void StreetScenesDraw::draw(Renderer& gfx, const Soldier* people, bool shadowPass, bool shadowMap) const {

@@ -1,5 +1,6 @@
 // See TowerStore.h.
 #include "TowerStore.h"
+#include "../world/NyKinds.h"
 #include "../world/NyTowerMoving.h"
 #include <algorithm>
 #include <cmath>
@@ -34,6 +35,7 @@ void gather(NyDetail& d, bool well, std::vector<TowerChunk>& out) {
         c.lo = Vec3(std::min(c.lo.x, lo.x), std::min(c.lo.y, lo.y), std::min(c.lo.z, lo.z));
         c.hi = Vec3(std::max(c.hi.x, hi.x), std::max(c.hi.y, hi.y), std::max(c.hi.z, hi.z));
     }
+    for (size_t i = first; i < out.size(); ++i) nySettle(out[i].part, true);      // here, on the thread that builds, not in the frame
     d.parts.clear();
     d.parts.shrink_to_fit();
 }

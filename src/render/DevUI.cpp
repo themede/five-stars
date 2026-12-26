@@ -1,6 +1,7 @@
 #include "DevUI.h"
 #include "../core/Lang.h"
 #include "../core/Math.h"
+#include "Png.h"
 #include "UiMarks.h"
 #include <algorithm>
 #include <cstdarg>
@@ -322,6 +323,8 @@ bool DevUI::init(gpu::Device* dev, gpu::Device* /*ctx*/,
     if (!m_cb) { m_err = "dev ui constant buffer failed"; return false; }
     for (gpu::ConstantBuffer*& b : m_blurCb)
         if (!(b = m_dev->createConstantBuffer(16))) { m_err = "dev ui constant buffer failed"; return false; }
+    for (gpu::ConstantBuffer*& b : m_pictureCb)
+        if (!(b = m_dev->createConstantBuffer(16))) { m_err = "dev ui constant buffer failed"; return false; }
     return true;
 }
 
@@ -344,10 +347,18 @@ bool DevUI::reloadShaders() {
         p.release();
         return false;
     }
+    GpuProgram c;
+    if (!compileGpuProgram(m_dev, m_shaderDir + L"devui.hlsl", "VSBlur", "PSPicture", nullptr, 0, c, m_err)) {
+        p.release();
+        b.release();
+        return false;
+    }
     m_prog.release();
     m_blurProg.release();
+    m_pictureProg.release();
     m_prog = p;
     m_blurProg = b;
+    m_pictureProg = c;
     return true;
 }
 
@@ -381,12 +392,82 @@ bool DevUI::createStates() {
 void DevUI::shutdown() {
     m_prog.release();
     m_blurProg.release();
+    m_pictureProg.release();
+    dropPictures();
+    for (gpu::ConstantBuffer*& b : m_pictureCb) if (b) { b->release(); b = nullptr; }
     if (m_cb)      { m_cb->release();      m_cb = nullptr; }
     if (m_fontTex) { m_fontTex->release(); m_fontTex = nullptr; }
     for (gpu::ConstantBuffer*& b : m_blurCb) if (b) { b->release(); b = nullptr; }
     for (gpu::Texture*& t : m_blur) if (t) { t->release(); t = nullptr; }
     m_samp = m_smooth = nullptr;         // the device's: it frees its own samplers
     m_dev = nullptr;
+}
+
+// ---- pictures under everything ----
+bool DevUI::picture(const std::string& path, float show, float zoom, float shift) {
+    size_t i = 0;
+    while (i < m_pictures.size() && m_pictures[i].path != path) ++i;
+    if (i == m_pictures.size()) {
+        Backdrop b;
+        b.path = path;                      // kept without a texture as well: a missing file is looked for once
+        FILE* f = nullptr;
+        if (fopen_s(&f, path.c_str(), "rb") == 0 && f && !m_dev) { std::fclose(f); b.there = true; }       // a test: whoever looks brings the picture
+        else if (f) {
+            std::vector<uint8_t> bytes;
+            std::fseek(f, 0, SEEK_END);
+            bytes.resize((size_t)std::max(std::ftell(f), 0L));
+            std::fseek(f, 0, SEEK_SET);
+            const bool whole = std::fread(bytes.data(), 1, bytes.size(), f) == bytes.size();
+            std::fclose(f);
+            PngImage image;
+            std::string error;
+            if (whole && decodeImage(bytes.data(), bytes.size(), image, error) && !image.empty()) {
+                gpu::TextureDesc td;
+                td.width = (uint32_t)image.width; td.height = (uint32_t)image.height;
+                td.format = VK_FORMAT_R8G8B8A8_UNORM;        // as shown: the back buffer takes it unchanged
+                const void* data[1] = { image.rgba.data() };
+                b.tex = m_dev->createTexture(td, data);
+                b.there = b.tex != nullptr;
+            }
+        }
+        m_pictures.push_back(b);
+    }
+    if (!m_pictures[i].there) return false;
+    if (m_dev && show > 0.0f && m_shown.size() < kShownMost) m_shown.push_back({ i, show, zoom, shift });
+    return true;
+}
+void DevUI::dropPictures() {
+    for (Backdrop& b : m_pictures) if (b.tex) b.tex->release();
+    m_pictures.clear();
+    m_shown.clear();
+}
+void DevUI::drawPictures(int width, int height) {
+    if (m_shown.empty() || !m_pictureProg.prog) return;
+    gpu::DepthState depth;
+    depth.test = depth.write = false;
+    gpu::RasterState raster;
+    raster.cull = VK_CULL_MODE_NONE;
+    m_dev->setViewport(0.0f, 0.0f, (float)width, (float)height);
+    m_dev->setProgram(m_pictureProg.prog);
+    m_dev->setBlend(gpu::Blend::AlphaUI);
+    m_dev->setDepth(depth);
+    m_dev->setRaster(raster);
+    m_dev->setTopology(gpu::Topology::Triangles);
+    m_dev->setSampler(0, m_smooth);
+    m_dev->setTexture(1, nullptr);
+    for (size_t k = 0; k < m_shown.size(); ++k) {
+        const Shown& s = m_shown[k];
+        gpu::Texture* t = m_pictures[s.which].tex;
+        // Cut at the sides or above and below, never stretched.
+        const float screen = (float)width / (float)std::max(height, 1), own = (float)t->desc().width / (float)t->desc().height;
+        const float near01 = 1.0f / std::max(s.zoom, 1.0f);
+        const float cb[4] = { near01 * std::min(screen / own, 1.0f), near01 * std::min(own / screen, 1.0f), std::min(s.show, 1.0f), s.shift };
+        m_pictureCb[k]->update(cb, sizeof(cb));
+        m_dev->setCB(0, m_pictureCb[k]);
+        m_dev->setTexture(0, t->srv());
+        m_dev->draw(3);
+    }
+    m_dev->setTexture(0, nullptr);
 }
 
 // The finished picture, a quarter of the size each way and blurred: what is seen
@@ -435,6 +516,7 @@ void DevUI::blurScene(int width, int height) {
 
 void DevUI::render(int width, int height) {
     if (!m_dev || m_verts.empty() || !m_prog.prog || !m_fontTex || !m_cb) return;
+    drawPictures(width, height);
     if (m_glass) blurScene(width, height);
 
     const float cbData[4] = { (float)width, (float)height, 0.0f, 0.0f };
@@ -478,6 +560,7 @@ void DevUI::begin(int screenW, int screenH, const DevUIInput& in) {
     m_screenW = screenW; m_screenH = screenH;
     m_in = in;
     m_verts.clear();
+    m_shown.clear();
     m_glass = false;
     for (float& d : m_dock) d = 0.0f;
     m_widgetId = 0;

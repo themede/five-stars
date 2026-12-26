@@ -30,7 +30,8 @@ const Vec3 kMint(.38f, .52f, .44f), kSage(.30f, .38f, .30f), kInstitute(.52f, .5
 const Vec3 kRed(.52f, .045f, .03f), kNavy(.035f, .055f, .13f), kChrome(.60f, .62f, .64f), kPaper(.72f, .69f, .61f), kRubber(.03f, .03f, .033f);
 const Vec3 kCool(.80f, .92f, 1.0f), kDay(.95f, .97f, 1.0f);
 
-enum class Ground { Tiles, Checks, Boards, Plain, Carpet };
+enum class Ground { Tiles, Checks, Boards, Plain, Carpet, Figured };     // Figured: a carpet with a pattern
+inline bool carpeted(Ground g) { return g == Ground::Carpet || g == Ground::Figured; }
 struct Finish {
     Dress  dress;
     Ground ground = Ground::Tiles;
@@ -38,6 +39,19 @@ struct Finish {
     float  grain = .6f;                      // the size of a tile, the width of a board
     Vec3   ceiling = kWhitewash;
 };
+// What the floor is laid with. Large checks are stone, small ones linoleum; a plain
+// floor of a colour of its own is sheet linoleum, a grey one poured concrete.
+inline K floorSkin(const Finish& f) {
+    const Vec3& c = f.fa;
+    const float hi = std::max(c.x, std::max(c.y, c.z)), lo = std::min(c.x, std::min(c.y, c.z));
+    switch (f.ground) {
+    case Ground::Carpet: return K::Carpet;
+    case Ground::Figured: return K::FigureCarpet;
+    case Ground::Checks: return f.grain < .75f ? K::Lino : K::Terrazzo;
+    case Ground::Plain:  return hi - lo > .20f * hi ? K::SheetLino : K::Pavement;
+    default:             return K::Terrazzo;
+    }
+}
 // Wall colour, panelling (0: none) and its colour; the rest can be set after.
 Finish finish(const Vec3& wall, float dado, const Vec3& dadoCol, Ground g, const Vec3& fa, const Vec3& fb);
 

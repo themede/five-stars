@@ -110,7 +110,8 @@ screenshots), `-weapon <1..6>` (which weapon to start with)
 (`-fists` — start with empty hands; under `-demo` the character works the punching bag by
 itself)
 `-rt off|low|high` turns on ray tracing on a card that can, see
-[render/RAYTRACING.md](render/RAYTRACING.md);
+[render/RAYTRACING.md](render/RAYTRACING.md); how signs, windows and lamps light the street is in
+[render/LIGHT.md](render/LIGHT.md);
 and the weather: `-clear -cloudy -overcast -fog -rain -storm -snow -blizzard`.
 The `-night` flag starts at 21:30, when the lamps are lit.
 The `-dev` flag opens the dev panel right at startup (`-dev 3` — right on the needed

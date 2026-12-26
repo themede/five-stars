@@ -66,5 +66,9 @@ inline float sandAt(float z) {
     const float d = kWaterZ - z;
     return d <= 0 ? 0.0f : -11.0f * (1.0f - std::exp(-d / kings::kBeachLen));
 }
+// How bright the sand is: dry, then dark where the waves reach it, darker under water.
+inline float sandWet(float z) {
+    return z > -890 ? 1.0f : z > -902 ? 1.0f - .38f * (-890 - z) / 12.0f : z > -960 ? .62f : std::max(.45f, .62f - .17f * (-960 - z) / 60.0f);
+}
 }    // namespace nyshore
 }    // namespace pm

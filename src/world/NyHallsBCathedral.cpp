@@ -75,14 +75,14 @@ struct Fabric {
     }
 
     void floors() {
-        s.tiles(S, kFrontA + 3.0f, kInTransA0, -kInNave, kInNave, kFloor + .014f, 1.45f, kCreamTile, kDarkTile);
-        s.tiles(S, kInTransA0, kInTransA1, -kInTrans, kInTrans, kFloor + .014f, 1.45f, kCreamTile, kRedTile);
-        s.tiles(S, kInTransA1, 110.5f, -kInNave, kInNave, kFloor + .014f, 1.2f, kCreamTile, kDarkTile);
+        s.tiles(NySkin::Terrazzo, kFrontA + 3.0f, kInTransA0, -kInNave, kInNave, kFloor + .014f, 1.45f, kCreamTile, kDarkTile);
+        s.tiles(NySkin::Terrazzo, kInTransA0, kInTransA1, -kInTrans, kInTrans, kFloor + .014f, 1.45f, kCreamTile, kRedTile);
+        s.tiles(NySkin::Terrazzo, kInTransA1, 110.5f, -kInNave, kInNave, kFloor + .014f, 1.2f, kCreamTile, kDarkTile);
         for (float q : { -1.0f, 1.0f }) {
-            s.tiles(S, kInTowerA1, kTransA0, std::min(q * kNaveW, q * kInAisle), std::max(q * kNaveW, q * kInAisle), kFloor + .014f, 1.9f, kCreamTile, kRedTile * .8f);
+            s.tiles(NySkin::Terrazzo, kInTowerA1, kTransA0, std::min(q * kNaveW, q * kInAisle), std::max(q * kNaveW, q * kInAisle), kFloor + .014f, 1.9f, kCreamTile, kRedTile * .8f);
             s.floor(S, kInTowerA1, kTransA0, std::min(q * kInNave, q * kNaveW), std::max(q * kInNave, q * kNaveW), kFloor + .012f, kAshlarDim * .8f);
             s.floor(S, kTransA0, kInTransA0, std::min(q * kInNave, q * kInAisle), std::max(q * kInNave, q * kInAisle), kFloor + .012f, kAshlarDim * .8f);
-            s.tiles(S, kInTransA1, kApseA, std::min(q * kInNave, q * kInAisle), std::max(q * kInNave, q * kInAisle), kFloor + .014f, 1.9f, kCreamTile, kRedTile * .8f);
+            s.tiles(NySkin::Terrazzo, kInTransA1, kApseA, std::min(q * kInNave, q * kInAisle), std::max(q * kInNave, q * kInAisle), kFloor + .014f, 1.9f, kCreamTile, kRedTile * .8f);
         }
         // A compass in the crossing, let into the slabs.
         const Vec3 c = s.at(101, 0, kFloor + .03f);

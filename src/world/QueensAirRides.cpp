@@ -21,7 +21,7 @@ Mat4 leg(AirKind k, int i, float f) {
     return i == 0 ? aboutX(-q, hinge(k, 0)) : aboutZ(i == 1 ? q : -q, hinge(k, i));
 }
 void spoiler(NyPart& p) {                                            // hinged at its front edge
-    block(p.of(NySkin::Metal), Vec3(0, .02f, -.42f), Vec3(1.7f, 0, 0), Vec3(0, .025f, 0), Vec3(0, 0, .42f), kWhite * .75f);
+    block(p.of(NySkin::Enamel), Vec3(0, .02f, -.42f), Vec3(1.7f, 0, 0), Vec3(0, .025f, 0), Vec3(0, 0, .42f), kWhite * .75f);
     facing(p.of(NySkin::Metal), -kUp, Vec3(-1.6f, -.012f, -.8f), Vec3(1.6f, -.012f, -.8f), Vec3(1.6f, -.012f, -.05f), Vec3(-1.6f, -.012f, -.05f),
         Vec3(.45f, .06f, .04f));
 }
@@ -34,7 +34,7 @@ void person(NyPart& p, const Vec3& coat, const Vec3& skin, const Vec3& hair, boo
     for (float e : { -1.0f, 1.0f }) { rod(m, Vec3(e * .19f, 1.38f, 0), Vec3(e * .25f, 1.08f, .02f), .055f, .045f, coat, 6);
         rod(m, Vec3(e * .25f, 1.08f, .02f), Vec3(e * .23f, .84f, .10f), .042f, .034f, coat * .95f, 6); }
     if (bag) { block(m, Vec3(.34f, .42f, -.18f), Vec3(.10f, 0, 0), Vec3(0, .28f, 0), Vec3(0, 0, .18f), coat * .45f + Vec3(.03f, .03f, .04f));
-        beam(p.of(NySkin::Metal), Vec3(.34f, .70f, -.18f), Vec3(.24f, .86f, .08f), .012f, kWhite); }
+        beam(p.of(NySkin::Enamel), Vec3(.34f, .70f, -.18f), Vec3(.24f, .86f, .08f), .012f, kWhite); }
 }
 void limb(NyPart& p) {
     SimpleMeshData& m = p.of(NySkin::Plaster);

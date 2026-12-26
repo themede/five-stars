@@ -193,7 +193,7 @@ void timber(NyDetail& out) {
     // Boards with the name, up on the side of the lift for the boardwalk to read.
     NyPart& sign = frame.at(Vec3(2075, 0, -790));
     const Side f(Vec3(2068, 9.4f, -790.6f), Vec3(0, 0, -1));
-    f.box(sign.of(NySkin::Wood), 0, 1.5f, -.12f, 13.6f, 1.9f, .10f, kPaint[1]);
+    f.box(sign.of(NySkin::SignBoard), 0, 1.5f, -.12f, 13.6f, 1.9f, .10f, kPaint[1]);
     text(sign.glow, f.p(0, .55f, .02f), f.out, 1.9f, "BREAKWATER FLYER", Vec3(.85f, .34f, .12f), .05f);
     for (float x = -12; x < 13; x += 4) beam(sign.of(NySkin::Wood), f.p(x, -9.4f, -.3f), f.p(x, 3.4f, -.3f), .12f, white);
     frame.into(out);
@@ -223,7 +223,7 @@ void station(NyDetail& out) {
             for (float k : { -.8f, .8f }) beam(w, Vec3(x, 4.4f, z), Vec3(x, 5.2f, z + k), .05f, kWhite);
             if (x < kX0 + 8.0f) out.solid(Vec3(x, 2.7f, z), Vec3(.11f, 2.7f, .11f), Surface::Wood);
         }
-    gable(p, Vec3(cx, 5.4f, mid), Vec3(0, 0, 1), run, 6.4f, 2.4f, .5f, kPaint[0] * .7f, NySkin::Wood, kPaint[5]);
+    gable(p, Vec3(cx, 5.4f, mid), Vec3(0, 0, 1), run, 6.4f, 2.4f, .5f, kPaint[0] * .7f, NySkin::SignBoard, kPaint[5]);
     const Side front(Vec3(x0 - .6f, 0, mid), Vec3(-1, 0, 0));
     front.box(w, 0, 6.1f, .0f, 6.2f, .75f, .08f, kPaint[2]);
     text(p.glow, front.p(0, 5.65f, .12f), front.out, .85f, "THE FLYER", Vec3(.85f, .30f, .10f), .03f);
@@ -241,7 +241,7 @@ void station(NyDetail& out) {
         const float len = length(b - a);
         for (float s = 0; s < len; s += .24f) {
             const Vec3 q = a + d * s;
-            Side(q, side).slat(pale.at(q).of(NySkin::Wood), 0, 0, 1.64f, 0, .085f, kPaint[5] * (std::fmod(s, .48f) < .24f ? 1.0f : .92f));
+            Side(q, side).slat(pale.at(q).of(NySkin::SignBoard), 0, 0, 1.64f, 0, .085f, kPaint[5] * (std::fmod(s, .48f) < .24f ? 1.0f : .92f));
         }
         const Vec3 h = (b - a) * .5f;
         out.solid(a + h + kUp * .82f, Vec3(std::fabs(h.x) + .06f, .82f, std::fabs(h.z) + .06f), Surface::Wood);

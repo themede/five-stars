@@ -38,7 +38,7 @@ void crest(Site& s, const Face& f, float len, float y, const Grid& g, float high
             bar(m, f, a, b, y, y + .72f * high, -.4f, .06f, kLimeDark, kNoFoot);
             for (int k = 0; k < 3; ++k) {                       // three steel reeds to a bay
                 const float c = a + (b - a) * ((float)k + .5f) / 3.0f;
-                bar(s.fine.at(f.at(c, 0, 0)).of(NySkin::Metal), f, c - .16f, c + .16f, y - 1.3f, y + (k == 1 ? .95f : .6f) * high, .06f, .20f, kSteel, kNoFoot);
+                bar(s.fine.at(f.at(c, 0, 0)).of(NySkin::Brushed), f, c - .16f, c + .16f, y - 1.3f, y + (k == 1 ? .95f : .6f) * high, .06f, .20f, kSteel, kNoFoot);
             }
         }
     }
@@ -82,12 +82,12 @@ void vitrines(Site& s, const Face& f, float x0, float x1, float high) {
         const float a = x0 + step * (float)i + .8f, b = a + step - 1.6f;
         NyPart& p = s.fine.at(f.at(a, 0, 0));
         bar(p.of(NySkin::Stone), f, a - .8f, a - .25f, 0, high, 0, .16f, kBlack * 2.0f, kNoFoot | kNoTop);
-        bar(p.of(NySkin::Metal), f, a, b, 1.0f, 4.7f, 0, .10f, kBronze);
+        bar(p.of(NySkin::Bronze), f, a, b, 1.0f, 4.7f, 0, .10f, kBronze);
         panel(p.glow, f, a + .14f, b - .14f, 1.16f, 4.54f, .12f, kRoom * 1.6f);
-        bar(p.of(NySkin::Metal), f, a + .14f, b - .14f, 3.6f, 3.68f, .10f, .16f, kBronze, kNoEnds);
+        bar(p.of(NySkin::Bronze), f, a + .14f, b - .14f, 3.6f, 3.68f, .10f, .16f, kBronze, kNoEnds);
         for (int k = 0; k < 3; ++k) {                              // stepped plaque over it
             const float w = .5f * (b - a) - .35f * (float)k, c = .5f * (a + b);
-            bar(p.of(NySkin::Metal), f, c - w, c + w, 4.7f + .16f * (float)k, 4.86f + .16f * (float)k, 0, .14f - .03f * (float)k, kSteel * .8f, kNoFoot);
+            bar(p.of(NySkin::Brushed), f, c - w, c + w, 4.7f + .16f * (float)k, 4.86f + .16f * (float)k, 0, .14f - .03f * (float)k, kSteel * .8f, kNoFoot);
         }
     }
 }
@@ -337,7 +337,7 @@ void annex(Site& s, float v0) {
     // The yard: a wall, gates, a dock with roller doors under a steel roof.
     const Face dock = p.back(u0, u1, a1);
     panel(s.of(NySkin::Brick), dock, 0, w, 0, shop, 0, g.pierCol);
-    bar(s.of(NySkin::Stone), dock, 6, w - 6, 0, 1.1f, 0, 3.2f, kGranite, kNoFoot);
+    bar(s.of(NySkin::Granite), dock, 6, w - 6, 0, 1.1f, 0, 3.2f, kGranite, kNoFoot);
     s.solid(6, w - 6, 0, 1.1f, a1, a1 + 3.2f);
     for (int i = 0; i < 6; ++i) { Face d = dock; d.o.y = 1.1f; rollDoor(s, d, 9 + 8.0f * (float)i, 13 + 8.0f * (float)i, 3.2f); }
     SimpleMeshData& iron = s.fine.at(dock.at(.5f * w, 0, 2)).of(NySkin::Metal);

@@ -40,7 +40,7 @@ private:
     void shell() {
         const float bed = t.rail - 0.30f, top = vault ? y + 2.1f : kSlabLow;
         for (int e : { 0, 1 }) {
-            Wall q{ true, e ? box.a1 : box.a0 - 0.3f, 0.3f, box.s0, box.s1, bed, top, l.tile, l.tile, e ? 1 : 2, S::Plaster, {} };
+            Wall q{ true, e ? box.a1 : box.a0 - 0.3f, 0.3f, box.s0, box.s1, bed, top, l.tile, l.tile, e ? 1 : 2, S::WallTile, {} };
             k.wall(w, q);
         }
         k.deck(w, box, bed - 0.3f, bed, {}, ink::soot * 0.9f, ink::soot, Top, S::Stone, false);
@@ -59,7 +59,7 @@ private:
             const std::vector<int> on = onLine(t.line);
             const bool closed = id == (e == 0 ? on.front() : on.back());
             const float s = e ? box.s1 : box.s0, c = middle(t.line, s), r = reach(t.line, s);
-            Wall q{ false, e ? s : s - 0.3f, 0.3f, box.a0, box.a1, bed, top, l.tile * 0.8f, l.tile * 0.8f, 3, S::Plaster, {} };
+            Wall q{ false, e ? s : s - 0.3f, 0.3f, box.a0, box.a1, bed, top, l.tile * 0.8f, l.tile * 0.8f, 3, S::WallTile, {} };
             if (!closed) q.gaps.push_back({ std::max(c - r, box.a0), std::min(c + r, box.a1), bed, std::min(t.rail + kClear, top) });
             if (behind.any && (behind.end > 0) == (e == 1)) {
                 q.gaps.push_back({ behind.a0, behind.a1, y, std::min(y + 2.75f, top) });
@@ -147,7 +147,7 @@ private:
                 for (int i = 1; i < f.rises; ++i) {      // the flank: a strip under each step, and a stepped string
                     const float s = f.top + d * f.run * (float)(i - 1), n = s + d * f.run, h = f.yTop - rise * (float)i;
                     const float at = a + (e ? 0.02f : -0.02f);
-                    facing(k.mesh(Base, S::Plaster, w.p(a, h, s)), out, w.p(at, y, s), w.p(at, y, n), w.p(at, h + 0.05f, n), w.p(at, h + 0.05f, s), l.tile * 0.92f);
+                    facing(k.mesh(Base, S::WallTile, w.p(a, h, s)), out, w.p(at, y, s), w.p(at, y, n), w.p(at, h + 0.05f, n), w.p(at, h + 0.05f, s), l.tile * 0.92f);
                     facing(k.mesh(Fine, S::Plaster, w.p(a, h, s)), out, w.p(at + (e ? 0.01f : -0.01f), h - 0.22f, s), w.p(at + (e ? 0.01f : -0.01f), h - 0.22f, n), w.p(at + (e ? 0.01f : -0.01f), h + 0.05f, n), w.p(at + (e ? 0.01f : -0.01f), h + 0.05f, s), l.band);
                 }
                 const Vec3 p = w.p(a, f.yTop, f.top), q = w.p(a, f.yBot, f.top + d * f.run * (float)(f.rises - 1));
@@ -159,7 +159,7 @@ private:
                 }
             }
             // The end wall behind the top step, down to the platform.
-            k.box(Base, S::Plaster, w, f.a0 - 0.02f, y, f.top - d * 0.15f, f.a1 + 0.02f, kSlabLow, f.top, l.tile * 0.92f, Round);
+            k.box(Base, S::WallTile, w, f.a0 - 0.02f, y, f.top - d * 0.15f, f.a1 + 0.02f, kSlabLow, f.top, l.tile * 0.92f, Round);
             k.solid(w, f.a0, y, f.top - d * 0.15f, f.a1, kHallY - 0.01f, f.top);
             const Panel p = panelOn(w, false, f.top - d * 0.15f, -f.dir, 0.5f * (f.a0 + f.a1), y);
             if (!ghost) poster(k, p.moved(0, 0.85f), id + f.dir + 2);
@@ -185,7 +185,6 @@ private:
             plate(c, p, x + 0.245f, frieze - 0.03f, x + 0.305f, frieze + 0.03f, 0.018f, ink::white * (ghost ? 0.5f : 1.0f));
         }
         for (float h : { frieze - 0.205f, frieze + 0.175f }) plate(c, p, -half, h, half, h + 0.03f, 0.016f, l.accent);
-        for (float h = platformHere ? 0.62f : 0.3f; h < frieze - 0.3f; h += 0.38f) plate(c, p, -half, h, half, h + 0.007f, 0.004f, l.tile * 0.72f);
         if (ghost) {                                     // where the tiles have come off
             const float x = -1.8f + 3.0f * hash01((uint32_t)(i * 13 + side)), h = 0.5f + 1.2f * hash01((uint32_t)(i * 17 + side)), r = 0.25f + 0.5f * hash01((uint32_t)(i * 19 + side));
             for (int j = 0; j < 5; ++j) { const float d = r * (0.4f + 0.6f * hash01((uint32_t)(i * 5 + j))); plate(k.mesh(Fine, S::Plaster, at0), p, x - d, h + 0.16f * (float)j, x + d * 0.8f, h + 0.16f * (float)j + 0.16f, 0.010f, Vec3(.17f, .14f, .115f)); }
@@ -267,7 +266,7 @@ private:
             k.solid(w, a - 0.18f, foot, s - 0.18f, a + 0.18f, top, s + 0.18f, Surface::Metal);
         } else {                                         // square, clad in tile, with a band of the station's colour
             const float r = id == 2 ? 0.36f : 0.27f;
-            k.box(Base, S::Plaster, w, a - r, foot, s - r, a + r, top, s + r, l.tile, Round);
+            k.box(Base, S::WallTile, w, a - r, foot, s - r, a + r, top, s + r, l.tile, Round);
             for (float b : { 0.0f, 1.55f, h - 0.30f }) k.box(Fine, S::Plaster, w, a - r - 0.012f, foot + b, s - r - 0.012f, a + r + 0.012f, foot + b + (b == 0.0f ? 0.24f : 0.20f), s + r + 0.012f, b == 0.0f ? l.base : l.band, Whole);
             for (int e : { -1, 1 }) { const Panel p = panelOn(w, true, a + (float)e * (r + 0.013f), e, s, foot + 1.65f); char num[16]; std::snprintf(num, sizeof num, "%d", t.street + 10); tileWord(k.mesh(Close, S::Plaster, p.o), p, num, 0, 0, 0.13f, 0.004f, ink::white); }
             k.solid(w, a - r, foot, s - r, a + r, top, s + r, Surface::Stone);
@@ -365,7 +364,7 @@ private:
         k.solid(w, e.a1 - 1.5f, y, s, e.a1, y + 2.3f, s + 1.4f, Surface::Wood);
         const Panel p = panelOn(w, true, e.a1 - 1.5f, -1, s + 0.7f, y);
         plate(k.mesh(Fine, S::Metal, p.o), p, -0.42f, 1.05f, 0.42f, 1.75f, 0.012f, Vec3(.03f, .035f, .04f));
-        for (float x : { -0.28f, 0.0f, 0.28f }) line(k.mesh(Close, S::Metal, p.o), p, x, 1.05f, x, 1.75f, 0.012f, 0.02f, ink::brass * 0.6f);
+        for (float x : { -0.28f, 0.0f, 0.28f }) line(k.mesh(Close, S::Bronze, p.o), p, x, 1.05f, x, 1.75f, 0.012f, 0.02f, ink::brass * 0.6f);
         paintWord(k.mesh(Close, S::Wood, p.o), p, "TICKETS 5 CENTS", 0, 1.95f, 0.09f, 0.014f, ink::brass);
         const Panel q = panelOn(w, false, box.s1, -1, 5.9f, y);
         plate(k.mesh(Fine, S::Metal, q.o), q, -0.75f, 0, 0.75f, 2.2f, 0.012f, ink::black);

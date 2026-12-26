@@ -103,6 +103,7 @@ bool CityTrees::load(Renderer& r, const std::string& dir, std::string& error) {
     d.vsPrepass = "VSMain";                 // one shader moves every vertex
     d.psScene = "PSBark"; d.psPrepass = "PSPreBark";
     m_bark = r.registerProgram(d);
+    d.vsScene = d.vsPrepass = "VSLeaf"; d.vsShadow = "VSShadowLeaf";
     d.psScene = "PSLeaf"; d.psPrepass = "PSPreLeaf"; d.psShadow = "PSShadowLeaf"; d.twoSided = true;
     m_leaf = m_bark < 0 ? -1 : r.registerProgram(d);
     d.vsScene = d.vsPrepass = "VSImpostor"; d.psScene = "PSImpostor"; d.psPrepass = "PSPreImpostor";
@@ -127,7 +128,7 @@ bool CityTrees::load(Renderer& r, const std::string& dir, std::string& error) {
 void CityTrees::release() {
     drop(m_vb); drop(m_ib); drop(m_cb);
     for (gpu::Texture*& t : m_tex) drop(t);
-    m_meshes.clear(); m_looks.clear(); m_lists.clear();
+    m_meshes.clear(); m_looks.clear(); m_lists.clear(); m_seasons.clear();
     for (std::vector<int>& g : m_group) g.clear();
     m_shared = false;
 }
@@ -235,8 +236,11 @@ CityTrees::Look CityTrees::lookOf(const Vegetation& plants, int i) const {
             // the tree on that spot is a grown one.
             float tall = clampf(p.height * 2.35f, 9.0f, 12.6f) * (0.95f + 0.12f * unit(h, 4));
             if (grp == gLocust) tall *= 0.88f;
+            if (m_trueSize) tall = p.height;
             L.sy = tall / m.height;
             L.sxz = L.sy * (0.94f + 0.12f * unit(h, 5));
+            // The city left room for this crown and no more; half as wide as it grew is a pole.
+            if (m_trueSize) L.sxz = clampf(1.15f * p.radius / m.radius, 0.66f * L.sy, L.sxz);
             // A crown does not grow through a wall.
             for (const Box& k : m_walls) {
                 const float dx = std::max(std::fabs(p.base.x - k.center.x) - k.half.x, 0.0f);
@@ -385,8 +389,9 @@ void CityTrees::gather(Renderer& r, const Vegetation& plants, const Vec3& viewPo
         in.wind = (dist < plants.settings.updateRange) ? saturate(std::sqrt(pa * 1.63f) / 13.0f) : 0.0f;
         in.seed = L.seed;
         in.tint[0] = L.tint.x; in.tint[1] = L.tint.y; in.tint[2] = L.tint.z;
-        in.leaf[0] = L.leaf.x; in.leaf[1] = L.leaf.y; in.leaf[2] = L.leaf.z;
-        in.pad = 0.0f;
+        const Season when = (size_t)i < m_seasons.size() ? m_seasons[(size_t)i] : Season();
+        in.leaf[0] = L.leaf.x * when.leaf.x; in.leaf[1] = L.leaf.y * when.leaf.y; in.leaf[2] = L.leaf.z * when.leaf.z;
+        in.bare = 1.0f - when.full;
 
         const Mesh& mesh = m_meshes[(size_t)L.mesh];
         auto add = [&](int lod, float fade) {
@@ -456,7 +461,9 @@ void CityTrees::addRays(Renderer& r, const Vegetation& plants, const Vec3& viewP
         d.first = m.barkI; d.count = m.barkN; d.mask = gpu::RayMaskWorld;
         if (d.count) r.addRay(d);
         d.rec.flags = gpu::RayLeaf | gpu::RayCut; d.rec.tex[0] = r.rayTexture(m_tex[3]->srv());
-        d.rec.tint[0] = L.leaf.x; d.rec.tint[1] = L.leaf.y; d.rec.tint[2] = L.leaf.z;
+        const Season when = (size_t)i < m_seasons.size() ? m_seasons[(size_t)i] : Season();
+        if (when.full < 0.3f) continue;                 // a ray would meet every leaf that has fallen
+        d.rec.tint[0] = L.leaf.x * when.leaf.x; d.rec.tint[1] = L.leaf.y * when.leaf.y; d.rec.tint[2] = L.leaf.z * when.leaf.z;
         d.first = m.leafI; d.count = m.leafN; d.mask = gpu::RayMaskCut;
         if (d.count) r.addRay(d);
     }

@@ -103,7 +103,7 @@ void departures(Works& w, const Face& f, float cx, float y) {
     NyPart& q = w.h.form(90, 20);
     const float half = 6.4f, high = 3.0f;
     crate(q.of(K::Metal), f, cx - half - .15f, cx + half + .15f, y - .15f, y + high + .15f, 0, .16f, kSea * .8f, 0);
-    panel(q.of(K::Metal), f, cx - half, cx + half, y, y + high, .165f, kBlack * .8f);
+    panel(q.of(K::Enamel), f, cx - half, cx + half, y, y + high, .165f, kBlack * .8f);
     print(q.glow, f, cx - half + .25f, y + high - .42f, .28f, "DEPARTURES", .175f, Vec3(1, .85f, .45f));
     struct Row { const char *time, *to, *gate, *say; const char* flight; };
     const Row row[6] = { { "0915", "LAKE HARBOR", "5", "BOARDING", queenspart::flightName(0) }, { "0930", "CAPE MERCY", "3", "ON TIME", queenspart::flightName(1) }, { "0940", "PORT ALDER", "2", "ON TIME", queenspart::flightName(2) }, { "0955", "WHITE RIVER", "4", "ON TIME", queenspart::flightName(4) },
@@ -256,7 +256,7 @@ static void buildTerminal(NyDetail& out) {
             const float a = .12f + .16f * (float)i, l = 3.4f - .32f * (float)i;
             const Vec3 d = crest.r * (s * std::cos(a)) + kUp * std::sin(a), e = cross(d, crest.n) * .13f,
                 o = crest.at(s * .8f, 10.4f - .02f * (float)i, .03f + .03f * (float)i);
-            block(q.of(K::Metal), o + d * (.5f * l), d * (.5f * l), e, crest.n * .02f, kBrass * (i & 1 ? 1.1f : 1.3f));
+            block(q.of(K::Bronze), o + d * (.5f * l), d * (.5f * l), e, crest.n * .02f, kBrass * (i & 1 ? 1.1f : 1.3f));
         }
         clockOn(w, crest, 0, 10.4f, .95f);
     }
@@ -324,7 +324,7 @@ static void buildTerminal(NyDetail& out) {
         propeller(prop_, queenspart::AirKind::Light);
         nykit::append(one, prop_, nykit::pose(Vec3(0, 1.23f, 2.43f), .0f, 0, .6f));
         nykit::append(q, one, nykit::pose(w.h.at(98, 5.0f, 9), 2.2f, .10f, .24f, .85f));
-        for (float e : { -1.0f, 1.0f }) rod(q.of(K::Metal), w.h.at(98 + e, 6.6f, 9), w.h.at(98 + e, 9.45f, 9), .012f, .012f, kSteel, 4);
+        for (float e : { -1.0f, 1.0f }) rod(q.of(K::Brushed), w.h.at(98 + e, 6.6f, 9), w.h.at(98 + e, 9.45f, 9), .012f, .012f, kSteel, 4);
     }
     for (float u : { 66.0f, 78.0f, 90.0f, 102.0f, 114.0f }) for (float v : { 5.5f, 15.5f }) {      // saucers of light
         const Vec3 c = w.h.at(u, 9.46f, v);
@@ -343,7 +343,7 @@ static void buildTerminal(NyDetail& out) {
         NyPart& q = w.h.form(u, 3);
         lathe(q.of(K::Stone), c, { { .62f, 0 }, { .62f, .35f }, { .50f, .45f } }, kSea, 12);
         lathe(q.of(K::Plaster), c, { { .48f, .45f }, { .44f, 8.3f }, { .50f, 8.4f }, { .95f, 9.35f } }, kCream, 12);
-            lathe(q.of(K::Metal), c, { { .50f, 1.6f }, { .50f, 1.7f } }, kBrass, 12); lathe(q.glow, c, { { .55f, 8.2f }, { .55f, 8.3f } },
+            lathe(q.of(K::Bronze), c, { { .50f, 1.6f }, { .50f, 1.7f } }, kBrass, 12); lathe(q.glow, c, { { .55f, 8.2f }, { .55f, 8.3f } },
             kWarm * .8f, 12);
         w.s.solid(u - .45f, u + .45f, 0, 9.4f, 2.25f, 3.15f);
     }
@@ -370,7 +370,7 @@ static void buildTerminal(NyDetail& out) {
     for (float u : { 87.0f, 94.4f }) {
         const Face f = w.stand(u, kFoot, 24.7f, u < 90 ? kToRight : kToLeft);
         NyPart& q = w.thing(f);
-        buffet(w, f, -2.5f, 2.5f, .82f, .75f, K::Metal, kAlu, kBlack, 4);
+        buffet(w, f, -2.5f, 2.5f, .82f, .75f, K::Enamel, kAlu, kBlack, 4);
         crate(q.of(K::Metal), f, -.8f, .8f, .84f, 1.62f, -.80f, .04f, kStucco, 0); panel(q.of(K::Plaster), f, -.6f, .6f, 1.36f, 1.5f, .046f, kSea);
         Toss g((uint32_t)u);
         for (float x : { -1.9f, 1.6f }) bag(q.of(K::Plaster), f.at(x, .84f, -.35f), .1f, g);

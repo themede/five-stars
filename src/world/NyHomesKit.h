@@ -42,7 +42,7 @@ void rowOfBooks(Pen& p, Dice& g, float x0, float x1, float y, float z0, float de
 void frameOf(Pen& p, float w, float h, float y0, float wide, float deep, const Coat& c);
 
 // ------------------------------- homes ----------------------------------------
-struct Face_ { NySkin skin = NySkin::Plaster; Vec3 col{ .6f, .58f, .52f }; Vec3 low{ 0, 0, 0 }; float lowTo = 0; Vec3 skirt{ 0, 0, 0 }; };   // skirt black: none, it is outdoors
+struct Face_ { NySkin skin = NySkin::Plaster, lowSkin = NySkin::Count; Vec3 col{ .6f, .58f, .52f }; Vec3 low{ 0, 0, 0 }; float lowTo = 0; Vec3 skirt{ 0, 0, 0 }; };   // skirt black: none, it is outdoors
 enum class Hole { Door, Leaf, Arch, Sash, Steel, Glazed, Port };
 struct Gap { float a, b, y0, y1; Hole kind; };
 inline Gap door(float a, float b, float high = 2.2f) { return { a, b, 0, high, Hole::Door }; }

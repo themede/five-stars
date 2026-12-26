@@ -96,8 +96,8 @@ void bridgeRock(NyDetail& out) {
         for (float ex : { -2.3f, -.77f, .77f, 2.3f }) for (float ez : { -2.1f, 2.1f }) box(m, c + Vec3(ex, 15.05f, ez), Vec3(.4f, .34f, .3f),
             kAshlar);
         for (float s : { -1.0f, 1.0f }) { const Vec3 f = c + Vec3(0, 12.0f, s * 1.92f); rod(m, f, f + Vec3(0, 0, s * .06f), 1.05f, 1.05f, kLime, 18);
-            beam(w.of(NySkin::Metal), f + Vec3(0, 0, s * .09f), f + Vec3(-.35f, .5f, s * .09f), .04f, kIron);
-            beam(w.of(NySkin::Metal), f + Vec3(0, 0, s * .09f), f + Vec3(.1f, -.8f, s * .09f), .035f, kIron); }
+            beam(w.of(NySkin::Ironwork), f + Vec3(0, 0, s * .09f), f + Vec3(-.35f, .5f, s * .09f), .04f, kIron);
+            beam(w.of(NySkin::Ironwork), f + Vec3(0, 0, s * .09f), f + Vec3(.1f, -.8f, s * .09f), .035f, kIron); }
         nykit::text(m, c + Vec3(0, 4.7f, -2.36f), Vec3(0, 0, -1), .42f, "FEVER WARD", kSoot, .04f);
     }
     uint32_t rs = seedAt(o.x, o.z, 9);
@@ -148,8 +148,8 @@ void bridgeRock(NyDetail& out) {
         // one down again, on to the grass
         box(q.of(NySkin::Stone), Vec3(c.x, 2.0f, cz - hz + 2.1f), Vec3(1.1f, .09f, .5f), kAshlar); out.solid(Vec3(c.x, 1.0f, cz - hz + 2.0f),
             Vec3(1.1f, 1.09f, .6f));
-        block(q.of(NySkin::Wood), c + Vec3(3.6f, 3.0f, 5.6f), Vec3(1.2f, 0, 0), kUp * .5f, Vec3(0, 0, .05f), kWhite);
-        beam(q.of(NySkin::Wood), c + Vec3(3.6f, 1.9f, 5.66f), c + Vec3(3.6f, 3.2f, 5.66f), .06f, kPlank);
+        block(q.of(NySkin::SignBoard), c + Vec3(3.6f, 3.0f, 5.6f), Vec3(1.2f, 0, 0), kUp * .5f, Vec3(0, 0, .05f), kWhite);
+        beam(q.of(NySkin::Planks), c + Vec3(3.6f, 1.9f, 5.66f), c + Vec3(3.6f, 3.2f, 5.66f), .06f, kPlank);
         for (int k = 0; k < 2; ++k) nykit::text(q.of(NySkin::Metal), c + Vec3(3.6f, 3.08f - .36f * (float)k, 5.54f), Vec3(0, 0, -1), .24f,
             k ? "NO LANDING" : "CITY LAND", kRust);
         place(out, NyUse::Look, c + kUp * .6f, "Fever Island. Shut since 1938");

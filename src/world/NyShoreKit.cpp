@@ -75,8 +75,8 @@ void Hand::place(NyUse use, float x, float y, float z, float radius, float turn,
 void Hand::board(const char* s, float x, float y, float z, float hx, float hy, const Vec3& ground, const Vec3& letters, int tint, float high) {
     box(S::Metal, x, y, z, hx, hy, .06f, ground);
     for (float k : { -1.0f, 1.0f }) {
-        box(S::Metal, x, y + k * (hy + .05f), z + .02f, hx + .10f, .05f, .10f, hue::gold);
-        box(S::Metal, x + k * (hx + .05f), y, z + .02f, .05f, hy, .10f, hue::gold);
+        box(S::GoldLeaf, x, y + k * (hy + .05f), z + .02f, hx + .10f, .05f, .10f, hue::gold);
+        box(S::GoldLeaf, x + k * (hx + .05f), y, z + .02f, .05f, hy, .10f, hue::gold);
     }
     if (high <= 0) high = std::min(1.25f * hy, 1.75f * hx / std::max(textWidth(s, 1.0f), .2f));
     neon(s, x, y - .5f * high, z + .11f, high, letters);
@@ -93,7 +93,7 @@ void Hand::awning(float x0, float x1, float y0, float y1, float z, float deep, c
         cloth(S::Plaster, Vec3(l, y1, z + deep), Vec3(r, y1, z + deep), Vec3(r - .06f, y1 - .17f, z + deep), Vec3(l + .06f, y1 - .17f, z + deep), c);
         pm::nymesh::tri(of(S::Plaster), f.f, f.p(l + .06f, y1 - .17f, z + deep), f.p(r - .06f, y1 - .17f, z + deep), f.p(m, y1 - .25f, z + deep), c);
     }
-    for (float x : { x0, x1 }) bar(S::Metal, Vec3(x, y1, z + deep), Vec3(x, y1 - .1f, z), .02f, hue::steel);
+    for (float x : { x0, x1 }) bar(S::Brushed, Vec3(x, y1, z + deep), Vec3(x, y1 - .1f, z), .02f, hue::steel);
 }
 void Hand::fence(float x0, float z0, float x1, float z1, float high, const Vec3& c, int kind) {
     const Vec3 a(x0, 0, z0), b(x1, 0, z1), d = b - a;
@@ -162,7 +162,7 @@ void Hand::hip(S s, float x, float y, float z, float hx, float hz, float rise, f
     side(kUp + f.f, v[3], v[2], b, wide ? a : b);
     side(kUp - f.r, v[0], v[3], wide ? a : b, a);
     side(kUp + f.r, v[1], v[2], b, wide ? b : a);
-    facing(of(S::Wood), -kUp, v[0], v[1], v[2], v[3], hue::white * .55f);
+    facing(of(S::SignBoard), -kUp, v[0], v[1], v[2], v[3], hue::white * .55f);
 }
 void Hand::tent(float x, float y, float z, float r, float skirt, float rise, int n, const Vec3& a, const Vec3& b) {
     for (int i = 0; i < n; ++i) {
@@ -180,7 +180,7 @@ void Hand::tent(float x, float y, float z, float r, float skirt, float rise, int
 }
 void Hand::flag(float x, float y, float z, float high, const Vec3& c, int kind) {
     pole(S::Metal, Vec3(x, y, z), Vec3(x, y + high, z), .025f, hue::white, 5);
-    turned(S::Metal, x, y + high, z, { { .06f, 0 }, { .06f, .06f }, { 0, .12f } }, hue::gold, 6);
+    turned(S::GoldLeaf, x, y + high, z, { { .06f, 0 }, { .06f, .06f }, { 0, .12f } }, hue::gold, 6);
     const float w = kind ? .9f : 1.3f, h = .55f;
     for (int i = 0; i < 3; ++i) {
         const float a = (float)i / 3, b = (float)(i + 1) / 3, za = .16f * std::sin(a * 4.2f), zb = .16f * std::sin(b * 4.2f), ha = kind ? 1 - a : 1,
@@ -195,7 +195,7 @@ void Hand::flag(float x, float y, float z, float high, const Vec3& c, int kind) 
     }
 }
 void Hand::stool(float x, float z, const Vec3& c, float y) {
-    turned(S::Metal, x, y, z, { { .19f, 0 }, { .19f, .03f }, { .04f, .06f }, { .035f, .66f }, { .17f, .70f } }, hue::steel, 8);
+    turned(S::Brushed, x, y, z, { { .19f, 0 }, { .19f, .03f }, { .04f, .06f }, { .035f, .66f }, { .17f, .70f } }, hue::steel, 8);
     turned(S::Plaster, x, y, z, { { .18f, .70f }, { .19f, .75f }, { .15f, .79f }, { 0, .79f } }, c, 8);
     solid(x, y + .38f, z, .15f, .38f, .15f, Surface::Metal);
 }
@@ -210,8 +210,8 @@ void Hand::table(float x, float z, const Vec3& c, bool shade, const Vec3& cloth1
         h.box(S::Wood, 0, .45f, 0, .20f, .02f, .20f, cloth1 * .9f);
         h.box(S::Wood, 0, .72f, -.20f, .19f, .10f, .015f, cloth1 * .9f);
         for (float u : { -.17f, .17f }) {
-            h.bar(S::Metal, Vec3(u, 0, .17f), Vec3(u, .45f, .17f), .011f, hue::steel);
-            h.bar(S::Metal, Vec3(u, 0, -.19f), Vec3(u, .84f, -.21f), .011f, hue::steel);
+            h.bar(S::Brushed, Vec3(u, 0, .17f), Vec3(u, .45f, .17f), .011f, hue::steel);
+            h.bar(S::Brushed, Vec3(u, 0, -.19f), Vec3(u, .84f, -.21f), .011f, hue::steel);
         }
     }
     if (!shade) return;

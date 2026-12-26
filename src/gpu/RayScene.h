@@ -38,6 +38,7 @@ enum RayFlags : uint32_t {
     RayCoat    = 1u << 2,      // lacquer over the paint
     RayPosed   = 1u << 3,      // `pos` holds the vertices, skinned
     RayTerrain = 1u << 4,
+    RayLamp    = 1u << 5,      // glows, and its light is in the list of lamps: a bounce may not count it again
 };
 
 enum RayMask : uint32_t { RayMaskWorld = 1u, RayMaskFixture = 2u,      // a lamp does not stand in its own light

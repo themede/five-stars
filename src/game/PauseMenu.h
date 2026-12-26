@@ -116,6 +116,10 @@ public:
     Journal*   journal = nullptr;
     std::function<void(WorldSave&, SlotExtra&)> snapshot;
     std::string settingsPath = "settings.txt";
+    // For the start screen, which has a column of its own that wide: the settings and the
+    // saves, no city behind them, and leaving a page closes the menu.
+    bool  pagesOnly = false;
+    float columnWidth = 0.0f;
     PauseMoment moment;                                  // refresh while it is open
 
     void open(PauseItem at = PauseItem::Resume);         // any other: with that page open

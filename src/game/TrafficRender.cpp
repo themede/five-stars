@@ -317,12 +317,14 @@ void Traffic::addLights(Renderer& r, float dim, const Vec3& viewPos) const {
         PunctualLight p;
         const float g = Land::gradeAt(c.pos.x, c.pos.z, fwd);
         p.position = Vec3(c.pos.x, 0.66f + Land::streetAt(c.pos.x, c.pos.z) + g * (c.halfLength + 0.15f), c.pos.z) + fwd * (c.halfLength + 0.15f);
-        p.direction = normalizeSafe(fwd + Vec3(0.0f, -0.22f + g, 0.0f), fwd);
+        // Aimed at the road ten metres off, and falling away softly from the middle: a wide even
+        // cone burnt the asphalt under the bumper white.
+        p.direction = normalizeSafe(fwd + Vec3(0.0f, -0.07f + g, 0.0f), fwd);
         p.color = kHeadlight;
         p.intensity = 160.0f * dim;
         p.range = 32.0f;
-        p.innerDeg = 16.0f;
-        p.outerDeg = 42.0f;
+        p.innerDeg = 5.0f;
+        p.outerDeg = 36.0f;
         p.castsShadow = false;              // the atlas belongs to the street lamps
         r.addLight(p);
         ++given;

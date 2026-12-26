@@ -234,6 +234,11 @@ public:
     // A plate one sees the blurred picture through, by `tint.a` less of it. `show`
     // fades the whole plate. The blur is made only in frames that have such a plate.
     void  glass(float x, float y, float w, float h, float radius, const UiColor& tint, float show = 1.0f);
+    // A picture under everything else of this frame, filling the screen: `show` 0..1 fades
+    // it in over the one asked for before it, `zoom` from 1 up comes nearer, `shift` is a share
+    // of its width. It is read from its file once; false: there is no such file.
+    bool  picture(const std::string& path, float show, float zoom = 1.0f, float shift = 0.0f);
+    void  dropPictures();                   // the card has better uses for them once the game is on
     // What is drawn from here on is cut to this box; noClip() ends it.
     void  clipTo(float x, float y, float w, float h);
     void  noClip();
@@ -352,6 +357,15 @@ private:
     gpu::ConstantBuffer* m_blurCb[3] = {};
     gpu::Texture*        m_blur[2] = {};        // a quarter of the screen each way
     bool                 m_glass = false;       // a plate of glass is in this frame
+    // The pictures read so far, and those of this frame, the lowest first.
+    struct Backdrop { std::string path; gpu::Texture* tex = nullptr; bool there = false; };
+    struct Shown { size_t which; float show, zoom, shift; };
+    static constexpr size_t kShownMost = 2;
+    std::vector<Backdrop> m_pictures;
+    std::vector<Shown>    m_shown;
+    GpuProgram            m_pictureProg;
+    gpu::ConstantBuffer*  m_pictureCb[kShownMost] = {};
+    void drawPictures(int width, int height);
 
     // ---- font atlas ----
     Face  m_face[(int)UiFont::Count];

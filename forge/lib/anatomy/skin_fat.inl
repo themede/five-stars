@@ -304,7 +304,7 @@ private:
             const Vec3 j = b.at("jaw_angle"); const float chin = b.at("chin").y, z = clampf((p.z-j.z)/.080f, -1.f, 1.f), edge = z > 0 ? lerpf(j.y, chin, z) : j.y - .018f*z;
             const float k = smoothstep01((edge+lerpf(.004f,.016f,saturate(-z*2))-p.y)/lerpf(.034f,.078f,saturate(.5f-z)))*smoothstep01((p.y-1.470f)/.060f)*(1-smoothstep01((std::fabs(p.x)-.10f)/.06f))*(1-.55f*std::min(1.f,w.over+.6f*saturate((w.F-.5f)*2)))*(1-.40f*clampf(w.grown(w.s.muscle[kNeckMuscles]),0,1.f))*(1-.5f*w.dry);
             const float big = clampf(w.grown(w.s.muscle[kNeckMuscles]),0,1.5f), nape = smoothstep01(-(p.z+.01f)/.04f)*big*smoothstep01((1.655f-p.y)/.04f)*smoothstep01((p.y-1.475f)/.05f)*(1-smoothstep01((std::fabs(p.x)-.05f)/.06f));
-            q.x /= 1-(w.f ? .195f : .170f)*k; const float c = -.010f; q.z = c + (p.z-c)/((1-(w.f ? .150f : .115f)*k)*(1-.11f*nape)); }
+            q.x /= 1-(w.f ? .215f : .245f)*k; const float c = -.010f; q.z = c + (p.z-c)/((1-(w.f ? .160f : .165f)*k)*(1-.11f*nape)); }
         else if (p.y > .96f && p.y < 1.14f) q.x /= 1-(w.f ? .040f : .018f)*(1-.6f*std::min(1.f,w.over))*bell((p.y-1.048f)/.028f)*smoothstep01((std::fabs(p.x)-.06f)/.05f)*(1-smoothstep01((std::fabs(p.x)-.20f)/.05f));
         if (w.f) {
             const float x = std::fabs(p.x), mus = 1-.5f*clampf(w.grown(w.s.muscle[kShoulderMuscles]),0,1.f);                                       // narrower and sloping shoulders, less so when trained
@@ -312,7 +312,8 @@ private:
             if (p.z < 0 && p.y > .98f && p.y < 1.24f) q.z -= .0075f*(1-.6f*std::min(1.f,w.over))*bell((p.y-1.105f)/.050f)*smoothstep01(-p.z/.05f)*(1-smoothstep01((x-.085f)/.06f)); }      // the loins hollow
         return q; }
     float sampled(const Vec3& at) const {
-        const Vec3 p = drawn(at); float d = body.at(p); auto over = [&](const Grid& g, const Vec3& q) { const float r = g.room(q); if (r > 0) d = lerpf(d, g.at(q), smoothstep01(r/.010f)); };
+        // the mirrored halves of the head meet level at the midline: no edge down the forehead and the chin
+        const float level = at.y > 1.47f ? 3e-3f*smoothstep01((at.y-1.47f)/.05f) : 0; const Vec3 p = drawn(level > 0 ? Vec3(std::sqrt(at.x*at.x + level*level), at.y, at.z) : at); float d = body.at(p); auto over = [&](const Grid& g, const Vec3& q) { const float r = g.room(q); if (r > 0) d = lerpf(d, g.at(q), smoothstep01(r/.010f)); };
         if (p.y > 1.45f) { Vec3 q = p; q.x = std::max(q.x, head.lo.x + .0101f); const float r = head.room(q); if (r > 0) { d = lerpf(d, head.at(p), smoothstep01(r/.010f)*smoothstep01((p.y-1.495f)/.05f)); } }
         else if (p.x > .25f && p.y < 1.15f && p.y > .40f) over(hand, open.armIn(p));
         else if (p.y < .20f) over(foot, open.legIn(p));

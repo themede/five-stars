@@ -106,7 +106,7 @@ the two tests were built with the same sources by my own script, not by `build.b
 ## 7. Red, weak, left
 
 * **Arm raised or forward**: small folds in front of and behind the armpit, longest on bodybuilder and very stout. The weights
-  of `armbend::shares` need the helper bones, which the game does not fill yet. I stopped patching it by shape.
+  of `armbend::shares` need helper bones; the game has simpler ones since 26 December (`game.md`), made from the plain weights. I stopped patching it by shape.
 * Bent hip of the very stout and the hooked groove beside a deeply bent knee: the same reason.
 * Web between thumb and hand is notched, worst on women.
 * The game mesh has no teeth, gums and tongue: they are parts of `face`, and must be added as own small meshes.

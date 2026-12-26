@@ -44,15 +44,15 @@ void funhouse(Sheets& s) {
         };
         const Vec3 p = edge(a), q = edge(c);
         if (length(p - q) > .1f && std::min(p.y, q.y) > 2.95f)
-            nymesh::tri(h.of(S::Plaster), h.f.f, h.f.p(fx, 4.0f, .02f), h.f.p(p.x, p.y, .02f), h.f.p(q.x, q.y, .02f), i % 3 ? hue::orange : hue::red);
+            nymesh::tri(h.of(S::Moulded), h.f.f, h.f.p(fx, 4.0f, .02f), h.f.p(p.x, p.y, .02f), h.f.p(q.x, q.y, .02f), i % 3 ? hue::orange : hue::red);
     }
     const Vec3 face(fx, 5.6f, .25f);
     h.orb(S::Plaster, face.x, face.y, 0, 3.6f, 3.9f, .9f, hue::pink * 1.05f, 12, 24);
     for (float k : { -1.0f, 1.0f }) {
-        h.orb(S::Plaster, face.x + k * 1.35f, 6.6f, .75f, .85f, 1.0f, .35f, hue::white, 8, 14);
-        h.orb(S::Plaster, face.x + k * 1.2f, 6.45f, 1.05f, .34f, .44f, .14f, hue::blue, 6, 10);
-        h.orb(S::Plaster, face.x + k * 1.17f, 6.42f, 1.17f, .16f, .22f, .06f, hue::black, 5, 8);
-        h.orb(S::Plaster, face.x + k * 2.3f, 4.9f, .62f, .65f, .55f, .30f, hue::red, 6, 12);
+        h.orb(S::Moulded, face.x + k * 1.35f, 6.6f, .75f, .85f, 1.0f, .35f, hue::white, 8, 14);
+        h.orb(S::Moulded, face.x + k * 1.2f, 6.45f, 1.05f, .34f, .44f, .14f, hue::blue, 6, 10);
+        h.orb(S::Moulded, face.x + k * 1.17f, 6.42f, 1.17f, .16f, .22f, .06f, hue::black, 5, 8);
+        h.orb(S::Moulded, face.x + k * 2.3f, 4.9f, .62f, .65f, .55f, .30f, hue::red, 6, 12);
         for (int i = 0; i < 6; ++i) {
             const float a = -1.1f + .37f * (float)i;
             h.bar(S::Plaster, Vec3(face.x + k * 1.35f + .95f * std::sin(a), 7.5f + .35f * std::cos(a), .8f),
@@ -62,23 +62,23 @@ void funhouse(Sheets& s) {
             h.orb(S::Plaster, face.x + k * (3.2f + .4f * std::sin(i * 1.9f)), 6.0f + .5f * (float)i, .3f + .2f * (float)(i % 2), .62f, .55f, .55f,
                 hue::orange, 5, 8);    // hair
     }
-    h.orb(S::Plaster, face.x, 5.5f, 1.05f, .62f, .55f, .5f, hue::red, 8, 14);
+    h.orb(S::Moulded, face.x, 5.5f, 1.05f, .62f, .55f, .5f, hue::red, 8, 14);
     h.bulb(face.x, 5.5f, 1.62f, 0, 1);
     for (int i = 0; i < 12; ++i) {    // lips round the door, teeth under the upper one
         const float a = PI * (float)i / 12, c = PI * (float)(i + 1) / 12;
         h.bar(S::Plaster, Vec3(face.x - 2.0f * std::cos(a), 2.3f + 1.4f * std::sin(a), .55f),
             Vec3(face.x - 2.0f * std::cos(c), 2.3f + 1.4f * std::sin(c), .55f), .24f, hue::red);
         h.bulb(face.x - 2.3f * std::cos(a), 2.3f + 1.75f * std::sin(a), .75f, i, 0);
-        if (i > 1 && i < 10) h.box(S::Plaster, face.x - 1.35f + .30f * (float)(i - 2) + .28f, 3.02f, .35f, .135f, .24f, .06f, hue::white);
+        if (i > 1 && i < 10) h.box(S::Moulded, face.x - 1.35f + .30f * (float)(i - 2) + .28f, 3.02f, .35f, .135f, .24f, .06f, hue::white);
     }
-    for (float x : { fx - 2.0f, fx + 2.0f }) h.box(S::Plaster, x, 1.15f, .5f, .22f, 1.15f, .22f, hue::red);
+    for (float x : { fx - 2.0f, fx + 2.0f }) h.box(S::Moulded, x, 1.15f, .5f, .22f, 1.15f, .22f, hue::red);
     h.board("TOPSY HALL", -5.0f, 5.4f, .1f, 5.6f, .8f, hue::blue, bulbOf(0), 0);
     h.board("OUT", -8.0f, 3.35f, .1f, 1.1f, .26f, hue::green, bulbOf(4), 3);
     h.words("MIND YOUR HEAD - AND WHERE YOU LEFT IT", -5.0f, 4.15f, .1f, .24f, hue::navy);
     for (float x : { -14.0f, -3.0f, 3.0f })
         for (int k = 0; k < 2; ++k) {
             h.pole(S::Metal, Vec3(x, 1.6f + 1.2f * (float)k, .02f), Vec3(x, 1.6f + 1.2f * (float)k, .10f), .5f, k ? hue::teal : hue::red, 16);
-            h.orb(S::Plaster, x, 1.6f + 1.2f * (float)k, .14f, .22f, .22f, .06f, hue::white, 5, 9);
+            h.orb(S::Moulded, x, 1.6f + 1.2f * (float)k, .14f, .22f, .22f, .06f, hue::white, 5, 9);
         }
     for (float x : { -12.0f, fx }) h.lamp(x, 4.6f, 3.2f, hue::warm, 330, 14);
     // To Surf Row it shows a painted sea with things in it that do not live there.
@@ -89,9 +89,9 @@ void funhouse(Sheets& s) {
             r.orb(S::Plaster, std::min(x, 17.0f), 1.0f + .9f * (float)k, .02f, 1.0f, .8f, .06f, lerp(hue::navy * 2, hue::sky, .3f * (float)k), 4, 9);
         }
     for (float x : { -10.0f, 2.0f, 12.0f }) {
-        r.orb(S::Plaster, x, 5.0f, .06f, 1.6f, .55f, .10f, x > 5 ? hue::red : x > 0 ? hue::yellow : hue::mint, 6, 14);
+        r.orb(S::Moulded, x, 5.0f, .06f, 1.6f, .55f, .10f, x > 5 ? hue::red : x > 0 ? hue::yellow : hue::mint, 6, 14);
         nymesh::tri(r.of(S::Plaster), r.f.f, r.f.p(x + 1.4f, 5.0f, .1f), r.f.p(x + 2.4f, 5.6f, .1f), r.f.p(x + 2.4f, 4.4f, .1f), hue::orange);
-        r.orb(S::Plaster, x - 1.0f, 5.12f, .16f, .13f, .13f, .03f, hue::black, 4, 7);
+        r.orb(S::Moulded, x - 1.0f, 5.12f, .16f, .13f, .13f, .03f, hue::black, 4, 7);
     }
 
     // ---- inside: x to the left hand of one who comes out, z from the front backwards ----
@@ -162,7 +162,7 @@ void funhouse(Sheets& s) {
     q.wall(S::Plaster, 14.4f, 2.2f, -23.0f, 3.3f, 2.2f, .08f, hue::plum);
     q.wall(S::Plaster, -1.6f, 2.2f, -30.0f, .08f, 2.2f, 7.0f, hue::plum);
     // The barrel: what turns is in funMoves; here its cradle and the plank through it.
-    q.wall(S::Wood, kBarrelX, .10f, .5f * (kBarrelZ0 + kBarrelZ1), .55f, .10f, .5f * (kBarrelZ0 - kBarrelZ1) + .5f, hue::plank * 1.2f);
+    q.wall(S::Planks, kBarrelX, .10f, .5f * (kBarrelZ0 + kBarrelZ1), .55f, .10f, .5f * (kBarrelZ0 - kBarrelZ1) + .5f, hue::plank * 1.2f);
     for (float z : { kBarrelZ0 + .15f, kBarrelZ1 - .15f }) {
         for (int k = 0; k < 16; ++k) {
             const float a = TWO_PI * (float)k / 16, c = TWO_PI * (float)(k + 1) / 16;
@@ -173,32 +173,32 @@ void funhouse(Sheets& s) {
     }
     for (float k : { -1.0f, 1.0f }) {
         q.solid(kBarrelX + k * 1.75f, 1.5f, .5f * (kBarrelZ0 + kBarrelZ1), .55f, 1.5f, 4.5f);
-        q.box(S::Wood, kBarrelX + k * 1.6f, .12f, -28.5f, .25f, .12f, 4.4f, hue::red);
+        q.box(S::SignBoard, kBarrelX + k * 1.6f, .12f, -28.5f, .25f, .12f, 4.4f, hue::red);
     }
     q.wall(S::Plaster, 14.4f, 2.2f, -33.4f, 3.3f, 2.2f, .08f, hue::plum);
     q.wall(S::Plaster, 2.8f, 2.2f, -33.4f, 4.3f, 2.2f, .08f, hue::plum);
     // The room upside down: table, chairs, lamp and dinner on the ceiling, a chandelier up out of the floor.
     Hand u = q.in(-9.6f, 0, -33.0f);
     const float top = 3.9f;
-    u.ceiling(S::Wood, -7.8f, -9.5f, 7.8f, 8.0f, top, hue::plank * 1.1f);
-    u.box(S::Wood, -2.0f, top - .72f, -2, 1.2f, .04f, .7f, hue::plank * 1.4f);
+    u.ceiling(S::Planks, -7.8f, -9.5f, 7.8f, 8.0f, top, hue::plank * 1.1f);
+    u.box(S::Planks, -2.0f, top - .72f, -2, 1.2f, .04f, .7f, hue::plank * 1.4f);
     for (float x : { -1.1f, 1.1f })
-        for (float z : { -.6f, .6f }) u.box(S::Wood, -2.0f + x, top - .36f, -2 + z, .04f, .36f, .04f, hue::plank);
+        for (float z : { -.6f, .6f }) u.box(S::Planks, -2.0f + x, top - .36f, -2 + z, .04f, .36f, .04f, hue::plank);
     for (int i = 0; i < 4; ++i) {
         const float a = HALF_PI * (float)i;
         Hand c = u.in(-2.0f + 1.7f * std::sin(a), 0, -2 + 1.2f * std::cos(a), a);
-        c.box(S::Wood, 0, top - .45f, 0, .22f, .03f, .22f, hue::red);
-        c.box(S::Wood, 0, top - .72f, .20f, .22f, .26f, .025f, hue::red);
+        c.box(S::SignBoard, 0, top - .45f, 0, .22f, .03f, .22f, hue::red);
+        c.box(S::SignBoard, 0, top - .72f, .20f, .22f, .26f, .025f, hue::red);
         for (float x : { -.18f, .18f })
-            for (float z : { -.18f, .18f }) c.box(S::Wood, x, top - .22f, z, .02f, .22f, .02f, hue::red);
+            for (float z : { -.18f, .18f }) c.box(S::SignBoard, x, top - .22f, z, .02f, .22f, .02f, hue::red);
         u.turned(S::Plaster, -2.0f + .7f * std::sin(a), top - .79f, -2 + .42f * std::cos(a), { { .06f, 0 }, { .15f, .02f }, { .15f, .03f } },
             hue::white, 10);
     }
-    u.turned(S::Metal, 3.0f, 0, -2, { { .20f, .02f }, { .03f, .08f }, { .03f, .9f }, { .10f, .95f }, { .03f, 1.0f }, { .02f, 1.4f } }, hue::gold, 9);
+    u.turned(S::GoldLeaf, 3.0f, 0, -2, { { .20f, .02f }, { .03f, .08f }, { .03f, .9f }, { .10f, .95f }, { .03f, 1.0f }, { .02f, 1.4f } }, hue::gold, 9);
     u.solid(3.0f, .7f, -2, .30f, .7f, .30f, Surface::Metal);
     for (int i = 0; i < 8; ++i) {
         const float a = TWO_PI * (float)i / 8;
-        u.bar(S::Metal, Vec3(3.0f, .92f, -2), Vec3(3.0f + .75f * std::sin(a), 1.05f, -2 + .75f * std::cos(a)), .015f, hue::gold);
+        u.bar(S::GoldLeaf, Vec3(3.0f, .92f, -2), Vec3(3.0f + .75f * std::sin(a), 1.05f, -2 + .75f * std::cos(a)), .015f, hue::gold);
         block(u.glow(), u.f.p(3.0f + .75f * std::sin(a), .92f, -2 + .75f * std::cos(a)), u.f.r * .03f, kUp * .09f, u.f.f * .03f, hue::warm * .9f);
     }
     for (float x : { -6.5f, 0.0f, 6.5f }) {
@@ -212,8 +212,8 @@ void funhouse(Sheets& s) {
     // The sliding boards, and the slide home: up nine steps, down on the other side of a hump.
     for (int i = 0; i < 9; ++i) q.solid(9.0f, .1f, -35.0f - .0f * (float)i, .6f, .1f, .8f);
     Hand e = q.in(-12.0f, 0, -21.5f);
-    stairs(s.out, e.of(S::Wood), e.f.p(0, 0, 3.2f), -e.f.f, 2.4f, 1.8f, 2.9f, 9, hue::plank, 0, Surface::Wood);
-    e.wall(S::Wood, 0, .9f, -.7f, 1.2f, .9f, 1.0f, hue::red);
+    stairs(s.out, e.of(S::Planks), e.f.p(0, 0, 3.2f), -e.f.f, 2.4f, 1.8f, 2.9f, 9, hue::plank, 0, Surface::Wood);
+    e.wall(S::SignBoard, 0, .9f, -.7f, 1.2f, .9f, 1.0f, hue::red);
     for (float k : { -1.25f, 1.25f }) e.fence(k, -1.7f, k, .3f, 2.7f, hue::yellow, 1);
     // (one goes over it from behind; the steps are on the way out's side so that it can be taken twice)
     for (int i = 0; i < 12; ++i) q.box(S::Wood, -9.5f, .035f, -4.0f - 1.1f * (float)i, 2.2f, .014f, .5f, paintOf(i));    // the way out, striped
@@ -221,7 +221,7 @@ void funhouse(Sheets& s) {
         q.turned(
             S::Plaster, -16.4f, 0, z, { { .5f, 0 }, { .38f, .9f }, { .6f, 1.8f }, { .3f, 2.4f }, { 0, 2.9f } }, z < -10 ? hue::mint : hue::pink, 12);
         q.solid(-16.4f, 1.2f, z, .4f, 1.2f, .4f);
-        q.orb(S::Plaster, -15.95f, 1.9f, z, .08f, .1f, .12f, hue::white, 4, 7);
+        q.orb(S::Moulded, -15.95f, 1.9f, z, .08f, .1f, .12f, hue::white, 4, 7);
     }
     // Air jets in the floor, a crooked door frame every few metres on the way to them.
     for (int i = 0; i < 4; ++i) {
@@ -250,7 +250,7 @@ void funMoves(Moves& m) {
     const int barrel = m.add(std::move(b), 60);
     NyPart e;
     block(e.of(S::Wood), Vec3(0, .02f, 0), Vec3(1.0f, 0, 0), Vec3(0, .02f, 0), Vec3(0, 0, .34f), hue::orange);
-    for (float x : { -.9f, .9f }) block(e.of(S::Metal), Vec3(x, .045f, 0), Vec3(.03f, 0, 0), Vec3(0, .01f, 0), Vec3(0, 0, .34f), hue::steel);
+    for (float x : { -.9f, .9f }) block(e.of(S::Brushed), Vec3(x, .045f, 0), Vec3(.03f, 0, 0), Vec3(0, .01f, 0), Vec3(0, 0, .34f), hue::steel);
     const int slat = m.add(std::move(e), 50);
     NyPart lid;
     for (int i = 0; i < 8; ++i) {

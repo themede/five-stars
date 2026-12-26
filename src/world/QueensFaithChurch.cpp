@@ -34,7 +34,7 @@ void glaze(const Pen& p, float side, float x, const std::vector<Way>& ways, uint
     }
 }
 void candle(Pen& p, float x, float y, float z, float h) {
-    p.pipe(p.of(K::Plaster), Vec3(x, y, z), Vec3(x, y + h, z), .022f, .020f, ink::cream, 5);
+    p.pipe(p.of(K::Moulded), Vec3(x, y, z), Vec3(x, y + h, z), .022f, .020f, ink::cream, 5);
     nymesh::lathe(p.glow(), p.at(Vec3(x, y + h, z)), { { .004f, 0 }, { .018f, .03f }, { 0, .09f } }, Vec3(1, .72f, .30f), 4);
 }
 // Tiers of small lights in coloured glasses.
@@ -42,14 +42,14 @@ void votives(Hand h, float x, float z, int quarters, uint32_t seed) {
     Hand q = h.in(x, kFloor, z, quarters);
     for (int k = 0; k < 3; ++k) {
         const float y = .72f + .14f * (float)k, d = .30f - .2f * (float)k;
-        q.kit.slab(K::Metal, -.7f, .7f, y - .03f, y, d - .1f, d + .1f, ink::iron, fAll);
+        q.kit.slab(K::Ironwork, -.7f, .7f, y - .03f, y, d - .1f, d + .1f, ink::iron, fAll);
         for (int i = 0; i < 9; ++i) {
             const float a = -.6f + .15f * (float)i;
-            q.bits.turnedOn(K::Metal, a, y, d, { { .035f, 0 }, { .04f, .07f } }, rnd(seed) < .5f ? ink::red * .8f : ink::blue, 6);
+            q.bits.turnedOn(K::Enamel, a, y, d, { { .035f, 0 }, { .04f, .07f } }, rnd(seed) < .5f ? ink::red * .8f : ink::blue, 6);
             if (rnd(seed) < .7f) nymesh::ball(q.bits.glow(), q.at(a, y + .08f, d), Vec3(.018f, .035f, .018f), Vec3(1, .66f, .25f), 3, 4);
         }
     }
-    for (float a : { -.65f, .65f }) q.kit.pipe(K::Metal, Vec3(a, 0, .1f), Vec3(a, 1.0f, .1f), .02f, ink::iron, 4);
+    for (float a : { -.65f, .65f }) q.kit.pipe(K::Ironwork, Vec3(a, 0, .1f), Vec3(a, 1.0f, .1f), .02f, ink::iron, 4);
     q.solid(-.7f, .7f, 0, 1.0f, -.2f, .42f, Surface::Metal);
 }
 void figure(Pen& p, float x, float y, float z, float h, const Vec3& robe) {
@@ -59,7 +59,7 @@ void figure(Pen& p, float x, float y, float z, float h, const Vec3& robe) {
     p.ball(K::Plaster, x, y + .91f * h, z + .02f * h, .062f * h, .078f * h, .066f * h, Vec3(.56f, .46f, .38f), 5, 8);
     p.turnedOn(K::Plaster, x, y + .80f * h, z - .01f * h, { { .10f * h, 0 }, { .085f * h, .12f * h }, { 0, .21f * h } }, robe * .85f, 8);
     p.ball(K::Plaster, x, y + .62f * h, z + .13f * h, .05f * h, .07f * h, .045f * h, Vec3(.56f, .46f, .38f), 4, 6);
-    p.disc(p.of(K::Metal), Vec3(x, y + .94f * h, z - .10f * h), Vec3(0, 0, 1), .13f * h, kGold, 12);
+    p.disc(p.of(K::GoldLeaf), Vec3(x, y + .94f * h, z - .10f * h), Vec3(0, 0, 1), .13f * h, kGold, 12);
 }
 
 // ---- the shell ----------------------------------------------------------------
@@ -155,22 +155,22 @@ void shell(Hand& h) {
     for (float s : { -1.0f, 1.0f }) h.trim.sheet(h.trim.of(K::Stone), Vec3(s * .6f, 1, 0), Vec3(s * 3.05f, 6.4f, -5),
         Vec3(s * 3.05f, 6.4f, -4.05f), Vec3(0, 8.35f, -4.05f), Vec3(0, 8.35f, -5), kStoneOut.col * .8f);
     figure(h.trim, 0, 6.55f, -4.0f, 1.3f, Vec3(.55f, .50f, .42f));
-    stepsIn(h, h.trim, -3.6f, 3.6f, -2.2f, 0, .15f, .36f, 3, K::Stone, kGranite);
+    stepsIn(h, h.trim, -3.6f, 3.6f, -2.2f, 0, .15f, .36f, 3, K::Granite, kGranite);
     h.solid(-3.6f, 3.6f, 0, kFloor, -5.0f, -3.2f);
-    h.trim.floor(K::Stone, -3.6f, 3.6f, -5.0f, -3.27f, kFloor + .005f, kGranite);
+    h.trim.floor(K::Granite, -3.6f, 3.6f, -5.0f, -3.27f, kFloor + .005f, kGranite);
     for (float s : { -1.0f, 1.0f }) {
         // the leaves, folded back
         h.trim.slab(K::Wood, s * 1.44f - .05f, s * 1.44f + .05f, kFloor, 4.1f, -7.0f, -5.5f, Vec3(.30f, .07f, .05f), fAll);
-        for (float y : { 1.2f, 2.4f, 3.6f }) h.trim.slab(K::Metal, s * 1.44f - .065f, s * 1.44f + .065f, y, y + .09f, -6.8f, -5.5f, ink::iron,
+        for (float y : { 1.2f, 2.4f, 3.6f }) h.trim.slab(K::Ironwork, s * 1.44f - .065f, s * 1.44f + .065f, y, y + .09f, -6.8f, -5.5f, ink::iron,
             fAll);
-        h.trim.pipe(K::Metal, Vec3(s * 3.3f, kFloor, -3.3f), Vec3(s * 3.3f, 1.4f, -3.3f), .03f, ink::iron, 5);
-        h.trim.pipe(K::Metal, Vec3(s * 3.3f, 1.4f, -3.3f), Vec3(s * 3.3f, .95f, -2.2f), .03f, ink::iron, 5);
+        h.trim.pipe(K::Ironwork, Vec3(s * 3.3f, kFloor, -3.3f), Vec3(s * 3.3f, 1.4f, -3.3f), .03f, ink::iron, 5);
+        h.trim.pipe(K::Ironwork, Vec3(s * 3.3f, 1.4f, -3.3f), Vec3(s * 3.3f, .95f, -2.2f), .03f, ink::iron, 5);
     }
     // The rose: a wheel of stone over dark glass outside, a wheel of light within.
     const Vec3 c(0, 10.7f, -5);
     p.disc(p.of(K::Stone), c + Vec3(0, 0, .03f), Vec3(0, 0, 1), 2.3f, kStoneOut.col, 28);
     p.disc(p.of(K::Metal), c + Vec3(0, 0, .06f), Vec3(0, 0, 1), 1.95f, Vec3(.05f, .06f, .10f), 28);
-    p.disc(p.of(K::Wood), c + Vec3(0, 0, -.53f), Vec3(0, 0, -1), 2.1f, ink::black, 28);
+    p.disc(p.of(K::SignBoard), c + Vec3(0, 0, -.53f), Vec3(0, 0, -1), 2.1f, ink::black, 28);
     static const Vec3 petals[4] = { { .60f, .08f, .05f }, { .07f, .16f, .55f }, { .66f, .44f, .08f }, { .05f, .30f, .24f } };
     for (int i = 0; i < 12; ++i) {
         const float a = TWO_PI * (float)i / 12.0f, e = TWO_PI * (float)(i + 1) / 12.0f, g = .045f;
@@ -231,23 +231,23 @@ void tower(Hand& h) {
     // The stair to the gallery: up along the far wall, a landing, back.
     Pen& t = h.kit;
     h.solid(x0, x1 - .6f, 0, kFloor, -d1 + .6f, -d0 - .6f);
-    t.floor(K::Stone, x0, x1 - .6f, -d1 + .6f, -d0 - .6f, kFloor, kGranite);
+    t.floor(K::Granite, x0, x1 - .6f, -d1 + .6f, -d0 - .6f, kFloor, kGranite);
     const float rise = (kLoft - kFloor) / 22.0f, mid = kFloor + 11 * rise;
-    stepsIn(h, t, 14.8f, 16.4f, -6.8f, kFloor, rise, .30f, 11, K::Wood, kPew * 1.4f, kFloor);
-    t.slab(K::Wood, 13.1f, 16.4f, mid - .2f, mid, -11.4f, -10.1f, kPew * 1.4f, fAll);
+    stepsIn(h, t, 14.8f, 16.4f, -6.8f, kFloor, rise, .30f, 11, K::Varnished, kPew * 1.4f, kFloor);
+    t.slab(K::Varnished, 13.1f, 16.4f, mid - .2f, mid, -11.4f, -10.1f, kPew * 1.4f, fAll);
     h.solid(13.1f, 16.4f, mid - .2f, mid, -11.4f, -10.1f, Surface::Wood);
     Hand back = h.in(0, 0, 0, 2);
     Pen b = t.in(0, 0, 0, 2);
-    stepsIn(back, b, -14.7f, -13.1f, 10.1f, mid, rise, .30f, 11, K::Wood, kPew * 1.4f, mid - .2f);
-    b.floor(K::Wood, -14.7f, -13.1f, 6.8f, 10.1f, mid - .2f, kPew, true);
-    t.slab(K::Wood, x0, 14.7f, kLoft - .22f, kLoft, -6.8f, -5.6f, kPew * 1.4f, fAll);
+    stepsIn(back, b, -14.7f, -13.1f, 10.1f, mid, rise, .30f, 11, K::Varnished, kPew * 1.4f, mid - .2f);
+    b.floor(K::Varnished, -14.7f, -13.1f, 6.8f, 10.1f, mid - .2f, kPew, true);
+    t.slab(K::Varnished, x0, 14.7f, kLoft - .22f, kLoft, -6.8f, -5.6f, kPew * 1.4f, fAll);
     h.solid(x0, 14.7f, kLoft - .22f, kLoft, -6.8f, -5.6f, Surface::Wood);
-    t.slab(K::Wood, 14.72f, 14.80f, mid, kLoft + .95f, -10.1f, -5.6f, kPew, fAll);
+    t.slab(K::Varnished, 14.72f, 14.80f, mid, kLoft + .95f, -10.1f, -5.6f, kPew, fAll);
     h.solid(14.72f, 14.80f, mid, kLoft + .95f, -10.1f, -5.6f, Surface::Wood);
-    t.slab(K::Wood, x0, 13.05f, kLoft, kLoft + 1, -6.85f, -6.76f, kPew, fAll);
+    t.slab(K::Varnished, x0, 13.05f, kLoft, kLoft + 1, -6.85f, -6.76f, kPew, fAll);
     h.solid(x0, 13.05f, kLoft, kLoft + 1, -6.86f, -6.76f, Surface::Wood);
     for (int i = 0; i < 4; ++i) {
-        t.pipe(K::Wood, Vec3(10.9f + .5f * (float)i, 7.2f, -10.6f), Vec3(10.9f + .5f * (float)i, 1.5f + .2f * (float)i, -10.6f), .018f, ink::cream,
+        t.pipe(K::SignBoard, Vec3(10.9f + .5f * (float)i, 7.2f, -10.6f), Vec3(10.9f + .5f * (float)i, 1.5f + .2f * (float)i, -10.6f), .018f, ink::cream,
             4); t.pipe(K::Plaster, Vec3(10.9f + .5f * (float)i, 1.6f + .2f * (float)i, -10.6f), Vec3(10.9f + .5f * (float)i, 2.3f + .2f * (float)i,
             -10.6f), .035f, ink::red, 5); }
     h.room(x0, x1 - .6f, kFloor, 7.2f, -11.4f, -5.6f, "Bell tower", .16f, .7f);
@@ -264,11 +264,11 @@ void inside(Hand& h) {
     // Benches, two blocks of them, with a middle aisle wide enough for a wedding.
     for (int i = 0; i < 14; ++i) for (float s : { -1.0f, 1.0f }) {
         const float z = -13.2f - 1.28f * (float)i, a = s > 0 ? 1.0f : -4.7f, b = s > 0 ? 4.7f : -1.0f;
-        k.slab(K::Wood, a, b, kFloor + .40f, kFloor + .45f, z - .22f, z + .22f, kPew, fAll);
+        k.slab(K::Varnished, a, b, kFloor + .40f, kFloor + .45f, z - .22f, z + .22f, kPew, fAll);
         k.sheet(k.of(K::Wood), Vec3(0, .1f, 1), Vec3(a, kFloor + .1f, z + .24f), Vec3(b, kFloor + .1f, z + .24f), Vec3(b, kFloor + .92f, z + .32f),
             Vec3(a, kFloor + .92f, z + .32f), kPew * 1.1f, true);
-        k.slab(K::Wood, a, b, kFloor + .92f, kFloor + .97f, z + .22f, z + .36f, kPew * .8f, fAll);
-        for (float e : { a, b - .06f }) k.slab(K::Wood, e, e + .06f, kFloor, kFloor + 1.0f, z - .26f, z + .34f, kPew * .85f);
+        k.slab(K::Varnished, a, b, kFloor + .92f, kFloor + .97f, z + .22f, z + .36f, kPew * .8f, fAll);
+        for (float e : { a, b - .06f }) k.slab(K::Varnished, e, e + .06f, kFloor, kFloor + 1.0f, z - .26f, z + .34f, kPew * .85f);
         for (int j = 0; j < 4; ++j) if ((i * 7 + j * 3) % 5 < 3) h.bits.slab(K::Plaster, a + .5f + .8f * (float)j, a + .68f + .8f * (float)j,
             kFloor + .45f, kFloor + .49f, z - .1f, z + .13f, (i + j) & 1 ? ink::wine : ink::blue * .4f);
         h.solid(a, b, kFloor, kFloor + .95f, z - .1f, z + .34f, Surface::Wood);
@@ -281,45 +281,45 @@ void inside(Hand& h) {
     h.solid(-4.1f, -3.1f, kFloor, 1.6f, -11.9f, -10.9f);
     h.look(-3.6f, kFloor, -10.4f, "The font. Every child of the parish since 1888");
     // The gallery, its front carved in arches; the organ.
-    t.slab(K::Wood, -6.0f, 9.5f, kLoft - .28f, kLoft, -10.2f, -5.5f, kPew * 1.3f, fAll);
+    t.slab(K::Varnished, -6.0f, 9.5f, kLoft - .28f, kLoft, -10.2f, -5.5f, kPew * 1.3f, fAll);
     h.solid(-6.0f, 9.5f, kLoft - .28f, kLoft, -10.2f, -5.5f, Surface::Wood);
-    t.slab(K::Wood, -6.0f, 9.5f, kLoft - .4f, kLoft + 1.02f, -10.32f, -10.2f, kPew, fAll);
+    t.slab(K::Varnished, -6.0f, 9.5f, kLoft - .4f, kLoft + 1.02f, -10.32f, -10.2f, kPew, fAll);
     h.solid(-6.0f, 9.5f, kLoft, kLoft + 1.02f, -10.32f, -10.2f, Surface::Wood);
     h.solid(-6.1f, -6.0f, kLoft, kLoft + 1.02f, -10.2f, -5.5f, Surface::Wood);
-    t.slab(K::Wood, -6.1f, -6.0f, kLoft - .28f, kLoft + 1.02f, -10.2f, -5.5f, kPew, fAll);
+    t.slab(K::Varnished, -6.1f, -6.0f, kLoft - .28f, kLoft + 1.02f, -10.2f, -5.5f, kPew, fAll);
     for (int i = 0; i < 16; ++i) t.face(t.of(K::Wood), -5.7f + .95f * (float)i, -5.05f + .95f * (float)i, kLoft - .1f, kLoft + .85f, -10.335f,
         kPew * 1.9f, -1);
     for (float x : { -2.6f, 2.6f }) {
-        t.turnedOn(K::Wood, x, kFloor, -9.9f, { { .2f, 0 }, { .12f, .2f }, { .11f, 3.2f }, { .22f, 3.42f } }, kPew, 8);
+        t.turnedOn(K::Varnished, x, kFloor, -9.9f, { { .2f, 0 }, { .12f, .2f }, { .11f, 3.2f }, { .22f, 3.42f } }, kPew, 8);
         h.solid(x - .12f, x + .12f, kFloor, 3.9f, -10.02f, -9.78f, Surface::Wood); }
     for (float s : { -1.0f, 1.0f }) {
         const float a = s > 0 ? 2.35f : -5.1f;
-        t.slab(K::Wood, a, a + 2.75f, kLoft, kLoft + 1.5f, -6.6f, -5.7f, kPew * 1.2f);
+        t.slab(K::Varnished, a, a + 2.75f, kLoft, kLoft + 1.5f, -6.6f, -5.7f, kPew * 1.2f);
         for (int i = 0; i < 9; ++i) {                              // tallest in the middle of each case
             const float x = a + .2f + .293f * (float)i, high = 4.6f - .55f * std::fabs((float)i - 4.0f), r = .115f;
             t.pipe(t.of(K::Metal), Vec3(x, kLoft + 1.5f, -6.45f), Vec3(x, kLoft + 1.9f, -6.45f), .05f, r, Vec3(.52f, .50f, .44f), 7);
             t.pipe(t.of(K::Metal), Vec3(x, kLoft + 1.9f, -6.45f), Vec3(x, kLoft + 1.5f + high, -6.45f), r, r, Vec3(.58f, .56f, .50f), 7);
-            t.face(t.of(K::Metal), x - .06f, x + .06f, kLoft + 1.95f, kLoft + 2.05f, -6.57f, ink::black, -1);
+            t.face(t.of(K::Enamel), x - .06f, x + .06f, kLoft + 1.95f, kLoft + 2.05f, -6.57f, ink::black, -1);
         }
         h.solid(a, a + 2.75f, kLoft, kLoft + 5.6f, -6.6f, -5.7f, Surface::Wood);
     }
-    k.slab(K::Wood, -.85f, .85f, kLoft, kLoft + 1.25f, -7.0f, -6.4f, kPew * 1.1f);
+    k.slab(K::Varnished, -.85f, .85f, kLoft, kLoft + 1.25f, -7.0f, -6.4f, kPew * 1.1f);
     for (int i = 0; i < 3; ++i) k.slab(K::Plaster, -.7f, .7f, kLoft + .72f + .07f * (float)i, kLoft + .75f + .07f * (float)i,
         -7.35f + .1f * (float)i, -7.0f, ink::white, fAll);
-    k.slab(K::Wood, -.6f, .6f, kLoft + .5f, kLoft + .55f, -8.15f, -7.85f, kPew, fAll);
+    k.slab(K::Varnished, -.6f, .6f, kLoft + .5f, kLoft + .55f, -8.15f, -7.85f, kPew, fAll);
     h.solid(-.85f, .85f, kLoft, kLoft + 1.25f, -7.3f, -6.4f, Surface::Wood);
     h.seat(0, kLoft, -8.4f, 0, 1, "Sit at the organ");
     // The sanctuary: altar, reredos, cross, candles, pulpit and lectern.
     k.slab(K::Stone, -1.6f, 1.6f, .9f, 1.05f, -39.8f, -37.4f, kStoneOut.col);
     k.slab(K::Stone, -1.25f, 1.25f, 1.05f, 1.95f, -39.0f, -38.2f, kStoneOut.col);
-    k.slab(K::Plaster, -1.35f, 1.35f, 1.95f, 2.0f, -39.08f, -38.12f, ink::white, fAll);
+    k.slab(K::Moulded, -1.35f, 1.35f, 1.95f, 2.0f, -39.08f, -38.12f, ink::white, fAll);
     k.face(k.of(K::Plaster), -.7f, .7f, 1.25f, 1.95f, -38.11f, Vec3(.10f, .26f, .13f));
-    k.face(k.of(K::Metal), -.06f, .06f, 1.35f, 1.85f, -38.10f, kGold); k.face(k.of(K::Metal), -.2f, .2f, 1.62f, 1.72f, -38.095f, kGold);
+    k.face(k.of(K::GoldLeaf), -.06f, .06f, 1.35f, 1.85f, -38.10f, kGold); k.face(k.of(K::GoldLeaf), -.2f, .2f, 1.62f, 1.72f, -38.095f, kGold);
     h.solid(-1.35f, 1.35f, .9f, 2, -39.1f, -38.1f);
     for (float x : { -1.1f, -.8f, .8f, 1.1f }) {
-        k.turnedOn(K::Metal, x, 2.0f, -38.6f, { { .08f, 0 }, { .02f, .05f }, { .02f, .22f }, { .05f, .25f } }, kGold, 6);
+        k.turnedOn(K::GoldLeaf, x, 2.0f, -38.6f, { { .08f, 0 }, { .02f, .05f }, { .02f, .22f }, { .05f, .25f } }, kGold, 6);
         candle(k, x, 2.25f, -38.6f, .30f); }
-    t.slab(K::Wood, -3.4f, 3.4f, .9f, 4.2f, -42.5f, -42.1f, kPew * 1.15f);
+    t.slab(K::Varnished, -3.4f, 3.4f, .9f, 4.2f, -42.5f, -42.1f, kPew * 1.15f);
     for (int i = 0; i < 5; ++i) {
         const float x = -2.64f + 1.32f * (float)i;
         t.face(t.of(K::Plaster), x - .48f, x + .48f, 1.6f, 3.7f, -42.09f, i == 2 ? kGold * .7f : Vec3(.07f, .12f, .24f));
@@ -328,27 +328,27 @@ void inside(Hand& h) {
         nymesh::tri(t.of(K::Wood), t.f.z, t.at(Vec3(x - .6f, 4.2f, -42.0f)), t.at(Vec3(x + .6f, 4.2f, -42.0f)), t.at(Vec3(x, 5.0f, -42.0f)),
             kGold * .8f);
     }
-    t.slab(K::Wood, -.07f, .07f, 1.75f, 3.6f, -42.06f, -41.98f, kPew * .6f);
-    t.slab(K::Wood, -.45f, .45f, 2.85f, 3.0f, -42.05f, -41.97f, kPew * .6f, fAll);
+    t.slab(K::Varnished, -.07f, .07f, 1.75f, 3.6f, -42.06f, -41.98f, kPew * .6f);
+    t.slab(K::Varnished, -.45f, .45f, 2.85f, 3.0f, -42.05f, -41.97f, kPew * .6f, fAll);
     h.solid(-3.4f, 3.4f, .9f, 4.2f, -42.5f, -42.0f, Surface::Wood);
     for (float s : { -1.0f, 1.0f }) {
-        k.slab(K::Wood, s > 0 ? 1.5f : -5.2f, s > 0 ? 5.2f : -1.5f, 1.5f, 1.58f, -34.4f, -34.2f, kPew, fAll);         // the rail one kneels at
+        k.slab(K::Varnished, s > 0 ? 1.5f : -5.2f, s > 0 ? 5.2f : -1.5f, 1.5f, 1.58f, -34.4f, -34.2f, kPew, fAll);         // the rail one kneels at
         for (int i = 0; i < 6; ++i) k.turnedOn(K::Metal, s * (1.7f + .66f * (float)i), .9f, -34.3f, { { .05f, 0 }, { .02f, .1f }, { .04f, .3f },
                 { .02f, .55f }, { .03f, .6f } }, kGold * .8f, 5);
         h.solid(s > 0 ? 1.5f : -5.2f, s > 0 ? 5.2f : -1.5f, .9f, 1.58f, -34.4f, -34.2f, Surface::Wood);
         for (int r = 0; r < 2; ++r) { const float x = s * (3.7f + .95f * (float)r);
-            k.slab(K::Wood, x - .22f, x + .22f, 1.3f, 1.36f, -40.6f, -35.8f, kPew, fAll);
-            k.slab(K::Wood, x + s * .22f - .03f, x + s * .22f + .03f, .9f, 1.95f + .5f * (float)r, -40.6f, -35.8f, kPew); }
+            k.slab(K::Varnished, x - .22f, x + .22f, 1.3f, 1.36f, -40.6f, -35.8f, kPew, fAll);
+            k.slab(K::Varnished, x + s * .22f - .03f, x + s * .22f + .03f, .9f, 1.95f + .5f * (float)r, -40.6f, -35.8f, kPew); }
         h.solid(s > 0 ? 3.5f : -5.0f, s > 0 ? 5.0f : -3.5f, .9f, 1.7f, -40.6f, -35.8f, Surface::Wood);
-        t.turnedOn(K::Metal, s * 2.4f, .9f, -37.2f, { { .22f, 0 }, { .04f, .1f }, { .035f, 1.3f }, { .10f, 1.4f } }, kGold, 7);
+        t.turnedOn(K::GoldLeaf, s * 2.4f, .9f, -37.2f, { { .22f, 0 }, { .04f, .1f }, { .035f, 1.3f }, { .10f, 1.4f } }, kGold, 7);
         candle(t, s * 2.4f, 2.3f, -37.2f, .5f);
         h.solid(s * 2.4f - .1f, s * 2.4f + .1f, .9f, 2.4f, -37.3f, -37.1f, Surface::Metal);
     }
     t.turnedOn(K::Wood, -4.5f, kFloor, -31.0f, { { .5f, 0 }, { .32f, .25f }, { .30f, .9f }, { .78f, 1.3f }, { .82f, 2.25f }, { .72f, 2.25f },
             { .70f, 1.4f }, { 0, 1.4f } }, kPew * 1.2f, 8);
-    t.turnedOn(K::Wood, -4.5f, 4.0f, -31.0f, { { .95f, 0 }, { .95f, .15f }, { .2f, .6f }, { 0, .9f } }, kPew * 1.2f, 8);
+    t.turnedOn(K::Varnished, -4.5f, 4.0f, -31.0f, { { .95f, 0 }, { .95f, .15f }, { .2f, .6f }, { 0, .9f } }, kPew * 1.2f, 8);
     h.solid(-5.2f, -3.8f, kFloor, 2.7f, -31.7f, -30.3f, Surface::Wood);
-    k.pipe(K::Metal, Vec3(3.4f, kFloor, -31.4f), Vec3(3.4f, 1.5f, -31.4f), .05f, kGold, 6);
+    k.pipe(K::GoldLeaf, Vec3(3.4f, kFloor, -31.4f), Vec3(3.4f, 1.5f, -31.4f), .05f, kGold, 6);
     k.sheet(k.of(K::Metal), Vec3(0, 1, -1), Vec3(3.0f, 1.45f, -31.65f), Vec3(3.8f, 1.45f, -31.65f), Vec3(3.8f, 1.8f, -31.2f),
         Vec3(3.0f, 1.8f, -31.2f), kGold, true);
     h.solid(3.2f, 3.6f, kFloor, 1.7f, -31.6f, -31.2f, Surface::Metal);
@@ -357,12 +357,12 @@ void inside(Hand& h) {
     for (float z : { -19.5f, -28.5f }) { t.slab(K::Stone, -9.5f, -8.9f, kFloor, 1.5f, z - .45f, z + .45f, kStoneOut.col);
         Pen q = t.in(-9.15f, 1.5f, z, 1); figure(q, 0, 0, 0, 1.6f, z > -20 ? Vec3(.18f, .30f, .50f) : Vec3(.40f, .27f, .17f));
         h.solid(-9.5f, -8.9f, kFloor, 3.0f, z - .45f, z + .45f); }
-    t.slab(K::Wood, 8.3f, 9.5f, kFloor, 3.0f, -19.6f, -16.8f, kPew * 1.15f);
+    t.slab(K::Varnished, 8.3f, 9.5f, kFloor, 3.0f, -19.6f, -16.8f, kPew * 1.15f);
     for (int i = 0; i < 3; ++i) t.sheet(t.of(K::Plaster), Vec3(-1, 0, 0), Vec3(8.29f, kFloor + .15f, -19.4f + .9f * (float)i),
         Vec3(8.29f, kFloor + .15f, -18.7f + .9f * (float)i), Vec3(8.29f, 2.6f, -18.7f + .9f * (float)i),
         Vec3(8.29f, 2.6f, -19.4f + .9f * (float)i), i == 1 ? kPew * .6f : ink::wine);
     h.solid(8.3f, 9.5f, kFloor, 3.0f, -19.6f, -16.8f, Surface::Wood);
-    k.slab(K::Wood, -8.9f, -7.4f, kFloor, kFloor + .85f, -7.6f, -7.0f, kPew); h.solid(-8.9f, -7.4f, kFloor, 1.3f, -7.6f, -7.0f, Surface::Wood);
+    k.slab(K::Varnished, -8.9f, -7.4f, kFloor, kFloor + .85f, -7.6f, -7.0f, kPew); h.solid(-8.9f, -7.4f, kFloor, 1.3f, -7.6f, -7.0f, Surface::Wood);
     for (int i = 0; i < 5; ++i) k.slab(K::Plaster, -8.8f + .27f * (float)i, -8.6f + .27f * (float)i, 1.3f, 1.34f, -7.5f, -7.2f,
         i & 1 ? ink::white : Vec3(.62f, .56f, .30f));
     h.look(-8.1f, kFloor, -8.2f, "Parish notices: soup on Thursdays, choir needs tenors");
@@ -370,14 +370,14 @@ void inside(Hand& h) {
     for (const Vec3& l : { Vec3(0, 6.4f, -14.5f), Vec3(0, 6.4f, -23.0f), Vec3(0, 6.4f, -31.0f), Vec3(-7.7f, 4.6f, -19.5f),
             Vec3(7.7f, 4.6f, -15.0f), Vec3(0, 7.2f, -37.0f) }) {
         const bool nave = l.x == 0;
-        t.pipe(K::Metal, l + Vec3(0, .7f, 0), Vec3(l.x, nave ? 12.8f : 7.6f, l.z), .015f, ink::iron, 3);
-        t.turnedOn(K::Metal, l.x, l.y, l.z, { { .05f, -.12f }, { .30f, 0 }, { .32f, .06f } }, ink::iron, 8);
+        t.pipe(K::Ironwork, l + Vec3(0, .7f, 0), Vec3(l.x, nave ? 12.8f : 7.6f, l.z), .015f, ink::iron, 3);
+        t.turnedOn(K::Ironwork, l.x, l.y, l.z, { { .05f, -.12f }, { .30f, 0 }, { .32f, .06f } }, ink::iron, 8);
         nymesh::lathe(t.glow(), h.at(l.x, l.y, l.z), { { .24f, .06f }, { .30f, .55f } }, kWarm * .9f, 8);
-        t.turnedOn(K::Metal, l.x, l.y, l.z, { { .34f, .55f }, { .10f, .8f }, { 0, .85f } }, ink::iron, 8);
+        t.turnedOn(K::Ironwork, l.x, l.y, l.z, { { .34f, .55f }, { .10f, .8f }, { 0, .85f } }, ink::iron, 8);
         h.lamp(l.x, l.y - .25f, l.z, kWarm, nave ? 170.0f : 95.0f, nave ? 16.0f : 11.0f);
     }
     // the one light that never goes out
-    k.pipe(K::Metal, Vec3(4.6f, 12.8f, -34.7f), Vec3(4.6f, 4.1f, -34.7f), .01f, kGold, 3);
+    k.pipe(K::GoldLeaf, Vec3(4.6f, 12.8f, -34.7f), Vec3(4.6f, 4.1f, -34.7f), .01f, kGold, 3);
     nymesh::ball(k.glow(), h.at(4.6f, 4.0f, -34.7f), Vec3(.09f, .14f, .09f), Vec3(1, .16f, .08f), 5, 8);
 }
 
@@ -453,14 +453,14 @@ void garden(Hand& h) {
             q.slab(K::Stone, x - .62f, x + .62f, y - .15f, y, half, half + .1f, kStoneOut.col);
             q.slab(K::Stone, x - .62f, x + .62f, y + 1.7f, y + 1.95f, half, half + .06f, kStoneOut.col);
             q.face(q.of(K::Metal), x - .5f, x + .5f, y, y + 1.7f, half + .02f, kPane);
-            q.slab(K::Wood, x - .5f, x + .5f, y + .82f, y + .88f, half, half + .05f, ink::white);
-            q.slab(K::Wood, x - .025f, x + .025f, y, y + 1.7f, half, half + .05f, ink::white);
+            q.slab(K::SignBoard, x - .5f, x + .5f, y + .82f, y + .88f, half, half + .05f, ink::white);
+            q.slab(K::SignBoard, x - .025f, x + .025f, y, y + 1.7f, half, half + .05f, ink::white);
         }
         q.slab(K::Stone, -wide - .05f, wide + .05f, 3.55f, 3.75f, half, half + .06f, kStoneOut.col);
     }
     Hand porch = h.in(.5f * (x0 + x1), 0, z1);
-    stepsIn(porch, porch.trim, -1.6f, 1.6f, 2.3f, 0, .15f, .32f, 3, K::Stone, kGranite); porch.solid(-1.6f, 1.6f, 0, .45f, 0, 1.4f);
-    porch.trim.slab(K::Stone, -1.6f, 1.6f, 0, .45f, 0, 1.36f, kGranite);
+    stepsIn(porch, porch.trim, -1.6f, 1.6f, 2.3f, 0, .15f, .32f, 3, K::Granite, kGranite); porch.solid(-1.6f, 1.6f, 0, .45f, 0, 1.4f);
+    porch.trim.slab(K::Granite, -1.6f, 1.6f, 0, .45f, 0, 1.36f, kGranite);
     porch.trim.slab(K::Wood, -.6f, .6f, .45f, 2.7f, 0, .08f, Vec3(.12f, .24f, .18f));
     porch.trim.slab(K::Stone, -1.7f, 1.7f, 3.0f, 3.25f, 0, 1.6f, kStoneOut.col, fAll);
     for (float s : { -1.4f, 1.4f }) {

@@ -1,8 +1,10 @@
 #include "Surface.h"
+#include "BlockCompress.h"
 #include "Png.h"
 #include <algorithm>
 #include <cmath>
 #include <cctype>
+#include <cstring>
 #include <filesystem>
 #include <vector>
 
@@ -113,6 +115,24 @@ float linearMean(const std::vector<uint8_t>& rgba) {
     return mean;
 }
 
+// The same map with the mean hue of pale stone and the brightness it had.
+void turnPale(std::vector<uint8_t>& rgba) {
+    float lin[256];
+    for (int i = 0; i < 256; ++i) { const float v = (float)i / 255.0f; lin[i] = v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f); }
+    double sum[3] = {};
+    for (size_t i = 0; i < rgba.size(); i += 4) for (int c = 0; c < 3; ++c) sum[c] += lin[rgba[i + (size_t)c]];
+    const double grey = 0.2126 * sum[0] + 0.7152 * sum[1] + 0.0722 * sum[2], stone[3] = { 1.10, 0.99, 0.79 };
+    for (int c = 0; c < 3; ++c) {
+        if (sum[c] <= 0.0) continue;
+        uint8_t to[256];
+        for (int i = 0; i < 256; ++i) {
+            const float v = std::min((float)(lin[i] * stone[c] * grey / sum[c]), 1.0f);
+            to[i] = (uint8_t)std::lround(255.0f * (v <= 0.0031308f ? v * 12.92f : 1.055f * std::pow(v, 1.0f / 2.4f) - 0.055f));
+        }
+        for (size_t i = (size_t)c; i < rgba.size(); i += 4) rgba[i] = to[rgba[i]];
+    }
+}
+
 // What SurfaceTexture::load sends to the GPU: the three textures the shaders
 // read, RGBA8 at the scan's own size. An empty image is a map the folder lacks.
 struct SurfaceImages {
@@ -165,6 +185,7 @@ bool prepareSurface(const SurfaceMaps& maps, SurfaceImages& out, std::string& er
 
     if (!albedo.empty()) {
         // Same contract as SurfaceArray, just for a single bound surface.
+        if (maps.pale) turnPale(albedo.rgba);
         out.albedoMean = linearMean(albedo.rgba);
         out.albedo = std::move(albedo.rgba);
     }
@@ -310,6 +331,55 @@ gpu::Texture* makeArray(gpu::Device* dev, bool srgb, int size, int slices) {
     return dev->createTexture(td, layers.data(), true);
 }
 
+// A tile block compressed and everything else load() learns from its pictures. Reading and
+// encoding one takes half a second, and a city wears sixty: kept beside the tile, as
+// bc::readCache keeps the facades. The relief stays RGBA8, one level.
+struct PackedSurface {
+    int width = 0, height = 0;
+    float albedoMean = 1.0f;
+    bool relief = false;
+    bc::Encoded map[3];                 // colour, normal, orm; no mips: a map the folder lacks
+};
+
+bool packSurface(const SurfaceMaps& maps, PackedSurface& out, std::string& error) {
+    std::vector<std::string> from;
+    for (const std::string* p : { &maps.albedo, &maps.normal, &maps.roughness, &maps.occlusion, &maps.metallic, &maps.height }) if (!p->empty()) from.push_back(*p);
+    if (from.empty()) { error = "surface: nothing decoded"; return false; }
+    const bool deep = maps.deep > 0 && !maps.height.empty();
+    const std::string cache = from[0].substr(0, from[0].find_last_of("\\/") + 1) + (maps.pale ? "packed_pale" : "packed") + (deep ? "_deep.cache" : ".cache");
+    const uint64_t key = bc::stampFiles(from) * 4 + (maps.flipGreen ? 2 : 0) + 1;
+    std::vector<bc::Encoded> kept;
+    if (bc::readCache(cache, key, kept) && kept.size() == 4 && kept[3].mips.size() == 1 && kept[3].mips[0].size() == sizeof(float) + 1) {
+        std::memcpy(&out.albedoMean, kept[3].mips[0].data(), sizeof(float));
+        out.relief = kept[3].mips[0][sizeof(float)] != 0;
+        out.width = kept[3].w; out.height = kept[3].h;
+        for (int i = 0; i < 3; ++i) out.map[i] = std::move(kept[(size_t)i]);
+        return true;
+    }
+    SurfaceImages img;
+    if (!prepareSurface(maps, img, error)) return false;
+    out.width = img.width; out.height = img.height;
+    out.albedoMean = img.albedoMean; out.relief = img.relief;
+    if ((img.width & 3) || (img.height & 3)) { error = "surface: a side that is no multiple of four"; return false; }
+    std::vector<uint8_t>* pixels[3] = { &img.albedo, &img.normal, &img.orm };
+    const bc::MapKind kinds[3] = { bc::MapKind::Colour, bc::MapKind::Normal, bc::MapKind::Orm };
+    kept.assign(4, bc::Encoded());
+    for (int i = 0; i < 3; ++i) {
+        kept[(size_t)i].w = img.width; kept[(size_t)i].h = img.height;
+        if (pixels[i]->empty()) continue;
+        if (i == 1 && img.relief) { kept[1].mips.push_back(std::move(*pixels[1])); continue; }
+        bc::Level all; all.w = img.width; all.h = img.height; all.rgba = std::move(*pixels[i]);
+        kept[(size_t)i].mips = bc::compress(std::move(all), kinds[i], 1);
+    }
+    kept[3].w = img.width; kept[3].h = img.height;
+    kept[3].mips.assign(1, std::vector<uint8_t>(sizeof(float) + 1));
+    std::memcpy(kept[3].mips[0].data(), &out.albedoMean, sizeof(float));
+    kept[3].mips[0][sizeof(float)] = img.relief ? 1 : 0;
+    bc::writeCache(cache, key, kept);
+    for (int i = 0; i < 3; ++i) out.map[i] = std::move(kept[(size_t)i]);
+    return true;
+}
+
 } // namespace
 
 bool SurfaceTexture::load(gpu::Device* dev, gpu::Device* /*ctx*/,
@@ -323,15 +393,43 @@ bool SurfaceTexture::load(gpu::Device* dev, gpu::Device* /*ctx*/,
     m_weathering = maps.weathering;
     m_albedoMean = 1.0f;
 
+    m_across = maps.across;
+    m_rows = maps.rows;
+    m_name = maps.albedo.empty() ? maps.normal : maps.albedo;
+
+    PackedSurface p;
+    if (maps.packed && packSurface(maps, p, error)) {
+        if (maps.soft && !p.relief && p.width >= 2048) {
+            for (bc::Encoded& m : p.map) if (m.mips.size() > 1) m.mips.erase(m.mips.begin());
+            p.width /= 2; p.height /= 2;
+        }
+        m_width = p.width;
+        m_height = p.height;
+        m_albedoMean = p.albedoMean;
+        m_deep = p.relief ? maps.deep : 0.0f;
+        gpu::Texture** to[3] = { &m_albedoTex, &m_normalTex, &m_ormTex };
+        const VkFormat format[3] = { VK_FORMAT_BC7_SRGB_BLOCK, VK_FORMAT_BC5_UNORM_BLOCK, VK_FORMAT_BC7_UNORM_BLOCK };
+        for (int i = 0; i < 3; ++i) {
+            if (p.map[i].mips.empty()) continue;
+            if (i == 1 && p.relief) *to[i] = makeTexture(dev, p.map[1].mips[0].data(), m_width, m_height, false);
+            else {
+                size_t bytes = 0;
+                std::vector<bc::Mips> one(1);
+                one[0] = std::move(p.map[i].mips);
+                *to[i] = bc::upload(dev, m_width, m_height, format[i], one, bytes);
+            }
+            if (!*to[i]) { error = "surface: texture creation failed"; release(); return false; }
+        }
+        return true;
+    }
+
+    error.clear();
     SurfaceImages img;
     if (!prepareSurface(maps, img, error)) { release(); return false; }
     m_width = img.width;
     m_height = img.height;
     m_albedoMean = img.albedoMean;
     m_deep = img.relief ? maps.deep : 0.0f;
-    m_across = maps.across;
-    m_rows = maps.rows;
-    m_name = maps.albedo.empty() ? maps.normal : maps.albedo;
 
     if (!img.albedo.empty()) {
         m_albedoTex = makeTexture(dev, img.albedo.data(), m_width, m_height, true);

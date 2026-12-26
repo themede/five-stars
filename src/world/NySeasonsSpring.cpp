@@ -62,9 +62,9 @@ void pitTulips(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         Kit b = k.in(0, 0, 0, HALF_PI * (float)s);
         for (int i = 0; i < 3; ++i) {
             const float a = -h + 2 * h * (float)i / 3.0f, e = a + 2 * h / 3.0f;
-            b.pipe(b[S::Metal], Vec3(a + .03f, .04f, h), Vec3(a + .07f, .25f, h), .008f, kIron, 3);
-            b.pipe(b[S::Metal], Vec3(a + .07f, .25f, h), Vec3(e - .07f, .25f, h), .008f, kIron, 3);
-            b.pipe(b[S::Metal], Vec3(e - .07f, .25f, h), Vec3(e - .03f, .04f, h), .008f, kIron, 3);
+            b.pipe(b[S::Ironwork], Vec3(a + .03f, .04f, h), Vec3(a + .07f, .25f, h), .008f, kIron, 3);
+            b.pipe(b[S::Ironwork], Vec3(a + .07f, .25f, h), Vec3(e - .07f, .25f, h), .008f, kIron, 3);
+            b.pipe(b[S::Ironwork], Vec3(e - .07f, .25f, h), Vec3(e - .03f, .04f, h), .008f, kIron, 3);
         }
     }
     if ((p.seed >> 4) % 3u == 0) {
@@ -85,7 +85,7 @@ void tulipTub(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         k.solid(0, .24f, 0, h + .03f, .24f, .30f, Surface::Stone);
     } else {
         k.lathe(k[S::Wood], 0, 0, 0, { { .29f, 0 }, { .36f, .22f }, { .34f, .44f }, { .30f, .44f } }, kWood, 13);
-        for (float y : { .08f, .34f }) k.lathe(k[S::Metal], 0, y, 0, { { .335f + .04f * y, 0 }, { .345f + .04f * y, .035f } }, kIron, 13);
+        for (float y : { .08f, .34f }) k.lathe(k[S::Ironwork], 0, y, 0, { { .335f + .04f * y, 0 }, { .345f + .04f * y, .035f } }, kIron, 13);
         k.disc(m, Vec3(0, .40f, 0), Vec3(0, 1, 0), .31f, kEarth, 13);
         for (int i = 0; i < 22; ++i) {
             const Vec3 q = circle(2.39996f * (float)i, .27f * std::sqrt(((float)i + .5f) / 22.0f));
@@ -132,7 +132,7 @@ void flowerBox(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     const float h = p.size.x; SimpleMeshData& m = k[S::Plaster]; const uint32_t look = p.seed;
     static const Vec3 box[4] = { { .10f, .20f, .10f }, { .38f, .16f, .09f }, { .06f, .07f, .08f }, { .55f, .54f, .50f } };
     k.box(k[S::Wood], 0, -.10f, .17f, h, .095f, .10f, box[look % 4u], nystreet::Whole);
-    for (float e : { -.7f, .7f }) k.pipe(k[S::Metal], Vec3(e * h, -.20f, .24f), Vec3(e * h, -.38f, .01f), .012f, kIron, 4);
+    for (float e : { -.7f, .7f }) k.pipe(k[S::Ironwork], Vec3(e * h, -.20f, .24f), Vec3(e * h, -.38f, .01f), .012f, kIron, 4);
     const int n = std::max(5, (int)(h * 2 / .10f));
     static const Vec3 bloom[5] = { { .66f, .05f, .05f }, { .74f, .40f, .52f }, { .72f, .70f, .66f }, { .40f, .12f, .46f }, { .74f, .50f, .05f } };
     const Vec3 a = bloom[(look >> 2) % 5u], b = bloom[(look >> 5) % 5u];
@@ -187,7 +187,7 @@ void openWindow(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     case 2:
         k.box(k[S::Metal], -side * h * .4f, .07f, .13f, .13f, .07f, .05f, Vec3(.50f, .10f, .06f), nystreet::Whole);
         k.disc(k[S::Metal], Vec3(-side * h * .4f + .06f, .07f, .182f), Vec3(0, 0, 1), .045f, kDark, 9);
-        k.pipe(k[S::Metal], Vec3(-side * h * .4f - .10f, .14f, .13f), Vec3(-side * h * .4f - .20f, .40f, .16f), .004f, kSteel, 3);
+        k.pipe(k[S::Brushed], Vec3(-side * h * .4f - .10f, .14f, .13f), Vec3(-side * h * .4f - .20f, .40f, .16f), .004f, kSteel, 3);
         break; // a radio
     case 3:
         k.ball(m, -side * h * .4f, .085f, .13f, .075f, .085f, .10f, Vec3(.42f, .24f, .10f), 5, 8);
@@ -204,7 +204,7 @@ void washLine(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     const std::vector<Vec3> l = hanging(Vec3(-h, 0, 0), Vec3(h, 0, 0), .28f, 10), u = hanging(Vec3(-h, .14f, 0), Vec3(h, .14f, 0), .16f, 8);
     wire(k, l, .006f, kWhite * .7f);
     wire(k, u, .005f, kWhite * .7f);
-    for (float e : { -h, h }) k.disc(k[S::Metal], Vec3(e, .07f, .01f), Vec3(0, 0, 1), .08f, kSteel, 9);
+    for (float e : { -h, h }) k.disc(k[S::Brushed], Vec3(e, .07f, .01f), Vec3(0, 0, 1), .08f, kSteel, 9);
     float x = -h + .7f;
     while (x < h - .9f) {
         const float y = -.28f * (1.0f - sq(x / h)) * 1.0f;
@@ -260,9 +260,9 @@ void nestBox(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         q.sheet(q[S::Wood], Vec3(e, 1, 0), Vec3(e * .125f, .235f, -.01f), Vec3(e * .125f, .235f, .22f), Vec3(0, .35f, .22f), Vec3(0, .35f, -.01f),
                 c * .5f, true);
     q.tri(q[S::Wood], Vec3(0, 0, 1), Vec3(-.09f, .26f, .175f), Vec3(.09f, .26f, .175f), Vec3(0, .345f, .175f), c);
-    q.disc(q[S::Plaster], Vec3(0, .16f, .178f), Vec3(0, 0, 1), .028f, kDark, 9);
+    q.disc(q[S::Moulded], Vec3(0, .16f, .178f), Vec3(0, 0, 1), .028f, kDark, 9);
     q.pipe(q[S::Wood], Vec3(0, .10f, .17f), Vec3(0, .10f, .24f), .007f, kWood, 4);
-    star(q, q[S::Plaster], Vec3(.05f, .06f, .178f), .025f, .4f, 5, .002f, kWhite, rnd(rng));
+    star(q, q[S::Moulded], Vec3(.05f, .06f, .178f), .025f, .4f, 5, .002f, kWhite, rnd(rng));
 }
 
 // ---- cleaning ----------------------------------------------------------------------------

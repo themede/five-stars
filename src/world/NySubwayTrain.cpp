@@ -89,9 +89,9 @@ void roof(Kit& k, const Livery& L, bool inside_) {
         for (int i = 0; i < 6; ++i) for (float x : { -0.45f, 0.45f }) { const Vec3 b(x, y - 0.06f, -6.25f + 2.5f * (float)i); ball(k.glow(Fine, b), b, Vec3(0.05f, 0.06f, 0.05f), ink::warm, 4, 7); }
         for (float z : { -4.9f, 0.0f, 4.9f }) for (int i = 0; i < 4; ++i) {      // the fans
             const float a = HALF_PI * (float)i + z; const Vec3 h(0, y - 0.22f, z), d(std::cos(a), 0, std::sin(a)), v(-d.z, 0, d.x);
-            if (!i) bar(k.mesh(Close, S::Metal, h), h, Vec3(0, y, z), 0.02f, ink::brass);
+            if (!i) bar(k.mesh(Close, S::Bronze, h), h, Vec3(0, y, z), 0.02f, ink::brass);
             const Vec3 p = h + d * 0.05f - v * 0.05f, q = h + d * 0.40f - v * 0.07f, r = h + d * 0.40f + v * 0.07f, s = h + d * 0.05f + v * 0.05f;
-            facing(k.mesh(Close, S::Metal, h), -Y, p, q, r, s, ink::brass); facing(k.mesh(Close, S::Metal, h), Y, p, q, r, s, ink::brass);
+            facing(k.mesh(Close, S::Bronze, h), -Y, p, q, r, s, ink::brass); facing(k.mesh(Close, S::Bronze, h), Y, p, q, r, s, ink::brass);
         }
     } else for (float x : { -0.62f, 0.62f }) for (int i = 0; i < 6; ++i) k.mesh(Base, S::Plaster, Vec3()), block(k.glow(Fine, Vec3(x, y, 0)), Vec3(x, y - 0.03f, -6.2f + 2.48f * (float)i), X * 0.07f, Y * 0.022f, Z * 1.15f, ink::tube);
 }
@@ -107,7 +107,7 @@ void ends(Kit& k, const Livery& L, bool cab) {
         k.wall(kOwn, q);
         const Panel p = panelOn(kOwn, false, z, e, 0, 0);
         frame(k.mesh(Fine, S::Metal, p.o), p, -0.39f, kFloorUp - 0.02f, 0.39f, 2.96f, 0.035f, 0.014f, kPole * 0.6f);
-        board(k.mesh(Close, S::Metal, p.o), p, 0.27f, 1.92f, 0.33f, 2.08f, 0, 0.05f, ink::brass);
+        board(k.mesh(Close, S::Bronze, p.o), p, 0.27f, 1.92f, 0.33f, 2.08f, 0, 0.05f, ink::brass);
         // Coupler, buffer beam, chains, and a step.
         SimpleMeshData& m = k.mesh(Fine, S::Metal, p.o);
         block(m, Vec3(0, 0.74f, z + f * 0.05f), X * 0.08f, Y * 0.07f, Z * 0.24f, kUnder); block(m, Vec3(0, 0.74f, z + f * 0.25f), X * 0.16f, Y * 0.12f, Z * 0.05f, kUnder * 2.0f);

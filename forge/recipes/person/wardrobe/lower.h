@@ -33,7 +33,7 @@ inline SP onSkin(const Vec3& o, Vec3 d, float lift) { d = normalizeSafe(d, Vec3(
 
 inline void shellLower(Lower& u) {
     LowerCut& q = u.q; useStand(kLegUp);
-    u.hip.read([](const Vec3& p) { Vec3 a(std::fabs(p.x), p.y, p.z); return smin(torsoField(a), legField(a), .061f*sst(.804f,.904f,p.y)); }, .78f, 1.12f, 0, -.006f, .28f);
+    u.hip.read([](const Vec3& p) { return hipField(p); }, .78f, 1.12f, 0, -.006f, .28f);
     u.hip.span(q.tight ? .35f : .9f);
     u.hip.ease([&](float y, float) { return lerpf(q.seat, q.waistKind == W_BAND ? .0045f : .004f, sst(q.waist - .085f, q.waist - .03f, y)); }); if (!q.tight) u.hip.hang([](float, float) { return .16f; }); u.hip.blur(2);
     u.leg.read([](const Vec3& p) { return legField(p); }, -.02f, .97f, .0935f, 0, .16f);
@@ -127,7 +127,7 @@ struct Skirt { SkirtCut q; Cloth c; Out out; Polar pol; };
 inline float pleatWave(float t) { t = fr(t); return t < .72f ? t/.72f : (1 - t)/.28f; }          // a knife pleat: long face, short return
 inline void makeSkirt(Skirt& u) {
     SkirtCut& q = u.q; useStand(0); u.out.skirt = q.flare > .03f ? .16f : .06f; const float top = q.waist - q.band;
-    u.pol.read([](const Vec3& p) { Vec3 a(std::fabs(p.x), p.y, p.z); return p.y < 1.05f ? smin(torsoField(a), legField(a), .061f*sst(.70f,.904f,p.y)) : torsoField(a); }, q.hem - .05f, 1.12f, 0, -.004f, .28f);
+    u.pol.read([](const Vec3& p) { return p.y < 1.05f ? hipField(p, .70f) : torsoField(Vec3(std::fabs(p.x), p.y, p.z)); }, q.hem - .05f, 1.12f, 0, -.004f, .28f);
     for (int j = 0; j < u.pol.NY; ++j) if (lerpf(u.pol.y0, u.pol.y1, (float)j/(u.pol.NY-1)) < .86f) for (int i = 0; i < u.pol.NT; ++i) u.pol.R(j,i) = std::max(u.pol.R(j,i), .085f);      // between the legs there is no body
     u.pol.span(1); u.pol.ease([&](float y, float) { return lerpf(q.seat, .004f, sst(q.waist - .09f, q.waist - .03f, y)); }); u.pol.hang([&](float, float) { return q.slope; }); u.pol.blur(3);
     if (q.flare > 0) u.pol.ease([&](float y, float) { return q.flare*std::pow(saturate((top - y)/(top - q.hem)), 1.1f); });

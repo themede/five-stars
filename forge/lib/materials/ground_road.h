@@ -31,8 +31,8 @@ inline void roadMix(Swatch& sw, int seed, const RoadMix& m) {
         p.c = lerp(m.binder*(1 + .30f*g), Vec3(.40f, .395f, .385f), grain*(.25f + .45f*m.bare));
         p.h = -m.depth + .00045f*g + .00035f*grain;
         p.r = .90f - .06f*grain;
-        float dust = fbmTile(u, v, wear, 4, seed + 8.f);          // grit packed between the stones where few wheels pass
-        p.c = p.c*(1 + .09f*dust);
+        float dust = fbmTile(u, v, wear, 4, seed + 8.f);          // packed closer in one place than in another
+        p.c = p.c*(1 + .03f*dust);
     });
     struct Stone : Rock { Vec3 c; float top, bare; bool pit; };
     std::vector<Stone> all;
@@ -93,7 +93,8 @@ inline void roadCracks(Swatch& sw, int seed, int count, float length, float widt
 }
 
 inline void asphaltTile(Swatch& sw, int seed) {
-    roadMix(sw, seed, RoadMix());
+    RoadMix mix; mix.binder = mix.binder*.88f;   // blacker than the stones of a yard
+    roadMix(sw, seed, mix);
     roadCracks(sw, seed, 7, .34f, .0024f, .0022f, .55f);
     even(sw, .8f, .9f, .9f, .9f);
 }

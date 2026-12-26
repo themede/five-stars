@@ -196,7 +196,7 @@ void flat(Car& c, int load) {
         container(c, kDeck + 2.63f, 0, c.half - .55f, Vec3(.46f, .45f, .42f), "PELAGO"); }
     if (load) return;
     for (int r = 0; r < 3; ++r) for (int i = 0; i < 5 - r; ++i)          // trunks between stakes
-        rod(c.b(NySkin::Wood), Vec3(-1.0f + .5f * (float)i + .25f * (float)r, kDeck + .28f + .44f * (float)r, -c.half + .6f),
+        rod(c.b(NySkin::Planks), Vec3(-1.0f + .5f * (float)i + .25f * (float)r, kDeck + .28f + .44f * (float)r, -c.half + .6f),
             Vec3(-1.0f + .5f * (float)i + .25f * (float)r, kDeck + .28f + .44f * (float)r, c.half - .6f), .25f, .23f,
             Vec3(.25f, .17f, .105f) * (1 + .1f * (float)((i + r) % 3)), 8);
     for (float s : { -1.0f, 1.0f }) for (int i = 0; i < 6; ++i) bar(c.f(),
@@ -208,7 +208,7 @@ void caboose(Car& c) {
     const Vec3 paint(.46f, .075f, .04f);
     const float l = c.half - .9f, w = 1.42f, top = 3.55f;
     c.sill(); c.truck(-c.half + 1.7f); c.truck(c.half - 1.7f); c.ends();
-    box(c.b(NySkin::Wood), Vec3(0, .5f * (kDeck + top), 0), Vec3(w, .5f * (top - kDeck), l), paint);
+    box(c.b(NySkin::Planks), Vec3(0, .5f * (kDeck + top), 0), Vec3(w, .5f * (top - kDeck), l), paint);
     box(c.b(), Vec3(0, top + .06f, 0), Vec3(w + .14f, .06f, c.half), kFrame * 2);
     box(c.b(NySkin::Wood), Vec3(0, top + .52f, .6f), Vec3(1.15f, .42f, 1.25f), paint);
     box(c.b(), Vec3(0, top + .97f, .6f), Vec3(1.30f, .05f, 1.45f), kFrame * 2);
@@ -221,7 +221,7 @@ void caboose(Car& c) {
         for (float y : { 1.65f, 2.05f }) beam(c.f(), Vec3(-1.3f, y, s * (c.half - .06f)), Vec3(1.3f, y, s * (c.half - .06f)), .02f,
             Vec3(.60f, .46f, .08f));
         rod(c.fine.glow, Vec3(1.25f, 2.95f, s * (c.half - .03f)), Vec3(1.25f, 2.95f, s * (c.half + .05f)), .09f, .09f, Vec3(1.0f, .06f, .03f), 8);
-        for (int i = 0; i < 24; ++i) lath(c.f(NySkin::Wood), Vec3(s * (w + .008f), kDeck, -l + 2 * l * ((float)i + .5f) / 24),
+        for (int i = 0; i < 24; ++i) lath(c.f(NySkin::Planks), Vec3(s * (w + .008f), kDeck, -l + 2 * l * ((float)i + .5f) / 24),
             Vec3(s * (w + .008f), top, -l + 2 * l * ((float)i + .5f) / 24), Z * .012f, paint * .6f);
     }
     rod(c.f(), Vec3(.7f, top, -2.0f), Vec3(.7f, top + .8f, -2.0f), .08f, .08f, kFrame * 2, 7);

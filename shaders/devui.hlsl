@@ -102,3 +102,11 @@ float4 PSBlur(BlurOut i) : SV_Target {
     }
     return float4(sum / all, 1.0);
 }
+
+// ---- a picture behind everything ------------------------------------------------
+// The start screen's: it fills the target whatever its shape. gScreen.xy is the part
+// of the picture that is seen, w moves that part along, z is how much of it is there.
+float4 PSPicture(BlurOut i) : SV_Target {
+    float2 uv = (i.uv - 0.5) * gScreen.xy + 0.5 + float2(gScreen.w, 0.0);
+    return float4(gAtlas.SampleLevel(gSamp, uv, 0).rgb, gScreen.z);
+}

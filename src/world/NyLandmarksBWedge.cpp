@@ -268,7 +268,7 @@ struct Wedge {
         }
         box(s.big(NySkin::Wood), t + kUp * 4.3f, Vec3(1.8f, .12f, 1.8f), kOak);
         lathe(s.big(NySkin::Wood), t + kUp * 4.4f, { { 1.75f, 0 }, { 1.7f, 3.6f }, { 1.95f, 3.6f }, { .1f, 5.0f }, { 0, 5.1f } }, Vec3(.26f, .17f, .10f), 18);
-        for (float h : { .4f, 1.3f, 2.3f, 3.2f }) lathe(s.fineAt(t, NySkin::Metal), t + kUp * (4.4f + h), { { 1.72f, 0 }, { 1.78f, .02f }, { 1.78f, .08f }, { 1.70f, .1f } }, kIron, 18);
+        for (float h : { .4f, 1.3f, 2.3f, 3.2f }) lathe(s.fineAt(t, NySkin::Ironwork), t + kUp * (4.4f + h), { { 1.72f, 0 }, { 1.78f, .02f }, { 1.78f, .08f }, { 1.70f, .1f } }, kIron, 18);
         const Vec3 pole = s.at(66.5f, kSouthW + 2.6f, y);
         rod(metal, pole, pole + kUp * 11.0f, .11f, .05f, Vec3(.6f, .6f, .57f), 8);
         ball(metal, pole + kUp * 11.1f, Vec3(.2f, .2f, .2f), Vec3(.55f, .40f, .12f), 5, 8);
@@ -286,7 +286,7 @@ struct Wedge {
         facing(stone, kUp, f.at(-3.4f, 6.1f), f.at(3.4f, 6.1f), f.at(3.4f, 6.1f, 1.08f), f.at(-3.4f, 6.1f, 1.08f), kLime);
         raking(stone, f, -3.7f, 3.7f, 6.1f, 7.6f, .3f, 0, 1.3f, kLime);
         gable(stone, f, -3.4f, 3.4f, 6.1f, 7.5f, .9f, kTerraDark);
-        disc(s.fineAt(f.o, NySkin::Metal), f, 0, 6.65f, .38f, .93f, kVerdigris, 12);
+        disc(s.fineAt(f.o, NySkin::Patina), f, 0, 6.65f, .38f, .93f, kVerdigris, 12);
         text(s.fineAt(f.o, NySkin::Metal), f, 0, 4.95f, .42f, "HALLORAN BUILDING", Vec3(.50f, .36f, .12f), 1.08f, 1.13f);
         // Over the opening a pane in brass.
         slab(metal, f, -1.45f, 1.45f, kDoorTop, 4.6f, .05f, .12f, kGlass);
@@ -436,8 +436,8 @@ struct Wedge {
         const Vec3 foot = s.at(kApexA, kSouthW) + side * 5.0f;
         for (int i = 0; i < 9; ++i) {
             const Vec3 p = foot + along * (8.0f * (float)i + 4.0f), q = p + along * 8.0f;
-            facing(s.big(NySkin::Pavement), kUp, p - side * 2.6f + kUp * .035f, q - side * 2.6f + kUp * .035f, q + side * 2.6f + kUp * .035f, p + side * 2.6f + kUp * .035f, i & 1 ? sett : sett * 1.1f);
-            for (float k : { -2.7f, 2.7f }) beam(s.tinyAt(p, NySkin::Stone), p + side * k + kUp * .0f, q + side * k, .055f, kGranite);
+            facing(s.big(NySkin::Setts), kUp, p - side * 2.6f + kUp * .035f, q - side * 2.6f + kUp * .035f, q + side * 2.6f + kUp * .035f, p + side * 2.6f + kUp * .035f, i & 1 ? sett : sett * 1.1f);
+            for (float k : { -2.7f, 2.7f }) beam(s.tinyAt(p, NySkin::Granite), p + side * k + kUp * .0f, q + side * k, .055f, kGranite);
         }
         // North of the lane: a terrace of tables under trees, two stands, a lawn.
         s.paving(30, 124, 13.5f, 29.2f, slabs);

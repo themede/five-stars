@@ -199,7 +199,7 @@ Checked by `forge_test_anatomy_bend` (a second): shares make up one and do not j
 ## Left
 
 * Seen on the skin, not in the arm's files: puckers in the woman's armpit, a slit at the rear armpit of figure 7, a sharp edge of the web under the raised arm of the stout, no relief of the nails.
-  Until the helper bones are in the game: a stem at the raised shoulder, pinched wrist and elbow, and an open fist. List: `anat-arm-skin-faults.md` in the shared notes.
+  The helper bones are in the game since 26 December (`game.md`). Without them: a stem at the raised shoulder, pinched wrist and elbow, and an open fist. List: `anat-arm-skin-faults.md` in the shared notes.
 * Not looked at in the game from 15 m, only as whole bodies 280 pixels high: the arms read well there.
 * Palm 5 mm narrower than published (knuckles are the game's joints); little change of the deltoid shows through the skin.
 * Thicker rims where muscles meet bones, to get rid of the last flipped edges.

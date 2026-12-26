@@ -51,7 +51,7 @@ void rockery(Hand& h, uint32_t& rng, float half, float deep, float low, int kind
         Hand b = h.in(.6f, low + .15f, -1.3f, .35f);
         for (int i = 0; i < 9; ++i)
             for (float k : { -1.0f, 1.0f })
-                b.bar(S::Wood, Vec3(-1.8f + .45f * (float)i, 0, 0), Vec3(-1.8f + .45f * (float)i, .95f, k * .55f), .035f, hue::timber);
+                b.bar(S::Planks, Vec3(-1.8f + .45f * (float)i, 0, 0), Vec3(-1.8f + .45f * (float)i, .95f, k * .55f), .035f, hue::timber);
         for (float k : { -1.0f, 1.0f })
             for (int i = 0; i < 3; ++i)
                 b.box(S::Wood, -.3f * (float)i, .3f + .25f * (float)i, k * (.25f + .15f * (float)i), 1.6f - .2f * (float)i, .09f, .02f,
@@ -114,19 +114,19 @@ void aquarium(Sheets& s) {
     sea.board("AQUARIUM", 0, 7.5f, .1f, 6.5f, .95f, hue::navy, bulbOf(2), 2);
     h.board("AQUARIUM", 0, 7.5f, .1f, 6.5f, .95f, hue::navy, bulbOf(2), 2);
     for (float x : { -5.0f, 5.0f })
-        for (float z : { -.3f, -d + .3f }) h.bar(S::Metal, Vec3(x, kHallHigh, z), Vec3(x, 7.0f, z), .06f, hue::steel);
-    h.box(S::Plaster, 0, 3.25f, 1.1f, 3.4f, .12f, 1.2f, hue::teal);
+        for (float z : { -.3f, -d + .3f }) h.bar(S::Brushed, Vec3(x, kHallHigh, z), Vec3(x, 7.0f, z), .06f, hue::steel);
+    h.box(S::Moulded, 0, 3.25f, 1.1f, 3.4f, .12f, 1.2f, hue::teal);
     for (float x : { -3.0f, 3.0f }) {
-        h.pole(S::Metal, Vec3(x, 0, 2.0f), Vec3(x, 3.2f, 2.0f), .06f, hue::steel, 8);
+        h.pole(S::Brushed, Vec3(x, 0, 2.0f), Vec3(x, 3.2f, 2.0f), .06f, hue::steel, 8);
         h.solid(x, 1.6f, 2.0f, .06f, 1.6f, .06f, Surface::Metal);
     }
     h.lamp(0, 3.0f, 1.2f, hue::cool, 260, 12);
-    h.box(S::Plaster, 10, 7.4f, -20, 4.5f, 1.1f, 6.5f, hue::white);
+    h.box(S::Moulded, 10, 7.4f, -20, 4.5f, 1.1f, 6.5f, hue::white);
     for (int i = 0; i < 6; ++i) h.box(S::Metal, 14.52f, 7.5f, -25.2f + 2.1f * (float)i, .03f, .5f, .85f, hue::pane);
     h.pole(S::Metal, Vec3(10, 8.5f, -20), Vec3(10, 16, -20), .10f, hue::white, 8);
-    h.orb(S::Metal, 10, 15.0f, -19.0f, .12f, .55f, 1.5f, hue::gold, 7, 14);
-    nymesh::tri(h.of(S::Metal), h.f.r, h.f.p(10.04f, 15, -20.3f), h.f.p(10.04f, 15.8f, -21.2f), h.f.p(10.04f, 14.2f, -21.2f), hue::gold);
-    nymesh::tri(h.of(S::Metal), -h.f.r, h.f.p(9.96f, 15, -20.3f), h.f.p(9.96f, 15.8f, -21.2f), h.f.p(9.96f, 14.2f, -21.2f), hue::gold);
+    h.orb(S::GoldLeaf, 10, 15.0f, -19.0f, .12f, .55f, 1.5f, hue::gold, 7, 14);
+    nymesh::tri(h.of(S::GoldLeaf), h.f.r, h.f.p(10.04f, 15, -20.3f), h.f.p(10.04f, 15.8f, -21.2f), h.f.p(10.04f, 14.2f, -21.2f), hue::gold);
+    nymesh::tri(h.of(S::GoldLeaf), -h.f.r, h.f.p(9.96f, 15, -20.3f), h.f.p(9.96f, 15.8f, -21.2f), h.f.p(9.96f, 14.2f, -21.2f), hue::gold);
     // The tanks, let into a thick wall that runs in front of the real one.
     for (int i = 0; i < kTanks; ++i) {
         const Tank& t = kTank[i];
@@ -172,7 +172,7 @@ void aquarium(Sheets& s) {
             facing(t.of(S::Plaster), t.f.d(p0.x + p1.x, p0.y + p1.y, 0), t.f.p(p0.x * 1.03f, p0.y * 1.03f, z0), t.f.p(p1.x * 1.03f, p1.y * 1.03f, z0),
                 t.f.p(p1.x * 1.03f, p1.y * 1.03f, z1), t.f.p(p0.x * 1.03f, p0.y * 1.03f, z1), hue::navy * 2.2f);
             const Vec3 q0 = arch(a, r0), q1 = arch(c, r0);
-            t.bar(S::Metal, Vec3(q0.x, q0.y, z0), Vec3(q1.x, q1.y, z0), .04f, hue::steel);
+            t.bar(S::Brushed, Vec3(q0.x, q0.y, z0), Vec3(q1.x, q1.y, z0), .04f, hue::steel);
             if (k == 0 || k == ribs - 1) {
                 const float z = k ? len : -len;
                 facing(t.of(S::Metal), t.f.f * (k ? 1.0f : -1.0f), t.f.p(q0.x, q0.y, z), t.f.p(q1.x, q1.y, z), t.f.p(p1.x * 1.03f, p1.y * 1.03f, z),
@@ -245,9 +245,9 @@ void aquarium(Sheets& s) {
             Vec3(pick(rng, 1.1f, 1.9f), pick(rng, 1.0f, 2.3f), pick(rng, 1.1f, 1.9f)), 500u + (uint32_t)i, hue::stone * pick(rng, .75f, 1.0f), 9);
     }
     crag(o.of(S::Stone), o.f.p(0, .2f, -2), Vec3(2.8f, 3.4f, 2.6f), 611u, hue::stone * .9f, 11);
-    for (float x : { -1.4f, 0.0f, 1.4f }) o.wall(S::Wood, x, .5f * kSealWater + .12f, 9.0f, .68f, .5f * kSealWater + .12f, 1.8f, hue::plank);
+    for (float x : { -1.4f, 0.0f, 1.4f }) o.wall(S::Planks, x, .5f * kSealWater + .12f, 9.0f, .68f, .5f * kSealWater + .12f, 1.8f, hue::plank);
     o.board("FEEDING AT 11 - 2 - 5", 0, 2.7f, kPoolZ + .1f, 2.8f, .32f, hue::navy, bulbOf(0), 2);
-    for (float x : { -2.4f, 2.4f }) o.bar(S::Metal, Vec3(x, 1.4f, kPoolZ), Vec3(x, 2.5f, kPoolZ), .04f, hue::steel);
+    for (float x : { -2.4f, 2.4f }) o.bar(S::Brushed, Vec3(x, 1.4f, kPoolZ), Vec3(x, 2.5f, kPoolZ), .04f, hue::steel);
     for (int i = 0; i < 5; ++i) {
         const Vec3 at = kSeals + Vec3(-9.5f + 4.6f * (float)i, 0, kPoolZ + 5.5f);
         bench(s.out, s.fine.at(at), at, PI, hue::plank, hue::teal * .5f);
@@ -348,12 +348,12 @@ void aquariumMoves(Moves& m) {
     NyPart rg;
     for (int i = 0; i < 16; ++i) {
         const float a = TWO_PI * (float)i / 16, c = TWO_PI * (float)(i + 1) / 16;
-        facing(rg.of(S::Plaster), kUp, heading(a) * .92f, heading(c) * .92f, heading(c), heading(a), hue::white);
+        facing(rg.of(S::Moulded), kUp, heading(a) * .92f, heading(c) * .92f, heading(c), heading(a), hue::white);
     }
     const int ring = m.add(std::move(rg), 80);
     NyPart bl;
-    ball(bl.of(S::Plaster), Vec3(), Vec3(.17f, .17f, .17f), hue::red, 6, 10);
-    ball(bl.of(S::Plaster), Vec3(), Vec3(.173f, .06f, .173f), hue::yellow, 6, 10);
+    ball(bl.of(S::Moulded), Vec3(), Vec3(.17f, .17f, .17f), hue::red, 6, 10);
+    ball(bl.of(S::Moulded), Vec3(), Vec3(.173f, .06f, .173f), hue::yellow, 6, 10);
     const int toy = m.add(std::move(bl), 90);
 
     // Round and round a tank: an ellipse that breathes, each fish a little off the others.

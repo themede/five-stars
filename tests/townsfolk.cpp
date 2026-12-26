@@ -182,6 +182,8 @@ int main(int argc, char** argv) {
             // Arms go where they like; only a sleeve is asked whether the arm stays in it.
             auto arm = [&](const SkinVertex& v) { int w = 0; for (int j = 0; j < 4; ++j) for (int s = 0; s < 2; ++s) if (v.bone[j] == rig.upperarm[s] || v.bone[j] == rig.lowerarm[s] || v.bone[j] == rig.hand[s]) w += v.weight[j]; return w > 127; };
             for (size_t mi = 0; mi < models.size(); ++mi) {
+                // Police and riders wear these only for the moment until their real clothes are cut.
+                if (!(town.members()[(size_t)models[mi].member].share > 0.0f)) continue;
                 const TfMesh& me = models[mi].mesh[l];
                 std::vector<Pair> under;
                 std::vector<Tri> hi;

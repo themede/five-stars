@@ -28,8 +28,8 @@ void carouselHouse(NyDetail& out) {
         const float half = .5f * length(b - a);
         block(w, q + kUp * (high - .1f), d * half, kUp * .55f, o * .10f, kPaint[0]);
         block(w, q + kUp * (high + .52f), d * (half + .1f), kUp * .09f, o * .22f, kPaint[2]);
-        ball(fine.of(NySkin::Metal), q + kUp * (high - .08f) + o * .10f, Vec3(.34f, .34f, .34f), kPaint[2], 6, 10);
-        text(fine.of(NySkin::Metal), q + kUp * (high - .34f) - d * 1.4f + o * .115f, o, .5f, word({ "ALL", "THE", "FUN", "OF", "THE", "SEA", "SIDE", "HERE" }, i % 8), kWhite, .012f);
+        ball(fine.of(NySkin::Enamel), q + kUp * (high - .08f) + o * .10f, Vec3(.34f, .34f, .34f), kPaint[2], 6, 10);
+        text(fine.of(NySkin::Enamel), q + kUp * (high - .34f) - d * 1.4f + o * .115f, o, .5f, word({ "ALL", "THE", "FUN", "OF", "THE", "SEA", "SIDE", "HERE" }, i % 8), kWhite, .012f);
         for (int k = 0; k < 6; ++k) {                                  // bulbs
             const Vec3 g = lerp(a, b, ((float)k + .5f) / 6) + kUp * (high + .74f) + o * .1f;
             ball(p.glow, g, Vec3(.085f, .085f, .085f), k & 1 ? Vec3(.85f, .60f, .28f) : Vec3(.80f, .20f, .12f), 3, 5);
@@ -38,11 +38,11 @@ void carouselHouse(NyDetail& out) {
             block(w, q + kUp * .5f, d * (half - .2f), kUp * .5f, o * .06f, kPaint[5]);
             for (float s : { 1.0f, -1.0f })
                 facing(m, o * s, q - d * (half - .2f) + kUp * 1.0f, q + d * (half - .2f) + kUp * 1.0f, q + d * (half - .2f) + kUp * 1.12f, q - d * (half - .2f) + kUp * 1.12f, kPaint[2]);
-            for (int k = -2; k <= 2; ++k) beam(fine.of(NySkin::Wood), q + d * (.75f * (float)k) + kUp, q + d * (.75f * (float)k) + kUp * 4.9f, .035f, kWhite);
-            for (float y : { 2.9f, 4.0f }) beam(fine.of(NySkin::Wood), q - d * half + kUp * y, q + d * half + kUp * y, .035f, kWhite);
+            for (int k = -2; k <= 2; ++k) beam(fine.of(NySkin::SignBoard), q + d * (.75f * (float)k) + kUp, q + d * (.75f * (float)k) + kUp * 4.9f, .035f, kWhite);
+            for (float y : { 2.9f, 4.0f }) beam(fine.of(NySkin::SignBoard), q - d * half + kUp * y, q + d * half + kUp * y, .035f, kWhite);
             for (int k = -2; k < 2; ++k) for (float s : { 1.0f, -1.0f }) {
                 const Vec3 e = q + d * (.75f * ((float)k + .5f)) + kUp * 4.4f;
-                facing(fine.of(NySkin::Metal), o * s, e - d * .33f - kUp * .36f, e + d * .33f - kUp * .36f, e + d * .33f + kUp * .36f, e - d * .33f + kUp * .36f, kPaint[(i + k + 8) % 8] * .8f);
+                facing(fine.of(NySkin::Enamel), o * s, e - d * .33f - kUp * .36f, e + d * .33f - kUp * .36f, e + d * .33f + kUp * .36f, e - d * .33f + kUp * .36f, kPaint[(i + k + 8) % 8] * .8f);
             }
             const float yaw = std::atan2(o.x, o.z);
             // An octagon's corner, told to the physics in three short boxes.
@@ -66,7 +66,7 @@ void carouselHouse(NyDetail& out) {
     prism(p.of(NySkin::Stone), [&] { std::vector<Vec3> o; for (int i = 0; i < 24; ++i) { const float a = -TWO_PI * (float)i / 24; o.push_back(c + heading(a) * 12.9f); } return o; }(), 0, .03f, kLime * .8f);
     for (int i = 0; i < n; ++i) if (i % 4 != 1) {
         const Vec3 a = at(i, 10.9f, 0), b = at(i + 1, 10.9f, 0);
-        railing(fine.of(NySkin::Metal), a, b, .95f, 1.0f, kPaint[2], 2);
+        railing(fine.of(NySkin::Enamel), a, b, .95f, 1.0f, kPaint[2], 2);
         const Vec3 q = (a + b) * .5f, h = (b - a) * .5f;
         for (int k = -1; k <= 1; ++k) out.solid(q + h * (.66f * (float)k) + kUp * .48f, Vec3(.06f + std::fabs(h.x) * .33f, .48f, .06f + std::fabs(h.z) * .33f), Surface::Metal);
     }
@@ -99,7 +99,7 @@ void dropTower(NyDetail& out) {
     }
     for (int i = 0; i < 4; ++i) {
         const Vec3 f = leg(i, 0);
-        box(p.of(NySkin::Stone), f + kUp * .5f, Vec3(1.1f, .5f, 1.1f), kGranite);
+        box(p.of(NySkin::Granite), f + kUp * .5f, Vec3(1.1f, .5f, 1.1f), kGranite);
         out.solid(f + kUp * 3, Vec3(1.0f, 3, 1.0f), Surface::Metal);
     }
     // The crown: eight arms, a double ring, and the cables down to the ground.
@@ -251,7 +251,7 @@ void arcade(NyDetail& out) {
         box(g.of(NySkin::Plaster), c + kUp * 4.5f, Vec3(1.05f, 4.5f, 2.2f), kPaint[5]);
         out.solid(c + kUp * 4.5f, Vec3(1.05f, 4.5f, 2.2f));
         lathe(g.of(NySkin::Plaster), c + kUp * 9, { { 1.3f, 0 }, { 1.3f, .4f }, { .85f, .7f }, { .8f, 7.5f }, { 1.25f, 8.1f }, { 1.25f, 8.5f } }, kPaint[5], 12);
-        lathe(g.of(NySkin::Metal), c + kUp * 17.5f, { { .9f, 0 }, { 1.25f, .9f }, { .9f, 2.0f }, { .25f, 2.9f }, { .06f, 3.4f }, { .05f, 5.2f }, { 0, 5.3f } }, kPaint[1], 12);
+        lathe(g.of(NySkin::Enamel), c + kUp * 17.5f, { { .9f, 0 }, { 1.25f, .9f }, { .9f, 2.0f }, { .25f, 2.9f }, { .06f, 3.4f }, { .05f, 5.2f }, { 0, 5.3f } }, kPaint[1], 12);
         for (int k = 0; k < 40; ++k) ball(g.glow, c + kUp * (9.8f + .165f * (float)k) + heading((float)k * .62f) * .92f, Vec3(.07f, .07f, .07f), k & 1 ? Vec3(.85f, .60f, .25f) : Vec3(.75f, .72f, .62f), 3, 5);
     }
     for (float s : { -1.0f, 1.0f }) {
@@ -262,7 +262,7 @@ void arcade(NyDetail& out) {
             facing(g.of(NySkin::Plaster), -f.out, o(k, 3.9f), o(k + 1, 3.9f), o(k + 1, 5.4f), o(k, 5.4f), kPaint[0] * .6f);
             ball(g.glow, o(k, 5.55f), Vec3(.09f, .09f, .09f), Vec3(.85f, .6f, .25f), 3, 5);
         }
-        f.box(g.of(NySkin::Wood), 0, 6.1f, 1.3f, 3.85f, .55f, .08f, kPaint[1]);
+        f.box(g.of(NySkin::SignBoard), 0, 6.1f, 1.3f, 3.85f, .55f, .08f, kPaint[1]);
         text(g.glow, f.p(0, 5.72f, 1.42f), f.out, .74f, "BREAKWATER", Vec3(.85f, .62f, .25f), .03f);
     }
     out.lamps.push_back({ Vec3(gate, 5.0f, z), kWarm, 220, 16, 66, 26 });
@@ -290,7 +290,7 @@ void midway(const NewYork& city, NyDetail& out) {
         for (float z : { -729.0f, -694.0f }) {
             const Vec3 a(x, 0, z);
             NyPart& q = p.at(a);
-            beam(q.of(NySkin::Wood), a, a + kUp * 6.2f, .09f, kWhite);
+            beam(q.of(NySkin::SignBoard), a, a + kUp * 6.2f, .09f, kWhite);
             out.solid(a + kUp * 3.1f, Vec3(.1f, 3.1f, .1f), Surface::Wood);
             out.lamps.push_back({ a + kUp * 5.6f, kWarm, 160, 15, 66, 26 });
             const Vec3 to = a + Vec3(x < 2318 ? (x < 2200 ? 44.0f : x < 2230 ? 46.0f : 44.0f) : 0.0f, 0, x < 2318 ? 0 : (z < -700 ? 35.0f : 0));
@@ -300,7 +300,7 @@ void midway(const NewYork& city, NyDetail& out) {
             for (int i = 1; i <= k; ++i) {                             // sagging
                 const float t = (float)i / (float)k;
                 const Vec3 g = lerp(a, to, t) + kUp * (6.1f - 1.1f * 4 * t * (1 - t));
-                beam(q.of(NySkin::Metal), last, g, .012f, kIron);
+                beam(q.of(NySkin::Ironwork), last, g, .012f, kIron);
                 if (i < k) ball(q.glow, g - kUp * .10f, Vec3(.07f, .09f, .07f), kPaint[i % 8] * 1.15f + Vec3(.05f, .05f, .05f), 3, 5);
                 last = g;
             }
@@ -309,7 +309,7 @@ void midway(const NewYork& city, NyDetail& out) {
         const Vec3 at(x, 0, z);
         if (std::fabs(x - kHorseX) < 15 && z < -700) continue;
         bench(out, p.at(at), at, z < -700 ? 0.0f : PI, kPlank, kIron);
-        lathe(p.at(at).of(NySkin::Metal), at + Vec3(1.8f, 0, 0), { { .26f, 0 }, { .30f, .85f }, { .22f, .95f }, { 0, .96f } }, kPaint[3] * .7f, 9);
+        lathe(p.at(at).of(NySkin::Enamel), at + Vec3(1.8f, 0, 0), { { .26f, 0 }, { .30f, .85f }, { .22f, .95f }, { 0, .96f } }, kPaint[3] * .7f, 9);
         out.solid(at + Vec3(1.8f, .48f, 0), Vec3(.26f, .48f, .26f), Surface::Metal);
     }
     (void)city;
@@ -329,7 +329,7 @@ void baths(NyDetail& out) {
         const Vec3 o = c + Vec3(w.x, 0, w.z);
         box(b, o + kUp * (.5f * w.h), Vec3(w.hx, .5f * w.h, w.hz), tint);
         box(s, o + kUp * (w.h + .15f), Vec3(w.hx + .35f, .22f, w.hz + .35f), kLime);
-        hip(p.of(NySkin::Metal), o + kUp * (w.h + .35f), w.hx, w.hz, .42f * std::min(w.hx, w.hz), .5f, roof);
+        hip(p.of(NySkin::RoofShingle), o + kUp * (w.h + .35f), w.hx, w.hz, .42f * std::min(w.hx, w.hz), .5f, roof);
         out.solid(o + kUp * (.5f * w.h), Vec3(w.hx, .5f * w.h, w.hz));
         const bool longX = w.hx > w.hz;
         for (float k : { -1.0f, 1.0f }) {
@@ -341,7 +341,7 @@ void baths(NyDetail& out) {
                 for (int q = 0; q < 6; ++q) tri(fine.of(NySkin::Metal), f.out, f.p(r, 3.6f, d + .04f), f.p(r - .7f * std::cos(PI * (float)q / 6), 3.6f + .7f * std::sin(PI * (float)q / 6), d + .04f), f.p(r - .7f * std::cos(PI * (float)(q + 1) / 6), 3.6f + .7f * std::sin(PI * (float)(q + 1) / 6), d + .04f), kPane * 1.6f);
                 f.box(fine.of(NySkin::Stone), r, 1.02f, d + .06f, .9f, .08f, .12f, kLime);
                 f.box(fine.of(NySkin::Stone), r, 4.4f, d + .03f, .14f, .2f, .07f, kLime);
-                f.sheet(fine.of(NySkin::Metal), r - .03f, r + .03f, 1.1f, 4.2f, d + .06f, kWhite);
+                f.sheet(fine.of(NySkin::Enamel), r - .03f, r + .03f, 1.1f, 4.2f, d + .06f, kWhite);
             }
         }
     }
@@ -408,7 +408,7 @@ void golf(NyDetail& out) {
         else if (i % 4 == 2) { lathe(t, q, { { .8f, 0 }, { .5f, 3.0f }, { .7f, 3.1f }, { .7f, 3.3f }, { .4f, 3.4f }, { .4f, 4.0f }, { 0, 4.5f } }, kWhite, 10); lathe(t, q, { { .72f, 1.0f }, { .62f, 1.8f } }, kPaint[0], 10); }   // a lighthouse
         else { ball(t, q + kUp * .9f, Vec3(1.0f, .9f, 1.9f), kPaint[1], 7, 10); tri(t, Vec3(1, 0, 0), q + Vec3(.05f, 1.0f, 1.6f), q + Vec3(.05f, 2.1f, 2.7f), q + Vec3(.05f, 1.0f, 2.3f), kPaint[1]); tri(t, Vec3(-1, 0, 0), q + Vec3(-.05f, 1.0f, 1.6f), q + Vec3(-.05f, 2.1f, 2.7f), q + Vec3(-.05f, 1.0f, 2.3f), kPaint[1]); }   // a whale
         out.solid(q + kUp * 1.0f, Vec3(.8f, 1.0f, .8f), Surface::Stone);
-        rod(fine.of(NySkin::Metal), g + Vec3(bent ? 4.0f : 0, 0, bent ? 3.5f : 3.8f), g + Vec3(bent ? 4.0f : 0, 1.6f, bent ? 3.5f : 3.8f), .02f, .02f, kWhite, 4);
+        rod(fine.of(NySkin::Enamel), g + Vec3(bent ? 4.0f : 0, 0, bent ? 3.5f : 3.8f), g + Vec3(bent ? 4.0f : 0, 1.6f, bent ? 3.5f : 3.8f), .02f, .02f, kWhite, 4);
     }
     out.parts.push_back(std::move(fine));
 }
@@ -437,7 +437,7 @@ struct Turners : Ride {
         NyPart& p = h.part;
         p.range = 130.0f;
         SimpleMeshData& b = p.of(NySkin::Plaster);
-        rod(p.of(NySkin::Metal), Vec3(0, -1.0f, 0), Vec3(0, 2.6f, 0), .028f, .028f, kPaint[2] * 1.1f, 8);
+        rod(p.of(NySkin::Enamel), Vec3(0, -1.0f, 0), Vec3(0, 2.6f, 0), .028f, .028f, kPaint[2] * 1.1f, 8);
         ball(b, Vec3(0, .85f, 0), Vec3(.24f, .29f, .55f), coat, 7, 10);
         rod(b, Vec3(0, .95f, .38f), Vec3(0, 1.45f, .68f), .19f, .12f, coat, 8);
         ball(b, Vec3(0, 1.50f, .82f), Vec3(.10f, .13f, .24f), coat, 6, 8);
@@ -460,19 +460,19 @@ struct Turners : Ride {
             NyModel f;
             NyPart& p = f.part;
             p.range = 260.0f;
-            lathe(p.of(NySkin::Wood), Vec3(), { { kHorseR, .12f }, { kHorseR, .40f }, { 0, .401f } }, kPlank * 1.2f, 32);
+            lathe(p.of(NySkin::Planks), Vec3(), { { kHorseR, .12f }, { kHorseR, .40f }, { 0, .401f } }, kPlank * 1.2f, 32);
             const int n = 12;
             for (int i = 0; i < n; ++i) {
                 const Side s(Vec3(), heading(TWO_PI * (float)i / n));
                 const float r = 2.6f, half = r * std::tan(PI / n);
-                s.box(p.of(NySkin::Wood), 0, 2.5f, r - .06f, half, 2.1f, .05f, i & 1 ? kPaint[0] : kPaint[1]);
+                s.box(p.of(NySkin::SignBoard), 0, 2.5f, r - .06f, half, 2.1f, .05f, i & 1 ? kPaint[0] : kPaint[1]);
                 s.sheet(p.of(NySkin::Metal), -half * .7f, half * .7f, 1.1f, 3.4f, r + .01f, Vec3(.42f, .46f, .48f));
-                ball(p.of(NySkin::Metal), s.p(0, 3.9f, r), Vec3(.16f, .16f, .1f), kPaint[2], 5, 8);
+                ball(p.of(NySkin::Enamel), s.p(0, 3.9f, r), Vec3(.16f, .16f, .1f), kPaint[2], 5, 8);
                 const Side e(Vec3(), heading(TWO_PI * ((float)i + .5f) / n));
-                beam(p.of(NySkin::Wood), e.p(0, 4.5f, 2.3f), e.p(0, 4.5f, kHorseR), .06f, kWhite);
+                beam(p.of(NySkin::SignBoard), e.p(0, 4.5f, 2.3f), e.p(0, 4.5f, kHorseR), .06f, kWhite);
                 const Side q(Vec3(), heading(TWO_PI * (float)i / n));
                 const float R = kHorseR * std::cos(PI / n), w = kHorseR * std::sin(PI / n);
-                q.box(p.of(NySkin::Wood), 0, 4.45f, R, w, .32f, .05f, i & 1 ? kPaint[5] : kPaint[0]);
+                q.box(p.of(NySkin::SignBoard), 0, 4.45f, R, w, .32f, .05f, i & 1 ? kPaint[5] : kPaint[0]);
                 for (int k = 0; k < 5; ++k) ball(p.glow, q.p(-w + 2 * w * ((float)k + .5f) / 5, 4.1f, R), Vec3(.06f, .06f, .06f), k & 1 ? Vec3(.85f, .6f, .28f) : Vec3(.75f, .72f, .6f), 3, 5);
             }
             f.at.resize(1);
@@ -491,14 +491,14 @@ struct Turners : Ride {
                 const Vec3 col = i & 1 ? kPaint[5] : kPaint[kind ? 1 : 0];
                 const float r[4] = { 3.1f, 2.7f, 1.6f, .25f }, y[4] = { 5.2f, 6.2f, 7.1f, 7.5f };
                 for (int k = 0; k < 3; ++k) cloth(p.of(NySkin::Plaster), v(i, r[k], y[k]), v(i + 1, r[k], y[k]), v(i + 1, r[k + 1], y[k + 1]), v(i, r[k + 1], y[k + 1]), col);
-                if (i % 2 == 0) beam(p.of(NySkin::Metal), v(i, 3.1f, 5.2f), Vec3(i < n / 2 ? .6f : -.6f, 1.5f, 0), .012f, kWhite);
+                if (i % 2 == 0) beam(p.of(NySkin::Enamel), v(i, 3.1f, 5.2f), Vec3(i < n / 2 ? .6f : -.6f, 1.5f, 0), .012f, kWhite);
             }
             SimpleMeshData& m = p.of(NySkin::Metal);
-            box(p.of(NySkin::Wood), Vec3(0, .55f, 0), Vec3(.75f, .05f, .25f), kPaint[2]);
-            box(p.of(NySkin::Wood), Vec3(0, .9f, -.26f), Vec3(.75f, .3f, .04f), kPaint[2]);
+            box(p.of(NySkin::SignBoard), Vec3(0, .55f, 0), Vec3(.75f, .05f, .25f), kPaint[2]);
+            box(p.of(NySkin::SignBoard), Vec3(0, .9f, -.26f), Vec3(.75f, .3f, .04f), kPaint[2]);
             for (float s : { -.72f, .72f }) beam(m, Vec3(s, .5f, 0), Vec3(s * .8f, 1.55f, 0), .03f, kIron * 2);
             beam(m, Vec3(-.62f, 1.5f, 0), Vec3(.62f, 1.5f, 0), .04f, kIron * 2);
-            ball(p.of(NySkin::Metal), Vec3(0, 7.6f, 0), Vec3(.3f, .2f, .3f), kIron * 2, 4, 8);
+            ball(p.of(NySkin::Ironwork), Vec3(0, 7.6f, 0), Vec3(.3f, .2f, .3f), kIron * 2, 4, 8);
             c.at.resize(kCanopies / 2);
             all.push_back(std::move(c));
         }
@@ -509,7 +509,7 @@ struct Turners : Ride {
             lathe(p.of(NySkin::Plaster), Vec3(0, 9.0f, 0), { { .8f, -2.0f }, { 1.5f, -.6f }, { 5.6f, 0 }, { 5.8f, .9f }, { 3.2f, 1.7f }, { .8f, 3.4f }, { .2f, 3.8f }, { 0, 4.6f } }, kPaint[5], 18);
             for (int i = 0; i < 18; ++i) {
                 const Side s(Vec3(0, 9.0f, 0), heading(TWO_PI * (float)i / 18));
-                s.box(p.of(NySkin::Metal), 0, .45f, 5.72f, .82f, .36f, .05f, kPaint[i % 3 == 0 ? 0 : i % 3 == 1 ? 7 : 2]);
+                s.box(p.of(NySkin::Enamel), 0, .45f, 5.72f, .82f, .36f, .05f, kPaint[i % 3 == 0 ? 0 : i % 3 == 1 ? 7 : 2]);
                 ball(p.glow, s.p(0, .98f, 5.75f), Vec3(.1f, .1f, .1f), i & 1 ? Vec3(.85f, .58f, .25f) : Vec3(.8f, .22f, .14f), 3, 5);
                 ball(p.glow, s.p(0, 1.85f, 3.2f), Vec3(.08f, .08f, .08f), Vec3(.8f, .7f, .5f), 3, 5);
             }

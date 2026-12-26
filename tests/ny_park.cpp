@@ -98,7 +98,7 @@ int main(int argc, char** argv) {
         }
         for (size_t i = 0; i + 2 < m.idx.size(); i += 3) {
             const Vec3 &q = m.verts[m.idx[i]].pos, &r = m.verts[m.idx[i + 1]].pos, &s = m.verts[m.idx[i + 2]].pos;
-            if (std::max(q.y, std::max(r.y, s.y)) > .25f || k != (int)NySkin::Pavement) continue;
+            if (std::max(q.y, std::max(r.y, s.y)) > .25f || nyBase((NySkin)k) != NySkin::Pavement) continue;
             const float x0 = std::min(q.x, std::min(r.x, s.x)), x1 = std::max(q.x, std::max(r.x, s.x)), z0 = std::min(q.z, std::min(r.z, s.z)), z1 = std::max(q.z, std::max(r.z, s.z));
             for (const NyTree& t : b->trees) {
                 if (t.pos.x < x0 || t.pos.x > x1 || t.pos.z < z0 || t.pos.z > z1) continue;

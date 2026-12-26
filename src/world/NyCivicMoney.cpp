@@ -82,7 +82,7 @@ void bank(const Plan& plan, NyDetail& out) {
     const float W = plan.w, C = .5f * W;
     const int front = w.volume({ 0, W, 0, 11.6f, .9f, 23.2f }, K::Stone, kLime, 1.2f),
               rear = w.volume({ 0, W, 0, 5.4f, 23.2f, 38.2f }, K::Brick, kBrickBuff, .7f);
-    w.base(front, K::Stone, kGranite, 1.1f);
+    w.base(front, K::Granite, kGranite, 1.1f);
     (void)rear;
     Finish marble = finish(kCream, 1.5f, kMarble * .75f, Ground::Checks, kMarble * .95f, Vec3(.16f, .22f, .18f));
     marble.dress.dadoSkin = K::Stone;
@@ -114,7 +114,7 @@ void bank(const Plan& plan, NyDetail& out) {
     for (float u : { .55f, 3.35f, W - 3.35f, W - .55f }) pilasterOn(w, f, u, .42f, 1.1f, 7.7f, .22f, kLime * 1.05f);
     Mesh& st = w.s.fine.at(f.at(C, 0, 0)).of(K::Stone);
     bar(st, f, 0, W, 7.7f, 8.6f, 0, .24f, kLime);
-    named(w.s.fine.at(f.at(C, 0, 0)).of(K::Metal), f, C, 7.92f, .46f, W - 1.6f, "SEAWARD SAVINGS BANK", .26f, kBronze);
+    named(w.s.fine.at(f.at(C, 0, 0)).of(K::Bronze), f, C, 7.92f, .46f, W - 1.6f, "SEAWARD SAVINGS BANK", .26f, kBronze);
     course(w, f, 0, W, 8.6f, .42f, .52f, kLime * 1.05f);
     dentils(st, f, .1f, W - .1f, 8.46f, .13f, .12f, .12f, .24f, .36f, kLime * 1.05f);
     course(w, f, 0, W, 11.2f, .40f, .30f, kLime);
@@ -136,7 +136,7 @@ void bank(const Plan& plan, NyDetail& out) {
         till(q, turnedBack(shifted(tell, x + .55f, -.55f)), 0, 1.10f, -.25f);
         papers(q.of(K::Plaster), tell, x - .35f, 1.10f, -.44f, 3, 40u + (uint32_t)i);
         static const char* const over[5] = { "DEPOSITS", "SAVINGS", "PAYMENTS", "EXCHANGE", "BONDS" };
-        written(q.of(K::Metal), tell, x, 2.13f, .13f, 1.7f, over[i], -.074f, kGold);
+        written(q.of(K::GoldLeaf), tell, x, 2.13f, .13f, 1.7f, over[i], -.074f, kGold);
         chair(q, w.stand(2.3f, kFoot, inPlan(plan, tell.at(x, 0, 0)).z, kToRight), Seat::Stool, kLeather);
     }
     serve(w, tell, -4.06f, .75f, NyUse::Look, 0, "The teller's window");
@@ -194,7 +194,7 @@ void bank(const Plan& plan, NyDetail& out) {
     buffet(w, shifted(vt, 0, .45f), -.85f, .85f, .92f, .9f, K::Metal, kSteel * .7f, kBlack, 2);
     for (int i = 0; i < 9; ++i) {
         const float x = -.6f + .24f * (float)(i % 6), y = .93f + (i > 5 ? .08f : 0), d = .1f - .24f * (float)(i % 2);
-        crate(w.thing(vt).of(K::Metal), vt, x, x + .19f, y, y + .075f, d, d + .11f, kGold * 1.2f, 0);
+        crate(w.thing(vt).of(K::GoldLeaf), vt, x, x + .19f, y, y + .075f, d, d + .11f, kGold * 1.2f, 0);
     }
     for (int i = 0; i < 10; ++i)
         crate(w.thing(vt).of(K::Plaster), vt, .25f + .11f * (float)(i % 5), .34f + .11f * (float)(i % 5), .93f + .05f * (float)(i / 5),
@@ -226,7 +226,7 @@ void postOffice(const Plan& plan, NyDetail& out) {
     const float W = plan.w, C = .5f * W;
     const int front = w.volume({ 0, W, 0, 9.4f, .9f, 14.2f }, K::Brick, kBrickBuff, 1.0f),
               rear = w.volume({ 0, W, 0, 6.2f, 14.2f, 41.2f }, K::Brick, kBrickDark, .7f);
-    w.base(front, K::Stone, kGranite, 1.2f);
+    w.base(front, K::Granite, kGranite, 1.2f);
     Finish pub = finish(kCream, 1.45f, Vec3(.17f, .24f, .19f), Ground::Tiles, Vec3(.46f, .36f, .28f), Vec3());
     pub.dress.dadoSkin = K::Stone;
     pub.dress.crown = .4f;
@@ -254,7 +254,7 @@ void postOffice(const Plan& plan, NyDetail& out) {
     quoins(w, f, 0, 1.2f, 9.0f, .75f, kLime, false);
     quoins(w, f, W, 1.2f, 9.0f, .75f, kLime, true);
     bar(st, f, 0, W, 5.65f, 6.55f, 0, .10f, kLime);
-    named(w.s.fine.at(f.at(C, 0, 0)).of(K::Metal), f, C, 5.84f, .52f, W - 2.0f, "CITY POST OFFICE", .12f, kBronze);
+    named(w.s.fine.at(f.at(C, 0, 0)).of(K::Bronze), f, C, 5.84f, .52f, W - 2.0f, "CITY POST OFFICE", .12f, kBronze);
     course(w, f, 0, W, 6.55f, .24f, .24f, kLime);
     course(w, f, 0, W, 9.0f, .40f, .45f, kLime);
     dentils(st, f, .1f, W - .1f, 8.88f, .12f, .12f, .12f, 0, .14f, kLime);
@@ -267,8 +267,8 @@ void postOffice(const Plan& plan, NyDetail& out) {
     {
         const Vec3 a = f.at(C, 6.6f, .12f), b = f.at(C, 8.3f, 1.7f);
         NyPart& q = w.s.fine.at(a);
-        rod(q.of(K::Metal), a, b, .035f, .025f, kBrass, 7);
-        ball(q.of(K::Metal), b, Vec3(.07f, .07f, .07f), kGold, 5, 8);
+        rod(q.of(K::Bronze), a, b, .035f, .025f, kBrass, 7);
+        ball(q.of(K::GoldLeaf), b, Vec3(.07f, .07f, .07f), kGold, 5, 8);
         const Vec3 dn = normalize(Vec3(0, -1, 0));
         for (int i = 0; i < 6; ++i) {
             const float t0 = .30f + .11f * (float)i, t1 = t0 + .11f;
@@ -295,8 +295,8 @@ void postOffice(const Plan& plan, NyDetail& out) {
         smooth(m, from, .8f);
         bar(m, b, -.2f, .2f, 1.0f, 1.04f, .5f, .53f, kChrome, 0);
         for (float x : { -.22f, .22f }) crate(m, b, x - .03f, x + .03f, 0, .18f, .08f, .44f, kSlate);
-        written(q.of(K::Plaster), b, 0, .72f, .13f, .42f, "LETTERS", .505f, kPaper);
-        panel(q.of(K::Plaster), b, -.14f, .14f, .38f, .62f, .505f, kPaper);
+        written(q.of(K::Paper), b, 0, .72f, .13f, .42f, "LETTERS", .505f, kPaper);
+        panel(q.of(K::Paper), b, -.14f, .14f, .38f, .62f, .505f, kPaper);
         solidOn(w.s, b, -.27f, .27f, 0, 1.35f, 0, .5f, Surface::Metal);
     }
 
@@ -306,7 +306,7 @@ void postOffice(const Plan& plan, NyDetail& out) {
     static const char* const over[5] = { "STAMPS", "PARCELS", "SAVINGS", "ABROAD", "ENQUIRE" };
     for (int i = 0; i < 5; ++i) {
         const float x = -4.5f + 9.05f * ((float)i + .5f) / 5.0f;
-        written(w.h.things.at(g.at(x, 0, 0)).of(K::Metal), g, x, 2.18f, .13f, 1.4f, over[i], -.074f, kGold);
+        written(w.h.things.at(g.at(x, 0, 0)).of(K::GoldLeaf), g, x, 2.18f, .13f, 1.4f, over[i], -.074f, kGold);
         NyPart& q = w.h.things.at(g.at(x, 0, -.4f));
         papers(q.of(K::Plaster), g, x + .3f, 1.10f, -.44f, 3, 90u + (uint32_t)i);
         lathe(q.of(K::Metal), g.at(x - .4f, 1.09f, -.45f),
@@ -331,7 +331,7 @@ void postOffice(const Plan& plan, NyDetail& out) {
     }
     look(w, w.wallOf(hall, 3), w.x(hall, 3, 4.3f), .8f, "Four hundred letter boxes");
     const Face t = w.stand(C, kFoot, 4.9f, kToFront);
-    buffet(w, shifted(t, 0, .32f), -.95f, .95f, 1.0f, .64f, K::Wood, kOak * 1.2f, kWalnut * 1.8f, 2);
+    buffet(w, shifted(t, 0, .32f), -.95f, .95f, 1.0f, .64f, K::Varnished, kOak * 1.2f, kWalnut * 1.8f, 2);
     papers(w.thing(t).of(K::Plaster), t, -.4f, 1.01f, 0, 4, 5);
     papers(w.thing(t).of(K::Plaster), t, .45f, 1.01f, .02f, 3, 6);
     board(w, w.wallOf(hall, 1), w.x(hall, 1, 8.1f), 1.0f, 1.1f, 1.2f, false);
@@ -378,7 +378,7 @@ void postOffice(const Plan& plan, NyDetail& out) {
         NyPart& q = w.h.things.at(b.o);
         Mesh& m = q.of(K::Metal);
         crate(m, b, -5.0f, 5.0f, .62f, .78f, -.42f, .42f, kSage * .8f, 0);
-        crate(q.of(K::Plaster), b, -4.98f, 4.98f, .78f, .80f, -.36f, .36f, kRubber * 1.6f, 0);
+        crate(q.of(K::Moulded), b, -4.98f, 4.98f, .78f, .80f, -.36f, .36f, kRubber * 1.6f, 0);
         for (int i = 0; i <= 5; ++i)
             for (float d : { -.36f, .36f })
                 crate(m, b, -4.9f + 1.96f * (float)i - .03f, -4.9f + 1.96f * (float)i + .03f, 0, .62f, d - .03f, d + .03f, kSlate);
@@ -386,7 +386,7 @@ void postOffice(const Plan& plan, NyDetail& out) {
             const float x = -4.5f + 1.05f * (float)i, s = .14f + .05f * (float)((i * 5) % 4);
             crate(q.of(K::Wood), b, x - s, x + s, .80f, .80f + 1.3f * s, -.8f * s, .9f * s, Vec3(.44f, .31f, .18f) * (.8f + .08f * (float)(i % 5)),
                     0);
-            panel(q.of(K::Plaster), b, x - .5f * s, x + .4f * s, .80f + .5f * s, .80f + .9f * s, .9f * s + .004f, kPaper);
+            panel(q.of(K::Paper), b, x - .5f * s, x + .4f * s, .80f + .5f * s, .80f + .9f * s, .9f * s + .004f, kPaper);
         }
         solidOn(w.s, b, -5.0f, 5.0f, 0, 1.0f, -.42f, .42f, Surface::Metal);
     }

@@ -1,7 +1,8 @@
 // ui_look.cpp - pictures of the game's screens without the game. See ui_picture.h and docs/ui.md.
 //   build_test/ui_look/ui_look.exe [what] [street.png] [w] [h] [out folder] [en|ru]
 // what: parts, foot, armed, drive, down, or a page of the menu: root, display, game, hud, sound,
-// controls, comfort, journal0..3, save, load, quit, key.
+// controls, comfort, journal0..3, save, load, quit, key; or before the game: start, first (no saves),
+// new, host, visit, startload, startset, loading.
 #include "ui_picture.h"
 #include <cstdio>
 #include <cstring>
@@ -12,6 +13,7 @@
 #include "../src/game/Look.h"
 #include "../src/game/Minimap.h"
 #include "../src/game/PauseMenu.h"
+#include "../src/game/StartMenu.h"
 #include "../src/world/NewYork.h"
 #include "../src/world/Roads.h"
 using namespace pm;
@@ -84,6 +86,36 @@ void menuPage(DevUI& ui, int w, int h, const std::string& what) {
     menu.draw(ui, (float)w, (float)h);
 }
 
+// Before there is a city.
+bool startPage(DevUI& ui, int w, int h, const std::string& what) {
+    const std::string dir = "build_test/ui_look/start";
+    std::filesystem::create_directories(dir);
+    Settings set; SaveSlots slots;
+    if (what == "loading") { drawLoading(ui, (float)w, (float)h, set, 0, L"Raising the blocks", 0.52f, 2); return true; }
+    const bool first = what == "first";
+    slots.open(dir + (first ? "/none" : "/saves"), dir + "/person.sav");
+    std::string error;
+    WorldSave v; v.newYork = true; v.clockHours = 21.5f;
+    SlotExtra x; x.money = 750; x.played = 98000; x.when = (int64_t)std::time(nullptr) - 20000;
+    x.place = "Hamilton Green"; if (!first) slots.write(1, v, x, error);
+    x.place = "Riverfront Walk"; x.when -= 90000; x.money = 12340; if (!first) slots.write(3, v, x, error);
+    slots.refresh();
+    StartMenu menu;
+    menu.settings = &set; menu.slots = &slots; menu.settingsPath = dir + "/settings.txt";
+    if (what == "host") menu.mode = StartMode::Host;
+    else if (what == "visit") menu.mode = StartMode::Visit;
+    else if (what != "start" && what != "new" && what != "startload" && what != "startset" && !first) return false;
+    menu.open();
+    PauseInput none; none.w = (float)w; none.h = (float)h; none.mouseX = none.mouseY = -1;
+    menu.update(none, ui);
+    if (what == "new") menu.show(StartItem::New);
+    if (what == "startload") menu.show(StartItem::Load);
+    if (what == "startset") menu.show(StartItem::Settings);
+    for (int i = 0; i < 80; ++i) menu.update(none, ui);
+    menu.draw(ui, (float)w, (float)h);
+    return true;
+}
+
 // The screen during play, with the small map over the real streets.
 void play(DevUI& ui, int w, int h, const std::string& what) {
     Hud hud; HudFeed f;
@@ -138,7 +170,7 @@ int main(int n, char** a) {
     ui.begin(w, h, DevUIInput());
     if (what == "parts") parts(ui, w, h);
     else if (what == "foot" || what == "armed" || what == "drive" || what == "down") play(ui, w, h, what);
-    else menuPage(ui, w, h, what);
+    else if (!startPage(ui, w, h, what)) menuPage(ui, w, h, what);
     ui.end();
     const std::string out = to + "/" + what + (n > 6 ? std::string("_") + a[6] : std::string()) + ".png";
     const bool ok = uipic::save(uipic::draw(ui, back), out);

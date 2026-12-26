@@ -306,10 +306,10 @@ void Storey::draw(size_t r) {
             for (const NyRect& e : nyWithout(one, cut)) flat(w.h, q.of(K::Wood), e.x0, e.x1, e.z0, e.z1, b.y0, true, col);
         }
     } else {
-        const bool sheet_ = f.ground == Ground::Plain || f.ground == Ground::Carpet;
+        const bool sheet_ = f.ground == Ground::Plain || carpeted(f.ground);
         // A floor of five hundred square metres is not laid in tiles of a hand's width.
         const float grain = sheet_ ? 8.0f : std::max(f.grain, std::sqrt(du * dv / 900.0f));
-        tiles(w.h, q.of(f.ground == Ground::Plain ? K::Pavement : f.ground == Ground::Carpet ? K::Plaster : K::Stone), b, b.y0, grain, me.holes, [&](int i, int k, int, int) {
+        tiles(w.h, q.of(floorSkin(f)), b, b.y0, grain, me.holes, [&](int i, int k, int, int) {
             return sheet_ ? f.fa * (.97f + .012f * (float)((i * 3 + k * 5) % 5)) : f.ground == Ground::Checks ? ((i + k) & 1 ? f.fb : f.fa) : f.fa * (((i * 7 + k * 5) % 9) * .02f + .92f);
         });
     }
@@ -332,7 +332,7 @@ void Storey::draw(size_t r) {
         for (float u = b.u0 + std::min(1.7f, .5f * du); u < b.u1; u += 3.6f)
             for (float v = b.v0 + std::min(1.9f, .5f * dv); v < b.v1; v += 3.6f) {       // sprinklers
                 const Vec3 p = w.h.at(u, b.y1, v);
-                rod(q.of(K::Metal), p, p - kUp * .05f, .022f, .012f, kBrass, 5);
+                rod(q.of(K::Bronze), p, p - kUp * .05f, .022f, .012f, kBrass, 5);
                 out.sprinklers.push_back(p);
             }
     w.h.room(b, me.look.ambient, me.look.muffle, me.name.substr(0, 31).c_str());

@@ -218,7 +218,7 @@ void snowman(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         k.ball(m, c[2].x, top + .17f * s, 0, .05f * s, .05f * s, .05f * s, kWhite, 3, 6);
         break;
     case 2:
-        k.lathe(k[S::Metal], c[2].x, top - .02f * s, 0, { { .19f * s, 0 }, { .14f * s, .22f * s }, { 0, .22f * s } }, kSteel, 10);
+        k.lathe(k[S::Brushed], c[2].x, top - .02f * s, 0, { { .19f * s, 0 }, { .14f * s, .22f * s }, { 0, .22f * s } }, kSteel, 10);
         break; // a bucket
     default:
         k.box(m, c[2].x, top + .04f * s, 0, .16f * s, .055f * s, .16f * s, Vec3(.10f, .13f, .22f), nystreet::Whole);
@@ -240,8 +240,8 @@ void sledTrack(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         }
     Kit q = k.in(.2f, .05f, z - .7f, pick(rng, -.5f, .5f)); const Vec3 c = kSix[p.seed % 6u];
     for (float e : { -.17f, .17f }) {
-        q.box(q[S::Metal], e, .012f, 0, .012f, .012f, .52f, kSteel, nystreet::Whole);
-        q.pipe(q[S::Metal], Vec3(e, .015f, .52f), Vec3(e, .20f, .66f), .013f, kSteel, 4);
+        q.box(q[S::Brushed], e, .012f, 0, .012f, .012f, .52f, kSteel, nystreet::Whole);
+        q.pipe(q[S::Brushed], Vec3(e, .015f, .52f), Vec3(e, .20f, .66f), .013f, kSteel, 4);
         for (float zz : { -.35f, 0.0f, .35f }) q.box(q[S::Wood], e, .085f, zz, .015f, .07f, .025f, kWood);
     }
     for (int i = -2; i <= 2; ++i) q.box(q[S::Wood], .085f * (float)i, .165f, 0, .037f, .010f, .56f, i == 0 ? c : kWood, nystreet::Whole);

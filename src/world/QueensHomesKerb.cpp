@@ -16,7 +16,7 @@ bool taken(const NyBlock& b, const Vec3& c, float r) {
 }
 void bag(Kit& k, float x, float z, float r, uint32_t& g) {
     const Vec3 col = rnd(g) < .8f ? ink::black * 1.3f : Vec3(.52f, .52f, .54f);
-    k.lathe(k[S::Plaster], x, 0, z, { { .85f * r, 0 }, { r, .55f * r }, { .55f * r, 1.2f * r }, { .04f, 1.42f * r }, { .10f, 1.42f * r + .12f } },
+    k.lathe(k[S::BlackBag], x, 0, z, { { .85f * r, 0 }, { r, .55f * r }, { .55f * r, 1.2f * r }, { .04f, 1.42f * r }, { .10f, 1.42f * r + .12f } },
         col, 5);
 }
 void rubbish(Kit& k, uint32_t& g) {
@@ -102,7 +102,7 @@ void party(Kit& k, uint32_t& g, int nth) {
     const Vec3 paper = nth % 3 == 0 ? kVinyl : nth % 3 == 1 ? kBloom[0] * .9f : kPoolBlue;
     k.box(k[S::Plaster], 0, .74f, 0, 1.5f, .02f, .38f, paper, Whole);
     for (float s : { -1.0f, 1.0f }) face(k, k[S::Plaster], -1.5f, 1.5f, .50f, .74f, s * .385f, paper * .9f, s < 0);
-    for (float s : { -1.2f, 1.2f }) for (float q : { -.3f, .3f }) k.pipe(k[S::Metal], Vec3(s, 0, q), Vec3(s, .74f, q), .018f, kZinc, 3);
+    for (float s : { -1.2f, 1.2f }) for (float q : { -.3f, .3f }) k.pipe(k[S::ZincSheet], Vec3(s, 0, q), Vec3(s, .74f, q), .018f, kZinc, 3);
     k.solid(0, .38f, 0, 1.5f, .38f, .38f, Surface::Wood);
     for (int i = 0; i < 6; ++i) {
         const float x = -1.25f + .5f * (float)i, z = pick(g, -.18f, .18f);
@@ -128,7 +128,7 @@ void bunting(NyDetail& out, Layers& L, uint32_t& g) {
         const float half = 5.2f;                                         // from pole to pole across the street, high enough for a fire engine
         const Vec3 a(x, 6.9f, kPartyZ - half), b(x + 1.5f, 6.9f, kPartyZ + half);
         Kit k(L.cars.at(Vec3(x, 0, kPartyZ)), out, Frame{ Vec3(), Vec3(1, 0, 0), Vec3(0, 0, 1) });
-        for (const Vec3& e : { a, b }) { k.pipe(k[S::Wood], Vec3(e.x, 0, e.z), e, .035f, kPine, 4);
+        for (const Vec3& e : { a, b }) { k.pipe(k[S::Softwood], Vec3(e.x, 0, e.z), e, .035f, kPine, 4);
             out.solid(Vec3(e.x, 3.4f, e.z), Vec3(.05f, 3.4f, .05f), Surface::Wood); }
         const int n = 12;
         Vec3 last = a;

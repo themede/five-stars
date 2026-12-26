@@ -15,6 +15,8 @@
 // =============================================================================
 #pragma once
 #include <cmath>
+#include <functional>
+#include <memory>
 #include <vector>
 #include "NyDetail.h"
 
@@ -91,8 +93,23 @@ enum class WagonMove : int {
 };
 struct WagonMount { Vec3 pos; bool flip = false; float phase = 0.0f; };      // flip: turned round, for the left side
 
+// Somebody on it. The model has a figure of sticks and balls for far off; near by the game
+// puts a real person in the same place (src/game/WagonRiders.h), who needs to know where.
+struct WagonSitter {
+    Vec3 hip, chest, head;               // the middle of the hip joints, between the shoulders, of the skull
+    Vec3 hand[2], foot[2];               // left, right: the grip, the ankle
+    int  hat = 0;                        // 0 hair, 1 crash helmet, 2 cycling helmet, 3 top hat, 4 hard hat
+    int  part = 0;                       // 0 whoever drives; 1.. those who are driven, or the crew
+    bool pedals = false, stands = false, steers = false;    // steers: the hands go round with the fork, whose axis is at `forkZ`
+    float forkZ = 0.0f;
+    Vec3 crank; float rise = 0.0f, reach = 0.0f, apart = 0.0f;       // as a leg's piece has them
+};
+enum class WagonStick : uint8_t { No = 0, Body, Hat, Legs };          // of that figure: what a real person takes the place of
+
 struct WagonPiece {
     NyPart part;
+    std::shared_ptr<const WagonSitter> who;                          // of a figure's body
+    WagonStick stick = WagonStick::No;
     WagonMove move = WagonMove::Fixed;
     std::vector<WagonMount> at{ WagonMount() };
     Vec3  axis = Vec3(1, 0, 0);
@@ -134,6 +151,13 @@ NyPart makeBagPile(int which);
 void poseWagon(const WagonPiece& piece, const WagonState& s, std::vector<Mat4>& out);
 Mat4 wagonAt(const WagonState& s);
 Mat4 wagonTrailerAt(const WagonState& s);
+// Asked for every figure near by. True: somebody real is there now, and the sticks stay out of
+// the picture. `hat` comes back as the place for what is on the head, or with `bare` for nothing.
+struct WagonSeat { const WagonSitter& who; const WagonState& state; WagonKind kind; int look; uint32_t seed; float away; };
+using WagonSomeone = std::function<bool(const WagonSeat& seat, Mat4& hat, bool& bare)>;
+// The pieces of one wagon as poseWagon() has them, with people where there are any. add(i, transforms) once for each.
+void poseWagonWith(const std::vector<const WagonPiece*>& pieces, const WagonState& s, WagonKind kind, int look, uint32_t seed, float away, const WagonSomeone& someone,
+                   const std::function<void(size_t, const std::vector<Mat4>&)>& add);
 // Is the first or the second of a pair of flashing lamps on? 0 neither.
 inline int wagonFlash(float clock) {
     // Three quick ones on one side, three on the other.

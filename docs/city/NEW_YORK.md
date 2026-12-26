@@ -311,6 +311,9 @@ Not done: speech has no sound, people who flee stop at the kerb, and nobody can 
 
 ## What people look like (2026-12-25)
 
+Since 2026-12-26 the same cast stands on the anatomical bodies, with skin, faces, hair and clothes of the wardrobe:
+`docs/forge/STREET_PEOPLE.md`. What follows is about the figures of `-oldfolk`.
+
 `src/game/Townsfolk*`: 104 invented people cut on the folk's rig, 261 models in up to 16 colours,
 clothes by temperature, rain, hour and quarter; children, the old, trades. The folk, the stand-ins,
 the cast of street events and the older crowd all wear them; `-plainfolk` brings the two old

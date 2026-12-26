@@ -15,7 +15,7 @@ void shareOf(const Fit& f, const Vec3& at, float& tu, float& tv) {
     tu = clampf((p.x - f.b.u0) / (f.b.u1 - f.b.u0), 0.0f, 1.0f); tv = clampf((p.z - f.b.v0) / (f.b.v1 - f.b.v0), 0.0f, 1.0f);
 }
 void shadeOf(NyPart& q, const Vec3& foot, float high, float r, const Vec3& shade) {
-    lathe(q.of(K::Metal), foot, { { .42f * r, 0 }, { .40f * r, .02f }, { .012f, .035f }, { .012f, .62f * high } }, kBrass, 7);
+    lathe(q.of(K::Bronze), foot, { { .42f * r, 0 }, { .40f * r, .02f }, { .012f, .035f }, { .012f, .62f * high } }, kBrass, 7);
     lathe(q.of(K::Plaster), foot, { { r, .62f * high }, { .62f * r, high } }, shade, 10);
     lathe(q.glow, foot, { { 0, .63f * high }, { .92f * r, .63f * high } }, kWarm * .8f, 10);
     lathe(q.glow, foot, { { .55f * r, .985f * high }, { 0, .985f * high } }, kWarm * .5f, 10);
@@ -124,7 +124,7 @@ void nightTable(Storey& k, const Face& f, float x, const Vec3& wood, bool lamp) 
     bar(w, f, x - .22f, x + .22f, .54f, .57f, .02f, .40f, wood * 1.2f, 0);
     for (float e : { -.17f, .17f }) for (float d : { .06f, .35f }) beam(w, f.at(x + e, 0, d), f.at(x + e, .30f, d), .018f, wood * .8f);
     if (lamp) shadeOf(q, f.at(x, .57f, .17f), .40f, .13f, kLinen);
-    else lathe(q.of(K::Metal), f.at(x, .57f, .18f), { { .05f, 0 }, { .055f, .09f }, { 0, .10f } }, kRed * .7f, 9);      // an alarm clock
+    else lathe(q.of(K::Enamel), f.at(x, .57f, .18f), { { .05f, 0 }, { .055f, .09f }, { 0, .10f } }, kRed * .7f, 9);      // an alarm clock
 }
 void television(Storey& k, const Face& f, const Vec3& wood) {
     NyPart& q = k.part(f);
@@ -155,7 +155,7 @@ void gramophone(Storey& k, const Face& f, const Vec3& wood) {
 }
 void floorLamp(Storey& k, const Vec3& foot, const Vec3& shade, float power) {
     NyPart& q = k.w.h.thing(foot);
-    lathe(q.of(K::Metal), foot, { { .15f, 0 }, { .14f, .025f }, { .014f, .05f }, { .014f, 1.30f } }, kBrass, 8);
+    lathe(q.of(K::Bronze), foot, { { .15f, 0 }, { .14f, .025f }, { .014f, .05f }, { .014f, 1.30f } }, kBrass, 8);
     lathe(q.of(K::Plaster), foot, { { .23f, 1.28f }, { .13f, 1.58f } }, shade, 12);
     lathe(q.glow, foot, { { 0, 1.30f }, { .21f, 1.30f } }, kWarm * .8f, 12);
     lathe(q.glow, foot, { { .12f, 1.565f }, { 0, 1.565f } }, kWarm * .6f, 12);
@@ -187,7 +187,7 @@ void fireplace(Storey& k, const Face& f, const Vec3& stone) {
     bar(s, f, -.88f, .88f, 1.08f, 1.16f, 0, .36f, stone * 1.05f, 0);
     bar(s, f, -.85f, .85f, 0, .03f, 0, .62f, kBlack * 1.8f, kNoFoot);
     panel(m, f, -.50f, .50f, .03f, .82f, .012f, kBlack * .7f);
-    for (int i = 0; i < 3; ++i) rod(q.of(K::Wood), f.at(-.26f + .02f * (float)i, .13f + .08f * (float)(i == 2), .10f + .08f * (float)(i & 1)), f.at(.26f, .13f + .08f * (float)(i == 2), .15f), .045f, .04f, kWalnut * .5f, 7);
+    for (int i = 0; i < 3; ++i) rod(q.of(K::Varnished), f.at(-.26f + .02f * (float)i, .13f + .08f * (float)(i == 2), .10f + .08f * (float)(i & 1)), f.at(.26f, .13f + .08f * (float)(i == 2), .15f), .045f, .04f, kWalnut * .5f, 7);
     for (int i = 0; i < 6; ++i) {                                // it is lit
         const float x = -.20f + .08f * (float)i, h = .14f + .07f * (float)((i * 5) % 3);
         facing(q.glow, f.n, f.at(x - .035f, .20f, .19f), f.at(x + .035f, .20f, .19f), f.at(x + .01f, .20f + h, .17f), f.at(x - .01f, .20f + h, .17f), Vec3(1.0f, .42f, .10f));
@@ -238,7 +238,7 @@ void bicycle(Storey& k, const Face& f, const Vec3& col) {
         rod(m, s.first, s.second, .015f, .015f, col, 6);
     rod(m, head, head + kUp * .12f, .012f, .012f, kChrome, 6);
     rod(m, head + kUp * .12f - f.n * .24f, head + kUp * .12f + f.n * .24f, .012f, .012f, kChrome, 6);
-    ball(q.of(K::Plaster), seat + kUp * .06f, Vec3(.12f, .035f, .09f), kLeather, 5, 9);
+    ball(q.of(K::Hide), seat + kUp * .06f, Vec3(.12f, .035f, .09f), kLeather, 5, 9);
     rod(m, crank - f.n * .06f, crank + f.n * .06f, .09f, .09f, kSteel, 10);
     k.solid(f, -.84f, .84f, 0, .95f, .0f, .42f, Surface::Metal);
 }
@@ -284,7 +284,7 @@ void sewingTable(Storey& k, const Face& f, const Vec3& cloth) {
     rod(q.of(K::Plaster), f.at(.02f, 1.05f, .28f), f.at(.02f, 1.13f, .28f), .022f, .018f, cloth * 1.4f, 7);
     const size_t from = q.of(K::Plaster).verts.size();                              // what is under the needle, falling off the edge
     crate(q.of(K::Plaster), f, -.46f, -.06f, .755f, .775f, .10f, .56f, cloth, 0);
-    curtain(q.of(K::Plaster), f, -.46f, -.10f, .36f, .77f, .57f, .025f, .11f, cloth, true);
+    curtain(q.of(K::Velvet), f, -.46f, -.10f, .36f, .77f, .57f, .025f, .11f, cloth, true);
     smooth(q.of(K::Plaster), from, .3f);
     k.solid(f, -.52f, .52f, 0, .78f, 0, .55f);
 }
@@ -416,7 +416,7 @@ void hallOf(Fit& f, const Taste& t) {
             smooth(m, from, .1f);
             lathe(m, p.f.at(x, 1.89f, .13f), { { .14f, 0 }, { .145f, .012f }, { .08f, .025f }, { .07f, .10f }, { 0, .10f } }, c[k.g.n(5)] * .8f, 9);
         }
-        for (int i = 0; i < 3; ++i) crate(q.of(K::Plaster), p.f, -.36f + .28f * (float)i, -.27f + .28f * (float)i, .0f, .10f, .05f, .28f, kLeather * (1.0f + .5f * (float)i), kNoFoot);
+        for (int i = 0; i < 3; ++i) crate(q.of(K::Hide), p.f, -.36f + .28f * (float)i, -.27f + .28f * (float)i, .0f, .10f, .05f, .28f, kLeather * (1.0f + .5f * (float)i), kNoFoot);
     }
     if (f.area() > 4.5f)
         if (const Fit::Put p = f.any(f.door() + 3, .80f, .34f, .60f, .5f, 1.6f)) {
@@ -424,8 +424,8 @@ void hallOf(Fit& f, const Taste& t) {
             Mesh& w = q.of(K::Wood);
             bar(w, p.f, -.40f, .40f, .72f, .76f, .01f, .32f, t.wood, 0);
             for (float x : { -.36f, .36f }) beam(w, p.f.at(x, 0, .28f), p.f.at(x, .72f, .28f), .018f, t.wood);
-            block(q.of(K::Plaster), p.f.at(-.18f, .80f, .17f), p.f.r * .09f, kUp * .04f, p.f.n * .09f, kBlack);
-            rod(q.of(K::Plaster), p.f.at(-.27f, .87f, .17f), p.f.at(-.09f, .87f, .17f), .018f, .018f, kBlack, 6);
+            block(q.of(K::Moulded), p.f.at(-.18f, .80f, .17f), p.f.r * .09f, kUp * .04f, p.f.n * .09f, kBlack);
+            rod(q.of(K::Moulded), p.f.at(-.27f, .87f, .17f), p.f.at(-.09f, .87f, .17f), .018f, .018f, kBlack, 6);
             papers(q.of(K::Plaster), p.f, .15f, .76f, .17f, 3, (uint32_t)(k.n * 17 + f.room));
             mirrorOn(k.w, p.f, -.30f, .30f, 1.05f, 1.85f, t.wood);
             k.solid(p.f, -.40f, .40f, 0, .76f, 0, .33f);
@@ -521,12 +521,12 @@ void kitchenOf(Fit& f, const Taste& t, const People& p, bool eats) {
             crate(w.of(K::Wood), o, -.95f, .95f, .84f, .92f, -.42f, .42f, kOak * 1.4f, 0);
             crate(w.of(K::Wood), o, -.88f, .88f, .12f, .84f, -.35f, .35f, t.doors, kNoFoot);
             for (int i = 0; i < 3; ++i) lathe(w.of(K::Metal), o.at(-.5f + .5f * (float)i, 1.86f - .03f * (float)i, 0), { { .10f, 0 }, { .13f + .02f * (float)i, .11f }, { .11f, .10f }, { 0, .02f } }, kCopper, 12);
-            rod(w.of(K::Metal), o.at(-.75f, 2.15f, 0), o.at(.75f, 2.15f, 0), .012f, .012f, kSteel, 6);
-            for (float x : { -.7f, .7f }) beam(w.of(K::Metal), o.at(x, 2.15f, 0), o.at(x, f.b.y1 - k.y, 0), .008f, kSteel);
-            for (int i = 0; i < 3; ++i) beam(w.of(K::Metal), o.at(-.5f + .5f * (float)i, 1.95f, 0), o.at(-.5f + .5f * (float)i, 2.15f, 0), .006f, kSteel);
+            rod(w.of(K::Brushed), o.at(-.75f, 2.15f, 0), o.at(.75f, 2.15f, 0), .012f, .012f, kSteel, 6);
+            for (float x : { -.7f, .7f }) beam(w.of(K::Brushed), o.at(x, 2.15f, 0), o.at(x, f.b.y1 - k.y, 0), .008f, kSteel);
+            for (int i = 0; i < 3; ++i) beam(w.of(K::Brushed), o.at(-.5f + .5f * (float)i, 1.95f, 0), o.at(-.5f + .5f * (float)i, 2.15f, 0), .006f, kSteel);
             plateAt(w.of(K::Plaster), o.at(.35f, .925f, .05f), .14f, Vec3(.46f, .28f, .10f));
             crate(w.of(K::Wood), o, -.5f, -.1f, .92f, .94f, -.15f, .12f, kOak, 0);
-            for (int i = 0; i < 4; ++i) ball(w.of(K::Plaster), o.at(-.40f + .08f * (float)i, .97f, .02f * (float)(i & 1)), Vec3(.034f, .032f, .034f), i & 1 ? kRed : kBottle * 2.5f, 5, 7);
+            for (int i = 0; i < 4; ++i) ball(w.of(K::Moulded), o.at(-.40f + .08f * (float)i, .97f, .02f * (float)(i & 1)), Vec3(.034f, .032f, .034f), i & 1 ? kRed : kBottle * 2.5f, 5, 7);
             k.solid(o, -.95f, .95f, 0, .92f, -.42f, .42f);
         }
     }
@@ -600,7 +600,7 @@ void childOf(Fit& f, const Taste& t, int first, int count) {
         for (int i = 0; i < 4; ++i) {                            // a bear, a drum, blocks
             const float x = -.38f + .25f * (float)i;
             const Vec3 c = q.f.at(x, .84f, .18f);
-            if (i == 0) { ball(o.of(K::Plaster), c + kUp * .10f, Vec3(.08f, .10f, .07f), kCard * 1.1f, 5, 9); ball(o.of(K::Plaster), c + kUp * .25f, Vec3(.065f, .06f, .06f), kCard * 1.15f, 5, 9); for (float e : { -.05f, .05f }) ball(o.of(K::Plaster), c + kUp * .31f + q.f.r * e, Vec3(.022f, .022f, .015f), kCard, 3, 6); }
+            if (i == 0) { ball(o.of(K::Paper), c + kUp * .10f, Vec3(.08f, .10f, .07f), kCard * 1.1f, 5, 9); ball(o.of(K::Paper), c + kUp * .25f, Vec3(.065f, .06f, .06f), kCard * 1.15f, 5, 9); for (float e : { -.05f, .05f }) ball(o.of(K::Paper), c + kUp * .31f + q.f.r * e, Vec3(.022f, .022f, .015f), kCard, 3, 6); }
             else if (i == 1) lathe(o.of(K::Plaster), c, { { .09f, 0 }, { .09f, .12f }, { 0, .12f } }, cover[k.n & 3], 12);
             else crate(o.of(K::Wood), shifted(q.f, x, .18f, .84f), -.05f, .05f, 0, .10f, -.05f, .05f, cover[(i + k.n) & 3], 0);
         }
@@ -646,8 +646,8 @@ void bathOf(Fit& f, const Taste& t) {
         NyPart& q = k.part(s.f);
         crate(q.of(K::Stone), s.f, -.43f, .43f, 0, .09f, .01f, .84f, kTileWhite, kNoFoot);
         shower(k.w, s.f, 0);
-        rod(q.of(K::Metal), s.f.at(-.43f, 2.0f, .82f), s.f.at(.43f, 2.0f, .82f), .012f, .012f, kChrome, 6);
-        curtain(q.of(K::Plaster), s.f, -.43f, -.08f, .14f, 1.98f, .82f, .03f, .12f, t.cloth * 1.5f, true);
+        rod(q.of(K::Chrome), s.f.at(-.43f, 2.0f, .82f), s.f.at(.43f, 2.0f, .82f), .012f, .012f, kChrome, 6);
+        curtain(q.of(K::Velvet), s.f, -.43f, -.08f, .14f, 1.98f, .82f, .03f, .12f, t.cloth * 1.5f, true);
         k.act(s.f, 0, 1.24f, TowerAct::Bath, "Take a shower", 1, .6f);
     }
     Fit::Put p = f.any(away, .46f, .66f, .45f, .95f, .8f);
@@ -661,8 +661,8 @@ void bathOf(Fit& f, const Taste& t) {
     }
     if (const Fit::Put q = f.any(away, .6f, .12f, .5f, .5f, 1.5f)) {           // towels on a bar
         NyPart& o = k.part(q.f);
-        rod(o.of(K::Metal), q.f.at(-.3f, 1.2f, .07f), q.f.at(.3f, 1.2f, .07f), .010f, .010f, kChrome, 6);
-        for (float x : { -.14f, .14f }) bar(o.of(K::Plaster), q.f, x - .12f, x + .12f, .72f, 1.21f, .055f, .085f, x < 0 ? t.cloth * 1.4f : kLinen, 0);
+        rod(o.of(K::Chrome), q.f.at(-.3f, 1.2f, .07f), q.f.at(.3f, 1.2f, .07f), .010f, .010f, kChrome, 6);
+        for (float x : { -.14f, .14f }) bar(o.of(K::Linen), q.f, x - .12f, x + .12f, .72f, 1.21f, .055f, .085f, x < 0 ? t.cloth * 1.4f : kLinen, 0);
     }
     globe(k.w, f.u(.5f), f.b.y1, f.v(.5f), .12f, 50, .12f);
 }

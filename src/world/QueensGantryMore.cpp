@@ -79,15 +79,15 @@ void scriptSign(Grounds& g) {
         const float x = lerpf(x0, x1, (float)i / 8), top = i == 0 || i == 1 || i == 7 ? 13.6f : 10.4f;
         beam(m, f.p(x, 0, 0), f.p(x, top, 0), .10f, kIron); beam(m, f.p(x, 0, -3.6f), f.p(x, top - 2, 0), .09f, kIron);
         beam(m, f.p(x, 3.4f, 0), f.p(x, 3.4f, -2.4f), .06f, kIron);
-        for (float o : { 0.0f, -3.6f }) box(g.of(f.at, S::Stone), f.p(x, .2f, o), Vec3(.4f, .2f, .4f), kConcrete);
+        for (float o : { 0.0f, -3.6f }) box(g.of(f.at, S::BoardConcrete), f.p(x, .2f, o), Vec3(.4f, .2f, .4f), kConcrete);
         solidAt(g.d, f, x, 1.5f, 0, .16f, 1.5f, .16f, Surface::Metal); solidAt(g.d, f, x, .6f, -3.5f, .3f, .6f, .3f, Surface::Metal);
         if (i < 8) { const float x2 = lerpf(x0, x1, (float)(i + 1) / 8); beam(m, f.p(x, i & 1 ? 10.3f : 3.4f, 0), f.p(x2, i & 1 ? 3.4f : 10.3f, 0),
             .05f, kIron); }
     }
     for (float y : { 3.4f, 5.4f, 7.9f, 10.3f }) beam(m, f.p(x0, y, 0), f.p(x1, y, 0), .07f, kIron);
     for (float r : { -11.0f, 0.0f, 11.0f }) g.d.lamps.push_back({ f.p(r, 6.5f, 4.5f), Vec3(1, .28f, .20f), 520, 22, 85, 28 });
-    text(g.of(f.at, S::Metal), f.p(0, 2.55f, .1f), f.out, .5f, "THE TONIC OF THE SHORE  SINCE 1911", kWhite * .8f, .02f);
-    for (float y : { 2.45f, 3.15f }) beam(g.of(f.at, S::Metal), f.p(-9, y, .05f), f.p(9, y, .05f), .03f, kIron);
+    text(g.of(f.at, S::Enamel), f.p(0, 2.55f, .1f), f.out, .5f, "THE TONIC OF THE SHORE  SINCE 1911", kWhite * .8f, .02f);
+    for (float y : { 2.45f, 3.15f }) beam(g.of(f.at, S::Ironwork), f.p(-9, y, .05f), f.p(9, y, .05f), .03f, kIron);
     g.hold(1952.5f, 1110, 4, 19.5f);
     place(g.d, NyUse::Look, Vec3(1921, 0, 1110), "Quineola: nobody remembers the taste", HALF_PI);
     for (int i = 0; i < 6; ++i) { const float z = 1093.0f + 7.0f * (float)i; lounger(g, Vec3(1924 + 3.0f * (float)(i % 2), .02f, z),
@@ -148,7 +148,7 @@ void tugPlay(Grounds& g) {
     hoop(g.fine(h, S::Wood), h + Vec3(0, 1.15f, 1.0f), Vec3(.38f, 0, 0), kUp * .38f, .025f, kOak, 12); for (int i = 0; i < 4;
         ++i) { const float q = .785f * (float)i; const Vec3 r(.5f * std::cos(q), .5f * std::sin(q), 0);
         beam(g.fine(h, S::Wood), h + Vec3(0, 1.15f, 1.0f) - r, h + Vec3(0, 1.15f, 1.0f) + r, .016f, kOak); }
-    rod(g.fine(h, S::Metal), h + Vec3(0, 1.15f, 1.0f), h + Vec3(0, 1.0f, 1.4f), .05f, .05f, kGilt, 7);
+    rod(g.fine(h, S::GoldLeaf), h + Vec3(0, 1.15f, 1.0f), h + Vec3(0, 1.0f, 1.4f), .05f, .05f, kGilt, 7);
     text(m, h + Vec3(0, hi + .22f, a + .40f), Vec3(0, 0, 1), .34f, "LITTLE NORA", kGilt, .02f); text(m, Vec3(c.x, .52f, stern - .02f),
         Vec3(0, 0, -1), .20f, "LITTLE NORA", kWhite);
     const Vec3 k(c.x, D, stern + 4.4f);
@@ -196,7 +196,7 @@ void beach(Grounds& g) {
         uint32_t s = seedAt(p.x, p.z);
         if (i / 5 == 2 && i % 5 > 1) continue;                                  // the net stands there
         const Vec3 a = dye[dice(s, 5)];
-        parasol(g.of(p, S::Plaster), p, 1.7f, 2.5f, a, kWhite);
+        parasol(g.of(p, S::Moulded), p, 1.7f, 2.5f, a, kWhite);
         g.d.solid(p + kUp * 1.1f, Vec3(.05f, 1.1f, .05f), Surface::Metal);
         for (float e : { -1.05f, 1.05f }) {                                     // canvas chairs, both to the west
             const Vec3 q = p + Vec3(.3f, 0, e);
@@ -230,7 +230,7 @@ void beach(Grounds& g) {
             kRed); box(w, p + Vec3(.1f, 2.4f, 0), Vec3(.35f, .04f, .55f), kWhite);
         for (int i = 0; i < 6; ++i) beam(w, p + Vec3(-.80f + .035f * (float)i, .3f * (float)(i + 1), -.5f), p + Vec3(-.80f + .035f * (float)i,
             .3f * (float)(i + 1), .5f), .03f, kOak);
-        sitter(g, p + Vec3(-.05f, 2.45f, 0), -HALF_PI, 911); parasol(g.of(p, S::Plaster), p + Vec3(.5f, 2.0f, .5f), 1.2f, 2.0f, kRed, kWhite);
+        sitter(g, p + Vec3(-.05f, 2.45f, 0), -HALF_PI, 911); parasol(g.of(p, S::Moulded), p + Vec3(.5f, 2.0f, .5f), 1.2f, 2.0f, kRed, kWhite);
         g.d.solid(p + kUp * 1.3f, Vec3(.8f, 1.3f, .8f), Surface::Wood);
     }
     g.hold(1939, 1023, 21, 30);
@@ -265,7 +265,7 @@ void kayaks(Grounds& g) {
     for (int s = 0; s < 2; ++s) for (int k = 0; k < 3; ++k) {                   // racks indoors at both ends, one outside
         const float z = c.z + (s ? 1.0f : -1.0f) * (hz - .85f), y = .55f + .95f * (float)k;
         hull(Vec3(c.x, y + .2f, z), false, k + 2 * s);
-        for (float x : { -1.4f, 1.4f }) beam(g.fine(c, S::Metal), Vec3(c.x + x, y, z - .45f), Vec3(c.x + x, y, z + .45f), .035f, kIron);
+        for (float x : { -1.4f, 1.4f }) beam(g.fine(c, S::Ironwork), Vec3(c.x + x, y, z - .45f), Vec3(c.x + x, y, z + .45f), .035f, kIron);
         if (!k) { for (float x : { -1.4f, 1.4f }) for (float e : { -.45f, .45f }) beam(g.fine(c, S::Metal), Vec3(c.x + x, 0, z + e),
             Vec3(c.x + x, 2.9f, z + e), .035f, kIron); g.d.solid(Vec3(c.x, 1.4f, z), Vec3(2, 1.4f, .5f), Surface::Metal); }
     }
@@ -281,7 +281,7 @@ void kayaks(Grounds& g) {
     place(g.d, NyUse::Look, t + Vec3(-1.4f, 0, 0), "Kayaks: sign here, get wet", HALF_PI);
     // The float, a step down from the quay, paddlers' things on it.
     const Vec3 o(1892.5f, 0, 958);
-    box(g.far_(o, S::Wood), o + kUp * -.10f, Vec3(7.5f, .22f, 5), kPlank); g.d.solid(o + kUp * -.10f, Vec3(7.5f, .22f, 5), Surface::Wood);
+    box(g.far_(o, S::Planks), o + kUp * -.10f, Vec3(7.5f, .22f, 5), kPlank); g.d.solid(o + kUp * -.10f, Vec3(7.5f, .22f, 5), Surface::Wood);
     for (int i = 0; i < 9; ++i) mat(g.of(o, S::Wood), o.x - 7.4f, o.z - 4.9f + 1.09f * (float)i, o.x + 7.3f, o.z - 3.86f + 1.09f * (float)i, .134f,
         kPlank * (i & 1 ? 1.15f : .95f));
     for (float x : { -5.0f, 5.0f }) for (float e : { -5.4f, 5.4f }) { rod(g.of(o, S::Metal), o + Vec3(x, -2.2f, e), o + Vec3(x, 2.2f, e), .2f, .2f,
@@ -298,8 +298,8 @@ void dogRun(Grounds& g) {
     for (int i = 0; i < 2; ++i) { Mesh& m = g.far_(c, S::Pavement); const size_t first = m.verts.size();
         mat(m, c.x - hx + 16.0f * (float)i, c.z - hz, c.x - hx + 16.0f * (float)(i + 1), c.z + hz, .034f, Vec3(.40f, .33f, .23f));
         nyFinish(m, first, NyFinish::Turf); }
-    auto side = [&](const Vec3& a, const Vec3& b) { chain(g.fine((a + b) * .5f, S::Metal), a, b, 1.3f, kIron * 2, .4f);
-        railing(g.of((a + b) * .5f, S::Metal), a, b, 1.3f, 4, kIron * 2, 1); fenceSolid(g.d, a, b, 1.3f); };
+    auto side = [&](const Vec3& a, const Vec3& b) { chain(g.fine((a + b) * .5f, S::Ironwork), a, b, 1.3f, kIron * 2, .4f);
+        railing(g.of((a + b) * .5f, S::Ironwork), a, b, 1.3f, 4, kIron * 2, 1); fenceSolid(g.d, a, b, 1.3f); };
     side(c + Vec3(-hx, 0, -hz), c + Vec3(hx, 0, -hz)); side(c + Vec3(-hx, 0, hz), c + Vec3(hx, 0, hz));
     side(c + Vec3(hx, 0, -hz), c + Vec3(hx, 0, hz));
     side(c + Vec3(-hx, 0, -hz), c + Vec3(-hx, 0, -1)); side(c + Vec3(-hx, 0, 1), c + Vec3(-hx, 0, hz));
@@ -354,7 +354,7 @@ void allotments(Grounds& g) {
     const Vec3 h(x0 + 16.5f, .04f, z0 + 19.2f);                                 // the scarecrow has the middle bed
     beam(g.fine(h, S::Wood), h, h + kUp * 1.75f, .03f, kOak); beam(g.fine(h, S::Wood), h + Vec3(-.8f, 1.35f, 0), h + Vec3(.8f, 1.35f, 0), .025f,
         kOak);
-    lathe(g.fine(h, S::Plaster), h, { { .30f, .7f }, { .22f, 1.1f }, { .24f, 1.4f }, { .06f, 1.5f } }, kRed * .8f, 8);
+    lathe(g.fine(h, S::Moulded), h, { { .30f, .7f }, { .22f, 1.1f }, { .24f, 1.4f }, { .06f, 1.5f } }, kRed * .8f, 8);
     ball(g.fine(h, S::Plaster), h + kUp * 1.72f, Vec3(.13f, .16f, .13f), kSand, 4, 7);
         lathe(g.fine(h, S::Plaster), h, { { .3f, 1.80f }, { .15f, 1.84f }, { .12f, 2.02f }, { 0, 2.02f } }, kOak, 9);
     const Vec3 v(x0 + 28, .04f, z0 + 35.2f);
@@ -363,9 +363,9 @@ void allotments(Grounds& g) {
         for (float e : { -1.0f, 1.0f }) facing(q.glass, kUp * e, v + Vec3(-2.6f, 2, s * 1.6f), v + Vec3(2.6f, 2, s * 1.6f), v + Vec3(2.6f, 2.9f, 0),
         v + Vec3(-2.6f, 2.9f, 0), Vec3(.42f, .50f, .48f)); }
     for (int i = 0; i <= 4; ++i) { const float x = -2.6f + 1.3f * (float)i;
-        for (float s : { -1.0f, 1.0f }) { beam(q.of(S::Metal), v + Vec3(x, 0, s * 1.6f), v + Vec3(x, 2, s * 1.6f), .03f, kWhite);
-        beam(q.of(S::Metal), v + Vec3(x, 2, s * 1.6f), v + Vec3(x, 2.9f, 0), .03f, kWhite); } }
-    beam(q.of(S::Metal), v + Vec3(-2.6f, 2.9f, 0), v + Vec3(2.6f, 2.9f, 0), .035f, kWhite); g.d.solid(v + kUp * 1.2f, Vec3(2.65f, 1.2f, 1.65f),
+        for (float s : { -1.0f, 1.0f }) { beam(q.of(S::Enamel), v + Vec3(x, 0, s * 1.6f), v + Vec3(x, 2, s * 1.6f), .03f, kWhite);
+        beam(q.of(S::Enamel), v + Vec3(x, 2, s * 1.6f), v + Vec3(x, 2.9f, 0), .03f, kWhite); } }
+    beam(q.of(S::Enamel), v + Vec3(-2.6f, 2.9f, 0), v + Vec3(2.6f, 2.9f, 0), .035f, kWhite); g.d.solid(v + kUp * 1.2f, Vec3(2.65f, 1.2f, 1.65f),
         Surface::Glass);
     for (int i = 0; i < 10; ++i) { const Vec3 p = v + Vec3(-2.2f + .48f * (float)i, .05f, i & 1 ? .8f : -.8f); uint32_t s = seedAt(p.x, p.z);
         tuft(g.fine(p, S::Grass), p, 1.3f, .15f, kLeaf, s, 4); }
@@ -422,7 +422,7 @@ void lawns(Grounds& g) {
             box(g.of(b, S::Wood), b + Vec3(0, .11f, s * 11.1f), Vec3(1.9f, .11f, .09f), kOak); }
         uint32_t s = seedAt(b.x, b.z);
         for (int k = 0; k < 7; ++k) { const Vec3 p = b + Vec3(pick(s, -1.2f, 1.2f), .10f, 6 + pick(s, -1.6f, 1.6f));
-            ball(g.fine(p, S::Plaster), p, k ? Vec3(.055f, .055f, .055f) : Vec3(.03f, .03f, .03f), k ? k & 1 ? kRed : kParkGreen * 3 : kWhite, 5,
+            ball(g.fine(p, S::Moulded), p, k ? Vec3(.055f, .055f, .055f) : Vec3(.03f, .03f, .03f), k ? k & 1 ? kRed : kParkGreen * 3 : kWhite, 5,
             7); }
         for (int k = 0; k < 3; ++k) { const Vec3 p = b + Vec3(k ? 2.6f : -.3f, .05f, k ? -5.0f + 9.0f * (float)(k - 1) : -9.5f);
             append(g.small.at(p), anybody(k ? Pose::Stand : Pose::Reach, 700u + (uint32_t)(i * 3 + k) * 23u), nykit::pose(p, k ? -HALF_PI : 0)); }

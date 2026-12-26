@@ -18,7 +18,7 @@ void bumper(Layers& k, const Vec3& at, const Vec3& way) {
         rod(m, at + r * s + Y * .98f - way * .42f, at + r * s + Y * .98f - way * .47f, .21f, .20f, kIron * 1.5f, 12);
     }
     block(f.of(NySkin::Wood), at + Y * .98f, r * 1.25f, Y * .19f, way * .13f, Vec3(.50f, .06f, .04f));
-    for (float s : { -.8f, 0.0f, .8f }) block(f.of(NySkin::Wood), at + Y * .98f + r * s - way * .135f, r * .17f, Y * .19f, way * .008f, kWhite);
+    for (float s : { -.8f, 0.0f, .8f }) block(f.of(NySkin::SignBoard), at + Y * .98f + r * s - way * .135f, r * .17f, Y * .19f, way * .008f, kWhite);
     rod(m, at + Y * 1.17f, at + Y * 1.45f, .025f, .025f, kIron, 6);
     ball(f.glow, at + Y * 1.55f, Vec3(.10f, .11f, .10f), Vec3(1.0f, .06f, .03f), 5, 8);
     k.out.solid(at + Y * .55f, Vec3(std::fabs(r.x) * 1.25f + std::fabs(way.x) * .3f, .62f, std::fabs(r.z) * 1.25f + std::fabs(way.z) * .3f),
@@ -58,7 +58,7 @@ void netting(Layers& k, const Vec3& a, const Vec3& b, float high, const Vec3& po
 void floodlight(Layers& k, const Vec3& foot, float high, float yaw) {
     const Vec3 f = heading(yaw), r = cross(kUp, f);
     SimpleMeshData &b = k.base.at(foot).of(NySkin::Metal), &m = k.fine.at(foot).of(NySkin::Metal);
-    box(k.base.at(foot).of(NySkin::Stone), foot + Y * .3f, Vec3(.7f, .3f, .7f), kConcrete);
+    box(k.base.at(foot).of(NySkin::BoardConcrete), foot + Y * .3f, Vec3(.7f, .3f, .7f), kConcrete);
     const Vec3 c[4] = { r + f, r - f, -r - f, -r + f };
     for (int i = 0; i < 4; ++i) {
         const Vec3 lo = foot + c[i] * .48f + Y * .6f, hi = foot + c[i] * .22f + Y * high;
@@ -225,7 +225,7 @@ void footbridge(Layers& k) {
     for (float z = z0 - w; z < z1 + w - .1f; z += 15.225f) {
         const float e = std::min(z + 15.225f, z1 + w);
         SimpleMeshData &b = k.base.at(Vec3(x, 0, z)).of(NySkin::Metal), &f = k.fine.at(Vec3(x, 0, z)).of(NySkin::Metal);
-        slab(k.base.at(Vec3(x, 0, z)).of(NySkin::Wood), Vec3(x - w, y - .09f, z), Vec3(x + w, y, e), kPlank);
+        slab(k.base.at(Vec3(x, 0, z)).of(NySkin::Planks), Vec3(x - w, y - .09f, z), Vec3(x + w, y, e), kPlank);
         for (float s : { -1.0f, 1.0f }) {
             // At the ends the stair comes in from the side: there the lattice stops short on it.
             const float a = s > 0 && z < z0 ? z0 + w : z, c = s > 0 && e > z1 ? z1 - w : e, o = x + s * (w + .06f);
@@ -283,7 +283,7 @@ void stores(Layers& k) {
             }
             k.out.solid(c + Y * (.09f * (float)rows), Vec3(1.25f, .09f * (float)rows, 1.25f), Surface::Wood);
         } else if (kind % 5 == 1) {                // rails on bearers
-            for (float u : { -3.6f, 0.0f, 3.6f }) box(f.of(NySkin::Wood), c + Vec3(u, .10f, 0), Vec3(.12f, .10f, 1.1f), kPlank * .7f);
+            for (float u : { -3.6f, 0.0f, 3.6f }) box(f.of(NySkin::Planks), c + Vec3(u, .10f, 0), Vec3(.12f, .10f, 1.1f), kPlank * .7f);
             for (int j = 0; j < 3; ++j) for (int i = 0; i < 8 - j; ++i) box(f.of(NySkin::Metal), c + Vec3(pick(r, -.15f, .15f),
                 .28f + .17f * (float)j, -.95f + .25f * (float)i + .12f * (float)j), Vec3(5.4f, .075f, .04f), kRust * pick(r, .7f, 1.2f));
             k.out.solid(c + Y * .36f, Vec3(5.5f, .36f, 1.1f), Surface::Metal);
@@ -297,7 +297,7 @@ void stores(Layers& k) {
             }
             k.out.solid(c + Y * .5f, Vec3(3.9f, .5f, .95f), Surface::Metal);
         } else {                                   // a platelayers' trolley, drums, a brazier
-            box(f.of(NySkin::Wood), c + Vec3(-1.5f, .55f, 0), Vec3(1.1f, .06f, .75f), kPlank);
+            box(f.of(NySkin::Planks), c + Vec3(-1.5f, .55f, 0), Vec3(1.1f, .06f, .75f), kPlank);
             for (float u : { -2.2f, -.8f }) for (float s : { -.72f, .72f }) rod(q.of(NySkin::Metal), c + Vec3(u, .26f, s),
                 c + Vec3(u, .26f, s * 1.1f), .25f, .25f, kIron * 2, 10);
             for (int i = 0; i < 5; ++i) lathe(f.of(NySkin::Metal), c + Vec3(1.0f + .64f * (float)(i % 3), 0, -.35f + .68f * (float)(i / 3)),
@@ -325,9 +325,9 @@ void westEnd(Layers& k) {
     for (int i = 0; i < 4; ++i) {
         const Vec3 c(2010.0f + 8.4f * (float)i, 0, 946.5f);
         NyPart& f = k.fine.at(c);
-        for (float s : { -4.2f, 4.2f }) if (s > 0 || !i) { box(f.of(NySkin::Stone), c + Vec3(s, .95f, 0), Vec3(.17f, .95f, 3.6f), kConcrete);
+        for (float s : { -4.2f, 4.2f }) if (s > 0 || !i) { box(f.of(NySkin::BoardConcrete), c + Vec3(s, .95f, 0), Vec3(.17f, .95f, 3.6f), kConcrete);
             k.out.solid(c + Vec3(s, .95f, 0), Vec3(.17f, .95f, 3.6f), Surface::Concrete); }
-        box(f.of(NySkin::Stone), c + Vec3(0, .95f, -3.5f), Vec3(4.05f, .95f, .17f), kConcrete * .95f);
+        box(f.of(NySkin::BoardConcrete), c + Vec3(0, .95f, -3.5f), Vec3(4.05f, .95f, .17f), kConcrete * .95f);
         k.out.solid(c + Vec3(0, .95f, -3.5f), Vec3(4.05f, .95f, .17f), Surface::Concrete);
         static const Vec3 what[4] = { { .36f, .34f, .32f }, { .56f, .46f, .30f }, { .13f, .125f, .125f }, { .38f, .22f, .15f } };
         const float h = pick(r, 1.0f, 1.8f);
@@ -403,19 +403,19 @@ void fence(Layers& k) {
         ball(f.of(NySkin::Stone), p + Y * 3.10f, Vec3(.24f, .26f, .24f), kLime, 6, 10);
         k.out.solid(p + Y * 1.4f, Vec3(.30f, 1.4f, .30f), Surface::Stone);
         const Vec3 h = p - Vec3(s * .35f, 0, .35f), e = h - Z * 3.5f;
-        railing(f.of(NySkin::Metal), h + Y * .1f, e + Y * .1f, 1.9f, .32f, kIron, 2);
+        railing(f.of(NySkin::Ironwork), h + Y * .1f, e + Y * .1f, 1.9f, .32f, kIron, 2);
         k.out.solid((h + e) * .5f + Y * 1.0f, Vec3(.06f, 1.0f, 1.75f), Surface::Metal);
     }
     const Vec3 c(2034.0f, 4.35f, z);
     for (float s : { -4.3f, 4.3f }) rod(k.fine.at(c).of(NySkin::Metal), Vec3(c.x + s, 2.8f, z + .02f), Vec3(c.x + s, 4.8f, z + .02f), .05f, .05f,
         kIron, 6);
     box(k.fine.at(c).of(NySkin::Metal), c, Vec3(4.3f, .36f, .05f), kEnamel);
-    for (float d : { -1.0f, 1.0f }) text(k.fine.at(c).of(NySkin::Metal), c + Vec3(0, -.22f, d * .065f), Z * d, .46f, "MEADOW YARD", kCream);
+    for (float d : { -1.0f, 1.0f }) text(k.fine.at(c).of(NySkin::Enamel), c + Vec3(0, -.22f, d * .065f), Z * d, .46f, "MEADOW YARD", kCream);
     const Vec3 hut(2042.6f, 0, 987.4f);            // the gatekeeper's box and his barrier, up
     NyPart& f = k.fine.at(hut);
     box(f.of(NySkin::Wood), hut + Y * .6f, Vec3(1.0f, .6f, 1.0f), kEnamel * 2);
     box(f.of(NySkin::Metal), hut + Y * 1.65f, Vec3(.94f, .45f, .94f), kPane);
-    for (float x : { -.95f, .95f }) for (float q : { -.95f, .95f }) box(f.of(NySkin::Wood), hut + Vec3(x, 1.65f, q), Vec3(.06f, .45f, .06f), kCream);
+    for (float x : { -.95f, .95f }) for (float q : { -.95f, .95f }) box(f.of(NySkin::SignBoard), hut + Vec3(x, 1.65f, q), Vec3(.06f, .45f, .06f), kCream);
     box(f.glow, hut + Y * 2.04f, Vec3(.95f, .05f, .95f), Vec3(.75f, .58f, .32f));
     hip(f.of(NySkin::Metal), hut + Y * 2.12f, 1.0f, 1.0f, .55f, .25f, kEnamel * 1.6f);
     k.out.solid(hut + Y * 1.1f, Vec3(1.0f, 1.1f, 1.0f), Surface::Wood);

@@ -527,10 +527,10 @@ void roundTable(NyPart& q, const Vec3& o, float r, const Vec3& top, bool cloth) 
             tri(c, kUp, o + kUp * .75f, a, b, top);
             facing(c, a + b - o * 2.0f - kUp * 1.5f, a, b, rim(i + 1, .28f, .09f), rim(i, .28f, .09f), top * .93f);
         }
-        lathe(q.of(NySkin::Metal), o, { { .24f, 0 }, { .05f, .05f }, { .05f, .3f } }, kIron, 7);
+        lathe(q.of(NySkin::Ironwork), o, { { .24f, 0 }, { .05f, .05f }, { .05f, .3f } }, kIron, 7);
         return;
     }
-    lathe(q.of(NySkin::Metal), o, { { .26f * std::min(1.4f, r / .4f), 0 }, { .04f, .06f }, { .04f, .70f } }, kIron, 7);
+    lathe(q.of(NySkin::Ironwork), o, { { .26f * std::min(1.4f, r / .4f), 0 }, { .04f, .06f }, { .04f, .70f } }, kIron, 7);
     lathe(q.of(NySkin::Stone), o, { { r - .03f, .70f }, { r, .74f }, { 0, .74f } }, top, 14);
 }
 void pew(Inside& h, float u, float y, float v, float turn, float len, const Vec3& wood) {
@@ -558,10 +558,10 @@ void counter(Inside& h, const Face& f, float x0, float x1, float high, float dee
     SimpleMeshData& m = q.of(skin);
     crate(m, f, x0, x1, 0, high - .05f, -deep, 0, body, kNoFoot | kNoTop);
     crate(q.of(NySkin::Stone), f, x0 - .05f, x1 + .05f, high - .05f, high, -deep - .03f, .07f, top, 0);
-    crate(q.of(NySkin::Metal), f, x0, x1, 0, .10f, -deep, .015f, kBlack * 1.6f);
+    crate(q.of(NySkin::Enamel), f, x0, x1, 0, .10f, -deep, .015f, kBlack * 1.6f);
     const float w = (x1 - x0) / (float)std::max(1, panels);
     for (int i = 0; i < panels; ++i) bar(m, f, x0 + w * (float)i + .08f, x0 + w * (float)(i + 1) - .08f, .20f, high - .18f, 0, .03f, body * 1.3f);
-    solidOn(h.s, f, x0, x1, 0, high, -deep, 0, skin == NySkin::Stone ? Surface::Stone : Surface::Wood);
+    solidOn(h.s, f, x0, x1, 0, high, -deep, 0, nyBase(skin) == NySkin::Stone ? Surface::Stone : Surface::Wood);
 }
 void till(NyPart& q, const Face& f, float x, float y, float d) {
     SimpleMeshData& m = q.of(NySkin::Metal);
@@ -664,7 +664,7 @@ void stanchions(Inside& h, const std::vector<Vec3>& posts, const Vec3& rope) {
     for (size_t i = 0; i < posts.size(); ++i) {
         const Vec3& o = posts[i];
         NyPart& q = h.thing(o);
-        lathe(q.of(NySkin::Metal), o, { { .15f, 0 }, { .15f, .02f }, { .03f, .06f }, { .022f, .90f }, { .045f, .93f }, { 0, 1.0f } }, kBrass, 7);
+        lathe(q.of(NySkin::Bronze), o, { { .15f, 0 }, { .15f, .02f }, { .03f, .06f }, { .022f, .90f }, { .045f, .93f }, { 0, 1.0f } }, kBrass, 7);
         if (!i) continue;
         const Vec3 a = posts[i - 1] + kUp * .88f, b = o + kUp * .88f;
         Vec3 last = a;

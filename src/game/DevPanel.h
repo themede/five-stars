@@ -38,6 +38,7 @@ struct DevBindings {
     float* timeOfDay    = nullptr;   // hours, 0..24
     bool*  runClock     = nullptr;
     float* clockSpeed   = nullptr;   // hours per real second
+    float* dirt         = nullptr;   // how much of the city's dirt is shown, 0..2
     bool*  showSkeleton = nullptr;
     bool*  showIK       = nullptr;
     bool*  demo         = nullptr;

@@ -60,7 +60,7 @@ void paint(const Den& d) {
     const float s = d.off(g, 1.2f), at_ = .5f * d.deep;
     const Vec3 c(d.u(s, at_), k.y + .008f, d.v(s, at_));
     const float hu = d.way & 1 ? .42f * d.deep : 1.0f, hv = d.way & 1 ? 1.0f : .42f * d.deep;
-    flat(k.w.h, k.part(d.room).of(K::Plaster), std::max(b.u0, c.x - hu), std::min(b.u1, c.x + hu), std::max(b.v0, c.z - hv), std::min(b.v1, c.z + hv), c.y, true, kLinen * .85f);
+    flat(k.w.h, k.part(d.room).of(K::Linen), std::max(b.u0, c.x - hu), std::min(b.u1, c.x + hu), std::max(b.v0, c.z - hv), std::min(b.v1, c.z + hv), c.y, true, kLinen * .85f);
     trestle(k, d.at(d.off(g, .75f), .5f * d.deep + .6f, Side::Lo), std::min(2.2f, d.deep - 2.6f));
     ladder(k, d.at(d.off(o_, .7f), d.deep - .9f, Side::Hi), 1.8f);
     for (int i = 0; i < 4; ++i) {                              // tins, one of them open with the brush across it
@@ -86,8 +86,8 @@ void plasterer(const Den& d) {
     trestle(k, d.at(d.off(d.shut(), .85f), clampf(d.shut() == Side::Hi ? 2.4f : .52f * d.deep, 1.8f, d.deep - 2.9f), Side::Lo), 1.6f);
     for (int i = 0; i < 3; ++i) bucket(k, d.at(d.off(o_, .45f + .45f * (float)i), 1.7f, Side::Hi).o, i ? kBlack * 2 : kSafety, kRawPlaster * .8f);
     const Vec3 tub = d.at(d.off(o_, .6f), 2.5f, Side::Hi).o;                       // the tub he mixes in, the paddle still standing in it
-    lathe(k.w.h.things.at(tub).of(K::Metal), tub, { { .30f, 0 }, { .36f, .36f }, { .34f, .36f }, { .33f, .24f }, { 0, .27f } }, kBlack * 2, 12);
-    beam(k.w.h.things.at(tub).of(K::Metal), tub + Vec3(.04f, .2f, 0), tub + Vec3(.18f, 1.2f, .05f), .014f, kSteel);
+    lathe(k.w.h.things.at(tub).of(K::Enamel), tub, { { .30f, 0 }, { .36f, .36f }, { .34f, .36f }, { .33f, .24f }, { 0, .27f } }, kBlack * 2, 12);
+    beam(k.w.h.things.at(tub).of(K::Brushed), tub + Vec3(.04f, .2f, 0), tub + Vec3(.18f, 1.2f, .05f), .014f, kSteel);
     k.solid(d.at(d.off(o_, .6f), 2.5f, Side::Hi), -.34f, .34f, 0, .4f, -.34f, .34f);
     sacks(k, d.at(d.off(o_, .62f), d.deep - 1.1f, Side::Hi), 1.2f, 4, kPaper * .85f);
     hand(k, w.f, std::min(w.b - .5f, cut + .8f), 1.55f, FolkAct::Wipe, "plasterer").table = 1.3f;
@@ -101,13 +101,13 @@ void carpenter(const Den& d) {
     const Face t = d.at(.5f * d.wide, .55f * d.deep, Side::Door);
     Mesh& m = k.part(t).of(K::Wood);
     crate(m, t, -1.0f, 1.0f, .78f, .86f, -.32f, .32f, kOak, 0); for (float x : { -.85f, .85f }) for (float s : { -.24f, .24f }) crate(m, t, x - .05f, x + .05f, 0, .78f, s - .05f, s + .05f, kPly, kNoFoot);
-    crate(m, t, -.6f, .9f, .86f, .90f, -.10f, .12f, kPly * 1.4f, 0); crate(k.part(t).of(K::Metal), t, -.8f, -.55f, .86f, .96f, .02f, .10f, kIron * 3, 0);
+    crate(m, t, -.6f, .9f, .86f, .90f, -.10f, .12f, kPly * 1.4f, 0); crate(k.part(t).of(K::Ironwork), t, -.8f, -.55f, .86f, .96f, .02f, .10f, kIron * 3, 0);
     for (int i = 0; i < 16; ++i) block(m, t.at(k.g.in(-1.2f, 1.2f), .012f, k.g.in(.2f, .9f)), t.r * .05f + t.n * k.g.in(-.03f, .03f), kUp * .006f, t.n * .015f, kPly * 1.6f);
     k.solid(t, -1.0f, 1.0f, 0, .88f, -.32f, .32f);
     hand(k, t, -.1f, .62f, FolkAct::Counter, "joiner").table = .86f;
     // Skirting along the wall as far as it is nailed, the rest in a bundle.
     crate(m, shifted(lo.f, 0), lo.a, lo.a + .6f * lo.len(), .01f, .15f, 0, .02f, kPaper, 0);
-    for (int i = 0; i < 5; ++i) crate(k.part(shifted(lo.f, lo.mid())).of(K::Wood), lo.f, lo.a, lo.b - .2f * (float)i, .02f + .025f * (float)i, .042f + .025f * (float)i, .12f, .26f, kPly * (1.2f + .06f * (float)i), 0);
+    for (int i = 0; i < 5; ++i) crate(k.part(shifted(lo.f, lo.mid())).of(K::Softwood), lo.f, lo.a, lo.b - .2f * (float)i, .02f + .025f * (float)i, .042f + .025f * (float)i, .12f, .26f, kPly * (1.2f + .06f * (float)i), 0);
     k.solid(lo.f, lo.a, lo.b, 0, .15f, 0, .28f);
     cagedLight(d);
 }
@@ -345,7 +345,7 @@ void blocksFloor(Storey& k, const Raw& w) {
             blockWall(k, k.at(mid + 1.2f, v0 + in * 6.6f, kToFront), b.b - b.a - 2.6f, n % 3 == 0 ? 1.2f : 2.0f, n % 2 == 0);
             // The line he builds to, his board of mortar, his blocks within reach.
             const Face f = k.at(mid + 1.2f, v0 + in * 6.6f - in * .12f, wall == 0 ? kToFront : kToBack);
-            beam(k.part(f).of(K::Plaster), f.at(-2.0f, .9f, .02f), f.at(2.0f, .9f, .02f), .003f, kRed);
+            beam(k.part(f).of(K::Moulded), f.at(-2.0f, .9f, .02f), f.at(2.0f, .9f, .02f), .003f, kRed);
             blockPallet(k, k.at(mid + 1.4f, v0 + in * 2.6f, kToFront), 2 + n % 4);
             if (n % 2) blockPallet(k, k.at(mid - 1.6f, v0 + in * 2.2f, kToRight), 5);
             const Face m = k.at(mid - .3f, v0 + in * 4.9f, kToFront);
@@ -361,7 +361,7 @@ void blocksFloor(Storey& k, const Raw& w) {
         else { blockPallet(k, k.at(u - 1.5f, k.cv - .9f, kToFront), 5); blockPallet(k, k.at(u - 1.5f, k.cv + .9f, kToFront), 5); blockPallet(k, k.at(u + .4f, k.cv, kToFront), 4); const Face f = k.at(u + 2.6f, k.cv, kToRight); toolbox(k, f, kRed); k.act(f, 0, .8f, TowerAct::Rivet, "Carry blocks at so much a hundred", 5, .9f); }
     }
     const Face q = k.at(k.cu + 7.2f, k.core0, kToFront);
-    written(k.part(q).of(K::Plaster), q, 0, 1.55f, .15f, 2.2f, "1 METRE UP", .01f, kPaper); beam(k.part(q).of(K::Plaster), q.at(-1.3f, 1.4f, .01f), q.at(1.3f, 1.4f, .01f), .006f, kPaper);
+    written(k.part(q).of(K::Paper), q, 0, 1.55f, .15f, 2.2f, "1 METRE UP", .01f, kPaper); beam(k.part(q).of(K::Paper), q.at(-1.3f, 1.4f, .01f), q.at(1.3f, 1.4f, .01f), .006f, kPaper);
     k.act(q, 0, .6f, TowerAct::Read, "Read the chalk on the core", 1140 + k.n, .8f);
     litter(k, kPallets | kSacks | kBarrows | kPlanks | kSkips);
     ringOfLight(k);
@@ -372,10 +372,10 @@ void lunchTable(Storey& k, float u) {                            // a door on tw
     for (float x : { -.8f, .8f }) for (float s : { -1.0f, 1.0f }) beam(m, f.at(x, 0, s * .34f), f.at(x, .72f, s * .08f), .026f, kPly);
     crate(m, f, -1.02f, 1.02f, .72f, .76f, -.41f, .41f, kOak * 1.2f, 0);
     k.solid(f, -1.02f, 1.02f, 0, .76f, -.40f, .40f);
-    for (float x : { -.6f, .15f, .7f }) mugAt(k.part(f).of(K::Plaster), f.at(x, .76f, .12f), x < 0 ? kPaper : kMint);
+    for (float x : { -.6f, .15f, .7f }) mugAt(k.part(f).of(K::Paper), f.at(x, .76f, .12f), x < 0 ? kPaper : kMint);
     for (float s : { -1.0f, 1.0f }) for (float x : { -.55f, .55f }) {
         const Face h{ f.at(x, 0, s * .80f), f.r * -s, f.n * -s, 0 };
-        lathe(k.part(h).of(K::Metal), h.o, { { .17f, 0 }, { .17f, .42f }, { .15f, .44f }, { 0, .44f } }, x < 0 ? kSafety : kSteel, 11);
+        lathe(k.part(h).of(K::Brushed), h.o, { { .17f, 0 }, { .17f, .42f }, { .15f, .44f }, { 0, .44f } }, x < 0 ? kSafety : kSteel, 11);
         TowerSpot& p = k.spot(h, 0, 0, s > 0 ? FolkAct::SitEat : FolkAct::SitTalk, TowerUse::Lunch, "glazier"); p.seat = .44f; p.table = .76f; p.from = 11.8f; p.to = 13;
     }
     coffeePot(k, f, -.1f, .76f, 8);
@@ -390,7 +390,7 @@ void glaziersFloor(Storey& k, const Raw& w) {
         for (int i = 0; i < 4; ++i) {                          // panes on their stands, standing nearly upright
             const Face f = k.at(lerpf(k.U0 + 6.0f, k.U1 - 6.0f, (float)i / 3.0f), v0 + in * 3.6f, wall == 0 ? kToFront : kToBack);
             NyPart& q = k.part(f);
-            for (float x : { -1.0f, 1.0f }) { crate(q.of(K::Wood), f, x - .05f, x + .05f, 0, .12f, -.75f, .75f, kPly, kNoFoot); for (float s : { -1.0f, 1.0f }) beam(q.of(K::Wood), f.at(x, .1f, s * .62f), f.at(x, 1.9f, s * .06f), .045f, kPly); }
+            for (float x : { -1.0f, 1.0f }) { crate(q.of(K::Softwood), f, x - .05f, x + .05f, 0, .12f, -.75f, .75f, kPly, kNoFoot); for (float s : { -1.0f, 1.0f }) beam(q.of(K::Softwood), f.at(x, .1f, s * .62f), f.at(x, 1.9f, s * .06f), .045f, kPly); }
             for (float s : { -1.0f, 1.0f }) for (int j = 0; j < 2 + (i + (s > 0)) % 4; ++j) { const float d = s * (.50f - .0f + .05f * (float)j); block(q.of(K::Metal), f.at(0, 1.10f, d - s * .16f), f.r * 1.05f, kUp * .97f - f.n * (s * .26f), f.n * .006f, Vec3(.22f, .34f, .36f)); }
             k.solid(f, -1.1f, 1.1f, 0, 2.05f, -.78f, .78f, Surface::Glass);
             if (i % 2 == 0) { hand(k, f, -1.4f, 1.5f, FolkAct::OnHips, "glazier"); }
@@ -400,7 +400,7 @@ void glaziersFloor(Storey& k, const Raw& w) {
         k.act(g, -1.0f, .65f, TowerAct::Wash, "Clean the putty off the glass", 6, .8f);
         // Props still hold up what was cast last month.
         for (int i = 0; i < 10; ++i) prop(k, lerpf(k.U0 + 3.0f, k.U1 - 3.0f, (float)i / 9.0f), v0 + in * 7.6f, up - .22f);
-        for (int i = 0; i < 9; ++i) beamAlong(k.w, lerpf(k.U0 + 3.0f, k.U1 - 3.0f, (float)i / 9.0f), v0 + in * 7.6f, lerpf(k.U0 + 3.0f, k.U1 - 3.0f, (float)(i + 1) / 9.0f), v0 + in * 7.6f, k.top - .02f, .12f, .18f, K::Wood, kPly);
+        for (int i = 0; i < 9; ++i) beamAlong(k.w, lerpf(k.U0 + 3.0f, k.U1 - 3.0f, (float)i / 9.0f), v0 + in * 7.6f, lerpf(k.U0 + 3.0f, k.U1 - 3.0f, (float)(i + 1) / 9.0f), v0 + in * 7.6f, k.top - .02f, .12f, .18f, K::Softwood, kPly);
         boards(k, k.at(k.cu - 6.5f, v0 + in * 9.6f, kToFront), 2.6f, 1.0f, k.n & 1 ? 12 : 22, kPly * 1.1f);
     }
     for (int side = 0; side < 2; ++side) {
@@ -418,16 +418,16 @@ void model(Storey& k, const Face& f) {                          // the tower as 
     crate(q.of(K::Wood), f, -1.3f, 1.3f, 0, .72f, -.95f, .95f, kWalnut * 1.4f, kNoFoot); crate(q.of(K::Plaster), f, -1.24f, 1.24f, .72f, .74f, -.89f, .89f, Vec3(.40f, .42f, .40f), 0);
     k.solid(f, -1.3f, 1.3f, 0, 1.0f, -.95f, .95f);
     const float w = .42f, d = .30f;
-    for (int i = 0; i < 22; ++i) { const float s = i < 6 ? 1.12f : 1.0f, y = .74f + .062f * (float)i; crate(q.of(K::Plaster), f, -w * s, w * s, y, y + .022f, -d * s, d * s, kPaper, 0); crate(q.glow, f, -w * s + .015f, w * s - .015f, y + .022f, y + .062f, -d * s + .015f, d * s - .015f, i % 5 == 3 ? kSlate : kWarm * .35f, 0); }
+    for (int i = 0; i < 22; ++i) { const float s = i < 6 ? 1.12f : 1.0f, y = .74f + .062f * (float)i; crate(q.of(K::Paper), f, -w * s, w * s, y, y + .022f, -d * s, d * s, kPaper, 0); crate(q.glow, f, -w * s + .015f, w * s - .015f, y + .022f, y + .062f, -d * s + .015f, d * s - .015f, i % 5 == 3 ? kSlate : kWarm * .35f, 0); }
     k.solid(f, -w, w, .7f, 2.15f, -d, d);
     for (int i = 0; i < 12; ++i) { const float x = -1.1f + .2f * (float)i, z = i & 1 ? .72f : -.72f; beam(q.of(K::Metal), f.at(x, .74f, z), f.at(x, .82f, z), .006f, kWalnut); ball(q.of(K::Plaster), f.at(x, .86f, z), Vec3(.05f, .06f, .05f), kSage, 4, 7); }
-    for (float x : { -.95f, .85f }) crate(q.of(K::Plaster), f, x - .18f, x + .18f, .74f, .74f + (x < 0 ? .34f : .22f), -.45f, .45f, kPaper * .8f, 0);
+    for (float x : { -.95f, .85f }) crate(q.of(K::Paper), f, x - .18f, x + .18f, .74f, .74f + (x < 0 ? .34f : .22f), -.45f, .45f, kPaper * .8f, 0);
     k.act(f, .8f, 1.35f, TowerAct::Read, "Find your window in the model", 1100, 1.2f);
 }
 void sample(Storey& k, const Face& f, float a, float b, bool stone) {          // squares of everything one may have, screwed to a board
     NyPart& q = k.part(shifted(f, .5f * (a + b)));
     static const Vec3 cols[8] = { { .62f, .60f, .54f }, { .12f, .12f, .13f }, { .40f, .16f, .10f }, { .16f, .28f, .22f }, { .46f, .32f, .18f }, { .26f, .15f, .08f }, { .60f, .50f, .34f }, { .30f, .34f, .40f } };
-    bar(q.of(K::Wood), f, a, b, .55f, 2.25f, 0, .03f, kWalnut, 0);
+    bar(q.of(K::Varnished), f, a, b, .55f, 2.25f, 0, .03f, kWalnut, 0);
     const int n = std::max(2, (int)((b - a) / .36f));
     for (int j = 0; j < 4; ++j) for (int i = 0; i < n; ++i) { const float x = lerpf(a + .05f, b - .05f, (float)i / (float)n); bar(q.of(stone ? K::Stone : j & 1 ? K::Wood : K::Plaster), f, x + .01f, x + (b - a - .1f) / (float)n - .01f, .62f + .40f * (float)j, .98f + .40f * (float)j, .03f, .045f, cols[(size_t)((i * 3 + j * 5) % 8)], 0); }
     k.act(f, .5f * (a + b), .7f, TowerAct::Read, stone ? "Feel the marble" : "Choose a colour you will regret", stone ? 1102 : 1103, .9f);
@@ -478,7 +478,7 @@ void showFloor(Storey& k) {
         {   // Laid for six who have not been asked yet.
             const Face t = h.at(h.off(h.other(), 7.8f), h.deep - 2.4f, Side::Door);
             NyPart& q = k.part(t);
-            crate(q.of(K::Wood), t, -1.3f, 1.3f, .71f, .75f, -.5f, .5f, kWalnut * 1.6f, 0); for (float x : { -1.1f, 1.1f }) for (float z : { -.4f, .4f }) crate(q.of(K::Wood), t, x - .03f, x + .03f, 0, .71f, z - .03f, z + .03f, kWalnut * 1.4f, kNoFoot);
+            crate(q.of(K::Varnished), t, -1.3f, 1.3f, .71f, .75f, -.5f, .5f, kWalnut * 1.6f, 0); for (float x : { -1.1f, 1.1f }) for (float z : { -.4f, .4f }) crate(q.of(K::Varnished), t, x - .03f, x + .03f, 0, .71f, z - .03f, z + .03f, kWalnut * 1.4f, kNoFoot);
             k.solid(t, -1.3f, 1.3f, 0, .75f, -.5f, .5f);
             for (float x : { -.8f, 0.0f, .8f }) for (float z : { -1.0f, 1.0f }) {
                 const Face c{ t.at(x, 0, z * .82f), t.r * -z, t.n * -z, 0 };
@@ -486,10 +486,10 @@ void showFloor(Storey& k) {
                 rod(q.of(K::Plaster), t.at(x, .75f, z * .30f), t.at(x, .76f, z * .30f), .13f, .13f, kPaper, 13); beam(q.of(K::Metal), t.at(x + .18f, .755f, z * .36f), t.at(x + .18f, .755f, z * .20f), .006f, kSteel);
             }
             lathe(q.of(K::Plaster), t.at(0, .75f, 0), { { .14f, 0 }, { .24f, .09f }, { .22f, .09f }, { 0, .03f } }, kSage * 1.4f, 13);
-            for (int i = 0; i < 5; ++i) ball(q.of(K::Plaster), t.at(.09f * std::cos(1.3f * (float)i), .84f, .09f * std::sin(1.3f * (float)i)), Vec3(.045f, .045f, .045f), i % 2 ? kSafety : kSage * 1.8f, 5, 8);
+            for (int i = 0; i < 5; ++i) ball(q.of(K::Moulded), t.at(.09f * std::cos(1.3f * (float)i), .84f, .09f * std::sin(1.3f * (float)i)), Vec3(.045f, .045f, .045f), i % 2 ? kSafety : kSage * 1.8f, 5, 8);
             const Run w = h.run(Side::Door, 2.6f, std::min(h.wide - 1.2f, 6.2f));                     // a sideboard, a mirror over it
-            bar(k.part(shifted(w.f, w.mid())).of(K::Wood), w.f, w.a, w.b, .12f, .82f, .02f, .48f, kWalnut * 1.5f, 0); k.solid(w.f, w.a, w.b, 0, .82f, 0, .48f);
-            for (float x = w.a + .9f; x < w.b - .3f; x += .9f) bar(k.part(shifted(w.f, w.mid())).of(K::Wood), w.f, x - .004f, x + .004f, .15f, .79f, .48f, .484f, kBlack, 0);
+            bar(k.part(shifted(w.f, w.mid())).of(K::Varnished), w.f, w.a, w.b, .12f, .82f, .02f, .48f, kWalnut * 1.5f, 0); k.solid(w.f, w.a, w.b, 0, .82f, 0, .48f);
+            for (float x = w.a + .9f; x < w.b - .3f; x += .9f) bar(k.part(shifted(w.f, w.mid())).of(K::SignBoard), w.f, x - .004f, x + .004f, .15f, .79f, .48f, .484f, kBlack, 0);
             deskLamp(k.part(shifted(w.f, w.mid())), w.f.at(w.a + .4f, .82f, .25f), w.f.r, kPaper);
             palm(k.w.h, h.u(h.off(h.other(), .7f), h.deep - .7f), k.y, h.v(h.off(h.other(), .7f), h.deep - .7f), 2.0f, kPaper);
         }
@@ -506,14 +506,14 @@ void showFloor(Storey& k) {
         const Den h = corner(k, r, 2, true, home, "Show flat: bedroom", in);
         const Face f = h.hang(h.shut(), .55f * h.deep);
         bed(k.w, f, Bed::Hotel, Vec3(.24f, .32f, .38f));
-        for (float x : { -1.25f, 1.25f }) { crate(k.part(f).of(K::Wood), f, x - .24f, x + .24f, 0, .52f, .04f, .44f, kWalnut * 1.4f, kNoFoot); k.solid(f, x - .24f, x + .24f, 0, .52f, 0, .44f); deskLamp(k.part(f), f.at(x, .52f, .2f), f.r, kPaper); }
+        for (float x : { -1.25f, 1.25f }) { crate(k.part(f).of(K::Varnished), f, x - .24f, x + .24f, 0, .52f, .04f, .44f, kWalnut * 1.4f, kNoFoot); k.solid(f, x - .24f, x + .24f, 0, .52f, 0, .44f); deskLamp(k.part(f), f.at(x, .52f, .2f), f.r, kPaper); }
         painting(k.w.h, f, 0, 1.45f, 1.4f, .7f, Picture::Fields, kPaper);
         {   // By the windows: a chair to be lazy in, a glass to look into.
             const Face c = h.at(h.off(h.other(), 1.7f), h.deep - 2.2f, h.shut()); chair(k.part(c), c, Seat::Club, Vec3(.40f, .20f, .18f)); k.solid(c, -.4f, .4f, 0, .46f, -.42f, .38f);
             lowTable(k, h.u(h.off(h.other(), 1.7f), h.deep - 3.4f), h.v(h.off(h.other(), 1.7f), h.deep - 3.4f), .3f, .3f, kWalnut * 1.4f);
             const Face t = h.at(h.off(h.other(), 1.0f), .42f * h.deep, h.shut());
-            crate(k.part(t).of(K::Wood), t, -.75f, .75f, .66f, .74f, -.26f, .26f, kWalnut * 1.5f, 0); for (float x : { -.7f, .7f }) crate(k.part(t).of(K::Wood), t, x - .03f, x + .03f, 0, .66f, -.24f, .24f, kWalnut * 1.4f, kNoFoot);
-            crate(k.part(t).of(K::Metal), t, -.40f, .40f, .80f, 1.55f, -.22f, -.20f, kSteel * 1.2f, 0); k.solid(t, -.75f, .75f, 0, .8f, -.26f, .26f);
+            crate(k.part(t).of(K::Varnished), t, -.75f, .75f, .66f, .74f, -.26f, .26f, kWalnut * 1.5f, 0); for (float x : { -.7f, .7f }) crate(k.part(t).of(K::Varnished), t, x - .03f, x + .03f, 0, .66f, -.24f, .24f, kWalnut * 1.4f, kNoFoot);
+            crate(k.part(t).of(K::Brushed), t, -.40f, .40f, .80f, 1.55f, -.22f, -.20f, kSteel * 1.2f, 0); k.solid(t, -.75f, .75f, 0, .8f, -.26f, .26f);
             const Face p = shifted(t, 0, .62f); chair(k.part(p), p, Seat::Stool, Vec3(.40f, .20f, .18f)); k.solid(p, -.2f, .2f, 0, .46f, -.2f, .2f);
             const float ru = h.u(h.off(h.shut(), 1.6f), .55f * h.deep), rv = h.v(h.off(h.shut(), 1.6f), .55f * h.deep);
             rug(k.w, ru - 1.4f, ru + 1.4f, rv - 1.7f, rv + 1.7f, k.y + .004f, Vec3(.40f, .36f, .30f), Vec3(.24f, .32f, .38f));
@@ -558,9 +558,9 @@ void showFloor(Storey& k) {
 // ------------------------------------------------- those who draw it and count it ---
 void drawingBoard(Storey& k, const Face& f, const char* who) {
     NyPart& q = k.part(f);
-    for (float x : { -.55f, .55f }) { beam(q.of(K::Wood), f.at(x, 0, -.35f), f.at(x, .95f, .05f), .026f, kPly); beam(q.of(K::Wood), f.at(x, 0, .30f), f.at(x, .80f, -.05f), .026f, kPly); }
-    block(q.of(K::Wood), f.at(0, 1.02f, 0), f.r * .78f, kUp * .20f - f.n * .46f, f.n * .008f + kUp * .018f, kPly * 1.3f);
-    block(q.of(K::Plaster), f.at(0, 1.045f, .01f), f.r * .64f, kUp * .165f - f.n * .38f, f.n * .001f + kUp * .002f, kPaper);
+    for (float x : { -.55f, .55f }) { beam(q.of(K::Softwood), f.at(x, 0, -.35f), f.at(x, .95f, .05f), .026f, kPly); beam(q.of(K::Softwood), f.at(x, 0, .30f), f.at(x, .80f, -.05f), .026f, kPly); }
+    block(q.of(K::Softwood), f.at(0, 1.02f, 0), f.r * .78f, kUp * .20f - f.n * .46f, f.n * .008f + kUp * .018f, kPly * 1.3f);
+    block(q.of(K::Paper), f.at(0, 1.045f, .01f), f.r * .64f, kUp * .165f - f.n * .38f, f.n * .001f + kUp * .002f, kPaper);
     for (int i = 0; i < 6; ++i) { const float t = -.7f + .28f * (float)i; beam(q.of(K::Plaster), f.at(-.5f, 1.052f + .165f * t, .012f - .38f * t), f.at(.5f - .1f * (float)(i % 3), 1.052f + .165f * t, .012f - .38f * t), .002f, kSlate); }
     beam(q.of(K::Wood), f.at(-.72f, 1.02f, .10f), f.at(.72f, 1.02f, .10f), .012f, kOak * 1.5f);
     k.solid(f, -.78f, .78f, 0, 1.15f, -.45f, .45f);
@@ -570,7 +570,7 @@ void drawingBoard(Storey& k, const Face& f, const char* who) {
 }
 void officesFloor(Storey& k, const Raw& w) {
     RoomLook l = look(kWhitewash, Ground::Tiles, Vec3(.40f, .38f, .34f), Vec3()); l.f.grain = .9f; l.blind = Blind::Venetian; l.cloth = kPaper; l.f.dress.crown = 0;
-    RoomLook hall = l; hall.f.dress.dado = 1.1f; hall.f.dress.dadoCol = kPly; hall.f.dress.dadoSkin = K::Wood;      // plywood, so that barrows do no harm
+    RoomLook hall = l; hall.f.dress.dado = 1.1f; hall.f.dress.dadoCol = kPly; hall.f.dress.dadoSkin = K::Softwood;      // plywood, so that barrows do no harm
     RoomLook tiled = look(kTileWhite, Ground::Plain, kSlate, kSlate); tiled.f.dress.skin = K::Stone;
     const Ring r = ringed(k, hall, "Corridor");
     k.core(washrooms(k, tiled, hall, w.bare));
@@ -601,7 +601,7 @@ void officesFloor(Storey& k, const Raw& w) {
                 const Face f = h.at(s, at_, Side::Door);
                 NyPart& q = k.part(f);
                 crate(q.of(K::Wood), f, -.6f, .6f, 0, .35f, -.4f, .4f, kPaper, kNoFoot); k.solid(f, -.6f, .6f, 0, 1.7f, -.4f, .4f);
-                if (i == 0) { for (float x : { -.5f, 0.0f, .5f }) crate(q.of(K::Metal), f, x - .035f, x + .035f, .35f, 1.7f, -.07f, .07f, kSteel, kNoFoot); for (float x : { -.25f, .25f }) crate(q.of(K::Metal), f, x - .21f, x + .21f, .40f, 1.65f, -.008f, .008f, Vec3(.18f, .30f, .34f), 0); }
+                if (i == 0) { for (float x : { -.5f, 0.0f, .5f }) crate(q.of(K::Brushed), f, x - .035f, x + .035f, .35f, 1.7f, -.07f, .07f, kSteel, kNoFoot); for (float x : { -.25f, .25f }) crate(q.of(K::Brushed), f, x - .21f, x + .21f, .40f, 1.65f, -.008f, .008f, Vec3(.18f, .30f, .34f), 0); }
                 else if (i == 1) blockWall(k, shifted(f, 0, 0, .35f), 1.0f, 1.2f, true);
                 else { crate(q.of(K::Metal), f, -.5f, .5f, .35f, .39f, -.2f, .2f, kRust * 1.6f, 0); crate(q.of(K::Metal), f, -.5f, .5f, .39f, .85f, -.02f, .02f, kRust * 1.4f, 0); crate(q.of(K::Metal), f, -.5f, .5f, .85f, .89f, -.2f, .2f, kRust * 1.6f, 0); }
                 if (i == 2) k.act(f, 0, .8f, TowerAct::Read, "Read what the beam will carry", 1107, .9f);
@@ -682,7 +682,7 @@ void groundOf(Storey& k) {
         (void)r; (void)y;
         for (int i = 0; i < 6; ++i) { const float a = x - .7f + .28f * (float)i; ball(k.part(shifted(l, x)).of(K::Plaster), l.at(a, 1.75f, .13f), Vec3(.11f, .09f, .13f), i % 3 ? kSiteYellow : kPaper, 5, 9); rod(k.part(shifted(l, x)).of(K::Metal), l.at(a, 1.70f, 0), l.at(a, 1.70f, .13f), .012f, .012f, kSteel, 5); }
         board(k.w, l, k.x(p.lobby, 3, b.v0 + 6.9f), 1.0f, 2.2f, 1.2f, true); k.act(l, k.x(p.lobby, 3, b.v0 + 6.9f), .8f, TowerAct::Read, "Read the rules of the site", 1108, 1.0f);
-        written(k.part(shifted(l, k.x(p.lobby, 3, b.v0 + 6.9f))).of(K::Plaster), l, k.x(p.lobby, 3, b.v0 + 6.9f), 2.35f, .22f, 2.4f, "HARD HATS", .01f, kRed);
+        written(k.part(shifted(l, k.x(p.lobby, 3, b.v0 + 6.9f))).of(K::Moulded), l, k.x(p.lobby, 3, b.v0 + 6.9f), 2.35f, .22f, 2.4f, "HARD HATS", .01f, kRed);
         mixer(k, k.at(b.u0 + 3.2f, b.v0 + 11.0f, kToRight), kSafety); mixer(k, k.at(b.u0 + 3.2f, b.v0 + 13.4f, kToRight), kSiteYellow);
         heap(k, k.w.h.at(b.u0 + 6.4f, k.y, b.v0 + 12.2f), 1.5f, .95f, Vec3(.50f, .41f, .26f)); heap(k, k.w.h.at(b.u0 + 9.2f, k.y, b.v0 + 9.2f), 1.1f, .7f, kBlock * 1.2f);
         hand(k, k.at(b.u0 + 3.2f, b.v0 + 11.0f, kToRight), .1f, 1.0f, FolkAct::Counter, "mixer man"); hand(k, k.at(b.u0 + 6.4f, b.v0 + 10.2f, kToBack), 0, 0, FolkAct::Sweep, "labourer", false);
@@ -695,11 +695,11 @@ void groundOf(Storey& k) {
         const float up = k.top - k.y;
         for (float u : { -1.35f, 1.35f }) for (float d : { -1.2f, 1.0f }) { beam(m, h.at(u, 0, d), h.at(u, up, d), .05f, kSiteYellow); }
         for (float e : { -1.0f, 1.0f }) for (int i = 0; i < 3; ++i) beam(m, h.at(e * 1.35f, up * (float)i / 3.0f, i & 1 ? 1.0f : -1.2f), h.at(e * 1.35f, up * (float)(i + 1) / 3.0f, i & 1 ? -1.2f : 1.0f), .025f, kSiteYellow);
-        crate(q.of(K::Wood), h, -1.25f, 1.25f, 0, .10f, -1.1f, .95f, kPly, kNoFoot); k.solid(h, -1.25f, 1.25f, 0, .10f, -1.1f, .95f);
+        crate(q.of(K::Softwood), h, -1.25f, 1.25f, 0, .10f, -1.1f, .95f, kPly, kNoFoot); k.solid(h, -1.25f, 1.25f, 0, .10f, -1.1f, .95f);
         for (int i = 0; i < 12; ++i) for (float e : { -1.25f, 1.25f }) beam(m, h.at(e, .1f, -1.1f + .185f * (float)i), h.at(e, 1.9f, -1.1f + .185f * (float)i), .008f, kSteel);
         for (int i = 0; i < 14; ++i) beam(m, h.at(-1.25f + .19f * (float)i, .1f, -1.1f), h.at(-1.25f + .19f * (float)i, 1.9f, -1.1f), .008f, kSteel);
         k.solid(h, -1.4f, -1.2f, 0, 2.0f, -1.2f, 1.0f, Surface::ThinMetal); k.solid(h, 1.2f, 1.4f, 0, 2.0f, -1.2f, 1.0f, Surface::ThinMetal); k.solid(h, -1.3f, 1.3f, 0, 2.0f, -1.2f, -1.08f, Surface::ThinMetal);
-        crate(m, h, -1.3f, 1.3f, 2.35f, 2.85f, .92f, .98f, kSiteYellow, 0); written(q.of(K::Plaster), h, 0, 2.48f, .24f, 2.3f, "HOIST  12 MEN", .99f, kBlack);
+        crate(m, h, -1.3f, 1.3f, 2.35f, 2.85f, .92f, .98f, kSiteYellow, 0); written(q.of(K::Moulded), h, 0, 2.48f, .24f, 2.3f, "HOIST  12 MEN", .99f, kBlack);
         k.act(h, 0, -.2f, TowerAct::Hoist, "Ride the hoist to the steel", 0, 1.2f); hand(k, h, 1.9f, 1.4f, FolkAct::Call, "hoist man", false);
         for (float d : { 2.6f, 7.4f, 11.0f, 15.6f }) bulbs(k, k.w.h.at(b.u0 + .3f, b.y1 - .5f, b.v0 + d), k.w.h.at(b.u1 - .3f, b.y1 - .5f, b.v0 + d), 3);
     }
@@ -735,14 +735,14 @@ void groundOf(Storey& k) {
         rack(k, k.wall(p.right, 1), std::min(k.x(p.right, 1, v + 1.6f), k.x(p.right, 1, v + 7.2f)), std::max(k.x(p.right, 1, v + 1.6f), k.x(p.right, 1, v + 7.2f)), 2.0f, .5f, 0);
         rack(k, k.at(m0 - .6f, r.v0 + 17.3f, kToFront), -half + 1.0f, half - 1.2f, 2.0f, .5f, 3);
         const Face c = k.at(m0 - 1.0f, v + 2.3f, kToFront);
-        buffet(k.w, c, -1.6f, 1.6f, .95f, .55f, K::Wood, kPly, kPly * 1.2f, 3); hand(k, c, 0, -.95f, FolkAct::Counter, "storeman", false).table = .95f;
+        buffet(k.w, c, -1.6f, 1.6f, .95f, .55f, K::Softwood, kPly, kPly * 1.2f, 3); hand(k, c, 0, -.95f, FolkAct::Counter, "storeman", false).table = .95f;
         for (int i = 0; i < 4; ++i) { const float x = -1.2f + .75f * (float)i; Mesh& m = k.part(c).of(K::Metal); crate(m, c, x - .16f, x + .10f, .95f, 1.10f, -.36f, -.20f, i & 1 ? kSiteYellow : kNavy * 2.5f, 0); rod(m, c.at(x + .10f, 1.03f, -.28f), c.at(x + .32f, 1.03f, -.28f), .018f, .008f, kSteel, 6); }
         k.act(c, .3f, .75f, TowerAct::Rivet, "Sign for a hammer and work a shift", 1, 1.0f);
         signOver(k.w, k.at(m0, v, kToFront), 0, 2.45f, .22f, "TOOLS", kSiteYellow, kBlack);
         // Before it, a hut with its stove; what they eat, they eat standing up or on a bench.
         hut(k, k.at(r.u0 + 8.6f, r.v0 + 4.2f, kToBack), 9.0f, 3.4f, Vec3(.12f, .32f, .22f), "CANTEEN");
         const Face t = k.at(r.u0 + 8.0f, r.v0 + 2.2f, kToBack);
-        buffet(k.w, shifted(t, 0, -.45f), -3.2f, 3.2f, .92f, .5f, K::Wood, kPly * 1.1f, kSlate, 6); coffeePot(k, shifted(t, 0, -.7f), 1.2f, .92f, 7);
+        buffet(k.w, shifted(t, 0, -.45f), -3.2f, 3.2f, .92f, .5f, K::Softwood, kPly * 1.1f, kSlate, 6); coffeePot(k, shifted(t, 0, -.7f), 1.2f, .92f, 7);
         k.act(t, 1.2f, .55f, TowerAct::Coffee, "Get tea in a tin mug", 7, .8f); hand(k, t, -1.4f, .55f, FolkAct::Cup, "labourer");
         for (int i = 0; i < 2; ++i) { const Face f = k.at(r.u0 + 4.6f + 5.4f * (float)i, r.v0 + 6.9f, kToBack); bench(k.w, f, -1.6f, 1.6f, kPly, false); for (float x : { -.8f, .7f }) { TowerSpot& s = k.spot(f, x, 0, i ? FolkAct::SitEat : FolkAct::SitPaper, TowerUse::Lunch, "labourer"); s.from = 11.5f; s.to = 13; } }
         // Behind the cage: drums and lengths of everything.

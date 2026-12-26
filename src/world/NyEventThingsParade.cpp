@@ -15,7 +15,7 @@ constexpr float kDeck = 1.05f;             // the floor of a float
 void undercarriage(NyPart& p, const Vec3& skirt, const Vec3& trim) {
     SimpleMeshData& m = p.of(NySkin::Plaster);
     block(m, Vec3(0, .60f, 0), Vec3(1.30f, 0, 0), Vec3(0, .43f, 0), Vec3(0, 0, 3.95f), skirt);
-    box(p.of(NySkin::Wood), Vec3(0, kDeck, 0), Vec3(1.36f, .04f, 4.02f), kWood);
+    box(p.of(NySkin::Planks), Vec3(0, kDeck, 0), Vec3(1.36f, .04f, 4.02f), kWood);
     // Swags: half discs hung from the edge, all the way round.
     auto swag = [&](const Vec3& a, const Vec3& b, const Vec3& out) {
         const int n = 6;
@@ -29,7 +29,7 @@ void undercarriage(NyPart& p, const Vec3& skirt, const Vec3& trim) {
     for (float s : { -1.0f, 1.0f }) {
         for (int i = 0; i < 8; ++i) swag(Vec3(s * 1.315f, 1.0f, -3.9f + .975f * (float)i), Vec3(s * 1.315f, 1.0f, -3.9f + .975f * (float)(i + 1)), Vec3(s, 0, 0));
         for (int i = 0; i < 3; ++i) swag(Vec3(-1.25f + .833f * (float)i, 1.0f, s * 3.965f), Vec3(-1.25f + .833f * (float)(i + 1), 1.0f, s * 3.965f), Vec3(0, 0, s));
-        for (float z : { -2.5f, 2.6f }) rod(p.of(NySkin::Metal), Vec3(s * .95f, .30f, z), Vec3(s * 1.18f, .30f, z), .30f, .30f, kBlack, 14);
+        for (float z : { -2.5f, 2.6f }) rod(p.of(NySkin::Enamel), Vec3(s * .95f, .30f, z), Vec3(s * 1.18f, .30f, z), .30f, .30f, kBlack, 14);
     }
 }
 
@@ -60,7 +60,7 @@ void floatLight(NyPart& p) {
         const float r0 = .74f - .07f * (float)i, r1 = r0 - .07f;
         lathe(m, c, { { r0, .52f * (float)i }, { r1, .52f * (float)(i + 1) } }, i % 2 ? kGay[0] : kWhite, 16);
     }
-    lathe(p.of(NySkin::Metal), c, { { .39f, 2.60f }, { .62f, 2.62f }, { .62f, 2.68f }, { .30f, 2.70f } }, kBlack, 16);
+    lathe(p.of(NySkin::Enamel), c, { { .39f, 2.60f }, { .62f, 2.62f }, { .62f, 2.68f }, { .30f, 2.70f } }, kBlack, 16);
     lathe(p.glow, c, { { .27f, 2.70f }, { .27f, 3.14f } }, Vec3(1.0f, .86f, .50f), 12);
     lathe(m, c, { { .40f, 3.14f }, { .24f, 3.40f }, { 0, 3.62f } }, kGay[0], 16);
     // The boat, riding on two waves.
@@ -94,8 +94,8 @@ void floatGarden(NyPart& p) {
     rod(m, Vec3(.25f, kDeck + .5f, .1f), bee, .015f, .015f, kSteel, 5);
     for (int i = 0; i < 4; ++i) ball(m, bee + Vec3(0, 0, -.24f + .17f * (float)i), Vec3(.20f - .02f * (float)std::abs(i - 1), .20f, .13f), i % 2 ? kBlack : kGay[1], 5, 9);
     for (float s : { -1.0f, 1.0f }) cloth(m, bee + Vec3(s * .1f, .15f, 0), bee + Vec3(s * .5f, .42f, .16f), bee + Vec3(s * .72f, .40f, -.05f), bee + Vec3(s * .4f, .25f, -.20f), kWhite);
-    box(p.of(NySkin::Wood), Vec3(0, kDeck + .24f, 2.7f), Vec3(.42f, .22f, .30f), kWood);
-    box(p.of(NySkin::Wood), Vec3(0, kDeck + .95f, 2.42f), Vec3(.42f, .55f, .04f), kWood);
+    box(p.of(NySkin::Planks), Vec3(0, kDeck + .24f, 2.7f), Vec3(.42f, .22f, .30f), kWood);
+    box(p.of(NySkin::Planks), Vec3(0, kDeck + .95f, 2.42f), Vec3(.42f, .55f, .04f), kWood);
     for (int i = 0; i < 12; ++i) {
         const float a = PI * (float)i / 11;
         ball(m, Vec3(1.05f * std::cos(a), kDeck + .2f + 1.85f * std::sin(a), 2.35f), Vec3(.20f, .20f, .20f), i % 3 ? Vec3(.12f, .36f, .12f) : kGay[(i * 2) % 7], 4, 8);
@@ -184,7 +184,7 @@ void skin(SimpleMeshData& m, const std::vector<Loop>& l, int sides, const Vec3& 
 }
 // Seams and the rings ropes are tied to.
 void tether(NyPart& p, const Vec3& at) {
-    ball(p.of(NySkin::Metal), at, Vec3(.10f, .06f, .10f), kSteel, 4, 8);
+    ball(p.of(NySkin::Brushed), at, Vec3(.10f, .06f, .10f), kSteel, 4, 8);
 }
 
 void whale(NyPart& p) {
@@ -282,7 +282,7 @@ void rocket(NyPart& p) {
 void drum(NyPart& p) {
     SimpleMeshData& m = p.of(NySkin::Plaster);
     lathe(m, Vec3(), { { .18f, -.12f }, { .18f, .12f } }, kGay[2], 18);
-    for (float y : { -.13f, .10f }) lathe(p.of(NySkin::Metal), Vec3(), { { .165f, y }, { .19f, y }, { .19f, y + .03f }, { .165f, y + .03f } }, kBrass, 18);
+    for (float y : { -.13f, .10f }) lathe(p.of(NySkin::Bronze), Vec3(), { { .165f, y }, { .19f, y }, { .19f, y + .03f }, { .165f, y + .03f } }, kBrass, 18);
     lathe(m, Vec3(), { { .168f, .125f }, { 0, .126f } }, kWhite, 18);
     for (int i = 0; i < 10; ++i) { const float a = TWO_PI * (float)i / 10, b = a + .314f; beam(m, Vec3(.184f * std::sin(a), -.1f, .184f * std::cos(a)), Vec3(.184f * std::sin(b), .1f, .184f * std::cos(b)), .005f, kWhite); }
 }
@@ -291,7 +291,7 @@ void bassDrum(NyPart& p) {
     rod(m, Vec3(-.19f, 0, 0), Vec3(.19f, 0, 0), .36f, .36f, kGay[0], 24);
     for (float s : { -1.0f, 1.0f }) {
         rod(m, Vec3(s * .19f, 0, 0), Vec3(s * .196f, 0, 0), .335f, .335f, kWhite, 24);
-        rod(p.of(NySkin::Metal), Vec3(s * .16f, 0, 0), Vec3(s * .185f, 0, 0), .375f, .375f, kBrass, 24);
+        rod(p.of(NySkin::Bronze), Vec3(s * .16f, 0, 0), Vec3(s * .185f, 0, 0), .375f, .375f, kBrass, 24);
         for (int i = 0; i < 5; ++i) { const float a = TWO_PI * (float)i / 5; tri(m, Vec3(s, 0, 0), Vec3(s * .199f, 0, 0), Vec3(s * .199f, .20f * std::cos(a - .3f), .20f * std::sin(a - .3f)), Vec3(s * .199f, .20f * std::cos(a + .3f), .20f * std::sin(a + .3f)), kGay[2]); }
     }
 }
@@ -337,7 +337,7 @@ void buildParade(std::vector<NyModel>& all) {
     // A staff a yard long, held near its lower end.
     NyPart& b = slot(all, EventThing::Baton, 90);
     rod(b.of(NySkin::Wood), Vec3(0, -.25f, 0), Vec3(0, .95f, 0), .012f, .014f, kWood, 7);
-    ball(b.of(NySkin::Metal), Vec3(0, 1.0f, 0), Vec3(.06f, .07f, .06f), kBrass, 6, 10);
+    ball(b.of(NySkin::Bronze), Vec3(0, 1.0f, 0), Vec3(.06f, .07f, .06f), kBrass, 6, 10);
     for (int i = 0; i < 3; ++i) cloth(b.of(NySkin::Plaster), Vec3(0, .88f, 0), Vec3(.02f, .88f, 0), Vec3(.05f + .03f * (float)i, .55f, .05f * (float)(i - 1)), Vec3(.02f + .03f * (float)i, .55f, .05f * (float)(i - 1)), kGay[i * 2]);
 }
 }

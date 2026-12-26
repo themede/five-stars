@@ -9,7 +9,7 @@ struct Eye {
     Eye(const Body& b, const Look& l) : c(b.at("eye")), open(l.eyeOpen), full(l.foldFull), bag(l.bag), hood(l.hood), trough(l.trough), epi(l.fold2), female(b.who.female) {
         const float t = std::tan(l.eyeTilt*kPi/180), w = 28.4f*mm*l.eyeWidth; const float mid = c.y - .3f*mm;
         en = Vec3(c.x - 15.6f*mm*l.eyeWidth, mid - t*w*.5f, c.z + 9.2f*mm); en = en + Vec3(1.7f, -.6f, .3f)*(epi*mm); ex = Vec3(en.x + w - 1.7f*epi*mm, mid + t*w*.5f, c.z + 2.8f*mm);
-        Line awake, awakeLow; const float hu = (female ? 4.9f : 4.2f)*l.eyeHeight*mm, hl = 5.3f*lerpf(1, l.eyeHeight, .6f)*mm; const int n = 40; vc[0] = 1.9f*mm*l.crease; vc[1] = 3.3f*mm*l.crease; vc[2] = 2.6f*mm*l.crease*(1 - .8f*hood);
+        Line awake, awakeLow; const float hu = (female ? 4.4f : 3.6f)*l.eyeHeight*mm, hl = 5.0f*lerpf(1, l.eyeHeight, .6f)*mm; const int n = 40; vc[0] = 1.9f*mm*l.crease; vc[1] = 3.3f*mm*l.crease; vc[2] = 2.6f*mm*l.crease*(1 - .8f*hood);
         for (int i = 0; i <= n; ++i) { const float u = (float)i/n, x = lerpf(en.x, ex.x, u), y = lerpf(en.y, ex.y, u); const float lo = y - hl*dn(u), hi = y + hu*up(u), sh = lo + .06f*(hi-lo);
             auto on = [&](float yy) { return onBed(x, yy); }; const float a = lerpf(sh, hi, l.eyeOpen), d = lerpf(sh, lo, l.eyeOpen);
             awake.push_back(on(hi)); awakeLow.push_back(on(lo)); upper.push_back(on(a)); lower.push_back(on(d)); shut.push_back(on(sh)); crease.push_back(on(hi + creaseAt(u))); }
@@ -30,7 +30,8 @@ struct Eye {
         const float u = (p.x-en.x)/(ex.x-en.x), z = zone(p.x, p.y), cr = creaseAt(saturate(u)) + (1 - open)*5.5f*mm*std::sin(kPi*saturate(u)), s = side(p), top = step01(-1.5f*mm, 1.5f*mm, s);
         const float fade = step01(-.04f, .20f, u)*(1 - step01(1.02f, 1.35f, u));
         const float tu = 1.9f + fade*(lerpf(.9f, 2.1f, open)*full*lerpf(.6f, 1.f, step01(.05f, .55f, u))*(1 + .55f*hood*step01(.35f, .85f, u))*step01(cr - .2f*mm, cr + std::max(2.6f, 1.9f*full*(1 + .55f*hood))*mm, a) - lerpf(.2f, .45f, step01(0, .4f, u))*bump(a - cr, lerpf(1.6f, .95f, open)*mm));
-        const float tl = 1.8f + .35f*bump(a - 2.8f*mm, 2.4f*mm) + bag*bump(z - 6.0f*mm, 3.4f*mm)*step01(-.05f, .25f, u)*(1 - .75f*step01(.5f, 1.f, u)) + 2.0f*step01(4*mm, 13*mm, z);
+        const float held = step01(-.40f, .05f, u)*(1 - step01(.98f, 1.40f, u));      // past the corners both lids are one skin: equally thick, or a level step runs out to the temple
+        const float tl = 1.8f + held*(.35f*bump(a - 2.8f*mm, 2.4f*mm) + bag*bump(z - 6.0f*mm, 3.4f*mm)*step01(-.05f, .25f, u)*(1 - .75f*step01(.5f, 1.f, u)) + 2.0f*step01(4*mm, 13*mm, z));
         return bed(p) - lerpf(tl, tu, top)*mm;
     }
     float flare() const { return lerpf(.05f, .28f, open); }

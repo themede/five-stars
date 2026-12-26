@@ -11,7 +11,7 @@ namespace {
 void hotDogCart(NyPart& p) {
     SimpleMeshData& m = p.of(NySkin::Plaster);
     SimpleMeshData& s = p.of(NySkin::Metal);
-    box(s, Vec3(0, .66f, 0), Vec3(.92f, .30f, .38f), kSteel * 1.1f);
+    box(p.of(NySkin::QuiltSteel), Vec3(0, .66f, 0), Vec3(.92f, .30f, .38f), kSteel * 1.1f);
     box(s, Vec3(0, .975f, 0), Vec3(.97f, .018f, .43f), kSteel * 1.35f);
     for (float z : { -.40f, .40f }) wheel(m, Vec3(-.42f, .27f, z), .27f, .06f, kBlack, kWhite, 5);
     for (float x : { .55f, .85f }) rod(s, Vec3(x, 0, .25f), Vec3(x, .4f, .25f), .02f, .02f, kDull, 6);
@@ -113,7 +113,7 @@ void iceTrike(NyPart& p) {
     wheel(m, Vec3(.78f, .30f, 0), .30f, .04f, kBlack, kSteel * 1.3f, 5);
     beam(m, Vec3(.12f, .55f, 0), Vec3(.78f, .30f, 0), .02f, pink); beam(m, Vec3(.50f, .42f, 0), Vec3(.56f, .92f, 0), .018f, pink);
     block(m, Vec3(.57f, .95f, 0), Vec3(.13f, 0, 0), Vec3(0, .03f, 0), Vec3(0, 0, .09f), kBlack);
-    lathe(p.of(NySkin::Metal), Vec3(.12f, 1.05f, .22f), { { .05f, 0 }, { .045f, .04f }, { .012f, .07f }, { 0, .071f } }, kGold, 10);      // the bell
+    lathe(p.of(NySkin::GoldLeaf), Vec3(.12f, 1.05f, .22f), { { .05f, 0 }, { .045f, .04f }, { .012f, .07f }, { 0, .071f } }, kGold, 10);      // the bell
     parasol(p, Vec3(-.35f, 1.05f, -.20f), 2.12f, 1.0f, pink, kWhite);
 }
 
@@ -198,7 +198,7 @@ void buildFood(std::vector<NyModel>& all) {
       for (float x : { -.80f, .80f }) for (float z : { -.28f, .28f }) beam(m, Vec3(x, 0, z), Vec3(x, .73f, z), .016f, kDull);
       cloth(m, Vec3(-.92f, .75f, .365f), Vec3(.92f, .75f, .365f), Vec3(.92f, .22f, .40f), Vec3(-.92f, .22f, .40f), kBlue);
       words(m, Vec3(0, .46f, .400f), .15f, "HOT SOUP - FREE", kWhite, 1.6f);
-      for (float x : { -.45f, .05f }) lathe(p.of(NySkin::Metal), Vec3(x, .76f, -.04f), { { .17f, 0 }, { .18f, .30f }, { .185f, .31f }, { .16f, .31f }, { .16f, .27f }, { 0, .27f } }, kSteel * 1.4f, 14);
+      for (float x : { -.45f, .05f }) lathe(p.of(NySkin::Brushed), Vec3(x, .76f, -.04f), { { .17f, 0 }, { .18f, .30f }, { .185f, .31f }, { .16f, .31f }, { .16f, .27f }, { 0, .27f } }, kSteel * 1.4f, 14);
       for (int i = 0; i < 4; ++i) lathe(m, Vec3(.42f + .13f * (float)(i % 2), .76f, -.12f + .20f * (float)(i / 2)), { { .035f, 0 }, { .06f, .05f }, { .063f, .14f }, { .055f, .14f } }, kWhite, 9);
       for (int i = 0; i < 7; ++i) ball(m, Vec3(.74f + .07f * (float)(i % 3 - 1), .79f + .05f * (float)(i / 3), .10f - .1f * (float)(i % 2)), Vec3(.045f, .032f, .04f), Vec3(.50f, .30f, .12f), 4, 6);
       ball(p.glow, Vec3(-.80f, 1.02f, -.2f), Vec3(.05f, .08f, .05f), Vec3(1.0f, .80f, .48f), 5, 8); rod(m, Vec3(-.80f, .76f, -.2f), Vec3(-.80f, .95f, -.2f), .03f, .02f, kBlack, 6); }

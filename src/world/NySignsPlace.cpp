@@ -71,7 +71,7 @@ bool front(SignSite& c, const House& h, const Wall& wall, float middle, float ha
             CityScreenPanel p;
             p.mid = n.wall.at(0, y0 + high + .03f, z + .13f); p.right = n.wall.u; p.half = hb; p.high = high; p.shape = cityscreen::Band;
             p.spot = cityscreen::Spot::Square; p.id = c.n.names; p.range = 130;
-            box(skin(k.mid, NySkin::Metal), n.wall, 0, y0 + high + .03f, z + .06f, hb + .05f, high + .04f, .06f, hue::iron);
+            box(skin(k.mid, NySkin::Ironwork), n.wall, 0, y0 + high + .03f, z + .06f, hb + .05f, high + .04f, .06f, hue::iron);
             c.screens.push_back(p);
         }
         shopFront(k, n, shop, (unsigned)FrontPart::Name);

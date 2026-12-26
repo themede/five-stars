@@ -84,6 +84,44 @@ float gridMask(float2 p, float period, float width)
     return saturate(max(m.x, m.y));
 }
 
+// A double-hung window: a frame, a lower sash and an upper one that stands forward of
+// it, some with glazing bars. `q` metres from the lower left corner of the opening.
+void sashes(float2 q, float2 size, float2 id, float paint, float dist, float3 side, float3 high,
+            inout float3 N, inout float3 base, inout float roughness, inout float metallic, inout float ao)
+{
+    const float soft = 0.0015 + dist * 0.0007;
+    const float fold = size.x > 1.55 ? 2.0 : 1.0;               // a wide opening holds a pair
+    const float w = size.x / fold, x = frac(q.x / w) * w;
+    const float middle = size.y * 0.5, half2 = q.y > middle ? 1.0 : 0.0;
+    // Distance to the nearest wood, each member with its own half width.
+    float stile = min(x, w - x) - 0.052, foot = q.y - 0.078, head = size.y - q.y - 0.052, meet = abs(q.y - middle) - 0.024;
+    float d = min(min(stile, foot), min(head, meet)), bar = 1.0;
+    const float kind = floor(paint) , bars = kind < 3.0 ? 0.0 : kind < 6.0 ? 1.0 : 2.0;
+    if (bars > 0.0)
+    {
+        float gap = w / (bars + 1.0);
+        bar = abs(frac(x / gap + 0.5) - 0.5) * gap - 0.011;
+        if (kind == 4.0 && half2 < 0.5) bar = 1.0;              // bars in the upper sash only
+    }
+    const float wood = 1.0 - smoothstep(-soft, soft, min(d, bar));
+    // What stands out throws a little shade on the glass and into the corners.
+    ao *= lerp(1.0 - 0.45 * exp(-max(d, 0.0) * 34.0), 1.0, wood);
+    if (wood <= 0.002) return;
+    static const float3 kPaint[8] = { float3(0.030, 0.034, 0.033), float3(0.46, 0.44, 0.39), float3(0.045, 0.030, 0.022), float3(0.36, 0.35, 0.33),
+                                      float3(0.025, 0.045, 0.036), float3(0.50, 0.49, 0.46), float3(0.060, 0.022, 0.018), float3(0.40, 0.37, 0.30) };
+    float worn = finishFbm(q * float2(9.0, 5.0) + id * 7.3);
+    float3 colour = kPaint[(int)clamp(kind, 0.0, 7.0)] * lerp(0.72, 1.10, worn);
+    colour = lerp(colour, float3(0.15, 0.115, 0.08), 0.6 * smoothstep(0.70, 0.86, worn + 0.10 * (1.0 - saturate(foot * 9.0 + 0.7))));
+    // Rounded arrises: the light slides over them.
+    float edge = saturate(1.0 + min(d, bar) / 0.014) * saturate(1.0 - dist / 26.0);
+    float3 out2 = stile < min(min(foot, head), meet) || bar < d ? side * (frac(x / w) < 0.5 ? 1.0 : -1.0) : high * (q.y - middle > 0.0 == meet > head ? 1.0 : -1.0);
+    N = normalize(lerp(N, normalize(N + out2 * 0.8 * edge), wood));
+    base = lerp(base, colour, wood);
+    roughness = lerp(roughness, 0.60, wood);
+    metallic *= 1.0 - wood;
+    ao *= lerp(1.0, q.y < middle ? 0.80 : 0.95, wood);          // the lower sash runs behind the upper
+}
+
 float4 PSMain(VSOut i) : SV_Target
 {
     if (gMaterial.w >= 4.0) return carGlass(i);
@@ -96,9 +134,10 @@ float4 PSMain(VSOut i) : SV_Target
     float fadeCoarse = saturate(1.0 - (dist - 35.0) / 90.0);
 
     float3 base = i.col;
-    // RoadsRender marks its own vertices: 100 the road, 200 the paint on it.
+    // RoadsRender marks its own vertices: 100 the road, 200 the paint on it, and 5 more
+    // where the road runs along x.
     const bool paint = i.col.z > 150.0, road = i.col.z > 50.0 && !paint;
-    if (paint) base = i.col - 200.0;
+    if (paint) base = i.col - float3(200.0, 200.0, frac(i.col.z * 0.1) > 0.45 ? 205.0 : 200.0);
     if (road)  base = float3(0.085, 0.088, 0.095);
     const float3 marking = base;
 
@@ -162,9 +201,11 @@ float4 PSMain(VSOut i) : SV_Target
     // An office window sits back in the wall. The wall is a plain box, so the
     // recess is worked out here: the ray goes on past the face of the wall and
     // meets either the glass or one of the four sides of the opening.
-    [branch] if (pane && abs(i.col.z * 16.0 - 3.0) < 0.4)
+    const float mark = i.col.z * 16.0;
+    const bool sash = pane && mark > 2.15 && mark < 2.55;       // NewYorkRender: a home whose tile has no frame
+    [branch] if (sash || (pane && abs(mark - 3.0) < 0.4))
     {
-        const float back = 0.17 * (1.0 - smoothstep(110.0, 190.0, dist));
+        const float back = (sash ? 0.12 : 0.17) * (1.0 - smoothstep(110.0, 190.0, dist));
         const float2 size = i.col.xy * 16.0;
         float3 side = normalize(i.tan.xyz), high = cross(N, side);
         float3 eye = (i.wpos - gCamPos.xyz) / max(dist, 1e-4);
@@ -205,12 +246,12 @@ float4 PSMain(VSOut i) : SV_Target
     {
         N = applySurface(N, i.tan.xyz, i.tan.w, i.uv, gx, gy, i.wpos, base, roughness, metallic, ao);
         float crack = 0.0;
-        if (road || paint) crack = roadWear(i.wpos, road ? i.col.xy : 0.0, base, roughness, ao);
+        if (road || paint) crack = roadWear(i.wpos, float3(road ? i.col.xy : 0.0, i.col.z), base, roughness, ao);
         if (paint)
         {
             float left = paintLeft(i.wpos) * (1.0 - 0.85 * smoothstep(0.70, 1.0, crack));
             float dirt = finishFbm(i.wpos.xz * 1.3 + 4.0);
-            base = lerp(base, marking * lerp(0.88, 0.52, dirt), left);
+            base = lerp(base, marking * lerp(0.90, 0.76, dirt), left);
             roughness = lerp(roughness, 0.66, left);
         }
     }
@@ -220,6 +261,13 @@ float4 PSMain(VSOut i) : SV_Target
         // relief, not be roughened back up by it.
         N = applyDetail(N, i.tan.xyz, i.tan.w, i.uv,
                         gDetailParams.x, gDetailParams.y, gDetailParams.z, roughness, ao);
+    }
+    if (sash)
+    {
+        const float2 size = i.col.xy * 16.0;
+        const float3 along = normalize(i.tan.xyz);
+        roughness = min(roughness, 0.08);                       // the shop's own frame gives way
+        sashes(frac(i.uv) * size, size, floor(i.uv), round((mark - 2.20) / 0.04), dist, along, cross(normalize(i.nrm), along), N, base, roughness, metallic, ao);
     }
     // Glass is smooth in the sash tile. Read its mask before wet weather
     // also smooths the wood, or a downpour will dissolve the window frame.

@@ -18,8 +18,8 @@ void stack(House& w, float u, float v0, float v1, float y, const Vec3& wood, con
         const Face f = w.free(u, e ? v1 : v0, e ? kToBack : kToFront, y);
         NyPart& q = w.thing(f);
         crate(q.of(K::Wood), f, -.35f, .35f, 0, 2.02f, 0, .04f, wood * 1.15f, kNoFoot);
-        crate(q.of(K::Plaster), f, -.24f, .24f, 1.45f, 1.68f, .04f, .048f, kPaper, 0);
-        written(q.of(K::Plaster), f, 0, 1.52f, .085f, .42f, sign, .053f, kBlack);
+        crate(q.of(K::Paper), f, -.24f, .24f, 1.45f, 1.68f, .04f, .048f, kPaper, 0);
+        written(q.of(K::Moulded), f, 0, 1.52f, .085f, .42f, sign, .053f, kBlack);
     }
 }
 void openBook(NyPart& q, const Face& f, float x, float y, float d, float size, const Vec3& cover) {
@@ -27,7 +27,7 @@ void openBook(NyPart& q, const Face& f, float x, float y, float d, float size, c
     block(q.of(K::Plaster), o + kUp * .004f, f.r * (size * 1.05f), kUp * .004f, f.n * (size * .74f), cover);
     for (float s : { -1.0f, 1.0f }) {
         const Vec3 a = o + kUp * .012f, b = o + f.r * (s * size) + kUp * .022f;
-        facing(q.of(K::Plaster), kUp, a - f.n * (.68f * size), b - f.n * (.68f * size), b + f.n * (.68f * size), a + f.n * (.68f * size), kPaper);
+        facing(q.of(K::Paper), kUp, a - f.n * (.68f * size), b - f.n * (.68f * size), b + f.n * (.68f * size), a + f.n * (.68f * size), kPaper);
         for (int i = 0; i < 6; ++i) {
             const float z = size * (-.52f + .2f * (float)i);
             facing(q.of(K::Plaster), kUp, a + (b - a) * .14f + f.n * z + kUp * .004f, a + (b - a) * .88f + f.n * z + kUp * .004f,
@@ -37,7 +37,7 @@ void openBook(NyPart& q, const Face& f, float x, float y, float d, float size, c
     }
 }
 void readingLamp(NyPart& q, const Vec3& o, const Vec3& r) {    // brass, with a green glass hood
-    lathe(q.of(K::Metal), o, { { .09f, 0 }, { .08f, .025f }, { .015f, .04f }, { .015f, .34f }, { 0, .35f } }, kBrass, 10);
+    lathe(q.of(K::Bronze), o, { { .09f, 0 }, { .08f, .025f }, { .015f, .04f }, { .015f, .34f }, { 0, .35f } }, kBrass, 10);
     const Vec3 n = cross(r, kUp);
     for (int i = 0; i < 5; ++i) {
         const float a = PI * (float)i / 5.0f, b = PI * (float)(i + 1) / 5.0f;
@@ -57,8 +57,8 @@ void cardIndex(House& w, const Face& f, float x0, int cols, const Vec3& wood) {
         for (int r = 0; r < 6; ++r) {
             const float a = x0 + .24f * (float)i + .012f, y = .18f + .163f * (float)r, out = (i * 5 + r * 3) % 17 == 0 ? .22f : 0;
             crate(q.of(K::Wood), f, a, a + .216f, y, y + .145f, .46f, .475f + out, wood * 1.3f, 0);
-            crate(q.of(K::Plaster), f, a + .05f, a + .166f, y + .07f, y + .115f, .475f + out, .480f + out, kPaper, 0);
-            ball(q.of(K::Metal), f.at(a + .108f, y + .035f, .487f + out), Vec3(.012f, .012f, .012f), kBrass, 3, 6);
+            crate(q.of(K::Paper), f, a + .05f, a + .166f, y + .07f, y + .115f, .475f + out, .480f + out, kPaper, 0);
+            ball(q.of(K::Bronze), f.at(a + .108f, y + .035f, .487f + out), Vec3(.012f, .012f, .012f), kBrass, 3, 6);
         }
     solidOn(w.s, f, x0, x1, 0, 1.22f, 0, .5f);
 }
@@ -122,7 +122,7 @@ void library(const nya::Plan& plan, NyDetail& out) {
     }
     course(w, f, 0, W, 8.55f, .85f, .30f, stone);
     course(w, f, 0, W, 4.12f, .22f, .13f, stone);
-    named(q.of(K::Metal), f, c, 8.76f, .42f, 20.0f, "ROPEWALK BRANCH  PUBLIC LIBRARY", .31f, kBronze * 2.2f);
+    named(q.of(K::Bronze), f, c, 8.76f, .42f, 20.0f, "ROPEWALK BRANCH  PUBLIC LIBRARY", .31f, kBronze * 2.2f);
     for (float s : { -1.0f, 1.0f }) {    // an owl on a pile of three books
         const Face o = shifted(f, c + 2.35f * s, .16f);
         Mesh& m = q.of(K::Stone);
@@ -167,7 +167,7 @@ void library(const nya::Plan& plan, NyDetail& out) {
         for (int i = 0; i < 5; ++i)
             crate(t.of(K::Plaster), D, .75f + .01f * (float)i, 1.15f - .015f * (float)i, 1.02f + .045f * (float)i, 1.063f + .045f * (float)i, -.44f,
                 -.16f, w.g.of(kCloths), 0);
-        crate(t.of(K::Metal), D, -.62f, -.40f, 1.02f, 1.16f, -.40f, -.24f, kIron, 0);
+        crate(t.of(K::Ironwork), D, -.62f, -.40f, 1.02f, 1.16f, -.40f, -.24f, kIron, 0);
         readingLamp(t, D.at(-1.35f, 1.02f, -.32f), D.r);
     }
     serve(w, D, .3f, .5f, NyUse::Work, kGuide, "Reshelve a trolley: the long way round");
@@ -204,7 +204,7 @@ void library(const nya::Plan& plan, NyDetail& out) {
     {
         const Face k = w.wallAt(hall, 2, 11.6f, 4.0f);
         clockOn(w, k, 0, 2.2f, .5f);
-        written(w.h.forms.at(k.o).of(K::Metal), k, 0, 1.15f, .30f, 9.5f, "READ AND TELL SOMEBODY", .03f, kGold * 1.2f);
+        written(w.h.forms.at(k.o).of(K::GoldLeaf), k, 0, 1.15f, .30f, 9.5f, "READ AND TELL SOMEBODY", .03f, kGold * 1.2f);
     }
     // The gallery: a plate floor on iron columns, books to the ceiling, a ladder on wheels.
     const float g1 = 2.35f;
@@ -289,13 +289,13 @@ void library(const nya::Plan& plan, NyDetail& out) {
         for (float s : { -1.0f, 1.0f }) {
             blob(m, o + plan.r * 1.5f + plan.in * (.24f * s) + kUp * .14f, plan.r * .18f + plan.in * (.16f * s), kUp * .035f, plan.in * .12f,
                 Vec3(.10f, .20f, .32f), 4, 8);
-            beam(w.h.forms.at(o).of(K::Metal), o + plan.r * (.7f * s) + kUp * .3f, o + plan.r * (.7f * s) + kUp * .94f, .004f, kSteel);
+            beam(w.h.forms.at(o).of(K::Brushed), o + plan.r * (.7f * s) + kUp * .3f, o + plan.r * (.7f * s) + kUp * .94f, .004f, kSteel);
             ball(m, o + plan.r * -.86f + plan.in * (.31f * s) + kUp * .05f, Vec3(.03f, .03f, .03f), kBlack, 4, 7);
         }
     }
     shelving(w, w.wallAt(child, 3, 3.3f), -2.2f, 2.2f, 1.24f, .32f, 3, Stock::Books, Stock::Books, kYellow * .8f);
     shelving(w, w.wallAt(child, 2, 6.2f), -2.6f, 2.6f, 1.24f, .32f, 3, Stock::Books, Stock::Books, kRed * .9f);
-    written(w.h.form(5, 5.9f).of(K::Plaster), w.wallAt(child, 2, 5.0f), 0, 2.6f, .34f, 8.0f, "ONCE THERE WAS A TUGBOAT", .02f, kPaper);
+    written(w.h.form(5, 5.9f).of(K::Paper), w.wallAt(child, 2, 5.0f), 0, 2.6f, .34f, 8.0f, "ONCE THERE WAS A TUGBOAT", .02f, kPaper);
     globe(w, 3.2f, 4.2f, 3.2f, .2f, 70, .5f);
     globe(w, 8.4f, 4.2f, 2.2f, .2f, 50, .5f);
     // ---- the papers: racks of sticks, armchairs, a chess table with an audience
@@ -309,7 +309,7 @@ void library(const nya::Plan& plan, NyDetail& out) {
                 rod(p.of(K::Wood), k.at(x - .34f, y + .12f, .10f + .03f * (float)(2 - r)), k.at(x + .34f, y + .12f, .10f + .03f * (float)(2 - r)),
                     .014f, .014f, kOak * 1.4f, 6);
                 const float d = .12f + .03f * (float)(2 - r);
-                panel(p.of(K::Plaster), k, x - .28f, x + .28f, y - .30f, y + .11f, d, kPaper * w.g.in(.82f, .97f));
+                panel(p.of(K::Paper), k, x - .28f, x + .28f, y - .30f, y + .11f, d, kPaper * w.g.in(.82f, .97f));
                 crate(p.of(K::Plaster), k, x - .24f, x + .24f, y + .03f, y + .075f, d, d + .004f, kSlate, 0);
                 for (int l = 0; l < 4; ++l)
                     crate(p.of(K::Plaster), k, x - .24f, x - .02f, y - .02f - .05f * (float)l, y - .005f - .05f * (float)l, d, d + .004f,
@@ -358,13 +358,13 @@ void library(const nya::Plan& plan, NyDetail& out) {
             for (int j = 0; j < 3 + i % 2; ++j)
                 crate(p.of(K::Plaster), k, 1.05f + .36f * (float)i, 1.33f + .36f * (float)i, .94f + .05f * (float)j, .985f + .05f * (float)j, .14f,
                     .40f, w.g.of(kCloths), 0);
-        crate(p.of(K::Metal), k, -2.3f, -1.6f, .92f, 1.0f, .12f, .62f, kIron, 0);
-        for (float x : { -2.24f, -1.70f }) crate(p.of(K::Metal), k, x, x + .04f, 1.0f, 1.62f, .33f, .41f, kIron, 0);
-        crate(p.of(K::Metal), k, -2.24f, -1.66f, 1.62f, 1.70f, .31f, .43f, kIron, 0);
-        rod(p.of(K::Metal), k.at(-1.95f, 1.22f, .37f), k.at(-1.95f, 1.92f, .37f), .025f, .025f, kSteel, 8);
-        beam(p.of(K::Metal), k.at(-2.25f, 1.92f, .37f), k.at(-1.65f, 1.92f, .37f), .018f, kSteel);
-        crate(p.of(K::Metal), k, -2.18f, -1.72f, 1.14f, 1.22f, .18f, .56f, kIron * 1.3f, 0);
-        crate(p.of(K::Plaster), k, -2.12f, -1.78f, 1.0f, 1.14f, .2f, .5f, kOxblood, 0);
+        crate(p.of(K::Ironwork), k, -2.3f, -1.6f, .92f, 1.0f, .12f, .62f, kIron, 0);
+        for (float x : { -2.24f, -1.70f }) crate(p.of(K::Ironwork), k, x, x + .04f, 1.0f, 1.62f, .33f, .41f, kIron, 0);
+        crate(p.of(K::Ironwork), k, -2.24f, -1.66f, 1.62f, 1.70f, .31f, .43f, kIron, 0);
+        rod(p.of(K::Brushed), k.at(-1.95f, 1.22f, .37f), k.at(-1.95f, 1.92f, .37f), .025f, .025f, kSteel, 8);
+        beam(p.of(K::Brushed), k.at(-2.25f, 1.92f, .37f), k.at(-1.65f, 1.92f, .37f), .018f, kSteel);
+        crate(p.of(K::Ironwork), k, -2.18f, -1.72f, 1.14f, 1.22f, .18f, .56f, kIron * 1.3f, 0);
+        crate(p.of(K::Hide), k, -2.12f, -1.78f, 1.0f, 1.14f, .2f, .5f, kOxblood, 0);
         for (int i = 0; i < 3; ++i) {
             lathe(p.of(K::Metal), k.at(-1.1f + .24f * (float)i, .92f, .30f), { { .07f, 0 }, { .075f, .11f }, { .065f, .11f }, { 0, .03f } }, kCopper,
                 10);
@@ -401,11 +401,11 @@ void library(const nya::Plan& plan, NyDetail& out) {
             for (int r = 0; r < 3; ++r)
                 crate(p.of(K::Plaster), k, -.86f + .25f * (float)j, -.64f + .25f * (float)j, 1.05f + .24f * (float)r, 1.26f + .24f * (float)r, .0f,
                     .035f, (j + r) & 1 ? kSage : kSage * 1.3f, 0);
-        crate(p.of(K::Wood), k, -.30f, .14f, .75f, .86f, .10f, .50f, kWalnut * 1.4f, 0);
-        rod(p.of(K::Metal), k.at(-.10f, .86f, .30f), k.at(-.10f, .872f, .30f), .155f, .155f, kSteel, 16);
+        crate(p.of(K::Varnished), k, -.30f, .14f, .75f, .86f, .10f, .50f, kWalnut * 1.4f, 0);
+        rod(p.of(K::Brushed), k.at(-.10f, .86f, .30f), k.at(-.10f, .872f, .30f), .155f, .155f, kSteel, 16);
         w.moves(Mv::Record, shifted(k, -.10f, .30f, .874f), .145f, .4f * (float)i);
-        beam(p.of(K::Metal), k.at(.09f, .92f, .16f), k.at(-.03f, .89f, .34f), .008f, kChrome);
-        for (float s : { -.09f, .09f }) rod(p.of(K::Plaster), k.at(.52f + s, .80f, .30f), k.at(.52f + s * .7f, .80f, .30f), .045f, .045f, kBlack, 10);
+        beam(p.of(K::Chrome), k.at(.09f, .92f, .16f), k.at(-.03f, .89f, .34f), .008f, kChrome);
+        for (float s : { -.09f, .09f }) rod(p.of(K::Moulded), k.at(.52f + s, .80f, .30f), k.at(.52f + s * .7f, .80f, .30f), .045f, .045f, kBlack, 10);
         for (int j = 0; j < 6; ++j) {
             const float a = PI * (float)j / 6.0f, b = PI * (float)(j + 1) / 6.0f;
             beam(p.of(K::Metal), k.at(.52f + .09f * std::cos(a), .80f + .12f * std::sin(a), .30f),
@@ -438,7 +438,7 @@ void library(const nya::Plan& plan, NyDetail& out) {
             for (int i = 0; i < 9; ++i) {
                 crate(p.of(K::Wood), k, x + .03f, x + 1.82f, .10f + .098f * (float)i, .185f + .098f * (float)i, 1.0f, 1.014f, wood * 1.3f, 0);
                 for (float s : { .45f, 1.4f })
-                    crate(p.of(K::Metal), k, x + s - .06f, x + s + .06f, .125f + .098f * (float)i, .15f + .098f * (float)i, 1.014f, 1.03f, kBrass, 0);
+                    crate(p.of(K::Bronze), k, x + s - .06f, x + s + .06f, .125f + .098f * (float)i, .15f + .098f * (float)i, 1.014f, 1.03f, kBrass, 0);
             }
         }
         solidOn(w.s, k, -1.9f, 1.9f, 0, 1.0f, 0, 1.03f);
@@ -503,7 +503,7 @@ void library(const nya::Plan& plan, NyDetail& out) {
         const Face k = w.free(6.6f, 3.4f, kToFront, up);
         squareTable(w, k, 3.0f, 1.1f, kPine, 0);
         NyPart& p = w.thing(k);
-        lathe(p.of(K::Metal), k.at(-1.1f, .755f, 0), { { .15f, 0 }, { .16f, .30f }, { .05f, .38f }, { 0, .40f } }, kChrome, 13);
+        lathe(p.of(K::Chrome), k.at(-1.1f, .755f, 0), { { .15f, 0 }, { .16f, .30f }, { .05f, .38f }, { 0, .40f } }, kChrome, 13);
         for (int i = 0; i < 9; ++i)
             lathe(p.of(K::Stone), k.at(-.6f + .14f * (float)(i % 5), .755f, -.15f + .22f * (float)(i / 5)),
                 { { .025f, 0 }, { .042f, .07f }, { .036f, .07f }, { 0, .02f } }, kFoam, 8);

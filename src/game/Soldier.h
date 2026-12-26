@@ -21,8 +21,9 @@ namespace pm {
 struct ForgeLook {
     std::string mesh = "resident.mesh";
     int parts = 2;                       // 1: body only, 2: body and rifle (or head)
-    std::string bodyMaps = "body", rifleMaps = "rifle";
+    std::string bodyMaps = "body", rifleMaps = "rifle";      // no bodyMaps: only the head is wanted
     std::string headMaps = "head";                // set: the second part is a head on these maps, not a rifle
+    bool packed = false;                 // maps in block compression, a quarter of the memory
     bool crowd = false;                  // combine the coarsest parts for shadow and depth draws
 };
 
@@ -38,6 +39,8 @@ public:
     bool hasFingers() const { return m_fingers; }
 
     // Bones have to be set already. Leaves no surface bound.
+    // Colour of the skin against the maps, for head and bare body alike: skinTone().
+    Vec3 tone = Vec3(1, 1, 1);
     void drawBody(Renderer& gfx, float cameraDist, bool depthOnly, bool hideHead = false) const;
     // The head alone, over a body the wardrobe draws; `other` replaces its mesh (hair under a hat).
     void drawHead(Renderer& gfx, float cameraDist, bool depthOnly, const GpuMesh* const other[3]) const;
@@ -49,6 +52,8 @@ public:
     // The modelled rifle, in weapon space.
     static WeaponGrip rifleGrip() { return WeaponGrip(); }
     static Vec3       rifleMuzzle() { return Vec3(0.0f, 0.044f, 0.580f); }
+
+    const SurfaceTexture* headMaps() const { return &m_headMaps; }
 
     uint32_t triangles(int lod) const { return (m_lod[lod].body.indexCount + m_lod[lod].head.indexCount) / 3; }
     static const int kLods = 3;

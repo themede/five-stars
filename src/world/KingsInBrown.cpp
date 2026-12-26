@@ -112,10 +112,10 @@ void bedroomFire(House& w, int space, int wall, float c, const Vec3& stone, bool
     NyPart& q = w.thing(f);
     Dice g(seed);
     nyshop::clock(w.pen(shifted(f, 0, .17f)), 0, 1.23f, 0, .11f);
-    crate(q.of(K::Wood), f, -.15f, .15f, 1.09f, 1.38f, .06f, .165f, kWalnut * 1.5f, 0);
+    crate(q.of(K::Varnished), f, -.15f, .15f, 1.09f, 1.38f, .06f, .165f, kWalnut * 1.5f, 0);
     for (float s : { -1.0f, 1.0f }) {
-        lathe(q.of(K::Metal), f.at(s * .68f, 1.09f, .15f), { { .05f, 0 }, { .015f, .02f }, { .02f, .16f }, { .03f, .18f }, { 0, .18f } }, kBrass, 8);
-        rod(q.of(K::Plaster), f.at(s * .68f, 1.27f, .15f), f.at(s * .68f, 1.27f + g.in(.08f, .20f), .15f), .012f, .011f, kPaper, 6);
+        lathe(q.of(K::Bronze), f.at(s * .68f, 1.09f, .15f), { { .05f, 0 }, { .015f, .02f }, { .02f, .16f }, { .03f, .18f }, { 0, .18f } }, kBrass, 8);
+        rod(q.of(K::Paper), f.at(s * .68f, 1.27f, .15f), f.at(s * .68f, 1.27f + g.in(.08f, .20f), .15f), .012f, .011f, kPaper, 6);
         lathe(q.of(K::Stone), f.at(s * .40f, 1.09f, .16f), { { .03f, 0 }, { .06f, .06f }, { .03f, .14f }, { .04f, .17f }, { 0, .14f } },
             s > 0 ? Vec3(.08f, .20f, .44f) : Vec3(.50f, .20f, .12f), 9);
     }
@@ -143,7 +143,7 @@ void dresser(House& w, const Face& f, float x0, float x1, const Vec3& wood, cons
         const float a = lerpf(x0, x1, (float)i / (float)n) + .03f, b = lerpf(x0, x1, (float)(i + 1) / (float)n) - .03f;
         crate(q.of(K::Wood), f, a, b, .08f, .62f, .46f, .475f, wood * 1.25f, 0);
         crate(q.of(K::Wood), f, a, b, .66f, .84f, .46f, .475f, wood * 1.25f, 0);
-        ball(q.of(K::Metal), f.at(.5f * (a + b), .75f, .49f), Vec3(.015f, .015f, .015f), kBrass, 3, 6);
+        ball(q.of(K::Bronze), f.at(.5f * (a + b), .75f, .49f), Vec3(.015f, .015f, .015f), kBrass, 3, 6);
     }
     for (int r = 0; r < 3; ++r) {
         const float y = 1.10f + .32f * (float)r;
@@ -213,7 +213,7 @@ void parlourHouse(const nya::Plan& plan, NyDetail& out) {
     lathe(w.h.thing(.75f, 5.6f).of(K::Wood), w.h.at(.75f, U, 5.6f), { { .20f, 0 }, { .05f, .04f }, { .04f, .66f }, { .20f, .70f }, { 0, .72f } },
         c.wood * 1.2f, 11);
     for (float x : { .72f, W - 2.85f })
-        curtain(w.h.thing(x, 5.1f).of(K::Plaster), w.wallAt(b.front, 0, x), -.28f, .28f, .15f, 2.85f, .12f, .05f, .14f, Vec3(.34f, .06f, .06f));
+        curtain(w.h.thing(x, 5.1f).of(K::Velvet), w.wallAt(b.front, 0, x), -.28f, .28f, .15f, 2.85f, .12f, .05f, .14f, Vec3(.34f, .06f, .06f));
     pendant(w.h, w.h.at(3.1f, 5.80f, 7.8f), .85f, .42f, Light::Tiers, 78);
     lampOn(w, w.free(5.0f, 9.9f, kToFront, U), 26, Vec3(.62f, .46f, .22f));
     w.person(w.free(3.0f, 6.0f, kToFront, U), 0, 0, Act::Look, "watches the street through lace", true);
@@ -223,7 +223,7 @@ void parlourHouse(const nya::Plan& plan, NyDetail& out) {
     {
         const Face m = shifted(P, .45f, .36f, 1.32f);
         NyPart& q = w.thing(m);
-        facing(q.of(K::Wood), m.n, m.at(-.07f, 0, .06f), m.at(.07f, 0, .06f), m.at(.03f, .24f, .03f), m.at(-.03f, .24f, .03f), kWalnut * 2);
+        facing(q.of(K::Varnished), m.n, m.at(-.07f, 0, .06f), m.at(.07f, 0, .06f), m.at(.03f, .24f, .03f), m.at(-.03f, .24f, .03f), kWalnut * 2);
         w.moves(Mv::Metronome, shifted(m, 0, .072f, .03f), .20f, 1.6f);
     }
     w.person(P, 0, 1.22f, Act::Sit, "plays the hard bar again");
@@ -273,10 +273,10 @@ void parlourHouse(const nya::Plan& plan, NyDetail& out) {
     NyPart& sq = w.thing(S);
     {
         const Face m = shifted(S, .35f, .48f, .75f);
-        crate(sq.of(K::Metal), m, .08f, .17f, 0, .26f, -.05f, .05f, kBlack * 1.4f, 0);
-        crate(sq.of(K::Metal), m, -.18f, .17f, .20f, .28f, -.04f, .04f, kBlack * 1.4f, 0);
-        crate(sq.of(K::Metal), m, -.18f, -.11f, .08f, .26f, -.035f, .035f, kBlack * 1.4f, 0);
-        rod(sq.of(K::Metal), m.at(.175f, .20f, 0), m.at(.205f, .20f, 0), .07f, .07f, kChrome, 12);
+        crate(sq.of(K::Enamel), m, .08f, .17f, 0, .26f, -.05f, .05f, kBlack * 1.4f, 0);
+        crate(sq.of(K::Enamel), m, -.18f, .17f, .20f, .28f, -.04f, .04f, kBlack * 1.4f, 0);
+        crate(sq.of(K::Enamel), m, -.18f, -.11f, .08f, .26f, -.035f, .035f, kBlack * 1.4f, 0);
+        rod(sq.of(K::Chrome), m.at(.175f, .20f, 0), m.at(.205f, .20f, 0), .07f, .07f, kChrome, 12);
         block(sq.of(K::Plaster), m.at(-.35f, .015f, 0), m.r * .42f, kUp * .012f, m.n * .22f, Vec3(.54f, .22f, .30f));
     }
     chair(sq, facingTo(S.at(.2f, 0, 1.15f), S.n * -1.0f), Seat::Slat, kPine);
@@ -290,7 +290,7 @@ void parlourHouse(const nya::Plan& plan, NyDetail& out) {
                 { .66f, .62f, .54f }, { .36f, .12f, .38f } };
             rod(sq.of(K::Plaster), S.at(-.8f + .19f * (float)i, 1.35f + .22f * (float)r, .05f),
                 S.at(-.8f + .19f * (float)i, 1.45f + .22f * (float)r, .05f), .035f, .035f, thread[(i + r * 2) % 6], 7);
-            if (i == 0) crate(sq.of(K::Wood), S, -.95f, .95f, 1.325f + .22f * (float)r, 1.345f + .22f * (float)r, 0, .10f, kPine, 0);
+            if (i == 0) crate(sq.of(K::Softwood), S, -.95f, .95f, 1.325f + .22f * (float)r, 1.345f + .22f * (float)r, 0, .10f, kPine, 0);
         }
     rail(w, w.wallAt(b.work, 0, 1.3f), -.75f, .75f, 8, 52);
     dish(w, 2.4f, 2.38f, 13.6f, 40, kRust * 1.6f, .28f);
@@ -325,33 +325,33 @@ void boardingHouse(const nya::Plan& plan, NyDetail& out) {
     for (int i = 0; i < 7; ++i)
         ball(tq.of(K::Plaster), T.at(-.45f + .07f * std::sin(2.4f * (float)i), .83f + .02f * (float)(i % 2), .07f * std::cos(2.4f * (float)i)),
             Vec3(.04f, .03f, .035f), Vec3(.52f, .40f, .22f), 3, 6);
-    lathe(tq.of(K::Metal), T.at(.40f, .755f, .05f), { { .07f, 0 }, { .09f, .10f }, { .06f, .20f }, { .07f, .24f }, { 0, .20f } }, kSteel, 11);
+    lathe(tq.of(K::Brushed), T.at(.40f, .755f, .05f), { { .07f, 0 }, { .09f, .10f }, { .06f, .20f }, { .07f, .24f }, { 0, .20f } }, kSteel, 11);
     dresser(w, w.wallAt(b.front, 1, 8.0f), -1.1f, 1.1f, kWalnut * 1.6f, kSkyBlue * 1.4f);
     // The keys of eleven rooms, a slate of what is owed, a rule for every boarder there has been.
     const Face K0 = w.wallAt(b.front, 3, 6.5f);
     NyPart& kq = w.thing(K0);
-    crate(kq.of(K::Wood), K0, -.55f, .55f, 1.25f, 1.95f, .004f, .03f, kWalnut * 1.8f, 0);
+    crate(kq.of(K::Varnished), K0, -.55f, .55f, 1.25f, 1.95f, .004f, .03f, kWalnut * 1.8f, 0);
     for (int i = 0; i < 11; ++i) {
         const float x = -.42f + .168f * (float)(i % 6), y = i < 6 ? 1.72f : 1.42f;
-        rod(kq.of(K::Metal), K0.at(x, y + .06f, .03f), K0.at(x, y + .06f, .06f), .005f, .005f, kBrass, 4);
+        rod(kq.of(K::Bronze), K0.at(x, y + .06f, .03f), K0.at(x, y + .06f, .06f), .005f, .005f, kBrass, 4);
         if (i % 4 == 2) continue;
-        rod(kq.of(K::Metal), K0.at(x, y + .035f, .045f), K0.at(x, y + .035f, .052f), .022f, .022f, kBrass, 8);
-        beam(kq.of(K::Metal), K0.at(x, y + .02f, .048f), K0.at(x, y - .06f, .048f), .005f, kBrass);
+        rod(kq.of(K::Bronze), K0.at(x, y + .035f, .045f), K0.at(x, y + .035f, .052f), .022f, .022f, kBrass, 8);
+        beam(kq.of(K::Bronze), K0.at(x, y + .02f, .048f), K0.at(x, y - .06f, .048f), .005f, kBrass);
     }
     look(w, K0, 0, .9f, "Three keys missing, three rooms paid");
     const Face R = w.wallAt(b.front, 3, 8.7f);
     static const char* const rules[7] = { "NO HERRING AFTER TEN", "NO TROMBONE", "BOOTS OFF", "NO SECOND TROMBONE", "THE CAT IS PAID UP",
         "WIPE THE BATH", "BE KIND" };
-    crate(w.thing(R).of(K::Wood), R, -.78f, .78f, 1.12f, 2.42f, .004f, .03f, kWalnut, 0);
+    crate(w.thing(R).of(K::Varnished), R, -.78f, .78f, 1.12f, 2.42f, .004f, .03f, kWalnut, 0);
     for (int i = 0; i < 7; ++i) {
         crate(w.thing(R).of(K::Plaster), R, -.70f, .70f, 2.24f - .175f * (float)i, 2.38f - .175f * (float)i, .03f, .038f,
             kPaper * (i % 2 ? 1.0f : .9f), 0);
-        written(w.thing(R).of(K::Plaster), R, 0, 2.275f - .175f * (float)i, .07f, 1.3f, rules[i], .044f, i == 6 ? kRed : kNavy);
+        written(w.thing(R).of(K::Moulded), R, 0, 2.275f - .175f * (float)i, .07f, 1.3f, rules[i], .044f, i == 6 ? kRed : kNavy);
     }
     look(w, R, 0, .95f, "The rules of the house, all earned");
     pendant(w.h, w.h.at(3.75f, 5.80f, 7.9f), .9f, .40f, Light::Lantern, 82);
     for (float x : { 3.05f, W - .85f })
-        curtain(w.h.thing(x, 5.1f).of(K::Plaster), w.wallAt(b.front, 0, x), -.24f, .24f, .25f, 2.80f, .12f, .05f, .14f, Vec3(.44f, .36f, .14f));
+        curtain(w.h.thing(x, 5.1f).of(K::Velvet), w.wallAt(b.front, 0, x), -.24f, .24f, .25f, 2.80f, .12f, .05f, .14f, Vec3(.44f, .36f, .14f));
     hangCoats(w, w.wallAt(b.front, 2, .95f), -.55f, .55f, 4);
     // ---- the sitting room: a wireless, cards, a chair with an owner
     sofa(w, w.free(5.6f, 14.0f, kToLeft, U), 2.0f, Vec3(.30f, .20f, .10f));
@@ -367,10 +367,10 @@ void boardingHouse(const nya::Plan& plan, NyDetail& out) {
             i % 5 == 0 ? kRed * .9f : kPaper);
     }
     const Face N = w.wallAt(b.back, 1, 11.6f);
-    crate(w.thing(N).of(K::Wood), N, -.40f, .40f, 0, 1.05f, .02f, .42f, kWalnut * 1.9f, kNoFoot);
+    crate(w.thing(N).of(K::Varnished), N, -.40f, .40f, 0, 1.05f, .02f, .42f, kWalnut * 1.9f, kNoFoot);
     panel(w.thing(N).of(K::Plaster), N, -.30f, .30f, .50f, .95f, .424f, Vec3(.40f, .30f, .16f));
     for (int i = 0; i < 5; ++i)
-        crate(w.thing(N).of(K::Wood), N, -.26f + .115f * (float)i, -.225f + .115f * (float)i, .52f, .93f, .426f, .440f, kWalnut * 1.4f, 0);
+        crate(w.thing(N).of(K::Varnished), N, -.26f + .115f * (float)i, -.225f + .115f * (float)i, .52f, .93f, .426f, .440f, kWalnut * 1.4f, 0);
     panel(w.thing(N).glow, N, -.16f, .16f, .37f, .44f, .426f, Vec3(.8f, .55f, .2f));
     solidOn(w.s, N, -.40f, .40f, 0, 1.05f, 0, .42f);
     look(w, N, 0, .95f, "The wireless: a serial, part ninety");
@@ -387,8 +387,8 @@ void boardingHouse(const nya::Plan& plan, NyDetail& out) {
     NyPart& eq = w.h.thing(3.2f, 7.9f);
     for (int i = 0; i < 10; ++i) {
         const Vec3 p = w.h.at(2.95f + .5f * (float)(i % 2), kFoot + .755f, 7.1f + .36f * (float)(i / 2));
-        crate(eq.of(K::Metal), { p, plan.r, plan.in * -1.0f, 0 }, -.10f, .10f, 0, .11f, -.07f, .07f, kSteel, 0);
-        rod(eq.of(K::Plaster), p + kUp * .115f - plan.r * .06f, p + kUp * .115f + plan.r * .06f, .028f, .024f, i % 3 ? kRed * .8f : kMustard, 7);
+        crate(eq.of(K::Brushed), { p, plan.r, plan.in * -1.0f, 0 }, -.10f, .10f, 0, .11f, -.07f, .07f, kSteel, 0);
+        rod(eq.of(K::Moulded), p + kUp * .115f - plan.r * .06f, p + kUp * .115f + plan.r * .06f, .028f, .024f, i % 3 ? kRed * .8f : kMustard, 7);
     }
     look(w, w.free(3.2f, 7.9f, kToLeft, kFoot), .2f, .75f, "Ten lunch boxes, one apple each");
     shelving(w, w.wallAt(b.kitchen, 3, 7.3f), -1.4f, 1.4f, 2.0f, .32f, 5, Stock::Jars, Stock::Cans, kMint * .65f);
@@ -406,7 +406,7 @@ void boardingHouse(const nya::Plan& plan, NyDetail& out) {
     w.moves(Mv::Steam, w.free(6.2f, 11.6f, kToLeft, 1.05f), .3f, .9f);
     const Face M = w.free(6.1f, 14.2f, kToLeft, kFoot);    // the mangle
     for (float x : { -.38f, .38f }) crate(w.thing(M).of(K::Metal), M, x - .035f, x + .035f, 0, 1.18f, -.20f, .20f, kGreenIron, kNoFoot);
-    for (float y : { .86f, 1.02f }) rod(w.thing(M).of(K::Wood), M.at(-.35f, y, 0), M.at(.35f, y, 0), .078f, .078f, kPine, 11);
+    for (float y : { .86f, 1.02f }) rod(w.thing(M).of(K::Softwood), M.at(-.35f, y, 0), M.at(.35f, y, 0), .078f, .078f, kPine, 11);
     rod(w.thing(M).of(K::Metal), M.at(.41f, 1.02f, 0), M.at(.45f, 1.02f, 0), .22f, .22f, kGreenIron, 14);
     solidOn(w.s, M, -.42f, .46f, 0, 1.18f, -.22f, .22f, Surface::Metal);
     w.person(M, 0, .95f, Act::Work, "feeds a sheet to the mangle");
@@ -433,7 +433,7 @@ void musicHouse(const nya::Plan& plan, NyDetail& out) {
     // ---- the front room: they hang in the light and are not to be touched, so everybody whispers
     const Face L = w.wallAt(b.front, 3, 7.9f);
     for (int r = 0; r < 2; ++r) {
-        crate(w.thing(L).of(K::Wood), L, -2.2f, 2.2f, 1.98f + .78f * (float)r - .14f, 2.02f + .78f * (float)r - .14f, .0f, .07f, kWalnut * 1.6f, 0);
+        crate(w.thing(L).of(K::Varnished), L, -2.2f, 2.2f, 1.98f + .78f * (float)r - .14f, 2.02f + .78f * (float)r - .14f, .0f, .07f, kWalnut * 1.6f, 0);
         for (int i = 0; i < 10; ++i)
             violin(w.h.things.at(L.at(-2.0f + .44f * (float)i, 0, 0)), L, -2.0f + .44f * (float)i, 1.24f + .78f * (float)r, .03f,
                 varnish[(i * 5 + r) % 6] * w.g.in(.85f, 1.15f), (i + r) % 3 != 2);
@@ -454,15 +454,15 @@ void musicHouse(const nya::Plan& plan, NyDetail& out) {
     for (int i = 0; i < 2; ++i) {
         const Vec3 p = w.h.at(2.0f + 1.4f * (float)i, U, 13.6f);
         NyPart& q = w.h.things.at(p);
-        rod(q.of(K::Metal), p, p + kUp * 1.05f, .011f, .009f, kBlack * 1.6f, 6);
+        rod(q.of(K::Enamel), p, p + kUp * 1.05f, .011f, .009f, kBlack * 1.6f, 6);
         for (int k = 0; k < 3; ++k) {
             const float a = 2.1f * (float)k;
-            beam(q.of(K::Metal), p + kUp * .16f, p + Vec3(.24f * std::sin(a), .015f, .24f * std::cos(a)), .008f, kBlack * 1.6f);
+            beam(q.of(K::Enamel), p + kUp * .16f, p + Vec3(.24f * std::sin(a), .015f, .24f * std::cos(a)), .008f, kBlack * 1.6f);
         }
         const Vec3 n = normalize(plan.in + kUp * .45f), u = normalize(cross(plan.r, n)) * (cross(plan.r, n).y > 0 ? 1.0f : -1.0f),
                    o = p + kUp * 1.18f;
         for (float s : { -1.0f, 1.0f }) {
-            block(q.of(K::Metal), o + plan.r * (.115f * s), plan.r * .112f, u * .15f, n * .004f, kBlack * 1.6f);
+            block(q.of(K::Enamel), o + plan.r * (.115f * s), plan.r * .112f, u * .15f, n * .004f, kBlack * 1.6f);
             facing(q.of(K::Plaster), n, o + plan.r * (.115f * s - .10f) - u * .13f + n * .008f,
                 o + plan.r * (.115f * s + .10f) - u * .13f + n * .008f, o + plan.r * (.115f * s + .10f) + u * .13f + n * .008f,
                 o + plan.r * (.115f * s - .10f) + u * .13f + n * .008f, kPaper);
@@ -485,7 +485,7 @@ void musicHouse(const nya::Plan& plan, NyDetail& out) {
     }
     {
         const Face m = shifted(w.wallAt(b.back, 0, 2.1f), 0, .30f, 1.32f);
-        facing(w.thing(m).of(K::Wood), m.n, m.at(-.07f, 0, .06f), m.at(.07f, 0, .06f), m.at(.03f, .24f, .03f), m.at(-.03f, .24f, .03f), kWalnut * 2);
+        facing(w.thing(m).of(K::Varnished), m.n, m.at(-.07f, 0, .06f), m.at(.07f, 0, .06f), m.at(.03f, .24f, .03f), m.at(-.03f, .24f, .03f), kWalnut * 2);
         w.moves(Mv::Metronome, shifted(m, 0, .072f, .03f), .20f, 1.1f);
     }
     pictures(w, w.wallAt(b.back, 3, 14.0f), -1.8f, 1.8f, 1.8f, 9, 67);
@@ -505,19 +505,19 @@ void musicHouse(const nya::Plan& plan, NyDetail& out) {
             for (int k = 0; k < 5; ++k) {
                 const float a = 1.25f * (float)k;
                 const Vec3 p = lie.o + B.n * .18f + (B.r * std::cos(a) + B.n * std::sin(a)) * .13f;
-                rod(q.of(K::Metal), p - kUp * .01f, p + kUp * .12f, .010f, .010f, kSteel, 5);
-                beam(q.of(K::Wood), p + kUp * .10f, p + kUp * .10f - (B.r * std::cos(a) + B.n * std::sin(a)) * .07f, .012f, kPine);
+                rod(q.of(K::Brushed), p - kUp * .01f, p + kUp * .12f, .010f, .010f, kSteel, 5);
+                beam(q.of(K::Softwood), p + kUp * .10f, p + kUp * .10f - (B.r * std::cos(a) + B.n * std::sin(a)) * .07f, .012f, kPine);
             }
     }
     for (int i = 0; i < 26; ++i) {
         const Vec3 p = B.at(w.g.in(-1.7f, 1.7f), .008f, w.g.in(.9f, 1.8f));
         block(q.of(K::Plaster), p, normalize(B.r + B.n * w.g.in(-2, 2)) * .035f, kUp * .004f, B.n * .008f, kPine * w.g.in(1.1f, 1.4f));
     }
-    crate(q.of(K::Wood), B, -1.7f, 1.7f, 1.20f, 1.24f, .0f, .05f, kWalnut * 1.6f, 0);
+    crate(q.of(K::Varnished), B, -1.7f, 1.7f, 1.20f, 1.24f, .0f, .05f, kWalnut * 1.6f, 0);
     for (int i = 0; i < 16; ++i) {
         const float x = -1.6f + .213f * (float)i, l = .10f + .02f * (float)((i * 3) % 5);
-        rod(q.of(K::Metal), B.at(x, 1.20f - l, .035f), B.at(x, 1.22f, .035f), .004f, .006f, kSteel, 5);
-        rod(q.of(K::Wood), B.at(x, 1.22f, .035f), B.at(x, 1.34f, .035f), .013f, .011f, i % 3 ? kOak * 1.6f : kRed, 6);
+        rod(q.of(K::Brushed), B.at(x, 1.20f - l, .035f), B.at(x, 1.22f, .035f), .004f, .006f, kSteel, 5);
+        rod(q.of(K::SignBoard), B.at(x, 1.22f, .035f), B.at(x, 1.34f, .035f), .013f, .011f, i % 3 ? kOak * 1.6f : kRed, 6);
     }
     deskLamp(q, B.at(1.45f, .755f, .30f), B.r * -1.0f, kBottle * 1.6f);
     chair(q, facingTo(B.at(.1f, 0, 1.15f), B.n * -1.0f), Seat::Stool, kLeather);
@@ -525,7 +525,7 @@ void musicHouse(const nya::Plan& plan, NyDetail& out) {
     serve(w, B, -1.0f, 1.2f, NyUse::Work, kFinds, "Find maple as old as the bridge");
     for (int i = 0; i < 9; ++i) {
         const Vec3 p = w.h.at(1.0f + .38f * (float)i, 2.30f, 16.3f);
-        beam(w.h.things.at(p).of(K::Metal), p, p - kUp * .15f, .003f, kSteel);
+        beam(w.h.things.at(p).of(K::Brushed), p, p - kUp * .15f, .003f, kSteel);
         violin(w.h.things.at(p), w.free(1.0f + .38f * (float)i, 16.3f, kToFront), 0, 1.55f, 0, varnish[i % 6] * (i % 4 == 1 ? 1.7f : 1.0f), false);
     }
     shelving(w, w.wallAt(b.work, 0, 1.3f), -.85f, .85f, 1.9f, .34f, 5, Stock::Crates, Stock::Jars, kOldWood * 1.5f);

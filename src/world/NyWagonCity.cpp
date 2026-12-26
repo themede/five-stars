@@ -115,7 +115,8 @@ void refuse(Maker& m) {
         f.hand[0] = f.chest + (working ? Vec3(-.14f, -.12f, .46f) : Vec3(-.20f, .02f, .33f));
         f.hand[1] = f.chest + (working ? Vec3(.16f, -.16f, .46f) : Vec3(.22f, -.10f, .30f));
         f.coat = ink::orange * 1.05f; f.trousers = ink::navy; f.skin = dark ? ink::skinDark : ink::skin; f.hat = ink::green; f.hatKind = dark ? 4 : 0;
-        figure(k, f);
+        WagonSitter who; who.stands = true; who.part = dark ? 1 : 2;
+        m.person(k, f, who, WagonMove::Aside, !working);
         if (k.fine) box(k.cloth(), f.chest + Vec3(0, -.22f, -.128f), Vec3(.15f, .025f, .008f), ink::white);
         if (working) ball(k.cloth(), f.chest + Vec3(.01f, -.30f, .55f), Vec3(.25f, .27f, .23f), ink::dark, 6, 10);
     };
