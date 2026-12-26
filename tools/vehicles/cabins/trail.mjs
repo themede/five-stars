@@ -13,6 +13,9 @@ const gone = [
   172, 173, 199, 200, 401, 402, 611, 612, 613, 614,       // side benches
   196, 108,                                               // toe board and floor
   389, 442, 227, 228, 628, 440, 441, 626, 627, 166,       // inside of the four doors and of the tail door
+  // Every pane is in the source twice. The converter drops the second one on the right only,
+  // so the glass on the left was darker, and half of the window in the tail door with it.
+  212, 232, 233, 234, 235, 236, 246,
 ];
 
 // The traffic model keeps its coarse seats, only the near one loses them. The converter bakes
