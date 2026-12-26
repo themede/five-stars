@@ -113,6 +113,7 @@ void dials(CarBody::CityModel& m,float g) {
     skin(c,24,8,gloss,f.at(0,0,1),[&](float a,float v){return f.at(.176f*(2*a-1),lerpf(-.075f,.075f,v),-.006f);});
     // Under the hood of the dials, for a look in through the windscreen.
     skin(c,8,3,black,f.at(0,3,0),[&](float a,float v){return Vec3(lerpf(-.715f,-.180f,a),g+.8950f,lerpf(.548f,.830f,v));});
+    skin(c,4,4,soft,f.at(0,3,0),[&](float a,float v){return Vec3(lerpf(-.505f,-.375f,a),g-.0065f+lerpf(lerpf(.977f,.999f,a),lerpf(.963f,.975f,a),v),lerpf(.568f,.652f,v));});
     struct Dial {float x,y,r;} const dial[]={{-.0992f,-.0165f,.0385f},{0,0,.0525f},{.1002f,-.0165f,.0385f}};
     const float red=carSpec(CarKind::Rally).engine.redlineRpm;
     for(int i=0;i<3;++i) {
@@ -181,10 +182,11 @@ void dials(CarBody::CityModel& m,float g) {
         disc(c,at(0,0,.0054f),n,i==1?.0078f:.0058f,gloss,32);
         sweepArc(at(0,0,.0052f),n,r,u,i==1?.0078f:.0058f,0,TWO_PI,32,.0006f,.0006f,frame,c);
     }
-    const L::Tells tells[]={L::Tells::Lights,L::Tells::Brake,L::Tells::Abs,L::Tells::Traction};
+    const L::Tells tells[]={L::Tells::Lights,L::Tells::Brake,L::Tells::Traction,L::Tells::Abs};
     for(int i=0;i<4;++i) {
-        const float x=(i<2?-1.f:1.f)*(i%3?.0560f:.0735f),y=.0325f+(i%3?.004f:-.004f);
-        m.live.lamps.push_back({f.at(x,y,-.002f),f.q,tells[i],.150f});
+        // Two above, two below, in the gaps between the rings where the rim leaves them free.
+        const float x=(i<2?-1.f:1.f)*(i%3?.0585f:.0660f),y=i%3?-.0470f:.0300f;
+        m.live.lamps.push_back({f.at(x,y,-.002f),f.q,tells[i],i%3?.170f:.150f});
     }
     // One light above the tach says when to change up.
     L::Bar shift{f.at(-.0001f,.0605f,.004f),f.at(.0001f,.0605f,.004f),f.q,L::Reads::Rpm,6350,6350.1f,0,1,Vec3(.0052f,.0024f,.001f)};
@@ -1102,10 +1104,29 @@ void exhaust(Design& d) {
         if(v.pos.z<-2.10f && v.pos.y<d.g+.36f && v.col.x>.25f && v.col.y<.03f) v.col=chrome;
     if(d.close) sweepArc({-.3640f,d.g+.2735f,-2.3660f},-Z,X,Y,.0440f,0,TWO_PI,40,.0050f,.0034f,chrome,d.m.panel[PanelRearBumper]);
 }
+
+// The side skirts are painted like the body. The model had them in black rubber, through
+// which the painted sill behind stuck out in ragged wedges.
+// The marks of the materials are set later from the colours, so the colour is all to change.
+void skirts(Design& d) {
+    Mesh& m=d.m.shell; const Vec3 rubber=cityCar::carbon;
+    for(size_t k=0;k+2<m.idx.size();k+=3) {
+        float out=0,low=9,high=-9,back=9; bool dark=true;
+        for(int j=0;j<3;++j) {
+            const auto& v=m.verts[m.idx[k+j]]; dark=dark && length(v.col-rubber)<.002f;
+            out=std::max(out,fabsf(v.pos.x)); low=std::min(low,v.pos.y-d.g); high=std::max(high,v.pos.y-d.g); back=std::min(back,v.pos.z);
+        }
+        if(!dark || out<.868f || low<.165f || high>.3125f || back<-1.12f || back>.72f) continue;
+        for(int j=0;j<3;++j) {
+            SimpleVertex v=m.verts[m.idx[k+j]]; v.col=d.paint;
+            m.idx[k+j]=(uint32_t)m.verts.size(); m.verts.push_back(v);
+        }
+    }
+}
 } // namespace rallyCab
 
 template<> struct OwnCabin<CarKind::Rally> {
     static constexpr Own kind = Own::Whole;
     static void build(Design& d) {rallyCab::build(d);}
-    static void body(Design& d) {rallyCab::exhaust(d);}
+    static void body(Design& d) {rallyCab::exhaust(d); rallyCab::skirts(d);}
 };
