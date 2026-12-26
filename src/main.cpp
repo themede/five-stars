@@ -114,6 +114,8 @@
 //                -carat <x,z,yaw[,km/h[,steer[,throttle]]]> (start driving there)
 //                -radio -phone -garage
 //                -host [port]  -join host[:port]  -lan  -name <nick>
+//                -server "<title>" -build <version> (what the list of servers shows)
+//                -launched (started by the launcher: it does the starting again)
 //                -shot <seconds> (save one frame that far in, then quit)
 //                -ultra (1920 x 1080, full effects, 4x MSAA where supported)
 //                -res <w>x<h>  -fullscreen (borderless, the whole monitor)
@@ -586,6 +588,28 @@ static bool flagText(const wchar_t* flag, wchar_t* out, int cap) {
     return true;
 }
 
+// `-server "The old yard"`: the one text that may have spaces, so it comes in
+// quotes. UTF-8, cut between letters.
+static void serverTitle(char* out, int cap) {
+    out[0] = 0;
+    const wchar_t* at = findFlag(L"-server");
+    if (!at) return;
+    at += wcslen(L"-server");
+    while (*at == L' ') ++at;
+    const wchar_t stop = *at == L'"' ? L'"' : L' ';
+    if (stop == L'"') ++at;
+    int n = 0;
+    while (*at && *at != stop) {
+        const int units = IS_HIGH_SURROGATE(at[0]) && IS_LOW_SURROGATE(at[1]) ? 2 : 1;
+        char b[4];
+        const int len = WideCharToMultiByte(CP_UTF8, 0, at, units, b, 4, nullptr, nullptr);
+        if (len <= 0 || n + len >= cap) break;
+        for (int i = 0; i < len; ++i) out[n++] = b[i];
+        at += units;
+    }
+    out[n] = 0;
+}
+
 static void wideToAscii(const wchar_t* w, char* out, int cap) {
     int i = 0;
     if (w) {
@@ -910,6 +934,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     slots.open();
     int slotAsked = hasFlag(L"-slot") ? (int)flagValue(L"-slot", -1.0f) : -1;
     enum { PickNone, PickNewYork, PickTimes, PickVillage, PickSaved } pick = PickNone;
+    // What the start screen says about the player and the day; -1: it was not asked.
+    int startWoman = -1, startWeather = -1;
+    float startHour = -1.0f;
+    const bool hosting = hasFlag(L"-host"), visiting = !hosting && (hasFlag(L"-join") || hasFlag(L"-lan"));
     if (__argc <= 1 || hasFlag(L"-menu")) {
         const int latest = slots.newest();
         const bool any = latest >= 0;
@@ -926,6 +954,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             { L"Washington Square", L"The park, brownstones and the beach", L"", true },
             { L"Continue", when, L"", any } };
         if (any) menu.selected = 3;
+        menu.fromSave = 3;
+        std::string kept, ignored;
+        const bool wasWoman = readTextFile("start.txt", kept, ignored) && kept.find("woman 1") != std::string::npos;
+        menu.options.push_back({ L"Character", { L"Man", L"Woman" }, hasFlag(L"-woman") || (wasWoman && !hasFlag(L"-man")) ? 1 : 0 });
+        // Over the network the launcher has chosen the district: the host's own, or
+        // the one the host is in. The hour and the weather are the host's to say.
+        if (hosting || visiting) {
+            const int d = hasFlag(L"-village") || hasFlag(L"-town") ? 2 : hasFlag(L"-times") ? 1 : 0;
+            menu.heading = hosting ? L"Your server on the local network" : L"Joining a server";
+            menu.items = { menu.items[(size_t)d] };
+            menu.items[0].hint = L"";
+            menu.fromSave = -1;
+            menu.selected = 0;
+        }
+        const float hours[] = { 15.0f, 8.0f, 19.0f, 21.5f };
+        if (!visiting) {
+            menu.options.push_back({ L"Time", { L"Day", L"Morning", L"Evening", L"Night" }, hasFlag(L"-night") ? 3 : 0 });
+            menu.options.push_back({ L"Weather", { L"As it comes", L"Clear", L"Cloudy", L"Overcast", L"Fog", L"Rain", L"Storm", L"Snow", L"Blizzard" }, 0 });
+        }
         const float menuShot = flagValue(L"-menu", 0.0f);     // `-menu 1`: a picture of it, and out
         LARGE_INTEGER f0, t0, t1;
         QueryPerformanceFrequency(&f0);
@@ -942,10 +989,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             in.mouseClicked = win.keyPressed(VK_LBUTTON);
             in.navUp = win.keyPressed(VK_UP) || win.keyPressed('W');
             in.navDown = win.keyPressed(VK_DOWN) || win.keyPressed('S');
+            in.navLeft = win.keyPressed(VK_LEFT) || win.keyPressed('A');
+            in.navRight = win.keyPressed(VK_RIGHT) || win.keyPressed('D');
             in.navActivate = win.keyPressed(VK_RETURN) || win.keyPressed(VK_SPACE);
             const float w = (float)win.width(), h = (float)win.height();
-            const int got = menu.update(in, w, h, devui);
+            int got = menu.update(in, w, h, devui);
+            if (got == 0 && (hosting || visiting)) got = hasFlag(L"-village") || hasFlag(L"-town") ? 2 : hasFlag(L"-times") ? 1 : 0;
             if (got == 3) slotAsked = latest;
+            else if (got >= 0) {
+                startWoman = menu.options[0].picked;
+                if (!visiting) {
+                    startHour = hours[menu.options[1].picked];
+                    startWeather = menu.options[2].picked - 1;         // the kinds in their own order
+                }
+                writeTextFile("start.txt", startWoman ? "woman 1\n" : "woman 0\n", ignored);
+            }
             if (got >= 0) pick = got == 0 ? PickNewYork : got == 1 ? PickTimes : got == 2 ? PickVillage : PickSaved;
             devui.begin(win.width(), win.height(), in);
             menu.draw(devui, w, h, t);
@@ -1350,6 +1408,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         for (const auto& f : forced) {
             if (hasFlag(f.flag)) { weather.setAutoCycle(false); weather.forceKind(f.kind); break; }
         }
+        if (startWeather >= 0) { weather.setAutoCycle(false); weather.forceKind((WeatherKind)startWeather); }
     }
     // Roofs after the loose list exists: a crate is not scenery, so rain
     // must not keep landing on the mark it left. Breakables are never roofs.
@@ -1497,7 +1556,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // `-figure 0..7` starts as one of the figures, `-lived 180` after so many days
     // at the gym, `-fitpace` how much faster than life a body changes.
     const int heroFigure = hasFlag(L"-figure") ? std::min(std::max((int)flagValue(L"-figure", 0.0f), 0), (int)Figure::Count - 1) : -1;
-    bool woman = hasFlag(L"-woman") && !hasFlag(L"-man");
+    bool woman = startWoman >= 0 ? startWoman == 1 : hasFlag(L"-woman") && !hasFlag(L"-man");
     FitLife heroFits[2];
     for (int i = 0; i < 2; ++i) {
         BodySpec s;
@@ -3492,7 +3551,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const bool  shotFast = sequence && hasFlag(L"-shotfast");
 
     // Hours. Fixed by default so a screenshot is reproducible; N runs the clock.
-    float timeOfDay = hasFlag(L"-night") ? 21.5f : 15.0f;
+    float timeOfDay = startHour >= 0.0f ? startHour : hasFlag(L"-night") ? 21.5f : 15.0f;
     // `-hour H` photographs any other time of day.
     if (const std::string h = flagText(L"-hour"); !h.empty())
         timeOfDay = clampf((float)std::atof(h.c_str()), 0.0f, 23.99f);
@@ -3809,6 +3868,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::wstring startAgain;
     uint32_t settingsSeen = settings.revision();
     float quarrel = 0.0f, healthWas = heroHealth;         // seconds since blows or shots, counting down
+    int windowOpt = settings.pick(Opt::WindowSize);
     const auto applySettings = [&] {
         settingsSeen = settings.revision();
         settings.applyImage(gfx.post(), gfx.ao());
@@ -3823,9 +3883,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         keyMap().follow(settings.keyMap());      // the prompts name the keys as they are now
         ownLanguage();
         devui.setRecolor(&settingsColor, settings.pick(Opt::Palette), settings.on(Opt::HighContrast));
+        // The launcher's own size holds until the player picks another one here.
         int w = 0, h = 0;
         settings.windowSize(w, h);
-        if (!ultra && (w != win.width() || h != win.height())) {
+        const bool launcherSize = hasFlag(L"-res") && settings.pick(Opt::WindowSize) == windowOpt;
+        if (!launcherSize) windowOpt = -1;
+        if (!ultra && !hasFlag(L"-fullscreen") && !launcherSize && (w != win.width() || h != win.height())) {
             RECT r{ 0, 0, w, h };
             AdjustWindowRect(&r, (DWORD)GetWindowLongPtrW(win.hwnd(), GWL_STYLE), FALSE);
             SetWindowPos(win.hwnd(), nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
@@ -3934,6 +3997,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         online.setAnchor(village.spawn(), village.spawnYaw());
         online.setClock(timeOfDay);
         online.setWeather((uint8_t)weather.kind());
+        ServerCard card;
+        card.district = newYork ? 2 : timesSquare ? 1 : 0;
+        wchar_t build[kOnlineName] = {};
+        if (flagText(L"-build", build, kOnlineName)) wideToAscii(build, card.build, kOnlineName);
+        serverTitle(card.title, kOnlineTitle);
+        online.setCard(card);
         wchar_t wjoin[128];
         if (hasFlag(L"-host")) {
             const uint16_t port = (uint16_t)flagValue(L"-host", (float)kOnlinePort);
@@ -10360,6 +10429,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     carStock.release();
     gfx.shutdown();
     win.destroy();
+    // Under the launcher it is the launcher that starts the game again: it keeps
+    // watching, and says what it said the first time (launcher/src-tauri/src/main.rs).
+    if (!startAgain.empty() && hasFlag(L"-launched")) {
+        std::string words, error;
+        for (const wchar_t c : startAgain) words += (char)c;
+        if (writeTextFile("restart.txt", words, error)) return 75;
+    }
     if (!startAgain.empty()) {
         wchar_t self[MAX_PATH];
         GetModuleFileNameW(nullptr, self, MAX_PATH);

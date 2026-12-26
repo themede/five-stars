@@ -2,16 +2,20 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod error;
+mod game_settings;
 mod install;
+mod servers;
 mod settings;
 mod system;
 
 use error::{err, Result};
 use install::Progress;
 use serde::Serialize;
-use settings::Settings;
+use game_settings::GameSettings;
+use servers::Server;
+use settings::{Settings, Start};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
@@ -37,7 +41,8 @@ impl App {
         let s = self.settings();
         if s.install_dir.is_empty() { self.root.join("game") } else { PathBuf::from(s.install_dir).join("Five Stars") }
     }
-    fn has_save(&self) -> bool { self.user_dir().join("person.sav").is_file() }
+    /// The game's own settings, in its working folder.
+    fn game_file(&self) -> PathBuf { self.user_dir().join("settings.txt") }
 
     fn begin(&self) -> Result<Busy<'_>> {
         if self.running.load(Ordering::SeqCst) { return err("game_running", ""); }
@@ -67,7 +72,8 @@ struct Snapshot {
     installed: Option<Release>,
     custom_ok: bool,
     running: bool,
-    has_save: bool,
+    game: GameSettings,
+    address: String,
     game_dir: String,
     user_dir: String,
     resolutions: Vec<(u32, u32)>,
@@ -82,7 +88,8 @@ fn snapshot(app: State<App>) -> Snapshot {
         installed: install::installed(&app.game_dir()).map(Into::into),
         custom_ok: is_program(Path::new(&settings.custom_exe)),
         running: app.running.load(Ordering::SeqCst),
-        has_save: app.has_save(),
+        game: GameSettings::load(&app.game_file()),
+        address: servers::my_address(),
         game_dir: app.game_dir().display().to_string(),
         user_dir: app.user_dir().display().to_string(),
         resolutions: system::resolutions(),
@@ -111,6 +118,21 @@ fn save_settings(app: State<App>, settings: Settings) -> Result<Settings> {
     new.save(&app.settings_file())?;
     *app.settings.lock().unwrap() = new.clone();
     Ok(new)
+}
+
+/// The game writes the same file when the player changes something in its menu,
+/// so while it runs the file is the game's.
+#[tauri::command]
+fn save_game_settings(app: State<App>, game: GameSettings) -> Result<GameSettings> {
+    if app.running.load(Ordering::SeqCst) { return err("game_running", ""); }
+    game.save(&app.game_file())?;
+    Ok(GameSettings::load(&app.game_file()))
+}
+
+#[tauri::command]
+async fn find_servers(app: State<'_, App>) -> Result<Vec<Server>> {
+    let recent: Vec<String> = app.settings().recent.into_iter().map(|r| r.address).collect();
+    tauri::async_runtime::spawn_blocking(move || servers::scan(&recent)).await.or_else(|e| err("io", e))
 }
 
 #[tauri::command]
@@ -144,43 +166,90 @@ async fn uninstall_game(app: State<'_, App>) -> Result<()> {
     install::uninstall(&app.game_dir())
 }
 
-#[tauri::command]
-fn play(handle: AppHandle, app: State<App>) -> Result<()> {
+/// What the game returns when it wants to be started again: with the start
+/// screen, or from a save. The words are in restart.txt.
+const AGAIN: i32 = 75;
+
+/// The game's program and the version to call it by; one's own build has none.
+fn program(app: &App) -> Result<(PathBuf, String)> {
     let s = app.settings();
-    let exe = if !s.custom_exe.is_empty() {
-        PathBuf::from(&s.custom_exe)
+    let (exe, build) = if !s.custom_exe.is_empty() {
+        (PathBuf::from(&s.custom_exe), String::new())
     } else {
         match install::installed(&app.game_dir()) {
-            Some(m) => app.game_dir().join(m.exe),
+            Some(m) => (app.game_dir().join(m.exe), m.version),
             None => return err("not_installed", ""),
         }
     };
-    if s.online == "join" && !settings::valid_address(&s.address) { return err("bad_address", &s.address); }
     if !is_program(&exe) { return err("no_program", exe.display()); }
+    Ok((exe, build))
+}
+
+fn spawn(app: &App, start: &Start) -> Result<Child> {
+    let (exe, build) = program(app)?;
+    std::fs::create_dir_all(app.user_dir())?;
+    let _ = std::fs::remove_file(app.user_dir().join("restart.txt"));
+    Command::new(&exe)
+        .args(app.settings().args(start, &build))
+        .current_dir(app.user_dir())
+        .spawn()
+        .or_else(|e| err("no_program", format!("{}: {e}", exe.display())))
+}
+
+fn launch(handle: AppHandle, app: &App, start: Start) -> Result<()> {
     // Taken and given back: starting while files are being replaced, and
     // replacing files while the game starts, are the same mistake.
     let _busy = app.begin()?;
-    std::fs::create_dir_all(app.user_dir())?;
-    let mut child = Command::new(&exe)
-        .args(s.args(app.has_save()))
-        .current_dir(app.user_dir())
-        .spawn()
-        .or_else(|e| err("no_program", format!("{}: {e}", exe.display())))?;
+    let mut child = spawn(app, &start)?;
     app.running.store(true, Ordering::SeqCst);
 
-    if s.minimize {
+    let minimize = app.settings().minimize;
+    if minimize {
         if let Some(w) = handle.get_webview_window("main") { let _ = w.minimize(); }
     }
     std::thread::spawn(move || {
-        let start = Instant::now();
-        let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(-1);
-        handle.state::<App>().running.store(false, Ordering::SeqCst);
-        let _ = handle.emit("game-exit", (code, start.elapsed().as_secs()));
-        if s.minimize {
+        let app = handle.state::<App>();
+        let begun = Instant::now();
+        let code = loop {
+            let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(-1);
+            if code != AGAIN { break code; }
+            let words = std::fs::read_to_string(app.user_dir().join("restart.txt")).unwrap_or_default();
+            match Start::again(&words).map(|s| spawn(&app, &s)) {
+                // Back on the start screen or in a save: no longer the server it was.
+                Some(Ok(next)) => { child = next; let _ = handle.emit("game-again", ()); }
+                _ => break code,
+            }
+        };
+        app.running.store(false, Ordering::SeqCst);
+        let _ = handle.emit("game-exit", (code, begun.elapsed().as_secs()));
+        if minimize {
             if let Some(w) = handle.get_webview_window("main") { let _ = w.unminimize(); let _ = w.set_focus(); }
         }
     });
     Ok(())
+}
+
+#[tauri::command]
+fn play(handle: AppHandle, app: State<App>) -> Result<()> { launch(handle, &app, Start::Menu) }
+
+#[tauri::command]
+fn host_server(handle: AppHandle, app: State<App>) -> Result<()> { launch(handle, &app, Start::Host) }
+
+/// Asks the server first: the district has to be the host's, and a city that is
+/// full or shut is better heard of here than after a minute of loading.
+#[tauri::command]
+async fn join_server(handle: AppHandle, app: State<'_, App>, address: String) -> Result<Settings> {
+    let address = address.trim().to_string();
+    if !settings::valid_address(&address) { return err("bad_address", address); }
+    program(&app)?;
+    let asked = address.clone();
+    let server = tauri::async_runtime::spawn_blocking(move || servers::probe(&asked)).await.or_else(|e| err("io", e))??;
+    let at = server.address.parse().or_else(|_| err("bad_address", &server.address))?;
+    launch(handle, &app, Start::Join { address: at, district: server.district.clone() })?;
+    let mut s = app.settings.lock().unwrap();
+    s.visited(&address, if server.title.is_empty() { &server.host } else { &server.title });
+    s.save(&app.settings_file())?;
+    Ok(s.clone())
 }
 
 /// Opens one of the launcher's own folders. A name, not a path: the window has
@@ -217,11 +286,13 @@ fn main() {
                 running: AtomicBool::new(false),
             };
             install::recover(&state.game_dir());
+            GameSettings::adopt(&state.game_file(), &state.settings_file());
             app.manage(state);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            snapshot, save_settings, check_release, install_game, verify_game, cancel, uninstall_game, play, open_folder
+            snapshot, save_settings, check_release, install_game, verify_game, cancel, uninstall_game, play, open_folder,
+            save_game_settings, find_servers, host_server, join_server
         ])
         .run(tauri::generate_context!())
         .expect("the launcher could not start");
