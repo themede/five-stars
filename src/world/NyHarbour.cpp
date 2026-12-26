@@ -47,14 +47,14 @@ void Quay::deck(float x0, float x1, float z0, float z1, bool boards, const Vec3&
 void Quay::entry(float z, float half, const char* name, const Vec3& paint) {
     const Vec3 at(763, 0, z);
     doors.push_back({ z - half - 1.2f, z + half + 1.2f });
-    stairs(d, of(at, NySkin::Stone), Vec3(761.8f, 0, z), Vec3(1, 0, 0), 2 * half, kDeck, 2.4f, 6, kGranite, 0.0f);
+    stairs(d, of(at, NySkin::Granite), Vec3(761.8f, 0, z), Vec3(1, 0, 0), 2 * half, kDeck, 2.4f, 6, kGranite, 0.0f);
     // The landing covers the railing and runs back to the first pile.
-    box(of(at, NySkin::Stone), Vec3(765.1f, .5f * kDeck, z), Vec3(.9f, .5f * kDeck, half + .3f), kGranite);
+    box(of(at, NySkin::Granite), Vec3(765.1f, .5f * kDeck, z), Vec3(.9f, .5f * kDeck, half + .3f), kGranite);
     d.solid(Vec3(765.1f, .5f * kDeck, z), Vec3(.9f, .5f * kDeck, half + .3f));
     for (float s : { -1.0f, 1.0f }) {
         const float w = z + s * (half + .3f);
-        box(of(at, NySkin::Stone), Vec3(763.0f, .72f, w), Vec3(1.35f, .72f, .28f), kGranite * .92f);
-        box(of(at, NySkin::Stone), Vec3(763.0f, 1.49f, w), Vec3(1.45f, .05f, .34f), kGranite * 1.12f);
+        box(of(at, NySkin::Granite), Vec3(763.0f, .72f, w), Vec3(1.35f, .72f, .28f), kGranite * .92f);
+        box(of(at, NySkin::Granite), Vec3(763.0f, 1.49f, w), Vec3(1.45f, .05f, .34f), kGranite * 1.12f);
         d.solid(Vec3(763.0f, .77f, w), Vec3(1.4f, .77f, .31f));
         // A square gatepost with a lantern on it, and the board between the two.
         const Vec3 p(765.2f, kDeck, w);

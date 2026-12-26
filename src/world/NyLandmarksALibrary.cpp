@@ -189,8 +189,8 @@ void portico(Site& s, float w) {
         facing(stone, up, p.at(a, kFloor, x), p.at(b, kFloor, x), p.at(b, kFloor, y), p.at(a, kFloor, y), (i + k) & 1 ? kMarble * .85f : Vec3(.42f, .33f, .28f));
     }
     facing(stone, -up, p.at(u0, 13.2f, wall), p.at(u1, 13.2f, wall), p.at(u1, 13.2f, back), p.at(u0, 13.2f, back), kMarble * .75f);
-    for (int i = 0; i <= 12; ++i) s.box(near_.of(NySkin::Stone), u0 + (u1 - u0 - .3f) * (float)i / 12.0f, u0 + (u1 - u0 - .3f) * (float)i / 12.0f + .3f, 12.85f, 13.19f, wall + 1.2f, back, kMarble * .9f);
-    for (int i = 1; i < 3; ++i) s.box(near_.of(NySkin::Stone), u0, u1, 12.9f, 13.18f, wall + 1.2f + 1.5f * (float)i - .15f, wall + 1.2f + 1.5f * (float)i + .15f, kMarble * .9f);
+    for (int i = 0; i <= 12; ++i) s.box(near_.of(NySkin::Marble), u0 + (u1 - u0 - .3f) * (float)i / 12.0f, u0 + (u1 - u0 - .3f) * (float)i / 12.0f + .3f, 12.85f, 13.19f, wall + 1.2f, back, kMarble * .9f);
+    for (int i = 1; i < 3; ++i) s.box(near_.of(NySkin::Marble), u0, u1, 12.9f, 13.18f, wall + 1.2f + 1.5f * (float)i - .15f, wall + 1.2f + 1.5f * (float)i + .15f, kMarble * .9f);
     for (float e : { -1.0f, 1.0f }) {
         const float u = e < 0 ? u0 : u1;
         facing(stone, p.r * -e, p.at(u, kFloor, wall), p.at(u, kFloor, back), p.at(u, 13.2f, back), p.at(u, 13.2f, wall), kMarble * .9f);
@@ -235,8 +235,8 @@ void portico(Site& s, float w) {
     const Face attic = p.front(u0 + .4f, u1 - .4f, wall + .4f);
     for (int i = 0; i < 3; ++i) {
         const float x = .5f * attic.len + 8.6f * (float)(i - 1);
-        bar(near_.of(NySkin::Stone), attic, x - 3.4f, x + 3.4f, kTop + .9f, kTop + 3.6f, 0, .12f, kMarble * 1.05f);
-        panel(near_.of(NySkin::Stone), attic, x - 3.1f, x + 3.1f, kTop + 1.2f, kTop + 3.3f, .14f, kMarble * .85f);
+        bar(near_.of(NySkin::Marble), attic, x - 3.4f, x + 3.4f, kTop + .9f, kTop + 3.6f, 0, .12f, kMarble * 1.05f);
+        panel(near_.of(NySkin::Marble), attic, x - 3.1f, x + 3.1f, kTop + 1.2f, kTop + 3.3f, .14f, kMarble * .85f);
         static const char* line[3][2] = { { "OPEN TO", "ALL READERS" }, { "ALDERSEY", "LIBRARY" }, { "FOUNDED", "MDCCCXCV" } };
         for (int t = 0; t < 2; ++t) letters(near_.of(NySkin::Metal), attic, x, kTop + 2.4f - .95f * (float)t, .62f, line[i][t], .18f, kBronze);
     }
@@ -273,11 +273,11 @@ void hall(Site& s, float w) {
             archSheet(s.rnd() < .5f ? s.body.glow : metal, f, sq, -.45f, kRoom, 4);
             archBars(q.of(NySkin::Metal), f, a, 4, .95f, .035f, -.55f, -.45f, kBronze);
             archBars(q.of(NySkin::Metal), f, sq, 4, .7f, .03f, -.45f, -.38f, kBronze);
-            archRing(q.of(NySkin::Stone), f, a, .32f, 0, .12f, kMarble, 14);
-            block(q.of(NySkin::Stone), f.at(c, a.spring + a.rise + .2f, .12f), f.r * .28f, Vec3(0, .42f, 0), f.n * .2f, kMarble);
-            bar(q.of(NySkin::Stone), f, c - 1.75f, c + 1.75f, a.foot - .3f, a.foot, 0, .3f, kMarble);
-            for (float e : { -1.35f, 1.35f }) block(q.of(NySkin::Stone), f.at(c + e, a.foot - .55f, .12f), f.r * .14f, Vec3(0, .25f, 0), f.n * .14f, kMarble);
-            bar(q.of(NySkin::Stone), f, c - 1.4f, c + 1.4f, 5.95f, 6.2f, 0, .22f, kMarble);
+            archRing(q.of(NySkin::Marble), f, a, .32f, 0, .12f, kMarble, 14);
+            block(q.of(NySkin::Marble), f.at(c, a.spring + a.rise + .2f, .12f), f.r * .28f, Vec3(0, .42f, 0), f.n * .2f, kMarble);
+            bar(q.of(NySkin::Marble), f, c - 1.75f, c + 1.75f, a.foot - .3f, a.foot, 0, .3f, kMarble);
+            for (float e : { -1.35f, 1.35f }) block(q.of(NySkin::Marble), f.at(c + e, a.foot - .55f, .12f), f.r * .14f, Vec3(0, .25f, 0), f.n * .14f, kMarble);
+            bar(q.of(NySkin::Marble), f, c - 1.4f, c + 1.4f, 5.95f, 6.2f, 0, .22f, kMarble);
             const float b = x - .45f;
             if (i > 0) {
                 bar(stone, f, b, b + .9f, kFloor, kEnt - .9f, 0, .22f, kMarble, kNoFoot);
@@ -285,7 +285,7 @@ void hall(Site& s, float w) {
             }
         }
         for (float x : { 0.0f, f.len - 1.0f }) bar(stone, f, x, x + 1.0f, kFloor, kEnt, 0, .22f, kMarble, kNoFoot | kNoTop);
-        dentils(s.fine.at(f.at(.5f * f.len, 0, 0)).of(NySkin::Stone), f, 0, f.len, kTop - .76f, .2f, .22f, .24f, .2f, .5f, kMarble);
+        dentils(s.fine.at(f.at(.5f * f.len, 0, 0)).of(NySkin::Marble), f, 0, f.len, kTop - .76f, .2f, .22f, .24f, .2f, .5f, kMarble);
     }
     // The front either side of the porch: pavilions with a niche of water.
     for (float e : { -1.0f, 1.0f }) {
@@ -393,7 +393,7 @@ void hall(Site& s, float w) {
         for (float v : { s0 + 12, s0 + 21 }) tree(s, p.at(x0 + 2.2f, .4f, v), 6.5f, 1.8f, false);
         const Face f = e < 0 ? p.left(8, s0, s1) : p.right(w - 8, s0, s1);
         const float x = e < 0 ? f.len - 4 : 4;
-        bar(s.small.at(f.at(x, 0, 0)).of(NySkin::Stone), f, x - 1.3f, x + 1.3f, 0, 3.0f, 0, .42f, kMarble, kNoFoot);
+        bar(s.small.at(f.at(x, 0, 0)).of(NySkin::Marble), f, x - 1.3f, x + 1.3f, 0, 3.0f, 0, .42f, kMarble, kNoFoot);
         doors(s, f, x - .9f, x + .9f, 0, 2.6f, 2, .44f, kBronzeGreen);
         lantern(s, f.moved(0, .42f), x, 3.3f, .7f, kBronzeGreen);
     }

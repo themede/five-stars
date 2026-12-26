@@ -4,6 +4,10 @@
 #include "materials/ground.h"
 #include "materials/organic.h"
 #include "materials/floors.h"
+#include "materials/bricks.h"
+#include "materials/stones.h"
+#include "materials/walks.h"
+#include "materials/timber.h"
 
 inline std::vector<TileRecipe> materialRecipes() {
     std::vector<TileRecipe> all;
@@ -11,5 +15,9 @@ inline std::vector<TileRecipe> materialRecipes() {
     materials::addGround(all);
     materials::addOrganic(all);
     materials::addFloors(all);
+    materials::addBricks(all);
+    materials::addStones(all);
+    materials::addWalks(all);
+    materials::addTimber(all);
     return all;
 }

@@ -311,9 +311,9 @@ void winterGarden(Fit& f, const Taste& t, const People& p) {
     const int sun = std::max(0, f.sun());
     if (const Fit::Put q = f.stand(.75f, .75f, .85f)) {
         NyPart& o = k.part(q.f);
-        lathe(o.of(K::Stone), q.f.o, { { .75f, 0 }, { .75f, .36f }, { .68f, .40f }, { .62f, .36f }, { .60f, .20f }, { 0, .20f } }, kMarble, 20);
+        lathe(o.of(K::Marble), q.f.o, { { .75f, 0 }, { .75f, .36f }, { .68f, .40f }, { .62f, .36f }, { .60f, .20f }, { 0, .20f } }, kMarble, 20);
         lathe(o.of(K::Metal), q.f.o, { { .61f, .30f }, { 0, .30f } }, Vec3(.05f, .16f, .17f), 20);
-        lathe(o.of(K::Stone), q.f.o, { { .10f, .20f }, { .07f, .70f }, { .32f, .84f }, { .30f, .86f }, { 0, .80f } }, kMarble * 1.05f, 16);
+        lathe(o.of(K::Marble), q.f.o, { { .10f, .20f }, { .07f, .70f }, { .32f, .84f }, { .30f, .86f }, { 0, .80f } }, kMarble * 1.05f, 16);
         for (int i = 0; i < 10; ++i) { const float a = TWO_PI * (float)i / 10.0f; const Vec3 d(std::sin(a), 0, std::cos(a)); beam(o.of(K::Metal), q.f.o + d * .32f + kUp * .83f, q.f.o + d * .40f + kUp * .31f, .005f, Vec3(.55f, .66f, .70f)); }
         k.solid(q.f, -.72f, .72f, 0, .42f, -.72f, .72f, Surface::Stone);
     }

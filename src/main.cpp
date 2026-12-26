@@ -3022,6 +3022,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     SurfaceTexture brownstoneSurface, paintedSurface, castSurface, terracottaSurface;
     // New York's own, see NySkin; without the tile an older one stands in.
     SurfaceTexture terrazzoSurface, carpetSurface, linoSurface, roofingSurface, facebrickSurface, hexSurface, sandSurface, bedSurface;
+    SurfaceTexture wallSurface[(int)NySkin::Count - (int)NySkin::BrickBurnt];      // the kinds of brick, stone, pavement and boards, in the order of NySkin
     SurfaceTexture barkSurface, stoneSurface, windowSurface, doorSurface;
     SurfaceTexture shopSigns, wayfinding, awningSurface;
     {
@@ -3087,6 +3088,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             loadTile(hexSurface, tiles::hexes, true);
             loadTile(sandSurface, tiles::sand, true, false, true);
             loadTile(bedSurface, tiles::soil, true, false, true);        // dug over: as dark as the bed says
+            const tiles::Tile kinds[] = { tiles::brickburnt, tiles::brickorange, tiles::brickwhite, tiles::brickiron, tiles::brickroman,
+                                          tiles::flamed, tiles::redgranite, tiles::rockface, tiles::marble, tiles::travertine,
+                                          tiles::terracotta, tiles::boardmarked, tiles::pebbled,
+                                          tiles::walkold, tiles::walkdark, tiles::bluestone,
+                                          tiles::clapboard, tiles::shingles, tiles::vinyl, tiles::planks, tiles::staves };
+            static_assert(sizeof(kinds) / sizeof(kinds[0]) == sizeof(wallSurface) / sizeof(wallSurface[0]), "one tile for each kind from BrickBurnt on");
+            for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); ++i) loadTile(wallSurface[i], kinds[i], true);
         }
         if (!loadTile(plasterSurface, tiles::plaster, true)) fallback(plasterSurface, "plaster001", .18f);
         if (!loadTile(pavingSurface, tiles::plaza, false)) fallback(pavingSurface, "pavingstones070", .85f);
@@ -3290,6 +3298,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         t.skin[(int)NySkin::Hexes]      = use(hexSurface);
         t.skin[(int)NySkin::Sand]       = use(sandSurface);
         t.skin[(int)NySkin::Soil]       = use(bedSurface);
+        for (int s = (int)NySkin::BrickBurnt; s < (int)NySkin::Count; ++s) t.skin[s] = use(wallSurface[s - (int)NySkin::BrickBurnt]);
         for (int s = 0; s < (int)NySkin::Count; ++s) if (!t.skin[s]) t.skin[s] = t.skin[(int)nyBase((NySkin)s)];
         t.city = CityTiles{ &stoneSurface, &windowSurface, &doorSurface, &woodSurface,
                             &metalSurface, &shopSigns, &wayfinding };
@@ -10476,6 +10485,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     groundSurface.release();
     grassSurface.release();
     asphaltSurface.release();
+    for (SurfaceTexture& s : wallSurface) s.release();
     brickSurface.release();
     brownstoneSurface.release(); paintedSurface.release(); awningSurface.release();
     castSurface.release(); terracottaSurface.release();

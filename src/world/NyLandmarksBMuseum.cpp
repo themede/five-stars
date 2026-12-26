@@ -349,7 +349,7 @@ struct Museum {
         // A still pool with a bronze ring standing in it.
         const Vec3 c = s.at(218, 0);
         const std::vector<Vec3> pool = rect(c - Vec3(7, 0, 4.2f), c + Vec3(7, 0, 4.2f));
-        sweep(s.midAt(c, NySkin::Stone), pool, true, 0, { { .3f, 0 }, { .3f, .42f }, { -.3f, .42f }, { -.3f, .2f } }, kGranite);
+        sweep(s.midAt(c, NySkin::Granite), pool, true, 0, { { .3f, 0 }, { .3f, .42f }, { -.3f, .42f }, { -.3f, .2f } }, kGranite);
         lid(s.midAt(c, NySkin::Metal), offset(pool, true, -.3f), .30f, kWaterTint);
         s.solid(211, 225, -4.4f, 4.4f, 0, .42f);
         Mesh& bronze = s.midAt(c, NySkin::Metal);
@@ -373,7 +373,7 @@ struct Museum {
         float y = 0;
         for (int i = 0; i < 6; ++i) {                     // slabs as they came from the quarry, each turned on the last
             const float a = .9f * (float)i, h = .22f + .07f * (float)((i * 5) % 4), k = 1.35f - .16f * (float)i;
-            block(s.midAt(cairn, NySkin::Stone), cairn + Vec3(.12f * std::sin(a * 2), y + h, .1f * std::cos(a)), Vec3(std::cos(a), 0, std::sin(a)) * k, kUp * h, Vec3(-std::sin(a), 0, std::cos(a)) * (k * .62f), kGranite * (i & 1 ? 1.25f : .85f));
+            block(s.midAt(cairn, NySkin::Granite), cairn + Vec3(.12f * std::sin(a * 2), y + h, .1f * std::cos(a)), Vec3(std::cos(a), 0, std::sin(a)) * k, kUp * h, Vec3(-std::sin(a), 0, std::cos(a)) * (k * .62f), kGranite * (i & 1 ? 1.25f : .85f));
             y += 2 * h;
         }
         s.solid(220.8f, 223.2f, -21, -19, 0, 3.4f);

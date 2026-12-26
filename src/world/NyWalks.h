@@ -1,0 +1,38 @@
+// NyWalks.h - what the pavement in front of a house is laid with. In New York that is the
+// business of the house's owner, so the kind changes along a block; which kinds there are
+// follows from who lives there: bluestone before the row houses, dark mix with a glitter
+// before the offices, old concrete worn to its gravel before the tenements.
+#pragma once
+#include "NyWalls.h"
+#include <vector>
+
+namespace pm {
+
+// Flags are 1.2 m, 1.5 m in the dark mix: a change on a multiple of six cuts none of them.
+constexpr float kWalkStep = 6.0f;
+
+// Cuts [a, b] into stretches of six, twelve or eighteen metres.
+inline std::vector<float> nyStretches(float a, float b, uint32_t salt) {
+    std::vector<float> cut{ a };
+    for (int i = (int)std::ceil((a + 3.0f) / kWalkStep); (float)i * kWalkStep < b - 3.0f;) {
+        cut.push_back((float)i * kWalkStep);
+        i += 1 + (int)(nywall::mix(Vec3((float)i, 0, a), salt) % 3u);
+    }
+    cut.push_back(b);
+    return cut;
+}
+
+inline NyWall nyWalk(NyZone zone, const Vec3& block, const Vec3& at) {
+    using namespace nywall;
+    static constexpr Kind Pale{ NySkin::Pavement, .300f }, Old{ NySkin::WalkOld, .235f }, Dark{ NySkin::WalkDark, .125f }, Blue{ NySkin::Bluestone, .200f };
+    static constexpr Kind offices[] = { Dark, Pale, Dark, Dark, Pale }, rows[] = { Blue, Old, Blue, Blue, Pale },
+                          homes[] = { Old, Pale, Old, Pale, Old }, flats[] = { Pale, Old, Dark, Pale, Pale };
+    const uint32_t dice = mix(at, 41) >> 7;
+    const Kind k = zone == NyZone::Tower || zone == NyZone::Strip || zone == NyZone::Landmark ? offices[dice % 5u]
+                 : zone == NyZone::Brownstone ? rows[dice % 5u]
+                 : zone == NyZone::Midrise || zone == NyZone::Flats || zone == NyZone::Shops ? flats[dice % 5u] : homes[dice % 5u];
+    const float s = k.grey * (.84f + .28f * unit(at, 42));
+    return { k.skin == NySkin::Pavement ? Vec3(s, s, s * .97f) : Vec3(s, s, s), k.skin };
+}
+
+} // namespace pm

@@ -256,13 +256,13 @@ void receptionFloor(Storey& k, const Looks& l) {
     {
         const Face f = k.at(k.cu, k.V0, kToBack);               // looks at whoever comes from the lifts
         NyPart& q = k.part(f);
-        crate(q.of(K::Stone), f, -half, half, 0, up, .02f, deep, kMarble * .85f, kNoFoot);
+        crate(q.of(K::Marble), f, -half, half, 0, up, .02f, deep, kMarble * .85f, kNoFoot);
         crate(q.of(K::Plaster), f, -half + .3f, half - .3f, up, up + .008f, .3f, deep - .3f, l.cloth * 1.3f, 0);
         k.solid(f, -half, half, 0, up, 0, deep, Surface::Stone);
         for (float s : { -1.0f, 1.0f }) for (int i = 0; i < 2; ++i) {
             const float x0 = half + .40f * (float)i, x1 = x0 + .40f, y = up - .18f * (float)(i + 1), w = 2.6f + .5f * (float)i;
             const float p0 = s > 0 ? x0 : -x1, p1 = s > 0 ? x1 : -x0, nose = s > 0 ? x1 - .03f : -x1 - .003f;
-            crate(q.of(K::Stone), f, p0, p1, 0, y, deep - w, deep, kMarble * (.95f - .06f * (float)i), kNoFoot);
+            crate(q.of(K::Marble), f, p0, p1, 0, y, deep - w, deep, kMarble * (.95f - .06f * (float)i), kNoFoot);
             crate(q.of(K::Metal), f, nose, nose + .033f, y - .01f, y + .003f, deep - w, deep, kBrass, 0);
             k.solid(f, p0, p1, 0, y, deep - w, deep, Surface::Stone);
         }
@@ -280,10 +280,10 @@ void receptionFloor(Storey& k, const Looks& l) {
         painting(k.w.h, w, .58f * w.len, .9f, 1.3f, 1.7f, Picture::Portrait, kGold);
         const Face c = shifted(w, side == 1 ? w.len - 2.0f : 2.0f);        // the founder's father, or somebody like him
         NyPart& q = k.part(c);
-        crate(q.of(K::Stone), c, -.18f, .18f, 0, 1.0f, .17f, .53f, kMarble * .8f, kNoFoot);
-        block(q.of(K::Stone), c.at(0, 1.08f, .35f), c.r * .19f, kUp * .08f, c.n * .10f, kMarble * 1.1f);
-        rod(q.of(K::Stone), c.at(0, 1.14f, .35f), c.at(0, 1.26f, .35f), .055f, .05f, kMarble * 1.1f, 9);
-        ball(q.of(K::Stone), c.at(0, 1.35f, .35f), Vec3(.10f, .14f, .11f), kMarble * 1.1f, 8, 12);
+        crate(q.of(K::Marble), c, -.18f, .18f, 0, 1.0f, .17f, .53f, kMarble * .8f, kNoFoot);
+        block(q.of(K::Marble), c.at(0, 1.08f, .35f), c.r * .19f, kUp * .08f, c.n * .10f, kMarble * 1.1f);
+        rod(q.of(K::Marble), c.at(0, 1.14f, .35f), c.at(0, 1.26f, .35f), .055f, .05f, kMarble * 1.1f, 9);
+        ball(q.of(K::Marble), c.at(0, 1.35f, .35f), Vec3(.10f, .14f, .11f), kMarble * 1.1f, 8, 12);
         k.solid(c, -.2f, .2f, 0, 1.45f, .15f, .55f, Surface::Stone);
     }
     for (float u : { -8.0f, 0.0f, 8.0f }) pendant(k.w.h, k.w.h.at(k.cu + u, k.top - .03f, .5f * (h.v0 + deep + h.v1)), .45f, .55f, Light::Tiers, 190);
@@ -1239,8 +1239,8 @@ void nameWall(Storey& k, const Face& f, float x0, float x1) {
 }
 void justice(Storey& k, const Face& f) {                        // taller than anybody, her blindfold slipped a little
     NyPart& q = k.part(f);
-    crate(q.of(K::Stone), f, -.62f, .62f, 0, .72f, -.62f, .62f, Vec3(.24f, .085f, .065f), kNoFoot);
-    crate(q.of(K::Stone), f, -.70f, .70f, .72f, .80f, -.70f, .70f, kMarble * .9f, 0);
+    crate(q.of(K::RedGranite), f, -.62f, .62f, 0, .72f, -.62f, .62f, Vec3(.24f, .085f, .065f) * .6f, kNoFoot);
+    crate(q.of(K::Marble), f, -.70f, .70f, .72f, .80f, -.70f, .70f, kMarble * .9f, 0);
     figure(q.of(K::Metal), f.at(0, .80f, 0), 2.35f, f.n, kBronze * 2.2f, .75f);
     k.solid(f, -.66f, .66f, 0, 2.9f, -.66f, .66f, Surface::Stone);
     k.act(f, 0, 1.25f, TowerAct::Read, "Read what Justice stands on", 309, 1.1f);

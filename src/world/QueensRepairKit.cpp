@@ -512,7 +512,7 @@ void railings(Hand& h, float x0, float x1, float z, float high, const Vec3& col,
         p.turnedOn(K::Metal, x, high + .08f, z, { { .05f, 0 }, { .06f, .05f }, { 0, .12f } }, col, 5);
     }
     for (float y : { .30f, high - .16f }) p.slab(m, x0, x1, y, y + .035f, z - .018f, z + .018f, col, fAll);
-    p.slab(K::Stone, x0, x1, 0, .2f, z - .11f, z + .11f, kGranite);
+    p.slab(K::Granite, x0, x1, 0, .2f, z - .11f, z + .11f, kGranite);
     h.solid(x0, x1, 0, high, z - .05f, z + .05f, Surface::Metal);
 }
 void bunting(Pen& p, const Vec3& a, const Vec3& b, float sag, uint32_t seed) {
@@ -560,7 +560,7 @@ void puddle(Pen& p, float x, float z, float r, uint32_t seed, float y) {
 void flower(Pen& p, float x, float y, float z, float r, const Vec3& col) {
     p.turnedOn(K::Plaster, x, y, z, { { .3f * r, -.4f * r }, { r, .1f * r }, { 0, .5f * r } }, col, 5); }
 void bed(Pen& p, Dice& g, float x0, float x1, float z0, float z1, const Vec3& bloom) {
-    p.slab(K::Stone, x0, x1, 0, .16f, z0, z1, kGranite);
+    p.slab(K::Granite, x0, x1, 0, .16f, z0, z1, kGranite);
     p.floor(K::Grass, x0 + .1f, x1 - .1f, z0 + .1f, z1 - .1f, .175f, Vec3(.45f, .36f, .26f));
     const int n = std::min(60, (int)((x1 - x0) * (z1 - z0) * 2.6f));
     for (int i = 0; i < n; ++i) {

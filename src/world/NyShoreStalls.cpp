@@ -76,7 +76,7 @@ void booth(Sheets& s, Stall which) {
         h.turned(S::Wood, k * (w + .02f), 0, .02f, { { .12f, 0 }, { .12f, .2f }, { .07f, .3f }, { .09f, 1.3f }, { .06f, 1.5f }, { .07f, high } },
             hue::white, 9);
     }
-    h.floor(S::Wood, -w, -d, w, -.45f, .03f, hue::plank * .8f);
+    h.floor(S::Planks, -w, -d, w, -.45f, .03f, hue::plank * .8f);
     for (int i = 0; i < 9; ++i)
         h.box(S::Wood, lerpf(-w, w, ((float)i + .5f) / 9), 1.85f, -d + .07f, w / 9 - .02f, 1.8f, .012f, i & 1 ? g.b : g.a * 1.1f);
     h.gable(S::Metal, 0, high, -.5f * d, w + .1f, .5f * d + .1f, .8f, .1f, hue::steel, S::Wood, g.a);

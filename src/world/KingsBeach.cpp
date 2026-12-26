@@ -58,11 +58,11 @@ void boardwalk(const NewYork& city, NyDetail& out) {
     }
     // Boards: herringbone in two bands with a straight run for bicycles between.
     for (float x = x0; x < x1 - .1f; x += .62f) {
-        SimpleMeshData& w = deck.at(Vec3(x, 0, z0)).of(NySkin::Wood);
+        SimpleMeshData& w = deck.at(Vec3(x, 0, z0)).of(NySkin::Planks);
         auto plank = [&](float za, float zb, float slant) {
             const float a = std::min(x, x1), b = std::min(x + .60f, x1);
             auto cx = [&](float v) { return clampf(v, x0, x1); };
-            facing(w, kUp, Vec3(cx(a + slant), kDeck + .012f, za), Vec3(cx(b + slant), kDeck + .012f, za), Vec3(cx(b), kDeck + .012f, zb), Vec3(cx(a), kDeck + .012f, zb), kPlank * pick(rng, .84f, 1.12f));
+            boards(w, kUp, Vec3(cx(a + slant), kDeck + .012f, za), Vec3(cx(b + slant), kDeck + .012f, za), Vec3(cx(b), kDeck + .012f, zb), Vec3(cx(a), kDeck + .012f, zb), kPlank * pick(rng, .84f, 1.12f));
         };
         plank(z0 + .1f, z0 + 9.0f, 5.0f);
         plank(z0 + 9.05f, z0 + 14.0f, 0.0f);
@@ -201,7 +201,7 @@ void onTheSand(NyDetail& out) {
         for (float z = quay ? -826.0f : -868.0f; z > (quay ? -1010.0f : -956.0f); z -= 3.1f) {
             const Vec3 c(x + pick(rng, -.7f, .7f), sandAt(z) - .3f, z);
             const float top = .9f + std::min(0.0f, (z + 900.0f) * .012f) - c.y;
-            crag(rock.at(c).of(NySkin::Stone), c, Vec3(pick(rng, 2.0f, 2.8f), top * pick(rng, .8f, 1.12f), pick(rng, 1.9f, 2.6f)), 1u + (uint32_t)dice(rng, 1 << 20), kGranite * pick(rng, .55f, .85f), 7);
+            crag(rock.at(c).of(NySkin::Granite), c, Vec3(pick(rng, 2.0f, 2.8f), top * pick(rng, .8f, 1.12f), pick(rng, 1.9f, 2.6f)), 1u + (uint32_t)dice(rng, 1 << 20), kGranite * pick(rng, .55f, .85f), 7);
         }
         const float a = quay ? -826.0f : -868.0f, b = quay ? -1010.0f : -956.0f;
         for (float z = a; z > b; z -= 12) out.solid(Vec3(x, -2.2f + std::min(0.0f, (z + 900) * .012f), std::max(z - 6, b)), Vec3(1.7f, 2.8f, 6));
@@ -224,7 +224,7 @@ void pier(NyDetail& out) {
     auto floor = [&](float x0, float x1, float a, float b) {
         out.solid(Vec3(.5f * (x0 + x1), kDeck - .2f, .5f * (a + b)), Vec3(.5f * (x1 - x0), .2f, .5f * (b - a)), Surface::Wood);
         for (float z = a; z < b - .05f; z += .5f)
-            facing(deck.at(Vec3(X, 0, z)).of(NySkin::Wood), kUp, Vec3(x0, kDeck + .01f, z), Vec3(x1, kDeck + .01f, z), Vec3(x1, kDeck + .01f, std::min(z + .47f, b)), Vec3(x0, kDeck + .01f, std::min(z + .47f, b)), kPlank * pick(rng, .82f, 1.12f));
+            boards(deck.at(Vec3(X, 0, z)).of(NySkin::Planks), kUp, Vec3(x0, kDeck + .01f, z), Vec3(x0, kDeck + .01f, std::min(z + .47f, b)), Vec3(x1, kDeck + .01f, std::min(z + .47f, b)), Vec3(x1, kDeck + .01f, z), kPlank * pick(rng, .82f, 1.12f), 3);
         facing(deck.at(Vec3(X, 0, .5f * (a + b))).of(NySkin::Wood), -kUp, Vec3(x0, kDeck - .4f, a), Vec3(x1, kDeck - .4f, a), Vec3(x1, kDeck - .4f, b), Vec3(x0, kDeck - .4f, b), kTimber * .7f);
         for (float s : { -1.0f, 1.0f }) { const float x = s < 0 ? x0 : x1; for (float z = a; z < b; z += 30) facing(deck.at(Vec3(X, 0, z)).of(NySkin::Wood), Vec3(s, 0, 0), Vec3(x, kDeck - .45f, z), Vec3(x, kDeck - .45f, std::min(z + 30, b)), Vec3(x, kDeck + .01f, std::min(z + 30, b)), Vec3(x, kDeck + .01f, z), kTimber * 1.3f); }
         for (float z : { a, b }) facing(deck.at(Vec3(X, 0, z)).of(NySkin::Wood), Vec3(0, 0, z == a ? -1.0f : 1.0f), Vec3(x0, kDeck - .45f, z), Vec3(x1, kDeck - .45f, z), Vec3(x1, kDeck + .01f, z), Vec3(x0, kDeck + .01f, z), kTimber * 1.3f);

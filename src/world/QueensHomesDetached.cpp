@@ -387,7 +387,7 @@ void detached(const Plot& p) {
                 trim);
         }
         doorway(b, k, dx, .18f, D, .06f, leaf, trim, h.look / 7, 2.02f, .30f);
-        slab(b, b[S::Stone], dx - .8f, dx + .8f, 0, .18f, D, D + .55f, kGranite);
+        slab(b, b[S::Granite], dx - .8f, dx + .8f, 0, .18f, D, D + .55f, kGranite);
         p.out.solid(b.f.at(dx, .09f, D + .3f), h.out.x != 0 ? Vec3(.3f, .09f, .8f) : Vec3(.8f, .09f, .3f));
         covered0 = -H; covered1 = H;
         pathZ = D + .5f;
@@ -424,7 +424,7 @@ void detached(const Plot& p) {
                 .055f, shut, h.high < 4.5f ? kFace3 : (int)Front | (s < 0 ? Right : Left));
         }
     // Boards at the corners, a downpipe, the number, the meter box by the drive.
-    if (p.wall == S::Wood) for (float s : { -1.0f, 1.0f }) b.pipe(b[S::Metal], Vec3(s * (H + .06f), .1f, .06f), Vec3(s * (H + .06f), h.high - .15f,
+    if (nyBase(p.wall) == S::Wood) for (float s : { -1.0f, 1.0f }) b.pipe(b[S::Metal], Vec3(s * (H + .06f), .1f, .06f), Vec3(s * (H + .06f), h.high - .15f,
         .06f), .045f, trim, 4);
     // The number: on the board under the porch's roof, or over the door.
     const float nz = entry == Veranda ? 2.23f : entry == HalfPorch ? 2.11f : entry == Glazed ? 2.09f : entry == Portico ? 1.40f : .97f;

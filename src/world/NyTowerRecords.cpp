@@ -426,7 +426,7 @@ void latheRoom(const Den& e) {                                  // the disc ever
     NyPart& q = e.k.part(t);
     Mesh &m = q.of(K::Metal), &p = q.of(K::Plaster);
     crate(m, t, -.75f, .75f, 0, .74f, -.6f, 0, kSteel * .7f, kNoFoot);
-    crate(q.of(K::Stone), t, -.8f, .8f, .74f, .80f, -.64f, .04f, kGranite, 0);
+    crate(q.of(K::Granite), t, -.8f, .8f, .74f, .80f, -.64f, .04f, kGranite, 0);
     rod(m, t.at(-.15f, .80f, -.3f), t.at(-.15f, .90f, -.3f), .24f, .24f, kChrome, 24);
     rod(p, t.at(-.15f, .901f, -.3f), t.at(-.15f, .907f, -.3f), .22f, .22f, Vec3(.05f, .06f, .05f), 24);
     for (float c : { .12f, .16f, .20f }) for (int i = 0; i < 20; ++i) {      // the groove as far as it has got

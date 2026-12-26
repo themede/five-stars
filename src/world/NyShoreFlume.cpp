@@ -90,7 +90,7 @@ void flume(Sheets& s) {
     // The station: a deck on a level with the boardwalk, and a roof of slabs with the bark on.
     Hand d(s, s.mid, Frame(Vec3(2976.0f, 0, -800.0f), 0));
     d.wall(S::Wood, 0, .6f, 2.7f, 10.5f, .6f, 2.7f, wood);
-    d.floor(S::Wood, -10.5f, 0, 10.5f, 5.4f, 1.214f, hue::plank * 1.15f);
+    d.floor(S::Planks, -10.5f, 0, 10.5f, 5.4f, 1.214f, hue::plank * 1.15f);
     for (float x : { -9.6f, -3.4f, 3.4f, 9.6f })
         for (float z : { .5f, 5.0f }) {
             d.pole(S::Wood, Vec3(x, 1.2f, z), Vec3(x, 4.2f, z), .15f, hue::timber * 1.5f, 7);

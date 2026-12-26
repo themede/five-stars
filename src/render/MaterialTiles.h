@@ -27,7 +27,6 @@ inline constexpr Tile awning   {"awning",   1.20f, 2048};   // neutral, the shop
 inline constexpr Tile facebrick {"facebrick", 2.40f, 2048, .010f, 12, 36};   // flats and offices; neutral, the house gives the colour
 // ---- end of walls
 
-
 // ---- ground (forge/lib/materials/ground.h)
 inline constexpr Tile pavement {"sidewalk", 3.60f, 2048};
 inline constexpr Tile plaza    {"pavers",   4.80f, 2048};
@@ -41,7 +40,6 @@ inline constexpr Tile leaves   {"leaves",   2.00f, 2048};   // fallen leaves ove
 inline constexpr Tile patched  {"asphalt_patched", 4.80f, 2048}; // a trench closed with new mix, runs along u
 inline constexpr Tile manhole  {"manhole",   .80f, 1024};   // one cover set in asphalt, for a box .8 m wide
 // ---- end of ground
-
 
 // ---- organic (forge/lib/materials/organic.h)
 inline constexpr Tile wood     {"oak",      1.60f, 2048};
@@ -65,7 +63,6 @@ inline constexpr Tile ivy      {"ivy",      1.60f, 2048};
 inline constexpr Tile plywood  {"plywood",  2.44f, 2048};
 // ---- end of organic
 
-
 // ---- floors (forge/lib/materials/floors.h): laid in rolls or poured, neutral
 inline constexpr Tile terrazzo {"terrazzo", 1.80f, 2048};
 inline constexpr Tile carpet   {"carpet",   1.20f, 2048};
@@ -73,4 +70,35 @@ inline constexpr Tile linoleum {"linoleum", 2.00f, 2048};
 inline constexpr Tile roofing  {"roofing",  6.00f, 2048};   // felt a metre wide, laps along u
 inline constexpr Tile sand     {"sand",     3.00f, 2048};   // a dry beach, ripples and footprints
 // ---- end of floors
+
+// ---- bricks (forge/lib/materials/bricks.h): the kinds beside the common red one
+inline constexpr Tile brickburnt  {"brickburnt",  2.40f, 2048, .014f, -10, 30};   // first tenements, burnt headers
+inline constexpr Tile brickorange {"brickorange", 2.40f, 2048, .014f, -10, 30};   // row houses, wide pale joints
+inline constexpr Tile brickwhite  {"brickwhite",  2.40f, 2048, .010f, 12, 36};    // glazed, flats of the sixties
+inline constexpr Tile brickiron   {"brickiron",   2.40f, 2048, .010f, 12, 36};    // near black, new flats
+inline constexpr Tile brickroman  {"brickroman",  2.40f, 2048, .012f, 8, 48};     // long and low, golden, 1900
+// ---- end of bricks
+// ---- stones (forge/lib/materials/stones.h)
+inline constexpr Tile rockface   {"rockface",   2.40f, 2048, .026f, 4, 8};    // split granite: foundations, park walls
+inline constexpr Tile redgranite {"redgranite", 1.80f, 2048};                  // polished, the foot of a shop
+inline constexpr Tile flamed     {"flamedgranite", 1.80f, 2048};               // steps, plinths, towers
+inline constexpr Tile marble     {"marble",     2.40f, 2048};                  // lobbies, banks
+inline constexpr Tile travertine {"travertine", 2.40f, 2048};                  // plazas, lobbies
+inline constexpr Tile terracotta {"terracotta", 2.40f, 2048, .012f, 4, 8};     // glazed blocks, towers before 1930
+inline constexpr Tile boardmarked{"boardmarked",2.40f, 2048};                  // concrete cast against boards
+inline constexpr Tile pebbled    {"pebbled",    2.40f, 2048};                  // precast panels, washed stones
+// ---- end of stones
+// ---- walks (forge/lib/materials/walks.h): the pavements beside the common one
+inline constexpr Tile walkold    {"walkold",    3.60f, 2048};                  // worn to its gravel: tenements
+inline constexpr Tile walkdark   {"walkdark",   4.50f, 2048};                  // black mix with a glitter: office avenues
+inline constexpr Tile bluestone  {"bluestone",  3.60f, 2048};                  // split flags: row houses
+// ---- end of walks
+// ---- timber (forge/lib/materials/timber.h): wood out of doors. The first three are
+// near white and take the tint of the house
+inline constexpr Tile clapboard  {"clapboard",  2.40f, 2048};                  // lapped boards under old paint
+inline constexpr Tile shingles   {"shingles",   2.40f, 2048};                  // asbestos cement, wavy edge
+inline constexpr Tile vinyl      {"vinyl",      2.40f, 1024};                  // pressed panels
+inline constexpr Tile planks     {"planks",     2.10f, 2048};                  // the boardwalk
+inline constexpr Tile staves     {"staves",     1.60f, 1024};                  // tanks on the roofs, with their hoops
+// ---- end of timber
 } // namespace pm::tiles

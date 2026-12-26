@@ -24,9 +24,9 @@ void mall(const NewYork& city, NyDetail& out) {
         const float c = .5f * (z0 + z1), h = .5f * len;
         NyPart& b = base.at(Vec3(X, 0, c));
         for (float s : { -1.0f, 1.0f }) {
-            box(b.of(NySkin::Stone), Vec3(X + s * (half - .1f), .08f, c), Vec3(.12f, .08f, h), kGranite);
+            box(b.of(NySkin::Granite), Vec3(X + s * (half - .1f), .08f, c), Vec3(.12f, .08f, h), kGranite);
             mat(b.of(NySkin::Grass), X + (s > 0 ? 1.3f : -half + .2f), z0 + .3f, X + (s > 0 ? half - .2f : -1.3f), z1 - .3f, .12f, Vec3(1, 1, 1));
-            for (float z = z0; z < z1; z += 2 * h) box(b.of(NySkin::Stone), Vec3(X, .08f, s > 0 ? z1 : z0), Vec3(half, .08f, .12f), kGranite);
+            for (float z = z0; z < z1; z += 2 * h) box(b.of(NySkin::Granite), Vec3(X, .08f, s > 0 ? z1 : z0), Vec3(half, .08f, .12f), kGranite);
         }
         mat(b.of(NySkin::Stone), X - 1.3f, z0, X + 1.3f, z1, .125f, kLime * .55f);
         int n = 0;
@@ -78,7 +78,7 @@ void setts(const RoadNet& net, NyDetail& out) {
             const Vec3 u = a + d * lerpf(13.5f, len - 13.5f, (float)j / (float)parts), v = a + d * lerpf(13.5f, len - 13.5f, (float)(j + 1) / (float)parts);
             NyPart& q = p.at((u + v) * .5f);
             auto strip = [&](NySkin skin, float r0, float r1, float y, const Vec3& col) { facing(q.of(skin), kUp, u + r * r0 + kUp * y, u + r * r1 + kUp * y, v + r * r1 + kUp * y, v + r * r0 + kUp * y, col); };
-            strip(NySkin::Stone, -w, w, .042f, kGranite * .28f);
+            strip(NySkin::Granite, -w, w, .042f, kGranite * .28f);
             if (water) for (float k : { .8f, 2.24f }) strip(NySkin::Metal, k - .035f, k + .035f, .070f, Vec3(.40f, .38f, .36f));
         }
     }
@@ -147,7 +147,7 @@ void square(const NewYork& city, NyDetail& out) {
     path(c + Vec3(-hx, 0, 0), c + Vec3(hx, 0, 0), 1.5f, .065f);
     lathe(s, c, { { 13.0f, .02f }, { 13.0f, .075f }, { 0, .076f } }, kLime * .66f, 32);
     // The bandstand: eight posts, a floor up five steps, an onion of a roof.
-    lathe(p.of(NySkin::Stone), c, { { 5.0f, 0 }, { 5.0f, .8f }, { 5.15f, .82f }, { 5.15f, .9f }, { 0, .901f } }, kGranite, 8);
+    lathe(p.of(NySkin::Granite), c, { { 5.0f, 0 }, { 5.0f, .8f }, { 5.15f, .82f }, { 5.15f, .9f }, { 0, .901f } }, kGranite, 8);
     out.solid(c + kUp * .45f, Vec3(4.6f, .45f, 3.4f)); out.solid(c + kUp * .45f, Vec3(3.4f, .45f, 4.6f));
     stairs(out, p.of(NySkin::Stone), c + Vec3(0, 0, -6.3f), Vec3(0, 0, 1), 2.6f, .9f, 1.75f, 5, kLime, 0.0f);
     for (int i = 0; i < 8; ++i) {

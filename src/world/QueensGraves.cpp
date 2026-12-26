@@ -156,7 +156,7 @@ void railings(Grounds& g) {
         for (int i = 0; i <= bays; ++i) {
             const Vec3 p = lerp(a, b, (float)i / (float)bays);
             if (i % 3 == 0 || i == bays) { box(g.of(p, S::Stone), p + kUp * 1.15f, Vec3(.26f, 1.15f, .26f), kBrown * 1.4f);
-                hip(g.of(p, S::Stone), p + kUp * 2.3f, .26f, .26f, .28f, .07f, kGranite); }
+                hip(g.of(p, S::Granite), p + kUp * 2.3f, .26f, .26f, .28f, .07f, kGranite); }
             else beam(g.of(p, S::Metal), p, p + kUp * (high + .2f), .05f, kIron);
             if (i == bays) break;
             const Vec3 q = lerp(a, b, (float)(i + 1) / (float)bays);

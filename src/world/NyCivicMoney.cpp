@@ -82,7 +82,7 @@ void bank(const Plan& plan, NyDetail& out) {
     const float W = plan.w, C = .5f * W;
     const int front = w.volume({ 0, W, 0, 11.6f, .9f, 23.2f }, K::Stone, kLime, 1.2f),
               rear = w.volume({ 0, W, 0, 5.4f, 23.2f, 38.2f }, K::Brick, kBrickBuff, .7f);
-    w.base(front, K::Stone, kGranite, 1.1f);
+    w.base(front, K::Granite, kGranite, 1.1f);
     (void)rear;
     Finish marble = finish(kCream, 1.5f, kMarble * .75f, Ground::Checks, kMarble * .95f, Vec3(.16f, .22f, .18f));
     marble.dress.dadoSkin = K::Stone;
@@ -226,7 +226,7 @@ void postOffice(const Plan& plan, NyDetail& out) {
     const float W = plan.w, C = .5f * W;
     const int front = w.volume({ 0, W, 0, 9.4f, .9f, 14.2f }, K::Brick, kBrickBuff, 1.0f),
               rear = w.volume({ 0, W, 0, 6.2f, 14.2f, 41.2f }, K::Brick, kBrickDark, .7f);
-    w.base(front, K::Stone, kGranite, 1.2f);
+    w.base(front, K::Granite, kGranite, 1.2f);
     Finish pub = finish(kCream, 1.45f, Vec3(.17f, .24f, .19f), Ground::Tiles, Vec3(.46f, .36f, .28f), Vec3());
     pub.dress.dadoSkin = K::Stone;
     pub.dress.crown = .4f;

@@ -7,11 +7,14 @@
 #include <map>
 #include <string>
 #include "../src/world/NyParts.h"
+#include "../src/world/NyWalks.h"
 #include "../src/world/Roads.h"
 using namespace pm;
 
 static const char* names[] = { "brick", "stone", "plaster", "metal", "wood", "pavement", "asphalt", "grass",
-                              "terrazzo", "carpet", "lino", "walltile", "roofing", "brownstone", "facebrick", "hexes", "sand", "soil" };
+                              "terrazzo", "carpet", "lino", "walltile", "roofing", "brownstone", "facebrick", "hexes", "sand", "soil",
+                              "burnt", "orange", "white", "ironspot", "roman", "granite", "redgranite", "rockface", "marble", "travertine", "terracotta", "board", "pebbled",
+                              "old walk", "dark walk", "bluestone", "clapboard", "shingles", "vinyl", "planks", "staves" };
 
 int main(int argc, char** argv) {
     RoadNet net; NewYork city; NewYork::layRoads(net); city.build(net);
@@ -80,6 +83,16 @@ int main(int argc, char** argv) {
             boxes[(int)k.skin] += 8. * k.half.y * (k.half.x + k.half.z);
             if (k.roof) roofs += 4. * k.half.x * k.half.z;
         }
+    // The pavements, as NewYorkRender lays them.
+    uint32_t id = 0;
+    for (const NyBlock* b : city.allBlocks()) {
+        const uint32_t n = id++;
+        if (b->zone == NyZone::Shore) continue;
+        const Vec3 c(0.5f * (b->px0 + b->px1), 0.012f, 0.5f * (b->pz0 + b->pz1));
+        const std::vector<float> cx = nyStretches(b->px0, b->px1, 51u + n), cz = nyStretches(b->pz0, b->pz1, 52u + n);
+        for (size_t i = 0; i + 1 < cx.size(); ++i)
+            for (size_t k = 0; k + 1 < cz.size(); ++k) floor[(int)nyWalk(b->zone, c, Vec3(cx[i], 0, cz[k])).skin] += (cx[i + 1] - cx[i]) * (cz[k + 1] - cz[k]);
+    }
     for (int s = 0; s < (int)NySkin::Count; ++s)
         std::printf("%-10s parts: up %9.0f  other %9.0f   blocks: walls %9.0f m2\n", names[s], floor[s], wall[s], boxes[s]);
     std::printf("roofs of the blocks %.0f m2, %zu rooms\n", roofs, d.rooms.size());

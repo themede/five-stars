@@ -126,13 +126,13 @@ void court(Hand& h) {
         h.street(s * 11.4f, 3.2f, -10, kWarm, 80, 9);
     }
     h.solid(-kHalf, kHalf, 0, .15f, z1, z0 - .4f);
-    chequer(t, K::Stone, -in + .1f, in - .1f, z1, z0 - .4f, .15f, 1.24f, kMarble * .95f, kMarble * .72f);
+    chequer(t, K::Marble, -in + .1f, in - .1f, z1, z0 - .4f, .15f, 1.24f, kMarble * .95f, kMarble * .72f);
     for (float s : { -1.0f, 1.0f }) chequer(t, K::Stone, s > 0 ? in - .1f : -kHalf + .4f, s > 0 ? kHalf - .4f : -in + .1f, z1, z0 - .4f, .15f, .7f,
         Vec3(.50f, .38f, .28f), Vec3(.42f, .30f, .22f));
-    stepsIn(h, t, -1.3f, 1.3f, z0 + .3f, 0, .15f, .35f, 1, K::Stone, kMarble * .8f);
+    stepsIn(h, t, -1.3f, 1.3f, z0 + .3f, 0, .15f, .35f, 1, K::Marble, kMarble * .8f);
     // The fountain: a low star of a basin; its water stands still, the sound is in the taps.
     const Vec3 c(0, .15f, -11.2f);
-    t.turnedOn(K::Stone, 0, c.y, c.z, { { 1.75f, 0 }, { 1.75f, .45f }, { 1.5f, .45f }, { 1.5f, .28f } }, kMarble, 8);
+    t.turnedOn(K::Marble, 0, c.y, c.z, { { 1.75f, 0 }, { 1.75f, .45f }, { 1.5f, .45f }, { 1.5f, .28f } }, kMarble, 8);
     t.disc(t.of(K::Metal), c + Vec3(0, .30f, 0), Vec3(0, 1, 0), 1.6f, Vec3(.08f, .22f, .24f), 8);
     t.turnedOn(K::Stone, 0, c.y + .2f, c.z, { { .2f, 0 }, { .12f, .5f }, { .62f, .85f }, { .56f, .85f }, { .1f, .70f }, { .1f, 1.0f }, { .3f,
                 1.15f }, { 0, 1.15f } }, kMarble, 10);
@@ -146,7 +146,7 @@ void court(Hand& h) {
         const float x = -3.9f + 1.3f * (float)i;
         w.kit.pipe(K::Metal, Vec3(x, .95f, .1f), Vec3(x, .95f, .28f), .018f, ink::chrome, 5);
         w.kit.pipe(K::Metal, Vec3(x, .95f, .28f), Vec3(x, .86f, .30f), .018f, ink::chrome, 5);
-        w.kit.slab(K::Stone, x - .2f, x + .2f, 0, .40f, .68f, 1.05f, kMarble);
+        w.kit.slab(K::Marble, x - .2f, x + .2f, 0, .40f, .68f, 1.05f, kMarble);
         w.bits.pipe(K::Metal, Vec3(x + .4f, 1.4f, .02f), Vec3(x + .4f, 1.4f, .14f), .012f, ink::chrome, 4);
         if (i % 2) w.kit.slab(K::Plaster, x + .3f, x + .55f, 1.0f, 1.42f, .05f, .10f, i % 4 == 1 ? ink::white : kTurquoise * 1.2f);
     }
@@ -260,7 +260,7 @@ void hall(Hand& h) {
     }
     // The floor: carpet woven in rows, a place for each in the row, all toward the niche.
     h.solid(-kHalf, kHalf, 0, y, z1, z0);
-    stepsIn(h, t, -9.7f, 9.7f, z0 + .32f, .15f, .15f, .32f, 1, K::Stone, kMarble * .85f, .15f);
+    stepsIn(h, t, -9.7f, 9.7f, z0 + .32f, .15f, .15f, .32f, 1, K::Marble, kMarble * .85f, .15f);
     p.floor(K::Plaster, -kHalf + .5f, kHalf - .5f, z1 + .5f, z0 - .5f, y, kCarpet);
     const int rows = 17;
     for (int r = 0; r < rows; ++r) {
@@ -278,9 +278,9 @@ void hall(Hand& h) {
     // Four piers of marble bear the drum; arches between them only in paint.
     for (float s : { -1.0f, 1.0f }) for (float q : { -1.0f, 1.0f }) {
         const float x = s * 8.0f, z = kDomeZ + q * 8.0f;
-        t.slab(K::Stone, x - .62f, x + .62f, y, kHigh - .7f, z - .62f, z + .62f, kMarble, fSides);
+        t.slab(K::Marble, x - .62f, x + .62f, y, kHigh - .7f, z - .62f, z + .62f, kMarble, fSides);
         t.slab(K::Stone, x - .85f, x + .85f, kHigh - .7f, kHigh, z - .85f, z + .85f, kIvory, fAll);
-        t.slab(K::Stone, x - .74f, x + .74f, y, y + .4f, z - .74f, z + .74f, kMarble * .8f);
+        t.slab(K::Marble, x - .74f, x + .74f, y, y + .4f, z - .74f, z + .74f, kMarble * .8f);
         for (int f = 0; f < 4; ++f) { Pen e = t.in(x, y, z, f); tiled(e, -.5f, .5f, .9f, 2.6f, .635f, .5f, kCobalt, kTurquoise, kGold); }
         h.solid(x - .62f, x + .62f, y, kHigh, z - .62f, z + .62f);
         // Books low round the pier, on stands.
@@ -291,8 +291,8 @@ void hall(Hand& h) {
     // The niche, in its frame of tiles, and the pulpit: a straight stair to a small pavilion.
     Hand m = h.in(0, y, z1 + .5f);
     tiled(m.trim, -3.4f, 3.4f, .0f, 6.6f, .02f, .55f, kCobalt, kTurquoise, kIvory);
-    for (float s : { -1.0f, 1.0f }) m.trim.slab(K::Stone, s * 3.4f - .14f, s * 3.4f + .14f, 0, 6.8f, 0, .22f, kMarble, fAll & ~fB);
-    m.trim.slab(K::Stone, -3.54f, 3.54f, 6.6f, 6.95f, 0, .26f, kMarble, fAll & ~fB);
+    for (float s : { -1.0f, 1.0f }) m.trim.slab(K::Marble, s * 3.4f - .14f, s * 3.4f + .14f, 0, 6.8f, 0, .22f, kMarble, fAll & ~fB);
+    m.trim.slab(K::Marble, -3.54f, 3.54f, 6.6f, 6.95f, 0, .26f, kMarble, fAll & ~fB);
     wallAt(m.trim, -2.1f, 2.1f, 0, 5.6f, .05f, .55f, { { -1.15f, 1.15f, 0, 4.4f, 1.6f, 3 } }, { K::Stone, kMarble }, { K::Stone, kMarble });
     tiled(m.trim, -1.15f, 1.15f, 0, 4.4f, .06f, .46f, kGold * .8f, kTurquoise, kCobalt);
     for (float s : { -1.0f, 1.0f }) m.trim.turnedOn(K::Stone, s * 1.32f, 0, .66f, { { .17f, 0 }, { .10f, .15f }, { .09f, 2.5f }, { .18f, 2.75f } },
@@ -391,11 +391,11 @@ void garden(Hand& h) {
         h.solid(x0, x0 + 7.4f, 0, .16f, z0, z0 + 6.2f);
     }
     for (int d = 0; d < 2; ++d) { const float w = d ? .45f : 9.8f, l = d ? 8.4f : .45f;
-        t.slab(K::Stone, cx - w - .15f, cx + w + .15f, 0, .10f + .004f * (float)d, cz - l - .15f, cz + l + .15f, kMarble * .9f);
+        t.slab(K::Marble, cx - w - .15f, cx + w + .15f, 0, .10f + .004f * (float)d, cz - l - .15f, cz + l + .15f, kMarble * .9f);
         t.floor(K::Metal, cx - w, cx + w, cz - l, cz + l, .115f + .004f * (float)d, Vec3(.07f, .20f, .22f)); }
-    t.turnedOn(K::Stone, cx, .1f, cz, { { 1.3f, 0 }, { 1.3f, .4f }, { 1.1f, .4f }, { 1.05f, .25f } }, kMarble, 8);
+    t.turnedOn(K::Marble, cx, .1f, cz, { { 1.3f, 0 }, { 1.3f, .4f }, { 1.1f, .4f }, { 1.05f, .25f } }, kMarble, 8);
     t.disc(t.of(K::Metal), Vec3(cx, .38f, cz), Vec3(0, 1, 0), 1.12f, Vec3(.08f, .24f, .26f), 8);
-    t.turnedOn(K::Stone, cx, .3f, cz, { { .14f, 0 }, { .08f, .5f }, { .4f, .75f }, { 0, .68f } }, kMarble, 8);
+    t.turnedOn(K::Marble, cx, .3f, cz, { { .14f, 0 }, { .08f, .5f }, { .4f, .75f }, { 0, .68f } }, kMarble, 8);
     h.solid(cx - 1.1f, cx + 1.1f, 0, .5f, cz - 1.1f, cz + 1.1f);
     NyPart& seats = h.s.at(Sheets::Things, h.at(cx, 0, cz));
     for (float s : { -1.0f, 1.0f }) { bench(h.s.out, seats, h.at(cx + s * 3.6f, 0, cz + 9.0f), h.yaw(0, -1), kPlank, kDome * .4f);

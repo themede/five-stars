@@ -200,7 +200,7 @@ void synagogue(const nya::Plan& plan, NyDetail& out) {
     }
     crate(a.of(K::Wood), A, -2.1f, 2.1f, .51f, 4.35f, 0, .55f, kWalnut * 1.7f, kNoFoot);
     solidOn(w.s, A, -2.1f, 2.1f, .51f, 4.35f, 0, .56f);
-    for (float x : { -1.85f, -1.15f, 1.15f, 1.85f }) column(a.of(K::Stone), A.at(x, .51f, .78f), 3.2f, .13f, Capital::Leaves, kMarble, 10);
+    for (float x : { -1.85f, -1.15f, 1.15f, 1.85f }) column(a.of(K::Marble), A.at(x, .51f, .78f), 3.2f, .13f, Capital::Leaves, kMarble, 10);
     crate(a.of(K::Wood), A, -2.25f, 2.25f, 3.71f, 4.05f, .55f, 1.02f, kWalnut * 2.0f, 0);
     moulding(a.of(K::Metal), A, -2.25f, 2.25f, 4.06f, { { .55f, 0 }, { 1.05f, .02f }, { 1.10f, .14f }, { .55f, .16f } }, kGold, 2, 2);
     archRing(a.of(K::Metal), shifted(A, 0, .55f), Arch{ 0, .92f, .51f, 2.75f, .60f }, .12f, 0, .05f, kGold, 14);
@@ -208,7 +208,7 @@ void synagogue(const nya::Plan& plan, NyDetail& out) {
     hexagram(a.of(K::Metal), A, 0, 2.1f, .28f, .665f, kGold * 1.4f);
     for (int s = 0; s < 2; ++s) {
         const Arch t{ s ? .27f : -.27f, .24f, 4.36f, 4.95f, .24f };
-        archWall(a.of(K::Stone), A, t.cx - .26f, t.cx + .26f, 5.24f, Arch{ t.cx, .02f, 4.36f, 4.37f, .01f }, .48f, .3f, kMarble, 4);
+        archWall(a.of(K::Marble), A, t.cx - .26f, t.cx + .26f, 5.24f, Arch{ t.cx, .02f, 4.36f, 4.37f, .01f }, .48f, .3f, kMarble, 4);
         for (int i = 0; i < 5; ++i)
             panel(a.of(K::Metal), A, t.cx - .16f, t.cx + .16f, 4.48f + .13f * (float)i, 4.53f + .13f * (float)i, .486f, kGold);
     }

@@ -815,9 +815,9 @@ void chapelOn(const Den& d) {                                   // the altar sta
         }
     const Face a = d.at(d.wide - 1.5f, mid, Side::Lo);
     NyPart& q = k.part(a);
-    crate(q.of(K::Stone), a, -2.2f, 2.2f, 0, .14f, -1.4f, .95f, kMarble * .8f, kNoFoot);
+    crate(q.of(K::Marble), a, -2.2f, 2.2f, 0, .14f, -1.4f, .95f, kMarble * .8f, kNoFoot);
     k.solid(a, -2.2f, 2.2f, 0, .14f, -1.4f, .95f);
-    crate(q.of(K::Stone), a, -1.0f, 1.0f, .14f, 1.02f, -.38f, .32f, kMarble, kNoFoot);
+    crate(q.of(K::Marble), a, -1.0f, 1.0f, .14f, 1.02f, -.38f, .32f, kMarble, kNoFoot);
     crate(q.of(K::Plaster), a, -1.08f, 1.08f, 1.02f, 1.05f, -.42f, .38f, kLinen, 0);
     crate(q.of(K::Plaster), a, -.35f, .35f, .55f, 1.03f, .32f, .39f, Vec3(.30f, .10f, .34f), 0);
     k.solid(a, -1.08f, 1.08f, 0, 1.05f, -.42f, .38f);

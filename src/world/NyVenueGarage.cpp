@@ -148,7 +148,7 @@ void bays(VenueHouse& w, int room) {
             crate(q.of(K::Metal), f, x - .10f, x + .10f, 1.00f, 1.14f, .84f, .90f, kSteel, 0);
             beam(q.of(K::Metal), f.at(x - .14f, 1.02f, .95f), f.at(x + .14f, 1.02f, .95f), .010f, kChrome);
         }
-        for (float e : { -.17f, .17f }) rod(q.of(K::Stone), f.at(.2f + e, 1.08f, .40f), f.at(.2f + e * 1.25f, 1.08f, .40f), .11f, .11f, kGranite, 14);
+        for (float e : { -.17f, .17f }) rod(q.of(K::Granite), f.at(.2f + e, 1.08f, .40f), f.at(.2f + e * 1.25f, 1.08f, .40f), .11f, .11f, kGranite, 14);
         crate(q.of(K::Metal), f, .06f, .34f, .98f, 1.18f, .32f, .48f, kSteelDark, 0);
         for (int i = 0; i < 7; ++i)
             lathe(q.of(K::Metal), f.at(-.7f + .16f * (float)(i % 4), .26f, .2f + .22f * (float)(i / 4)),

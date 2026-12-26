@@ -241,7 +241,7 @@ void tower(Site& s, float w) {
     const Face front = p.front(u0, u1, v0), right = p.right(u1, v0, v1), left = p.left(u0, v0, v1), back = p.back(u0, u1, v1);
     const float c = .5f * front.len, open = 10.6f;
     Grid g = brickGrid();
-    g.bay = 3.9f; g.pierSkin = NySkin::Stone; g.pierCol = kMarble; g.pierOut = .25f; g.sash = 6; g.ribs = 3; g.panes = 2; g.mullion = .1f; g.mullionOut = -.15f; g.spanSkin = NySkin::Metal; g.spanCol = Vec3(.14f, .14f, .15f);
+    g.bay = 3.9f; g.pierSkin = NySkin::Marble; g.pierCol = kMarble; g.pierOut = .25f; g.sash = 6; g.ribs = 3; g.panes = 2; g.mullion = .1f; g.mullionOut = -.15f; g.spanSkin = NySkin::Metal; g.spanCol = Vec3(.14f, .14f, .15f);
     windowWall(s, front, 0, c - open, shop + .8f, 26, 5, g, 1, 0);
     windowWall(s, front, c + open, front.len, shop + .8f, 26, 5, g, 0, 1);
     windowWall(s, front, c - open, c + open, 17.0f, 26, 2, g, 0, 0);

@@ -184,7 +184,7 @@ void barberChairs(Storey& k, const Face& f, int n, const Vec3& cloth, const char
         const float x = f.len * ((float)i + .5f) / (float)n;
         mirrorOn(k.w, f, x - .5f, x + .5f, 1.0f, 2.0f, kGold);
         NyPart& q = k.part(shifted(f, x, 1.35f));
-        bar(k.part(shifted(f, x)).of(K::Stone), f, x - .55f, x + .55f, .82f, .87f, 0, .36f, kMarble, 0);
+        bar(k.part(shifted(f, x)).of(K::Marble), f, x - .55f, x + .55f, .82f, .87f, 0, .36f, kMarble, 0);
         for (int j = 0; j < 5; ++j) bottleAt(q.of(K::Metal), f.at(x - .42f + .15f * (float)j, .87f, .12f), .16f + .03f * (float)(j % 3), j & 1 ? Vec3(.10f, .34f, .30f) : Vec3(.50f, .34f, .10f));
         k.solid(f, x - .55f, x + .55f, 0, .87f, 0, .36f);
         const Face c = turnedBack(shifted(f, x, 1.35f));
@@ -782,7 +782,7 @@ void groundOf(Storey& k) {
     // Four columns round a carpet, and on the carpet a table for one bowl of flowers.
     const float cv = b.v0 + 8.2f;
     for (float u : { -5.4f, 5.4f }) for (float v : { b.v0 + 5.0f, b.v0 + 12.6f }) {
-        column(k.part(p.lobby).of(K::Stone), k.w.h.at(k.cu + u, k.y, v), b.y1 - .14f - k.y, .34f, Capital::Leaves, kMarble * 1.02f, 14);
+        column(k.part(p.lobby).of(K::Marble), k.w.h.at(k.cu + u, k.y, v), b.y1 - .14f - k.y, .34f, Capital::Leaves, kMarble * 1.02f, 14);
         k.w.s.solid(k.cu + u - .34f, k.cu + u + .34f, k.y, b.y1, v - .34f, v + .34f);
         const Face e = k.at(k.cu + u, v + .95f, kToBack);
         sofa(k.w, e, 1.7f, kBottle * 1.8f);

@@ -117,15 +117,23 @@ constexpr NySiteAt kSites[(int)NySite::Count] = {
 // What a wall is made of. Each is one mesh per block. The first eight are always
 // there; what comes after has a tile of its own to bake, and see nyBase without it.
 enum class NySkin : int { Brick = 0, Stone, Plaster, Metal, Wood, Pavement, Asphalt, Grass,
-                          Terrazzo, Carpet, Lino, WallTile, Roofing, Brownstone, FaceBrick, Hexes, Sand, Soil, Count };
+                          Terrazzo, Carpet, Lino, WallTile, Roofing, Brownstone, FaceBrick, Hexes, Sand, Soil,
+                          BrickBurnt, BrickOrange, BrickWhite, BrickIron, BrickRoman,
+                          Granite, RedGranite, RockFace, Marble, Travertine, Terracotta, BoardConcrete, Pebbled,
+                          WalkOld, WalkDark, Bluestone,
+                          Clapboard, Shingles, Vinyl, Planks, Staves, Count };
 // Which of the first eight stands in where the tile was not baked.
 constexpr NySkin nyBase(NySkin s) {
     switch (s) {
     case NySkin::Terrazzo: case NySkin::Lino:                               return NySkin::Stone;
     case NySkin::Carpet: case NySkin::WallTile: case NySkin::Roofing: case NySkin::Brownstone:
     case NySkin::Sand: case NySkin::Soil:                                   return NySkin::Plaster;
-    case NySkin::FaceBrick:                                                 return NySkin::Brick;
-    case NySkin::Hexes:                                                     return NySkin::Pavement;
+    case NySkin::FaceBrick: case NySkin::BrickBurnt: case NySkin::BrickOrange: case NySkin::BrickWhite:
+    case NySkin::BrickIron: case NySkin::BrickRoman:                        return NySkin::Brick;
+    case NySkin::Granite: case NySkin::RedGranite: case NySkin::RockFace: case NySkin::Marble: case NySkin::Travertine:
+    case NySkin::Terracotta: case NySkin::BoardConcrete: case NySkin::Pebbled: return NySkin::Stone;
+    case NySkin::Hexes: case NySkin::WalkOld: case NySkin::WalkDark: case NySkin::Bluestone: return NySkin::Pavement;
+    case NySkin::Clapboard: case NySkin::Shingles: case NySkin::Vinyl: case NySkin::Planks: case NySkin::Staves: return NySkin::Wood;
     default:                                                                return s;
     }
 }
@@ -179,6 +187,7 @@ struct KingsHouse {
     Vec3   tint;
     int    look;                  // a number to choose by, 0..9999
     bool   corner;
+    NySkin skin;                  // what its walls are of
 };
 
 class NewYork {

@@ -155,9 +155,9 @@ void shell(Hand& h) {
     for (float s : { -1.0f, 1.0f }) h.trim.sheet(h.trim.of(K::Stone), Vec3(s * .6f, 1, 0), Vec3(s * 3.05f, 6.4f, -5),
         Vec3(s * 3.05f, 6.4f, -4.05f), Vec3(0, 8.35f, -4.05f), Vec3(0, 8.35f, -5), kStoneOut.col * .8f);
     figure(h.trim, 0, 6.55f, -4.0f, 1.3f, Vec3(.55f, .50f, .42f));
-    stepsIn(h, h.trim, -3.6f, 3.6f, -2.2f, 0, .15f, .36f, 3, K::Stone, kGranite);
+    stepsIn(h, h.trim, -3.6f, 3.6f, -2.2f, 0, .15f, .36f, 3, K::Granite, kGranite);
     h.solid(-3.6f, 3.6f, 0, kFloor, -5.0f, -3.2f);
-    h.trim.floor(K::Stone, -3.6f, 3.6f, -5.0f, -3.27f, kFloor + .005f, kGranite);
+    h.trim.floor(K::Granite, -3.6f, 3.6f, -5.0f, -3.27f, kFloor + .005f, kGranite);
     for (float s : { -1.0f, 1.0f }) {
         // the leaves, folded back
         h.trim.slab(K::Wood, s * 1.44f - .05f, s * 1.44f + .05f, kFloor, 4.1f, -7.0f, -5.5f, Vec3(.30f, .07f, .05f), fAll);
@@ -231,7 +231,7 @@ void tower(Hand& h) {
     // The stair to the gallery: up along the far wall, a landing, back.
     Pen& t = h.kit;
     h.solid(x0, x1 - .6f, 0, kFloor, -d1 + .6f, -d0 - .6f);
-    t.floor(K::Stone, x0, x1 - .6f, -d1 + .6f, -d0 - .6f, kFloor, kGranite);
+    t.floor(K::Granite, x0, x1 - .6f, -d1 + .6f, -d0 - .6f, kFloor, kGranite);
     const float rise = (kLoft - kFloor) / 22.0f, mid = kFloor + 11 * rise;
     stepsIn(h, t, 14.8f, 16.4f, -6.8f, kFloor, rise, .30f, 11, K::Wood, kPew * 1.4f, kFloor);
     t.slab(K::Wood, 13.1f, 16.4f, mid - .2f, mid, -11.4f, -10.1f, kPew * 1.4f, fAll);
@@ -459,8 +459,8 @@ void garden(Hand& h) {
         q.slab(K::Stone, -wide - .05f, wide + .05f, 3.55f, 3.75f, half, half + .06f, kStoneOut.col);
     }
     Hand porch = h.in(.5f * (x0 + x1), 0, z1);
-    stepsIn(porch, porch.trim, -1.6f, 1.6f, 2.3f, 0, .15f, .32f, 3, K::Stone, kGranite); porch.solid(-1.6f, 1.6f, 0, .45f, 0, 1.4f);
-    porch.trim.slab(K::Stone, -1.6f, 1.6f, 0, .45f, 0, 1.36f, kGranite);
+    stepsIn(porch, porch.trim, -1.6f, 1.6f, 2.3f, 0, .15f, .32f, 3, K::Granite, kGranite); porch.solid(-1.6f, 1.6f, 0, .45f, 0, 1.4f);
+    porch.trim.slab(K::Granite, -1.6f, 1.6f, 0, .45f, 0, 1.36f, kGranite);
     porch.trim.slab(K::Wood, -.6f, .6f, .45f, 2.7f, 0, .08f, Vec3(.12f, .24f, .18f));
     porch.trim.slab(K::Stone, -1.7f, 1.7f, 3.0f, 3.25f, 0, 1.6f, kStoneOut.col, fAll);
     for (float s : { -1.4f, 1.4f }) {

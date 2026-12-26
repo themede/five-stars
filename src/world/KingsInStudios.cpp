@@ -112,7 +112,7 @@ void studios(const nya::Plan& plan, NyDetail& out) {
     const float W = plan.w, g = 4.5f, one = 4.9f, top = 9.6f, L = 3.6f, ceil_ = 9.15f;
     const Vec3 brick(.33f, .15f, .10f), iron = kIron * 1.5f;
     const int v = w.volume({ L, W - .3f, 0, top, .3f, 26.7f }, K::Brick, brick, 0);
-    w.base(v, K::Stone, kGranite * 1.2f, 1.0f);
+    w.base(v, K::Granite, kGranite * 1.2f, 1.0f);
     Finish raw = finish(kBrick * .95f, 0, kOak, Ground::Boards, kOldWood * 1.9f, kOldWood * 1.6f);
     raw.dress.skin = K::Brick;
     raw.dress.crown = 0;

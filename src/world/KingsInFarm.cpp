@@ -44,7 +44,7 @@ void rooftopFarm(const nya::Plan& plan, NyDetail& out) {
     const Vec3 brick(.33f, .15f, .10f);
     auto wall = [&](float u0, float u1, float v0, float v1) {
         w.s.box(w.h.shell(.5f * (u0 + u1), .5f * (v0 + v1)).of(K::Brick), u0, u1, 0, 1.0f, v0, v1, brick);
-        w.s.box(w.h.shell(.5f * (u0 + u1), .5f * (v0 + v1)).of(K::Stone), u0 - .04f, u1 + .04f, 1.0f, 1.08f, v0 - .04f, v1 + .04f, kGranite * 1.3f);
+        w.s.box(w.h.shell(.5f * (u0 + u1), .5f * (v0 + v1)).of(K::Granite), u0 - .04f, u1 + .04f, 1.0f, 1.08f, v0 - .04f, v1 + .04f, kGranite * 1.3f);
         w.s.solid(u0, u1, 0, 1.08f, v0, v1, Surface::Stone);
     };
     wall(a, b, z0, z0 + .35f);

@@ -417,7 +417,7 @@ void office(Layers& k) {
     const Vec3 c(2014.0f, 0, 982.6f), h(8.0f, 2.0f, 4.2f);
     NyPart &b = k.base.at(c), &f = k.fine.at(c), &q = k.close.at(c);
     box(b.of(NySkin::Brick), c + Y * h.y, h, kBrickBuff * .8f);
-    box(b.of(NySkin::Stone), c + Y * .28f, Vec3(h.x + .06f, .28f, h.z + .06f), kGranite * .9f);
+    box(b.of(NySkin::Granite), c + Y * .28f, Vec3(h.x + .06f, .28f, h.z + .06f), kGranite * .9f);
     box(b.of(NySkin::Stone), c + Y * (2 * h.y - .1f), Vec3(h.x + .12f, .14f, h.z + .12f), kTrim);
     hip(b.of(NySkin::Metal), c + Y * (2 * h.y + .12f), h.x, h.z, 1.9f, .6f, Vec3(.24f, .13f, .10f));
     k.out.solid(c + Y * h.y, h, Surface::Stone);
@@ -435,7 +435,7 @@ void office(Layers& k) {
     const Vec3 d(c.x, 0, c.z + h.z);
     block(f.of(NySkin::Wood), d + Vec3(0, 1.25f, .02f), X * .55f, Y * 1.1f, Z * .03f, kSash * 1.4f);
     block(f.of(NySkin::Metal), d + Vec3(0, 1.75f, .055f), X * .36f, Y * .42f, Z * .01f, kPane);
-    box(f.of(NySkin::Stone), d + Vec3(0, .07f, .75f), Vec3(1.5f, .07f, .75f), kGranite);
+    box(f.of(NySkin::Granite), d + Vec3(0, .07f, .75f), Vec3(1.5f, .07f, .75f), kGranite);
     for (float s : { -1.25f, 1.25f }) lathe(f.of(NySkin::Wood), d + Vec3(s, .14f, 1.25f), { { .13f, 0 }, { .10f, .12f }, { .08f, 2.3f },
         { .14f, 2.42f } }, kCream, 9);
     gable(f, d + Vec3(0, 2.56f, .72f), Z, .75f, 1.45f, .6f, .15f, Vec3(.24f, .13f, .10f), NySkin::Wood, kCream);

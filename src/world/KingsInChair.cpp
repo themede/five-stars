@@ -161,7 +161,7 @@ void barber(const nya::Plan& plan, NyDetail& out) {
     // ---- three chairs before the long mirror, on the right
     const Face M = w.wallAt(hall, 1, 5.4f);
     NyPart& mq = w.thing(M);
-    crate(mq.of(K::Stone), M, -3.4f, 3.4f, .82f, .88f, 0, .42f, kMarble, 0);
+    crate(mq.of(K::Marble), M, -3.4f, 3.4f, .82f, .88f, 0, .42f, kMarble, 0);
     crate(mq.of(K::Wood), M, -3.4f, 3.4f, .08f, .82f, .02f, .36f, kWalnut * 1.7f, 0);
     solidOn(w.s, M, -3.4f, 3.4f, 0, .88f, 0, .42f);
     for (int i = 0; i < 12; ++i) {

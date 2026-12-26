@@ -99,7 +99,7 @@ void dropTower(NyDetail& out) {
     }
     for (int i = 0; i < 4; ++i) {
         const Vec3 f = leg(i, 0);
-        box(p.of(NySkin::Stone), f + kUp * .5f, Vec3(1.1f, .5f, 1.1f), kGranite);
+        box(p.of(NySkin::Granite), f + kUp * .5f, Vec3(1.1f, .5f, 1.1f), kGranite);
         out.solid(f + kUp * 3, Vec3(1.0f, 3, 1.0f), Surface::Metal);
     }
     // The crown: eight arms, a double ring, and the cables down to the ground.

@@ -291,7 +291,7 @@ void dimSum(const Plan& plan, NyDetail& out) {
     }
     for (float u : { 6.2f, 11.1f }) for (float v : { 6.2f, 11.2f, 16.2f }) {                                    // red posts with gold clouds on them
         rod(w.h.form(u, v).of(K::Wood), w.h.at(u, kFoot, v), w.h.at(u, kHigh, v), .19f, .19f, kLacRed, 14);
-        lathe(w.h.form(u, v).of(K::Stone), w.h.at(u, kFoot, v), { { .30f, 0 }, { .32f, .10f }, { .22f, .24f } }, kGranite * 1.6f, 14);
+        lathe(w.h.form(u, v).of(K::Granite), w.h.at(u, kFoot, v), { { .30f, 0 }, { .32f, .10f }, { .22f, .24f } }, kGranite * 1.6f, 14);
         for (int i = 0; i < 9; ++i) {
             const float a = 1.3f * (float)i;
             ball(w.h.form(u, v).of(K::Metal), w.h.at(u, kFoot + 1.5f + .30f * (float)i, v) + Vec3(.19f * std::cos(a), 0, .19f * std::sin(a)),

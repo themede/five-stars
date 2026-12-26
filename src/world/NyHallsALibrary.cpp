@@ -86,7 +86,7 @@ void entrance(Inside& h) {
     // Stairs and the landing they meet on.
     for (float e : { -1.0f, 1.0f }) {
         const float u = e < 0 ? b.u0 + .5f * kFlightW : b.u1 - .5f * kFlightW, foot = kLand - 30 * .32f, in = u - e * (.5f * kFlightW - .20f);
-        flight(h, h.form(u, 31).of(NySkin::Stone), h.stand(u, kPorch, foot, kToBack), kFlightW, kMain - kPorch, 30, .32f, 0, kMarble, kMarble * .8f);
+        flight(h, h.form(u, 31).of(NySkin::Marble), h.stand(u, kPorch, foot, kToBack), kFlightW, kMain - kPorch, 30, .32f, 0, kMarble, kMarble * .8f);
         railing(h, h.at(in, kPorch + .1f, foot + .3f), h.at(in, kMain, kLand), 1.0f, Rail::Marble);
         SimpleMeshData& post = h.thing(in, foot).of(NySkin::Stone);
         const float px = in, pv = foot;

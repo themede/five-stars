@@ -145,9 +145,9 @@ void dodgems(Sheets& s) {
     for (float q : { -1.0f, 1.0f }) {
         h.wall(S::Wood, q * (w - 1.55f), .55f, -.5f * d, .10f, .25f, .5f * d - 1.5f, hue::black * 2.4f);    // the bumper rail
         h.wall(S::Wood, 0, .55f, q > 0 ? -1.5f : -d + 1.5f, w - 1.5f, .25f, .10f, hue::black * 2.4f);
-        h.floor(S::Wood, q > 0 ? w - 1.45f : -w, -d, q > 0 ? w : -w + 1.45f, 0, y, hue::plank);
+        h.floor(S::Planks, q > 0 ? w - 1.45f : -w, -d, q > 0 ? w : -w + 1.45f, 0, y, hue::plank);
     }
-    for (float z : { -1.4f, -d }) h.floor(S::Wood, -w + 1.45f, z, w - 1.45f, z + 1.4f, y, hue::plank);
+    for (float z : { -1.4f, -d }) h.floor(S::Planks, -w + 1.45f, z, w - 1.45f, z + 1.4f, y, hue::plank);
     for (int i = 0; i <= 5; ++i)
         for (float z : { -.3f, -d + .3f }) {
             const float x = lerpf(-w + .3f, w - .3f, (float)i / 5);

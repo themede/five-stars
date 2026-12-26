@@ -178,7 +178,7 @@ void fishmonger(const nya::Plan& plan, NyDetail& out) {
     // Behind: a marble bench with a board, knives on a bar, scales from a hook, paper on a roll.
     const Face B = w.wallAt(hall, 1, 5.4f);
     NyPart& q = w.thing(B);
-    crate(q.of(K::Stone), B, -2.9f, 2.6f, .82f, .90f, .02f, .56f, kMarble, 0);
+    crate(q.of(K::Marble), B, -2.9f, 2.6f, .82f, .90f, .02f, .56f, kMarble, 0);
     for (float x : { -2.8f, -1.0f, .8f, 2.5f }) crate(q.of(K::Metal), B, x - .03f, x + .03f, 0, .82f, .06f, .50f, kZincWall, kNoFoot);
     solidOn(w.s, B, -2.9f, 2.6f, 0, .90f, 0, .56f, Surface::Stone);
     crate(q.of(K::Wood), B, -1.9f, -1.0f, .90f, .95f, .08f, .50f, kPine, 0);
@@ -359,7 +359,7 @@ void pharmacy(const nya::Plan& plan, NyDetail& out) {
     }
     // ---- the fountain, left: marble, nickel taps, six stools
     const Face C = w.free(u0 + 1.95f, 5.0f, kToRight, kFoot);
-    buffet(w, C, -2.6f, 2.6f, 1.02f, .55f, K::Stone, kMarble * .95f, kBottle * 2.0f, 6);
+    buffet(w, C, -2.6f, 2.6f, 1.02f, .55f, K::Marble, kMarble * .95f, kBottle * 2.0f, 6);
     stoolRow(w, C, -2.4f, 2.4f, 6, .52f, kRed);
     sit(w, turnedBack(shifted(C, -.40f, .52f)), 0, 0, "A stool at the soda fountain");
     w.person(C, .40f, .52f, Act::Sit, "has two straws and one friend");

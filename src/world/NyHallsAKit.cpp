@@ -561,7 +561,7 @@ void counter(Inside& h, const Face& f, float x0, float x1, float high, float dee
     crate(q.of(NySkin::Metal), f, x0, x1, 0, .10f, -deep, .015f, kBlack * 1.6f);
     const float w = (x1 - x0) / (float)std::max(1, panels);
     for (int i = 0; i < panels; ++i) bar(m, f, x0 + w * (float)i + .08f, x0 + w * (float)(i + 1) - .08f, .20f, high - .18f, 0, .03f, body * 1.3f);
-    solidOn(h.s, f, x0, x1, 0, high, -deep, 0, skin == NySkin::Stone ? Surface::Stone : Surface::Wood);
+    solidOn(h.s, f, x0, x1, 0, high, -deep, 0, nyBase(skin) == NySkin::Stone ? Surface::Stone : Surface::Wood);
 }
 void till(NyPart& q, const Face& f, float x, float y, float d) {
     SimpleMeshData& m = q.of(NySkin::Metal);

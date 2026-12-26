@@ -337,7 +337,7 @@ void annex(Site& s, float v0) {
     // The yard: a wall, gates, a dock with roller doors under a steel roof.
     const Face dock = p.back(u0, u1, a1);
     panel(s.of(NySkin::Brick), dock, 0, w, 0, shop, 0, g.pierCol);
-    bar(s.of(NySkin::Stone), dock, 6, w - 6, 0, 1.1f, 0, 3.2f, kGranite, kNoFoot);
+    bar(s.of(NySkin::Granite), dock, 6, w - 6, 0, 1.1f, 0, 3.2f, kGranite, kNoFoot);
     s.solid(6, w - 6, 0, 1.1f, a1, a1 + 3.2f);
     for (int i = 0; i < 6; ++i) { Face d = dock; d.o.y = 1.1f; rollDoor(s, d, 9 + 8.0f * (float)i, 13 + 8.0f * (float)i, 3.2f); }
     SimpleMeshData& iron = s.fine.at(dock.at(.5f * w, 0, 2)).of(NySkin::Metal);

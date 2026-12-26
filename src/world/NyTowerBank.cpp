@@ -984,8 +984,8 @@ void gymStorey(Storey& k, const Looks& l) {
                 const Face tub = k.wall(p, 1);
                 const float x0 = tub.len - 5.4f, x1 = tub.len - 2.6f;
                 NyPart& t = k.part(shifted(tub, x0 + 1.4f));
-                bar(t.of(K::Stone), tub, x0, x1, 0, .72f, 1.75f, 1.95f, kMarble * .9f, kNoFoot);
-                for (float x : { x0, x1 - .2f }) bar(t.of(K::Stone), tub, x, x + .2f, 0, .72f, 0, 1.75f, kMarble * .9f, kNoFoot);
+                bar(t.of(K::Marble), tub, x0, x1, 0, .72f, 1.75f, 1.95f, kMarble * .9f, kNoFoot);
+                for (float x : { x0, x1 - .2f }) bar(t.of(K::Marble), tub, x, x + .2f, 0, .72f, 0, 1.75f, kMarble * .9f, kNoFoot);
                 bar(t.of(K::Metal), tub, x0 + .2f, x1 - .2f, .5f, .58f, 0, 1.75f, Vec3(.10f, .34f, .40f), 0);
                 k.solid(tub, x0, x1, 0, .72f, 0, 1.95f, Surface::Stone);
             }

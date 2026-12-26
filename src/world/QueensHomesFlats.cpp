@@ -53,7 +53,7 @@ void tank(Kit& k, float x, float y, float z) {
     for (float a : { -1.0f, 1.0f }) { k.pipe(m, Vec3(x - 1.2f, y + .3f, z + a * 1.2f), Vec3(x + 1.1f, y + 2.8f, z + a * 1.1f), .03f, kIron * 1.8f,
         3); k.pipe(m, Vec3(x + a * 1.2f, y + .3f, z + 1.2f), Vec3(x + a * 1.1f, y + 2.8f, z - 1.1f), .03f, kIron * 1.8f, 3); }
     slab(k, m, x - 1.4f, x + 1.4f, y + 3.05f, y + 3.2f, z - 1.4f, z + 1.4f, kIron * 2.0f, Whole);
-    k.lathe(k[S::Wood], x, y + 3.2f, z, { { 1.55f, 0 }, { 1.45f, 2.9f }, { 1.62f, 2.9f }, { 0, 4.0f } }, Vec3(.27f, .19f, .13f), 10);
+    k.lathe(k[S::Staves], x, y + 3.2f, z, { { 1.55f, 0 }, { 1.45f, 2.9f }, { 1.62f, 2.9f }, { 0, 4.0f } }, Vec3(.27f, .19f, .13f), 10);
 }
 } // namespace
 
@@ -71,7 +71,7 @@ void flats(const Plot& p) {
     else { slab(r, r[S::Stone], -3.0f, 3.0f, 3.7f, 3.95f, 0, .55f, stone, kOnWall); for (float s : { -2.3f, 2.3f }) k.lathe(k[S::Stone], s, 3.95f,
         .30f, { { .14f, 0 }, { .10f, .12f }, { .24f, .42f }, { .06f, .62f }, { 0, .8f } }, stone, 7); }
     face(b, b[S::Metal], -1.35f, 1.35f, .16f, 2.95f, .315f, kPane * 1.4f);
-    slab(b, b[S::Stone], -2.0f, 2.0f, 0, .16f, .30f, 1.4f, kGranite);
+    slab(b, b[S::Granite], -2.0f, 2.0f, 0, .16f, .30f, 1.4f, kGranite);
     p.out.solid(b.f.at(0, .08f, .85f), h.out.x != 0 ? Vec3(.55f, .08f, 2.0f) : Vec3(2.0f, .08f, .55f));
     const Vec3 brass(.46f, .33f, .12f);
     for (float x : { -1.35f, 0.0f, 1.35f }) k.box(k[S::Metal], x, 1.55f, .34f, .05f, 1.40f, .035f, brass, kFace3);

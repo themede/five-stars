@@ -23,7 +23,7 @@ void promenade(const NewYork& city, NyDetail& out) {
         const Vec3 d = (b - a) * (.5f / (float)n);
         for (int i = 0; i < n; ++i) {
             const Vec3 c = lerp(a, b, ((float)i + .5f) / (float)n) + in * .35f;
-            block(edge.at(c).of(NySkin::Stone), c + kUp * -.04f, d * .985f, kUp * .12f, in * .42f, kGranite * pick(rng, .86f, 1.08f));
+            block(edge.at(c).of(NySkin::Granite), c + kUp * -.04f, d * .985f, kUp * .12f, in * .42f, kGranite * pick(rng, .86f, 1.08f));
         }
     };
     const float z0 = kings::kDockZ0, z1 = kings::kDockZ1, in = kings::kDockX;
@@ -64,7 +64,7 @@ void promenade(const NewYork& city, NyDetail& out) {
         // Where they meet, something to walk up to: a ship's screw, and an anchor.
         const Vec3 c(1941, 0, s);
         NyPart& q = p.at(c);
-        lathe(q.of(NySkin::Stone), c, { { 2.6f, 0 }, { 2.6f, .35f }, { 1.4f, .4f }, { 1.2f, 1.3f }, { 0, 1.31f } }, kGranite, 14);
+        lathe(q.of(NySkin::Granite), c, { { 2.6f, 0 }, { 2.6f, .35f }, { 1.4f, .4f }, { 1.2f, 1.3f }, { 0, 1.31f } }, kGranite, 14);
         out.solid(c + kUp * .7f, Vec3(1.2f, .7f, 1.2f));
         out.solid(c + kUp * .18f, Vec3(2.2f, .18f, 2.2f));
         const Vec3 bronze(.36f, .24f, .10f);
@@ -108,7 +108,7 @@ void landing(NyDetail& out) {
     wall(out, b, Vec3(x0, 0, -half), Vec3(1, 0, 0), x1 - x0, high, .4f, sides, brick, Surface::Stone);
     wall(out, b, Vec3(x0, 0, half), Vec3(1, 0, 0), x1 - x0, high, .4f, sides, brick, Surface::Stone);
     mat(s, x0, -half, x1, half, .035f, kLime * .8f);
-    for (int i = 0; i < 13; ++i) for (int k = i & 1; k < 19; k += 2) mat(fine.of(NySkin::Stone), x0 + 2.0f * (float)i, -half + 2.0f * (float)k, x0 + 2.0f * (float)(i + 1), -half + 2.0f * (float)(k + 1), .045f, kGranite * .55f);
+    for (int i = 0; i < 13; ++i) for (int k = i & 1; k < 19; k += 2) mat(fine.of(NySkin::Granite), x0 + 2.0f * (float)i, -half + 2.0f * (float)k, x0 + 2.0f * (float)(i + 1), -half + 2.0f * (float)(k + 1), .045f, kGranite * .55f);
     facing(p.of(NySkin::Plaster), -kUp, Vec3(x0, high, -half), Vec3(x1, high, -half), Vec3(x1, high, half), Vec3(x0, high, half), kWhite);
     out.solid(c + kUp * (high + .2f), Vec3(.5f * (x1 - x0) + .2f, .2f, half + .2f));
     box(s, c + kUp * (high + .2f), Vec3(.5f * (x1 - x0) + .55f, .2f, half + .55f), kLime);

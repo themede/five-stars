@@ -76,12 +76,12 @@ void boardwalk(Sheets& s) {
     }
     // Boards laid slanting both ways off a middle strip, as they are further west; every twentieth is new wood.
     for (float x = x0; x < x1 - .1f; x += .62f) {
-        SimpleMeshData& w = s.wide.at(Vec3(x, 0, z0)).of(S::Wood);
+        SimpleMeshData& w = s.wide.at(Vec3(x, 0, z0)).of(S::Planks);
         auto plank = [&](float za, float zb, float slant) {
             auto c = [&](float v) { return clampf(v, x0, x1); };
             if (std::min(c(x + .6f + slant) - c(x + slant), c(x + .6f) - c(x)) < .05f) return;
             const Vec3 tint = hue::plank * (dice(rng, 20) ? pick(rng, .84f, 1.12f) : 1.45f);
-            facing(w, kUp, Vec3(c(x + slant), y + .012f, za), Vec3(c(x + .6f + slant), y + .012f, za), Vec3(c(x + .6f), y + .012f, zb),
+            boards(w, kUp, Vec3(c(x + slant), y + .012f, za), Vec3(c(x + .6f + slant), y + .012f, za), Vec3(c(x + .6f), y + .012f, zb),
                 Vec3(c(x), y + .012f, zb), tint);
         };
         plank(z0 + .1f, z0 + 9, 5);
@@ -194,7 +194,7 @@ void bandShell(Sheets& s) {
     const int rings = 7, sides = 18;
     const float R0 = 9.5f;
     h.wall(S::Stone, 0, .5f, -5.6f, 10.4f, .5f, 6.2f, hue::stone);    // the stage
-    h.floor(S::Wood, -10.2f, -11.7f, 10.2f, .5f, 1.012f, hue::plank * 1.2f);
+    h.floor(S::Planks, -10.2f, -11.7f, 10.2f, .5f, 1.012f, hue::plank * 1.2f);
     for (float x : { -8.6f, 8.6f }) { stairs(s.out, h.of(S::Stone), h.f.p(x, 0, 1.95f), -h.f.f, 2.4f, 1.0f, 1.35f, 5, hue::stone, 0); }
     auto at = [&](int k, int i) {
         const float r = R0 - .98f * (float)k, a = PI * (float)i / (float)sides, y = 1.0f + std::sin(a) * r * 1.06f;

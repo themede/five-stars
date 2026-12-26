@@ -124,7 +124,7 @@ void clamBar(Sheets& s) {
     Hand h(s, s.mid, Frame(Vec3(.5f * (p.x0 + p.x1), y, p.z0), PI)), q(s, s.fine, h.f);
     // Deck from the walk's edge back, and its skirt.
     h.wall(S::Wood, 0, -.5f * y, -.5f * d + 2.0f, w, .5f * y, .5f * d + 2.0f, hue::timber);
-    h.floor(S::Wood, -w, -d, w, 4.0f, .012f, hue::plank * 1.1f);
+    h.floor(S::Planks, -w, -d, w, 4.0f, .012f, hue::plank * 1.1f);
     const float hi = 3.1f;
     for (int i = 0; i <= 6; ++i)
         for (float z : { -.2f, -d + .2f }) {

@@ -261,7 +261,7 @@ void monuments(Grounds& g, const Hill& hill) {
         const Side f(c - out * 9.5f, out);
         const float half = i ? 9.0f : 10.3f;
         f.box(g.far_(c, S::Stone), 0, 1.5f, 0, half, 1.5f, .8f, kLime * .9f);
-        f.box(g.far_(c, S::Stone), 0, 3.12f, 0, half + .2f, .12f, 1.05f, kGranite);
+        f.box(g.far_(c, S::Granite), 0, 3.12f, 0, half + .2f, .12f, 1.05f, kGranite);
         solidAt(g.d, f, 0, 1.6f, 0, half, 1.6f, .85f, Surface::Stone);
         const int n = (int)(half * 2 / .62f);
         for (int x = 0; x < n; ++x) for (int y = 0; y < 5; ++y) {
@@ -273,7 +273,7 @@ void monuments(Grounds& g, const Hill& hill) {
                 3, 5);
         }
     }
-    lathe(g.far_(c, S::Stone), c, { { 2.0f, 0 }, { 2.0f, .45f }, { 1.7f, .45f }, { 1.7f, .32f } }, kGranite, 20);
+    lathe(g.far_(c, S::Granite), c, { { 2.0f, 0 }, { 2.0f, .45f }, { 1.7f, .45f }, { 1.7f, .32f } }, kGranite, 20);
     g.disc(c, 0, 1.7f, .34f, Vec3(.05f, .09f, .09f), S::Pavement, NyFinish::Basin, 20);
     g.d.solid(c + kUp * .23f, Vec3(1.5f, .23f, 1.5f));
     for (float s : { -1.0f, 1.0f }) { const Vec3 p = c + Vec3(1.5f, 0, s * 5.2f); bench(g.d, g.small.at(p), p, -HALF_PI, kOak, kIron); }

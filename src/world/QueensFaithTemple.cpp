@@ -88,15 +88,15 @@ void gate(Hand& h) {
     const float hx = 5.6f, hz = 3.4f, way = 1.7f, high = 6.0f;
     for (float s : { -1.0f, 1.0f }) {
         const float a = s > 0 ? way : -hx, b = s > 0 ? hx : -way;
-        t.bulk.slab(K::Stone, a, b, 0, high, -hz, hz, kGranites, fSides); t.solid(a, b, 0, high, -hz, hz);
-        for (float y : { .25f, .8f, 4.6f }) t.trim.slab(K::Stone, a - .08f, b + .08f, y, y + .22f, -hz - .08f, hz + .08f, kGranites * 1.15f, fAll);
+        t.bulk.slab(K::Granite, a, b, 0, high, -hz, hz, kGranites, fSides); t.solid(a, b, 0, high, -hz, hz);
+        for (float y : { .25f, .8f, 4.6f }) t.trim.slab(K::Granite, a - .08f, b + .08f, y, y + .22f, -hz - .08f, hz + .08f, kGranites * 1.15f, fAll);
         // Carved into the stone each side: pilasters, a doorkeeper, a niche with a lamp.
         for (float q : { 1.0f, -1.0f }) {
             Pen f = t.trim.in(0, 0, 0, q > 0 ? 0 : 2);
             for (float x : { 2.0f, 2.9f, 4.35f, 5.25f }) {
-                f.slab(K::Stone, s * x - .12f, s * x + .12f, 1.02f, 4.6f, hz, hz + .14f, kGranites * 1.2f, fR | fL | fF);
-                f.slab(K::Stone, s * x - .24f, s * x + .24f, 4.2f, 4.6f, hz, hz + .22f, kGranites * 1.25f, fAll & ~fB); }
-            f.slab(K::Stone, s * 3.62f - .5f, s * 3.62f + .5f, 1.02f, 1.25f, hz, hz + .5f, kGranites * 1.2f);
+                f.slab(K::Granite, s * x - .12f, s * x + .12f, 1.02f, 4.6f, hz, hz + .14f, kGranites * 1.2f, fR | fL | fF);
+                f.slab(K::Granite, s * x - .24f, s * x + .24f, 4.2f, 4.6f, hz, hz + .22f, kGranites * 1.25f, fAll & ~fB); }
+            f.slab(K::Granite, s * 3.62f - .5f, s * 3.62f + .5f, 1.02f, 1.25f, hz, hz + .5f, kGranites * 1.2f);
             icon(f, s * 3.62f, 1.25f, hz + .26f, 2.7f, kGranites * 1.35f, kGranites * 1.5f);
         }
         t.trim.sheet(t.trim.of(K::Wood), Vec3(-s, 0, 0), Vec3(s * (way - .1f), .02f, -3.2f), Vec3(s * (way - .1f), .02f, -1.55f),
@@ -113,7 +113,7 @@ void gate(Hand& h) {
                 true);
         }
     }
-    t.bulk.slab(K::Stone, -way, way, 4.2f, high, -hz, hz, kGranites, fF | fB | fU); t.solid(-way, way, 4.2f, high, -hz, hz);
+    t.bulk.slab(K::Granite, -way, way, 4.2f, high, -hz, hz, kGranites, fF | fB | fU); t.solid(-way, way, 4.2f, high, -hz, hz);
     eave(t.bulk, hx, hz, high - .15f, .55f, kGranites * 1.2f);
     // Solid as far as a hand could reach from a neighbour's roof.
     for (int i = 0; i < 3; ++i) t.solid(-hx + 1.3f * (float)i, hx - 1.3f * (float)i, high + 4 * (float)i, high + 4 + 4 * (float)i,
@@ -191,14 +191,14 @@ void shrine(Hand h, float half, const char* name, const Vec3& silk, bool great) 
     const Coat stone{ K::Stone, kBasalt * 2.6f }, in{ K::Stone, kBasalt * 1.6f };
     wallAt(t, -half, half, 0, high, d - .4f, d, { { -door, door, 0, 2.55f } }, stone, in);
     for (float s : { -1.0f, 1.0f }) flank(t, s, s * half, -d + .4f, 0, 0, high, .35f, {}, stone, in);
-    t.slab(K::Stone, -half - .2f, half + .2f, high, high + .3f, 0, d + .2f, kGranites * 1.2f, fAll);
+    t.slab(K::Granite, -half - .2f, half + .2f, high, high + .3f, 0, d + .2f, kGranites * 1.2f, fAll);
     h.solid(-half, half, high, high + .3f, 0, d);
     for (float s : { -1.0f, 1.0f }) {
         t.slab(K::Metal, s * (door + .10f) - .12f, s * (door + .10f) + .12f, 0, 2.7f, d, d + .08f, kGold, fAll & ~fB);
         t.turnedOn(K::Stone, s * (half - .3f), 0, d + .22f, { { .26f, 0 }, { .16f, .3f }, { .15f, 2.7f }, { .30f, 3.1f }, { .30f, 3.8f } },
             kGranites * 1.3f, 8);
         icon(k, s * (door + .48f), .3f, d + .18f, 1.7f, kGold, kGold);
-        k.slab(K::Stone, s * (door + .48f) - .25f, s * (door + .48f) + .25f, 0, .3f, d, d + .42f, kGranites);
+        k.slab(K::Granite, s * (door + .48f) - .25f, s * (door + .48f) + .25f, 0, .3f, d, d + .42f, kGranites);
         // Lamps on chains and one that stands, five wicks each.
         for (float a : { .55f, 1.0f }) {
             k.pipe(K::Metal, Vec3(s * a * door, 2.5f, d + .35f), Vec3(s * a * door, high + .1f, d + .35f), .008f, kGold, 3);
@@ -239,29 +239,29 @@ void shrine(Hand h, float half, const char* name, const Vec3& silk, bool great) 
 void hall(Hand& h) {
     const float hx = 11.0f, y = kUpHall;
     Pen &p = h.bulk, &t = h.trim, &k = h.kit;
-    p.slab(K::Stone, -hx, hx, 0, y, kHallBack, kHallFront, kGranites * 1.1f, fSides); h.solid(-hx, hx, 0, y, kHallBack, kHallFront);
+    p.slab(K::Granite, -hx, hx, 0, y, kHallBack, kHallFront, kGranites * 1.1f, fSides); h.solid(-hx, hx, 0, y, kHallBack, kHallFront);
     chequer(t, K::Stone, -hx, hx, kHallBack, kHallFront, y, 1.25f, Vec3(.36f, .35f, .33f), Vec3(.27f, .26f, .25f));
     t.floor(K::Plaster, -.9f, .9f, -36.0f, -20.2f, y + .012f, kKumkum);
-    stepsIn(h, t, -3.4f, 3.4f, kHallFront + 1.36f, 0, .15f, .34f, 4, K::Stone, kGranites * 1.3f);
+    stepsIn(h, t, -3.4f, 3.4f, kHallFront + 1.36f, 0, .15f, .34f, 4, K::Granite, kGranites * 1.3f);
     for (float s : { -1.0f, 1.0f }) {                             // a beast on each cheek of the stair
-        t.slab(K::Stone, s * 3.75f - .33f, s * 3.75f + .33f, 0, .75f, kHallFront, kHallFront + 1.5f, kGranites * 1.2f);
+        t.slab(K::Granite, s * 3.75f - .33f, s * 3.75f + .33f, 0, .75f, kHallFront, kHallFront + 1.5f, kGranites * 1.2f);
         h.solid(s * 3.75f - .33f, s * 3.75f + .33f, 0, 1.4f, kHallFront, kHallFront + 1.5f);
-        t.ball(K::Stone, s * 3.75f, 1.05f, kHallFront + .6f, .26f, .30f, .5f, kGranites * 1.4f, 5, 8);
-        t.ball(K::Stone, s * 3.75f, 1.42f, kHallFront + 1.12f, .22f, .25f, .23f, kGranites * 1.5f, 5, 8);
-        t.pipe(t.of(K::Stone), Vec3(s * 3.75f, 1.35f, kHallFront + 1.3f), Vec3(s * 3.75f, .85f, kHallFront + 1.5f), .10f, .05f, kGranites * 1.4f,
+        t.ball(K::Granite, s * 3.75f, 1.05f, kHallFront + .6f, .26f, .30f, .5f, kGranites * 1.4f, 5, 8);
+        t.ball(K::Granite, s * 3.75f, 1.42f, kHallFront + 1.12f, .22f, .25f, .23f, kGranites * 1.5f, 5, 8);
+        t.pipe(t.of(K::Granite), Vec3(s * 3.75f, 1.35f, kHallFront + 1.3f), Vec3(s * 3.75f, .85f, kHallFront + 1.5f), .10f, .05f, kGranites * 1.4f,
             6);
         const std::vector<Way> grille{ { 28.6f, 30.4f, 1.6f, 3.9f }, { 32.4f, 34.2f, 1.6f, 3.9f } };
         flank(p, s, s * hx, 27, 44, y, kRoofHall, .35f, grille, { K::Plaster, kCreamy }, { K::Plaster, Vec3(.58f, .42f, .20f) });
         Pen q = beside(t, s, s * hx);
         for (Way w : grille) { const float a = s > 0 ? w.a : -w.b;
             for (int i = 0; i < 6; ++i) {
-                q.slab(K::Stone, a + .3f * (float)i + .1f, a + .3f * (float)i + .2f, w.y0, w.y1, -.22f, -.12f, kGranites * 1.3f, fSides);
-                q.slab(K::Stone, a, a + 1.8f, w.y0 + .38f * (float)i + .15f, w.y0 + .38f * (float)i + .24f, -.21f, -.13f, kGranites * 1.3f, fAll);
+                q.slab(K::Granite, a + .3f * (float)i + .1f, a + .3f * (float)i + .2f, w.y0, w.y1, -.22f, -.12f, kGranites * 1.3f, fSides);
+                q.slab(K::Granite, a, a + 1.8f, w.y0 + .38f * (float)i + .15f, w.y0 + .38f * (float)i + .24f, -.21f, -.13f, kGranites * 1.3f, fAll);
             } }
-        t.slab(K::Stone, s * 10.75f - .2f, s * 10.75f + .2f, y, y + .75f, -27, kHallFront, kGranites * 1.25f);
+        t.slab(K::Granite, s * 10.75f - .2f, s * 10.75f + .2f, y, y + .75f, -27, kHallFront, kGranites * 1.25f);
         h.solid(s * 10.75f - .2f, s * 10.75f + .2f, y, y + .75f, -27, kHallFront);
         for (float z : { -19.45f, -23.2f }) pillar(h, s * 10.55f, z, (int)(-z));
-        t.slab(K::Stone, s > 0 ? 3.4f : -10.55f, s > 0 ? 10.55f : -3.4f, y, y + .75f, kHallFront - .4f, kHallFront, kGranites * 1.25f);
+        t.slab(K::Granite, s > 0 ? 3.4f : -10.55f, s > 0 ? 10.55f : -3.4f, y, y + .75f, kHallFront - .4f, kHallFront, kGranites * 1.25f);
         h.solid(s > 0 ? 3.4f : -10.55f, s > 0 ? 10.55f : -3.4f, y, y + .75f, kHallFront - .4f, kHallFront);
     }
     wallAt(p, -hx, hx, y, kRoofHall, kHallBack, kHallBack + .35f, {}, { K::Plaster, Vec3(.58f, .42f, .20f) }, { K::Plaster, kCreamy });
@@ -341,7 +341,7 @@ void court(Hand& h, float a, float b) {
     h.bulk.turnedOn(K::Metal, 0, 0, kStaffZ, staff, kGold, 9);
     h.solid(-.8f, .8f, 0, .9f, kStaffZ - .8f, kStaffZ + .8f); h.solid(-.2f, .2f, .9f, kStaffHigh, kStaffZ - .2f, kStaffZ + .2f, Surface::Metal);
     Hand bull = h.in(-6.6f, 0, -14.2f);
-    bull.trim.slab(K::Stone, -1.0f, 1.0f, 0, .7f, -1.5f, 1.5f, kGranites * 1.2f); bull.solid(-1.0f, 1.0f, 0, 1.9f, -1.5f, 1.5f);
+    bull.trim.slab(K::Granite, -1.0f, 1.0f, 0, .7f, -1.5f, 1.5f, kGranites * 1.2f); bull.solid(-1.0f, 1.0f, 0, 1.9f, -1.5f, 1.5f);
     bull.trim.ball(K::Stone, 0, 1.12f, .15f, .55f, .48f, .95f, kBasalt * 2, 6, 10);
     bull.trim.ball(K::Stone, 0, 1.72f, -.85f, .30f, .32f, .36f, kBasalt * 2, 5, 9);
     bull.trim.ball(K::Stone, 0, 1.62f, .0f, .22f, .24f, .28f, kBasalt * 2, 4, 7);
@@ -356,9 +356,9 @@ void court(Hand& h, float a, float b) {
     finial(bull.trim, 0, 4.1f, 0, .7f);
     // The bell's frame: rides.cpp hangs the bell in it.
     for (float s : { -1.0f, 1.0f }) {
-        t.slab(K::Stone, 6.6f + s * 1.0f - .16f, 6.6f + s * 1.0f + .16f, 0, 3.3f, -14.36f, -14.04f, kGranites * 1.3f);
+        t.slab(K::Granite, 6.6f + s * 1.0f - .16f, 6.6f + s * 1.0f + .16f, 0, 3.3f, -14.36f, -14.04f, kGranites * 1.3f);
         h.solid(6.6f + s * 1.0f - .16f, 6.6f + s * 1.0f + .16f, 0, 3.3f, -14.36f, -14.04f); }
-    t.slab(K::Stone, 5.2f, 8.0f, 3.3f, 3.6f, -14.4f, -14.0f, kGranites * 1.3f, fAll);
+    t.slab(K::Granite, 5.2f, 8.0f, 3.3f, 3.6f, -14.4f, -14.0f, kGranites * 1.3f, fAll);
     t.turnedOn(K::Plaster, 6.6f, 3.6f, -14.2f, { { .8f, 0 }, { .5f, .35f }, { 0, .8f } }, kSaffron, 6);
     h.look(6.6f, 0, -12.9f, "The bell. Ring it once, and say why you came");
     // Shoes stay by the gate: racks each side, a bench, a tap.
@@ -376,7 +376,7 @@ void court(Hand& h, float a, float b) {
         board(r.kit, "SHOES HERE PLEASE", 0, 1.85f, -.34f, 2.4f, .34f, kKumkum, ink::cream);
     }
     h.look(9.6f, 0, -7.2f, "Shoes here please. Yours will still be here");
-    t.slab(K::Stone, 13.0f, 15.6f, 0, .45f, -6.6f, -6.1f, kGranites * 1.3f); h.solid(13.0f, 15.6f, 0, .45f, -6.6f, -6.1f);
+    t.slab(K::Granite, 13.0f, 15.6f, 0, .45f, -6.6f, -6.1f, kGranites * 1.3f); h.solid(13.0f, 15.6f, 0, .45f, -6.6f, -6.1f);
     h.seat(14.3f, 0, -7.0f, 0, -1, "Sit and undo your laces");
     // A tank with steps round it and lotuses in it.
     const float x0 = 17.5f, x1 = 31.5f, z0 = -25.0f, z1 = -12.0f;
@@ -401,7 +401,7 @@ void court(Hand& h, float a, float b) {
         if (g.chance(.5f)) k.turnedOn(K::Plaster, x, .21f, z, { { .05f, 0 }, { .17f, .12f }, { .10f, .15f }, { .10f, .22f }, { 0, .2f } },
             g.chance(.6f) ? ink::pink : ink::white, 7);
     }
-    t.slab(K::Stone, 23.6f, 25.4f, 0, .8f, -19.4f, -17.6f, kGranites * 1.4f);
+    t.slab(K::Granite, 23.6f, 25.4f, 0, .8f, -19.4f, -17.6f, kGranites * 1.4f);
     for (float s : { -1.0f, 1.0f }) for (float q : { -1.0f, 1.0f }) t.turnedOn(K::Stone, 24.5f + .7f * s, .8f, -18.5f + .7f * q, { { .1f, 0 },
             { .08f, 1.5f }, { .16f, 1.7f } }, kGranites * 1.5f, 6);
     Pen isle = t.in(24.5f, 0, -18.5f); eave(isle, .8f, .8f, 2.5f, .25f, kCreamy);

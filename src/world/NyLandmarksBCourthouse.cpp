@@ -331,9 +331,9 @@ struct Court {
         }
         for (int i = 0; i < 3; ++i) {                   // a stepped round, low enough to walk up
             const float r = 3.9f - .5f * (float)i;
-            lathe(s.midAt(c, NySkin::Stone), c, { { r, .18f * (float)i }, { r, .18f * (float)(i + 1) }, { r - .5f, .18f * (float)(i + 1) } }, kGranDim, 24);
+            lathe(s.midAt(c, NySkin::Granite), c, { { r, .18f * (float)i }, { r, .18f * (float)(i + 1) }, { r - .5f, .18f * (float)(i + 1) } }, kGranDim, 24);
         }
-        lathe(s.midAt(c, NySkin::Stone), c, { { 2.5f, .54f }, { 0, .545f } }, kGranDim, 24);
+        lathe(s.midAt(c, NySkin::Granite), c, { { 2.5f, .54f }, { 0, .545f } }, kGranDim, 24);
         for (int i = 0; i < 3; ++i) s.out.solid(c + kUp * (.09f + .18f * (float)i), Vec3((3.9f - .5f * (float)i) * .82f, .09f, (3.9f - .5f * (float)i) * .82f));
         s.statue(c + kUp * .54f, kWest, 3.0f, 4.2f, Pose::Scales, kBronze, "JUSTICE");
         station(s.at(7.0f, -21.0f));

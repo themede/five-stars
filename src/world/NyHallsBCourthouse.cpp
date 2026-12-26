@@ -300,7 +300,7 @@ struct Bench {
     void library() {
         const float a0 = kMidA + kRound + .6f, a1 = kLibraryA1, w = kRound, top = 10.6f;
         s.boards(a0, a1, -w, w, y + .014f, .5f, kPine * .6f, false);
-        s.floor(NySkin::Stone, a0 - .6f, a0, -1.7f, 1.7f, y + .014f, kGranDim);
+        s.floor(NySkin::Granite, a0 - .6f, a0, -1.7f, 1.7f, y + .014f, kGranDim);
         const Wall west = s.alongW(a0 + .012f, kEast), east = s.alongW(a1, kWest), north = s.alongA(w, kSouth), south = s.alongA(-w, kNorth);
         const Open in{ 0, y, 7.7f, 1.7f, 0 }, cells{ 98.6f, y, 6.8f, .7f, -1 };
         const Vec3 paper(.16f, .22f, .17f);

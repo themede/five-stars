@@ -159,7 +159,7 @@ void hotel(const Plan& plan, NyDetail& out) {
     // ---- the lobby: keys, sofas, a clock for every place one might rather be
     {
         const Face d = w.stand(10.2f, kFoot, 9.6f, kToLeft);
-        buffet(w, d, -2.5f, 2.5f, 1.12f, .6f, K::Stone, kGreen * 1.2f, kMarble, 4);
+        buffet(w, d, -2.5f, 2.5f, 1.12f, .6f, K::Marble, kGreen * 1.2f, kMarble, 4);
         NyPart& q = w.thing(d);
         lathe(q.of(K::Metal), d.at(.9f, 1.12f, -.2f), { { .07f, 0 }, { .06f, .03f }, { .02f, .055f }, { 0, .07f } }, kBrass * 1.2f, 10);
         crate(q.of(K::Plaster), d, -.5f, .1f, 1.12f, 1.16f, -.45f, -.1f, kLeather, 0);

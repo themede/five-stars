@@ -120,7 +120,7 @@ void wheel(NyDetail& out) {
                 const float a = (float)k / 9, b = (float)(k + 1) / 9, s = k & 1 ? 1.0f : -1.0f;
                 beam(m, lerp(f + Vec3(.9f * s, 0, 0), top + Vec3(.22f * s, 0, 0), a), lerp(f + Vec3(-.9f * s, 0, 0), top + Vec3(-.22f * s, 0, 0), b), .07f, kFrame * .85f);
             }
-            box(p.of(NySkin::Stone), Vec3(f.x, .45f, f.z), Vec3(1.7f, .45f, 1.1f), kGranite);
+            box(p.of(NySkin::Granite), Vec3(f.x, .45f, f.z), Vec3(1.7f, .45f, 1.1f), kGranite);
             out.solid(Vec3(f.x, 1.6f, f.z), Vec3(1.6f, 1.6f, 1.0f));
         }
         beam(m, lerp(foot[0], top, .30f), lerp(foot[1], top, .30f), .16f, kFrame);

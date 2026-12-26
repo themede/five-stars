@@ -332,7 +332,7 @@ static void storeHouse(const Plan& plan, NyDetail& out) {
     VenueHouse w(NyVenue::Store, out, plan, 601, 19, 42);
     const float W = plan.w, D = plan.deep, R = W - .4f;
     const int house = w.volume({ 0, W, 0, 14.6f, .4f, D }, K::Stone, kLime, 1.2f);
-    w.base(house, K::Stone, kGranite * 1.3f, .9f);
+    w.base(house, K::Granite, kGranite * 1.3f, .9f);
     Finish hall = finish(kIvoryWall, 0, kWalnut, Ground::Checks, Vec3(.64f, .61f, .54f), Vec3(.52f, .47f, .38f));
     hall.grain = 1.2f; hall.ceiling = Vec3(.66f, .65f, .60f); hall.dress.crown = .35f; hall.dress.trim = kGilt;
     Finish dress = hall;

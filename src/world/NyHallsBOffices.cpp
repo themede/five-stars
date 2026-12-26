@@ -137,7 +137,7 @@ void cells(Inner& s) {
         s.solid(f, -.95f, .95f, 0, .55f, 0, .7f, Surface::Wood);
         lathe(s.tinyAt(f.o, NySkin::Metal), s.at(x + .4f, w0 + 1.6f, y), { { .12f, 0 }, { .16f, .3f }, { .15f, .3f }, { 0, .06f } }, kSteelGrey, 8);
         for (int i = 0; i < 17; ++i) { const float u = -.8f + .055f * (float)i + .1f * (float)(i / 5); if (i % 5 == 4) bar(s.tinyAt(f.o, NySkin::Plaster), f, u - .22f, 1.72f, u - .03f, 1.95f, .008f, 0, .004f, kPaper); else bar(s.tinyAt(f.o, NySkin::Plaster), f, u, 1.7f, u, 1.97f, .008f, 0, .004f, kPaper); }
-        const Open slit{ 0, 2.6f, 3.0f, .4f, -1 }; infill(s.mid.at(f.o).glow, f, slit, .012f, Vec3(.40f, .50f, .56f)); for (int i = -1; i <= 1; ++i) slab(s.tinyAt(f.o, NySkin::Metal), f, .2f * (float)i - .015f, .2f * (float)i + .015f, 2.6f, 3.0f, .015f, .05f, kIron); surround(s.tinyAt(f.o, NySkin::Stone), f, slit, 0, .1f, 0, .06f, kGranDim);
+        const Open slit{ 0, 2.6f, 3.0f, .4f, -1 }; infill(s.mid.at(f.o).glow, f, slit, .012f, Vec3(.40f, .50f, .56f)); for (int i = -1; i <= 1; ++i) slab(s.tinyAt(f.o, NySkin::Metal), f, .2f * (float)i - .015f, .2f * (float)i + .015f, 2.6f, 3.0f, .015f, .05f, kIron); surround(s.tinyAt(f.o, NySkin::Granite), f, slit, 0, .1f, 0, .06f, kGranDim);
     }
     const Vec3 g = s.at(94.5f, -16.4f, y);
     s.desk(g, kNorth, .62f, kOak2); s.chair(g - Vec3(0, 0, .9f), kNorth, kOak2, kLeather); s.papers(g + kUpY * .775f, .2f, 3); s.telephone(g + Vec3(-.4f, .77f, 0), kSouth);
@@ -189,7 +189,7 @@ void courtUpstairs(Inner& s) {
     const Lined r = lined(s, a0, a1 - .012f, -w, w);
     std::vector<Open> windows;
     for (int i = -1; i <= 1; ++i) windows.push_back({ kDoorPitch * (float)i, 13.0f, 15.8f, 1.05f, -1 });
-    s.boards(a0, a1, -w, w, g + .014f, .35f, kWalnut * 1.5f, false); s.floor(NySkin::Stone, a1, a1 + .6f, -.9f, .9f, g + .014f, kGranDim);
+    s.boards(a0, a1, -w, w, g + .014f, .35f, kWalnut * 1.5f, false); s.floor(NySkin::Granite, a1, a1 + .6f, -.9f, .9f, g + .014f, kGranDim);
     s.wall(NySkin::Plaster, r.west, -w, w, g, top, windows, .6f, paper);
     for (const Open& o : windows) {
         Open n = o; n.u = 0; const Face f = r.west.face(o.u); surround(s.midAt(f.at(0, 14), NySkin::Wood), f, n, 0, .16f, 0, .08f, kWalnut * 1.4f);

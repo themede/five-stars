@@ -317,7 +317,7 @@ void terraceYard(const Plot& p) {
     if (shown) {                                                         // out of the kitchen: a door in a frame, steps
         slab(k, k[S::Plaster], dx - .72f, dx + .72f, 0, 2.62f, 0, .24f, kWhite * .85f, kFace3 | Top);
         face(k, k[S::Wood], dx - .45f, dx + .45f, .54f, 2.52f, .255f, kDoors[(h.look / 11) % 9]);
-        slab(k, k[S::Stone], dx - .7f, dx + .7f, 0, .54f, .24f, 1.05f, kGranite, kFace3 | Top);
+        slab(k, k[S::Granite], dx - .7f, dx + .7f, 0, .54f, .24f, 1.05f, kGranite, kFace3 | Top);
     }
     // Concrete by the house, grass or beds beyond.
     const float patio = std::min(p.in(2.6f, 4.2f), .6f * end);

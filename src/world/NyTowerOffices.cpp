@@ -49,7 +49,7 @@ Looks looks(const Storey& k) {
     l.hall.f.dress.dado = 1.15f; l.hall.f.dress.dadoCol = k.n < 10 ? kMarble * .8f : kWalnut * 1.4f;
     if (k.n < 10) l.hall.f.dress.dadoSkin = K::Stone;
     l.hall.f.grain = .4f;
-    l.lobby = l.hall; l.lobby.f.dress.dado = 0; l.lobby.f.dress.wall = kMarble * .85f; l.lobby.f.dress.skin = K::Stone;
+    l.lobby = l.hall; l.lobby.f.dress.dado = 0; l.lobby.f.dress.wall = kMarble * .85f; l.lobby.f.dress.skin = K::Marble;
     l.stair = look(kInstitute, Ground::Plain, kSlate, kSlate); l.stair.f.dress.dadoCol = kSage * .9f;
     l.tiled = look(kTileWhite * .92f, Ground::Checks, kTileWhite * .8f, kBlack * 2.0f); l.tiled.f.grain = .2f; l.tiled.f.dress.dadoCol = kSlate * 2.0f;
     l.outer = look(paint * 1.05f, Ground::Boards, kOak * 1.1f, kOak * .8f); l.outer.f.grain = .11f; l.outer.blind = Blind::Venetian; l.outer.cloth = Vec3(.50f, .46f, .36f); l.outer.frame = kSage * .7f;

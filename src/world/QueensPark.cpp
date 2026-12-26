@@ -414,8 +414,8 @@ void edging(Grounds& g) {
             }
             if (k < 2) {
                 for (float q : { -1.0f, 1.0f }) { const Vec3 p = at(e.gate[(size_t)k] + q * (e.half[(size_t)k] + .3f), 0);
-                    if (e.half[(size_t)k] > 5) continue; box(g.of(p, S::Stone), p + kUp * .75f, Vec3(.3f, .75f, .3f), kGranite);
-                    ball(g.of(p, S::Stone), p + kUp * 1.72f, Vec3(.26f, .26f, .26f), kGranite, 6, 9); g.d.solid(p + kUp * .9f, Vec3(.3f, .9f, .3f)); }
+                    if (e.half[(size_t)k] > 5) continue; box(g.of(p, S::Granite), p + kUp * .75f, Vec3(.3f, .75f, .3f), kGranite);
+                    ball(g.of(p, S::Granite), p + kUp * 1.72f, Vec3(.26f, .26f, .26f), kGranite, 6, 9); g.d.solid(p + kUp * .9f, Vec3(.3f, .9f, .3f)); }
                 s = e.gate[(size_t)k] + e.half[(size_t)k];
             }
         }

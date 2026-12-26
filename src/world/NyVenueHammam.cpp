@@ -210,7 +210,7 @@ void court(VenueHouse& w, int room) {
     lathe(q.of(K::Stone), o,
           { { .16f, .30f }, { .10f, .45f }, { .09f, .95f }, { .20f, 1.02f }, { .44f, 1.14f }, { .47f, 1.18f }, { .42f, 1.17f }, { 0, 1.12f } },
           kMarbleW * .95f, 14);
-    lathe(q.of(K::Stone), o, { { .06f, 1.10f }, { .05f, 1.5f }, { .20f, 1.6f }, { .19f, 1.61f }, { 0, 1.58f } }, kMarbleW, 12);
+    lathe(q.of(K::Marble), o, { { .06f, 1.10f }, { .05f, 1.5f }, { .20f, 1.6f }, { .19f, 1.61f }, { 0, 1.58f } }, kMarbleW, 12);
     solidOn(w.s, w.stand(kFountain.x, kFoot, kFountain.z, kToFront), -1.05f, 1.05f, 0, .48f, -1.05f, 1.05f);
     look(w, w.stand(kFountain.x, kFoot, kFountain.z, kToFront), 0, 1.5f, "The fountain. A coin says you will come back");
     // Stalls with curtains on the left and right, a couch in each, slippers under it.
@@ -259,12 +259,12 @@ void court(VenueHouse& w, int room) {
 void hot(VenueHouse& w, int room) {
     const Vec3 o = w.h.at(kStone.x, kFoot, kStone.z);
     NyPart& q = w.h.things.at(o);
-    lathe(q.of(K::Stone), o, { { 2.0f, 0 }, { 2.0f, .08f }, { 1.88f, .12f }, { 1.88f, .40f }, { 2.02f, .46f }, { 2.02f, .52f } }, kMarbleG, 8);
+    lathe(q.of(K::Marble), o, { { 2.0f, 0 }, { 2.0f, .08f }, { 1.88f, .12f }, { 1.88f, .40f }, { 2.02f, .46f }, { 2.02f, .52f } }, kMarbleG, 8);
     for (int i = 0; i < 8; ++i) {
         const float a = TWO_PI * (float)i / 8, b = TWO_PI * (float)(i + 1) / 8;
         const Vec3 d(std::cos(a), 0, std::sin(a)), e(std::cos(b), 0, std::sin(b)), t = o + kUp * .52f;
-        tri(q.of(K::Stone), kUp, t, t + d * 1.3f, t + e * 1.3f, i & 1 ? kMarbleW : kMarbleW * .9f);
-        facing(q.of(K::Stone), kUp, t + d * 1.3f, t + d * 2.02f, t + e * 2.02f, t + e * 1.3f, i & 1 ? kSea * 1.1f : kMarbleG);
+        tri(q.of(K::Marble), kUp, t, t + d * 1.3f, t + e * 1.3f, i & 1 ? kMarbleW : kMarbleW * .9f);
+        facing(q.of(K::Marble), kUp, t + d * 1.3f, t + d * 2.02f, t + e * 2.02f, t + e * 1.3f, i & 1 ? kSea * 1.1f : kMarbleG);
     }
     const Face s = w.stand(kStone.x, kFoot, kStone.z, kToFront);
     solidOn(w.s, s, -1.9f, 1.9f, 0, .52f, -.95f, .95f);
@@ -278,8 +278,8 @@ void hot(VenueHouse& w, int room) {
         const float c = side == 1 ? w.x(room, 1, 16.6f + 3.2f * (float)i) : w.x(room, 2, 8.2f + 3.2f * (float)i);
         const Face f = shifted(w.wallOf(room, side), c, .05f);
         NyPart& z = w.thing(f);
-        crate(z.of(K::Stone), f, -1.35f, 1.35f, 0, .36f, 0, .62f, kMarbleW * .9f, kNoFoot);
-        lathe(z.of(K::Stone), f.at(0, .36f, .34f), { { .20f, 0 }, { .32f, .16f }, { .36f, .34f }, { .30f, .34f }, { .26f, .22f } }, kMarbleW, 12);
+        crate(z.of(K::Marble), f, -1.35f, 1.35f, 0, .36f, 0, .62f, kMarbleW * .9f, kNoFoot);
+        lathe(z.of(K::Marble), f.at(0, .36f, .34f), { { .20f, 0 }, { .32f, .16f }, { .36f, .34f }, { .30f, .34f }, { .26f, .22f } }, kMarbleW, 12);
         rod(z.of(K::Plaster), f.at(0, .60f, .34f), f.at(0, .62f, .34f), .27f, .27f, kWaterCol, 12);
         rod(z.of(K::Metal), f.at(0, 1.02f, 0), f.at(0, 1.02f, .30f), .022f, .022f, kBrass * 1.3f, 7);
         for (float x : { -.12f, .12f }) rod(z.of(K::Metal), f.at(x, 1.06f, .0f), f.at(x, 1.06f, .08f), .035f, .035f, kBrass * 1.3f, 7);
@@ -330,7 +330,7 @@ void hammam(const Plan& plan, NyDetail& out) {
     VenueHouse w(NyVenue::Hammam, out, plan, 731, 24, 42);
     const float W = plan.w, D = plan.deep, R = W - .4f, B = D - .4f;
     const int house = w.volume({ 0, W, 0, 7.4f, .4f, D }, K::Plaster, kSand * 1.05f, .6f);
-    w.base(house, K::Stone, kMarbleG * .7f, .7f);
+    w.base(house, K::Marble, kMarbleG * .7f, .7f);
     Finish warm = finish(kSand, 1.35f, kIznik * 1.5f, Ground::Checks, kMarbleW, kIznik * 1.3f);
     warm.dress.dadoSkin = K::Plaster; warm.dress.crown = .16f; warm.grain = .5f; warm.ceiling = kPaper * .9f;
     Finish cool = finish(kPaper * .95f, 1.6f, kSea * 1.1f, Ground::Checks, kMarbleW, kMarbleG);

@@ -562,7 +562,7 @@ void steppingStones(House& w, float u0, float v0, float u1, float v1) {
     for (int i = 0; i < n; ++i) {
         const float t = ((float)i + .5f) / (float)n, k = i & 1 ? .07f : -.07f;
         const Vec3 c = w.h.at(lerpf(u0, u1, t) + k * (v1 - v0) / len, 0, lerpf(v0, v1, t) - k * (u1 - u0) / len);
-        lathe(w.h.thing(u0, v0).of(K::Stone), c, { { w.g.in(.22f, .28f), .0f }, { .24f, .055f }, { 0, .06f } }, kGranite * w.g.in(1.0f, 1.4f), 7);
+        lathe(w.h.thing(u0, v0).of(K::Granite), c, { { w.g.in(.22f, .28f), .0f }, { .24f, .055f }, { 0, .06f } }, kGranite * w.g.in(1.0f, 1.4f), 7);
     }
 }
 void dustbins(House& w, const Face& f, int n) {

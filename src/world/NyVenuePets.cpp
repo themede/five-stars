@@ -243,7 +243,7 @@ void fishRoom(VenueHouse& w, int room) {
         crate(q.of(K::Wood), c, -.42f, .42f, 1.45f, 1.50f, 0, .42f, kSand, 0);
         panel(q.glow, c, -.39f, .39f, .86f, 1.45f, .012f, i & 1 ? Vec3(.75f, .40f, .14f) : Vec3(.45f, .55f, .20f));
         facing(q.of(K::Plaster), kUp, c.at(-.39f, .862f, .015f), c.at(.39f, .862f, .015f), c.at(.39f, .862f, .41f), c.at(-.39f, .862f, .41f), kStraw);
-        ball(q.of(K::Stone), c.at(.18f, .89f, .2f), Vec3(.13f, .09f, .10f), kGranite, 4, 8);
+        ball(q.of(K::Granite), c.at(.18f, .89f, .2f), Vec3(.13f, .09f, .10f), kGranite, 4, 8);
         const Vec3 p = c.at(-.10f, .90f, .24f);
         const Vec3 skin = i & 1 ? kCoral : Vec3(.16f, .42f, .10f);
         blob(q.of(K::Plaster), p, c.r * .10f, kUp * .022f, c.n * .032f, skin, 4, 8);

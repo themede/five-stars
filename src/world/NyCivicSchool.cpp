@@ -419,7 +419,7 @@ void bath(const Plan& plan, NyDetail& out) {
     const int front = w.volume({ 0, W, 0, 11.0f, .9f, 19.2f }, K::Stone, kLime, 1.0f),
               back = w.volume({ 0, W, 0, 8.6f, 19.2f, 51.6f }, K::Brick, kBrickBuff, .8f);
     (void)back;
-    w.base(front, K::Stone, kGranite, .9f);
+    w.base(front, K::Granite, kGranite, .9f);
     Finish tile = finish(kTileWhite, 1.7f, kAqua, Ground::Checks, kTileWhite, kAqua);
     tile.dress.skin = K::Stone;
     tile.dress.dadoSkin = K::Stone;
@@ -499,7 +499,7 @@ void bath(const Plan& plan, NyDetail& out) {
 
     {
         const Face d = w.stand(C, kFoot, 6.1f, kToFront);
-        buffet(w, d, -1.6f, 1.6f, 1.08f, .7f, K::Stone, kAqua * 1.2f, kMarble, 4);
+        buffet(w, d, -1.6f, 1.6f, 1.08f, .7f, K::Marble, kAqua * 1.2f, kMarble, 4);
         NyPart& q = w.thing(d);
         till(q, turnedBack(d), .9f, 1.08f, -.25f);
         for (int i = 0; i < 5; ++i)
@@ -572,7 +572,7 @@ void bath(const Plan& plan, NyDetail& out) {
                 shower(w, o, w.x(room, 2, u));
                 const float x = w.x(room, 2, u + .75f);
                 if (i == 0) {
-                    crate(w.h.things.at(o.at(x, 0, 0)).of(K::Stone), o, x - .04f, x + .04f, 0, 1.9f, .035f, 1.1f, kMarble);
+                    crate(w.h.things.at(o.at(x, 0, 0)).of(K::Marble), o, x - .04f, x + .04f, 0, 1.9f, .035f, 1.1f, kMarble);
                     solidOn(w.s, o, x - .04f, x + .04f, 0, 1.9f, 0, 1.1f);
                 }
                 lathe(w.h.things.at(o.at(w.x(room, 2, u), 0, .6f)).of(K::Metal), o.at(w.x(room, 2, u), .012f, .6f),

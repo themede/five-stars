@@ -209,7 +209,7 @@ void arcades(Inside& h, const Lay& k) {
             NyPart& q = h.form(u, v);
             const float w = i == 5 ? .7f : 1.15f;
             bar(q.of(NySkin::Stone), f, x - w, x + w, 0, k.spring - 1.2f, 0, .28f, kLime * 1.04f, kNoFoot);
-            bar(q.of(NySkin::Stone), f, x - w - .12f, x + w + .12f, 0, 1.3f, 0, .42f, kGranite * 1.3f, kNoFoot);
+            bar(q.of(NySkin::Granite), f, x - w - .12f, x + w + .12f, 0, 1.3f, 0, .42f, kGranite * 1.3f, kNoFoot);
             moulding(q.of(NySkin::Stone), f, x - w, x + w, k.spring - 2.3f, { { .28f, 0 }, { .42f, .1f }, { .34f, .25f }, { .60f, .9f }, { .64f, 1.1f }, { .2f, 1.1f } }, kLime * 1.05f);
             if (i == 5) continue;
             rod(q.of(NySkin::Metal), f.at(x, 14.4f, .28f), f.at(x, 14.4f, .40f), .72f, .66f, kBronze, 18);
@@ -289,7 +289,7 @@ void galleries(Inside& h, Inside& cafe, const Lay& k) {
     // The two stairs, broad and slow, a newel with a lamp at each foot.
     for (float e : { -1.0f, 1.0f }) {
         const float u = k.mid + e * kStairU, tread = .352f, foot = k.bal - 33 * tread;
-        flight(h, h.form(u, 70).of(NySkin::Stone), h.stand(u, 0, foot, kToBack), kStairW, k.up, 33, tread, 0, kMarble * .95f, kMarble * .75f);
+        flight(h, h.form(u, 70).of(NySkin::Marble), h.stand(u, 0, foot, kToBack), kStairW, k.up, 33, tread, 0, kMarble * .95f, kMarble * .75f);
         for (float d : { -1.0f, 1.0f }) {
             const float x = u + d * (.5f * kStairW - .22f);
             railing(h, h.at(x, .1f, foot + .3f), h.at(x, k.up, k.bal), .95f, Rail::Marble);
@@ -462,7 +462,7 @@ void gates(Inside& h, const Lay& k) {
     SimpleMeshData& m = h.form(k.mid, k.v1).of(NySkin::Metal);
     for (int i = 0; i < 5; ++i) {
         reveal(q.of(NySkin::Stone), f, gaps[(size_t)i], 1.2f, kPinkStone * .9f);
-        flat(h, q.of(NySkin::Stone), gaps[(size_t)i].x0, gaps[(size_t)i].x1, k.v1, k.v1 + 1.2f, .03f, true, kGranite * 1.2f);
+        flat(h, q.of(NySkin::Granite), gaps[(size_t)i].x0, gaps[(size_t)i].x1, k.v1, k.v1 + 1.2f, .03f, true, kGranite * 1.2f);
         casing(q.of(NySkin::Stone), f, gaps[(size_t)i], .30f, .10f, kPinkStone);
         const float c = .5f * (gaps[(size_t)i].x0 + gaps[(size_t)i].x1);
         for (float e : { -1.0f, 1.0f }) for (int j = 0; j < 7; ++j) beam(m, f.at(c + e * (1.55f - .02f * (float)j), .05f, -.25f - .13f * (float)j), f.at(c + e * (1.55f - .02f * (float)j), 3.2f, -.25f - .13f * (float)j), .018f, kIron);        // the gate, folded back
@@ -524,7 +524,7 @@ void gateConcourse(Inside& h) {
     for (size_t i = 0; i < ways.size(); ++i) {
         const Gap g{ ways[i].a - b.u0, ways[i].b - b.u0, 0, 3.4f };
         reveal(q.of(NySkin::Stone), f, g, 2.2f, kLime);
-        flat(h, q.of(NySkin::Stone), ways[i].a, ways[i].b, b.v1, b.v1 + 2.2f, .03f, true, kGranite * 1.2f);
+        flat(h, q.of(NySkin::Granite), ways[i].a, ways[i].b, b.v1, b.v1 + 2.2f, .03f, true, kGranite * 1.2f);
         casing(q.of(NySkin::Metal), f, g, .22f, .10f, kBronze);
         const float c = .5f * (g.x0 + g.x1);
         static const char* name[4] = { "WAITING ROOM", "TRACK 1", "TRACKS 1 2", "TRACKS 2 3" };
@@ -765,7 +765,7 @@ void platforms(Inside& h) {
         const Face f = h.p.front(0, 60, b.v1);
         reveal(h.form(40, b.v1).of(NySkin::Stone), f, { u0 - .2f, u1 + .2f, 0, 4.0f }, 2.0f, kBlack * 1.2f);
         panel(h.form(40, b.v1).of(NySkin::Stone), f, u0 - .2f, u1 + .2f, kRail, 4.0f, -2.0f, kBlack * .5f);
-        casing(h.form(40, b.v1).of(NySkin::Stone), f, { u0 - .2f, u1 + .2f, 0, 4.0f }, .4f, .12f, kGranite * 1.3f);
+        casing(h.form(40, b.v1).of(NySkin::Granite), f, { u0 - .2f, u1 + .2f, 0, 4.0f }, .4f, .12f, kGranite * 1.3f);
         rod(h.thing(u0, b.v1).glow, f.at(u1 - .3f, 3.4f, .02f), f.at(u1 - .3f, 3.4f, .06f), .14f, .14f, i == 1 ? Vec3(.75f, .05f, .03f) : Vec3(.05f, .7f, .2f), 12);
         if (i != 1) {                                              // the stop block, and the train up against it
             h.s.box(h.thing(u0, pit0).of(NySkin::Pavement), u0, u1, kRail, .5f, pit0, pit0 + 1.5f, Vec3(.42f, .40f, .37f));
@@ -886,7 +886,7 @@ void oysterRooms(Inside& h, Inside& down) {
         const float u = b.u0 + 21.7f + 6.2f * (float)i - .0f, v = b.v0 + 9.3f;
         for (float e : { -1.0f, 1.0f }) {
             Face f = h.stand(u + e * 1.35f, y, v, e < 0 ? kToLeft : kToRight);
-            counter(h, f, -5.0f, 5.0f, 1.0f, .6f, NySkin::Stone, kMarble * .85f, kMarble, 0);
+            counter(h, f, -5.0f, 5.0f, 1.0f, .6f, NySkin::Marble, kMarble * .85f, kMarble, 0);
             h.s.out.solids.pop_back();
             solidOn(h.s, f, -5.0f, 5.0f, 0, 1.0f, -.6f, 0, Surface::Stone);
             for (int j = 0; j < 9; ++j) chair(h.thing(f.o), { f.at(-4.6f + 1.15f * (float)j, .02f, .55f), f.r, -f.n, 0 }, Seat::Stool, Vec3(.34f, .05f, .04f));

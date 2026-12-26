@@ -916,7 +916,7 @@ void execFloor(Storey& k, const StudioLooks& l, const Ring& r) {
     inside(k, r, l.fine, { 1, "Pantry", pantry(kWalnut * 1.5f), &l.plain }, { 1, "Copies", plain(copyRoom), &l.plain });
 }
 void chairmanFloor(Storey& k, const StudioLooks& l, const Ring& r) {
-    RoomLook wet = l.tiled; wet.zone = TowerZone::Private; wet.f.dress.wall = kMarble; wet.f.dress.skin = K::Stone;
+    RoomLook wet = l.tiled; wet.zone = TowerZone::Private; wet.f.dress.wall = kMarble; wet.f.dress.skin = K::Marble;
     frontHall(k, r, l.fine, { 1, "The lantern room", partyRoom, &l.rich }, { 1, "The chairman", [](const Den& e) {
         execOffice(e); const Face w = e.front(); painting(e.k.w.h, w, .75f * w.len, 1.3f, .9f, 1.1f, Picture::Portrait, kGold); e.k.act(w, .75f * w.len, .75f, TowerAct::Safe, "Look behind the founder", 4, .7f); }, &l.rich }, lined({ 1, "Trophies", [](const Den& e) {
         const Face f = e.right(); for (int s = 0; s < 4; ++s) { bar(e.k.part(shifted(f, .5f * f.len)).of(K::Wood), f, .5f, f.len - 1.5f, .5f + .5f * (float)s, .53f + .5f * (float)s, 0, .34f, kWalnut * 1.6f, 0); for (float x = .8f; x < f.len - 1.6f; x += .46f) { const Vec3 o = f.at(x, .53f + .5f * (float)s, .18f); lathe(e.k.part(shifted(f, x)).of(K::Metal), o, { { .07f, 0 }, { .07f, .05f }, { .02f, .06f }, { .03f, .20f }, { .05f, .27f }, { .015f, .33f }, { .04f, .37f }, { 0, .41f } }, (int)(x * 5 + (float)s) % 3 ? kGold * 1.5f : kChrome, 11); } }

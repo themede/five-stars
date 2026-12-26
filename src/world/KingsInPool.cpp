@@ -151,7 +151,7 @@ void swimmingPool(const nya::Plan& plan, NyDetail& out) {
     // ---- the hall: a ticket desk with a wire of keys, the rules, a clock that rules
     {
         const Face k = w.free(c, 5.4f, kToFront, kFoot);
-        buffet(w, k, -2.6f, 2.6f, 1.08f, .6f, K::Stone, blue, kMarble, 6);
+        buffet(w, k, -2.6f, 2.6f, 1.08f, .6f, K::Marble, blue, kMarble, 6);
         w.person(k, -.8f, -1.0f, Act::Work, "a dime, a towel, a key on a string", true);
         w.person(k, .9f, -1.0f, Act::Sit, "blows a whistle at the word splash", true);
         serve(w, k, -.8f, .55f, NyUse::Work, kFinds, "Hunt for a lost locker key");

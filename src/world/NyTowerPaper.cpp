@@ -917,7 +917,7 @@ void bedroom(const Den& e) {
 }
 void bathOf(const Den& e) { bathroom(e.k, e.room, e.way, kMarble); }
 void ownerFloor(Storey& k, const PaperLooks& l, const Ring& r) {
-    RoomLook wet = l.tiled; wet.zone = TowerZone::Private; wet.f.dress.wall = kMarble; wet.f.dress.skin = K::Stone;
+    RoomLook wet = l.tiled; wet.zone = TowerZone::Private; wet.f.dress.wall = kMarble; wet.f.dress.skin = K::Marble;
     const Furnish study = [](const Den& e) {
         books(e.k.w.h, e.left(), 1.4f, e.d - .3f, 0, 7, .36f, .045f, kWalnut * 1.4f);
         const Face d = e.at(.6f * e.w, e.d - 2.5f, ToDoor); workplace(e.k, d, Desk::Boss, false, "the owner", 9, 12, 2.2f);

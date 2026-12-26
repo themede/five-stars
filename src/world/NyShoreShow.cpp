@@ -103,7 +103,7 @@ void sideshow(Sheets& s) {
                 bench(s.out, s.fine.at(at), at, 0 + PI, hue::plank * 1.1f, hue::iron);
             }
     q.wall(S::Wood, 0, .5f * kStageY, -.5f * (31.0f + d), w - .4f, .5f * kStageY, .5f * (d - 31.0f) - .3f, hue::timber * 1.4f);
-    q.floor(S::Wood, -w + .4f, -d + .3f, w - .4f, -31.0f, kStageY + .012f, hue::plank);
+    q.floor(S::Planks, -w + .4f, -d + .3f, w - .4f, -31.0f, kStageY + .012f, hue::plank);
     stairs(s.out, q.of(S::Wood), h.f.p(-12.0f, 0, -29.4f), -h.f.f, 1.6f, kStageY, 1.6f, 5, hue::plank, 0, Surface::Wood);
     for (int i = 0; i < 40; ++i) {
         const float x = lerpf(-w + .6f, w - .6f, ((float)i + .5f) / 40);

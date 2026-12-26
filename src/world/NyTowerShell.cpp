@@ -46,7 +46,7 @@ void blindWall(Site& s, const Face& f, const FrontLook& l, float y0, float y1, c
         bar(st, f, a - .12f, b + .12f, 1.36f, 1.5f, 0, .14f, l.stone * .95f);
         bar(st, f, a - .12f, b + .12f, 3.05f, 3.28f, 0, .09f, l.stone * .95f);
     }
-    bar(s.of(K::Stone), f, 0, f.len, 0, .62f, 0, .07f, l.base, kNoFoot);
+    bar(s.of(K::Granite), f, 0, f.len, 0, .62f, 0, .07f, l.base, kNoFoot);
 }
 
 void frontOf(Site& s, const TowerAt& t) {
@@ -61,8 +61,8 @@ void frontOf(Site& s, const TowerAt& t) {
     for (const Gap& g : gaps) reveal(st, f, g, .14f, l.stone * .92f, g.y0 > .1f);
     // Plinth between the doors, a course over the openings, a cornice under the first row of windows.
     float from = 0;
-    for (const TowerFront& q : towerFront(t)) if (q.door) { bar(s.of(K::Stone), f, from, q.a - .02f, 0, .55f, 0, .08f, l.base, kNoFoot); from = q.b + .02f; }
-    bar(s.of(K::Stone), f, from, w, 0, .55f, 0, .08f, l.base, kNoFoot);
+    for (const TowerFront& q : towerFront(t)) if (q.door) { bar(s.of(K::Granite), f, from, q.a - .02f, 0, .55f, 0, .08f, l.base, kNoFoot); from = q.b + .02f; }
+    bar(s.of(K::Granite), f, from, w, 0, .55f, 0, .08f, l.base, kNoFoot);
     moulding(s.of(K::Stone), f, 0, w, 3.62f, l.classical ? cornice(.42f, .38f) : std::vector<Pt>{ { 0, 0 }, { .16f, 0 }, { .16f, .30f }, { 0, .36f } }, l.stone * 1.05f, 0, 0);
     if (l.classical) dentils(near_.of(K::Stone), f, .2f, w - .2f, 3.52f, .10f, .13f, .13f, 0, .12f, l.stone);
     // Piers between the bays.
@@ -77,7 +77,7 @@ void frontOf(Site& s, const TowerAt& t) {
     float lo = w, hi = 0;
     for (const TowerFront& q : all) if (q.door) {
         lo = std::min(lo, q.a); hi = std::max(hi, q.b);
-        bar(s.of(K::Stone), f, q.a - .15f, q.b + .15f, 0, kFoot, -.02f, .32f, l.base * 1.2f, kNoFoot);
+        bar(s.of(K::Granite), f, q.a - .15f, q.b + .15f, 0, kFoot, -.02f, .32f, l.base * 1.2f, kNoFoot);
         const float c = .5f * (q.a + q.b), h = .5f * (q.b - q.a) + .15f;
         const Vec3 p = f.at(c, .5f * kFoot, .16f);
         s.out.solid(p, Vec3(std::fabs(f.r.x) * h + std::fabs(f.n.x) * .16f, .5f * kFoot, std::fabs(f.r.z) * h + std::fabs(f.n.z) * .16f));
@@ -202,7 +202,7 @@ void buildNyTowerShell(NyDetail& out) {
                 reveal(s.of(l.skin), f, ways[0], .14f, l.stone * .9f);
                 letters(s.fine.at(f.at(v0, 0, 0)).of(K::Metal), f, .5f * (v0 + v1), 3.0f, .20f, "DELIVERIES", .02f, kPaper);
                 const Vec3 p = f.at(.5f * (v0 + v1), .5f * kFoot, .2f);
-                bar(s.of(K::Stone), f, v0 - .1f, v1 + .1f, 0, kFoot, -.02f, .4f, l.base * 1.2f, kNoFoot);
+                bar(s.of(K::Granite), f, v0 - .1f, v1 + .1f, 0, kFoot, -.02f, .4f, l.base * 1.2f, kNoFoot);
                 s.out.solid(p, Vec3(std::fabs(f.r.x) * .5f * (v1 - v0) + std::fabs(f.n.x) * .2f, .5f * kFoot, std::fabs(f.r.z) * .5f * (v1 - v0) + std::fabs(f.n.z) * .2f));
             }
             blindWall(s, f, l, 0, kTowerGround, ways);

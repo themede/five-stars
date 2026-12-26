@@ -329,7 +329,7 @@ void pizzeria(const nya::Plan& plan, NyDetail& out) {
     }
     // ---- the marble in front of it
     const Face M = w.free(6.6f, 9.7f, kToFront, kFoot);
-    buffet(w, M, -1.6f, 1.6f, .94f, .75f, K::Stone, kTileWhite * .95f, kMarble, 4);
+    buffet(w, M, -1.6f, 1.6f, .94f, .75f, K::Marble, kTileWhite * .95f, kMarble, 4);
     NyPart& mq = w.thing(M);
     pie(mq, M.at(-1.0f, .945f, -.36f), .23f, 0, 1);
     lathe(mq.of(K::Plaster), M.at(-.35f, .942f, -.36f), { { .21f, 0 }, { .21f, .012f }, { 0, .014f } }, kDough, 14);

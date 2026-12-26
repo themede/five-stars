@@ -39,7 +39,7 @@ void garden(const KingsHouse& h, NyDetail& out, NyPart& p, uint32_t& rng) {
         // The bed, between fence and areaway.
         const float b0 = 2.3f, b1 = line - .15f;
         facing(green, kUp, f.p(s * 1.0f, .045f, b0), f.p(s * (f.half - .1f), .045f, b0), f.p(s * (f.half - .1f), .045f, b1), f.p(s * 1.0f, .045f, b1), Vec3(.8f, .9f, .6f));
-        f.box(p.of(NySkin::Stone), s * 1.0f, .05f, .5f * (b0 + b1), .05f, .07f, .5f * (b1 - b0), kGranite);
+        f.box(p.of(NySkin::Granite), s * 1.0f, .05f, .5f * (b0 + b1), .05f, .07f, .5f * (b1 - b0), kGranite);
         const int kind = (h.look / 7 + (s > 0)) % 4;
         if (kind == 0) f.box(green, s * (.5f * f.half + .5f), .42f, b1 - .28f, .5f * f.half - .65f, .38f, .22f, kHedge);
         else if (kind == 1) for (int i = 0; i < 3; ++i) bush(green, f.p(s * pick(rng, 1.4f, f.half - .5f), 0, pick(rng, b0 + .35f, b1 - .4f)), pick(rng, .25f, .5f), rng);
@@ -49,7 +49,7 @@ void garden(const KingsHouse& h, NyDetail& out, NyPart& p, uint32_t& rng) {
             ball(p.of(NySkin::Plaster), q + kUp * .24f, Vec3(.10f, .08f, .10f), kPaint[dice(rng, 8)], 3, 5);
         } else { const Vec3 q = f.p(s * (.5f * f.half + .5f), 0, .5f * (b0 + b1)); lathe(p.of(NySkin::Stone), q, { { .28f, 0 }, { .18f, .12f }, { .14f, .3f }, { .36f, .68f }, { .38f, .76f }, { 0, .74f } }, kLime * .9f, 10); bush(green, q + kUp * .65f, .38f, rng); }
     }
-    for (int i = 0; i < 3; ++i) f.box(p.of(NySkin::Stone), 0, .03f, 2.45f + .72f * (float)i, .62f, .03f, .33f, kGranite * pick(rng, .85f, 1.1f));
+    for (int i = 0; i < 3; ++i) f.box(p.of(NySkin::Granite), 0, .03f, 2.45f + .72f * (float)i, .62f, .03f, .33f, kGranite * pick(rng, .85f, 1.1f));
     if (h.look % 3 == 0) {                                             // bins behind the fence
         for (float r : { -.35f, .3f }) lathe(iron, f.p(f.half - .8f + r, .04f, 2.7f), { { .24f, 0 }, { .28f, .62f }, { .31f, .64f }, { .1f, .78f }, { 0, .79f } }, Vec3(.30f, .31f, .31f), 9);
     }
@@ -66,13 +66,13 @@ void frameHouse(const KingsHouse& h, NyDetail& out, NyPart& far_, NyPart& p, uin
     const Vec3 tiles = kTiles[h.look % 4];
     const int kind = (h.look / 4) % 3;
     const float hx = h.out.x != 0 ? .5f * f.deep : f.half, hz = h.out.x != 0 ? f.half : .5f * f.deep;
-    if (kind == 0) gable(far_, mid, f.out, .5f * f.deep, f.half, 2.7f, .35f, tiles, NySkin::Wood, h.tint);           // the gable to the street
+    if (kind == 0) gable(far_, mid, f.out, .5f * f.deep, f.half, 2.7f, .35f, tiles, h.skin, h.tint);           // the gable to the street
     else if (kind == 1) { hip(far_.of(NySkin::Metal), mid, hx, hz, 2.6f, .4f, tiles);                                // four slopes and a dormer
         const Side d(f.p(0, h.high, -1.6f), f.out);
-        d.box(far_.of(NySkin::Wood), 0, .85f, 0, 1.0f, .75f, .8f, h.tint);
-        gable(far_, d.p(0, 1.6f, 0), f.out, .8f, 1.0f, .6f, .15f, tiles, NySkin::Wood, h.tint);
+        d.box(far_.of(h.skin), 0, .85f, 0, 1.0f, .75f, .8f, h.tint);
+        gable(far_, d.p(0, 1.6f, 0), f.out, .8f, 1.0f, .6f, .15f, tiles, h.skin, h.tint);
         d.sheet(far_.of(NySkin::Metal), -.5f, .5f, .45f, 1.35f, .82f, kPane);
-    } else gable(far_, mid, f.right, f.half, .5f * f.deep, 2.9f, .35f, tiles, NySkin::Wood, h.tint);
+    } else gable(far_, mid, f.right, f.half, .5f * f.deep, 2.9f, .35f, tiles, h.skin, h.tint);
     if (kind == 0) { f.sheet(far_.of(NySkin::Metal), -.45f, .45f, h.high + .5f, h.high + 1.6f, .03f, kPane); for (float s : { -.52f, .52f }) f.box(p.of(NySkin::Wood), s, h.high + 1.05f, .04f, .07f, .62f, .04f, wood); }
     const Vec3 c = f.p(f.half * (h.look & 8 ? .5f : -.5f), h.high + 1.2f, -.62f * f.deep);
     box(far_.of(NySkin::Brick), c + kUp * .9f, Vec3(.35f, 1.7f, .45f), Vec3(.36f, .17f, .12f));
@@ -126,7 +126,7 @@ void frameHouse(const KingsHouse& h, NyDetail& out, NyPart& far_, NyPart& p, uin
     const float line = h.front - .12f, edge = f.half + 1.05f;
     SimpleMeshData& g = p.of(NySkin::Grass);
     const int fence = (h.look / 13) % 3;
-    f.box(p.of(NySkin::Stone), 0, .02f, .5f * (D + .9f + h.front), .55f, .025f, .5f * (h.front - D - .9f), kGranite);
+    f.box(p.of(NySkin::Granite), 0, .02f, .5f * (D + .9f + h.front), .55f, .025f, .5f * (h.front - D - .9f), kGranite);
     for (float s : { -1.0f, 1.0f }) {
         facing(g, kUp, f.p(s * .6f, .04f, D), f.p(s * edge, .04f, D), f.p(s * edge, .04f, line), f.p(s * .6f, .04f, line), Vec3(1, 1, 1));
         const float m = s * .5f * (edge + .65f), hw = .5f * (edge - .65f);
@@ -322,7 +322,7 @@ void lofts(const NewYork& city, NyDetail& out) {
             f.box(p.of(NySkin::Wood), r, .42f, .75f, 1.7f, .42f, .7f, kPlank * .8f);                    // the dock
             solidAt(out, f, r, .42f, .75f, 1.7f, .42f, .7f, Surface::Wood);
             f.box(m, r, 3.75f, 1.2f, 2.0f, .06f, 1.2f, kIron * 2.5f);
-            for (float s : { -1.8f, 1.8f }) { beam(m, f.p(r + s, 3.8f, 2.3f), f.p(r + s, 5.3f, .05f), .018f, kIron); f.box(p.of(NySkin::Stone), r + s, .3f, .12f, .12f, .3f, .12f, kGranite); }
+            for (float s : { -1.8f, 1.8f }) { beam(m, f.p(r + s, 3.8f, 2.3f), f.p(r + s, 5.3f, .05f), .018f, kIron); f.box(p.of(NySkin::Granite), r + s, .3f, .12f, .12f, .3f, .12f, kGranite); }
         }
         // A hoist beam over a column of doors, painted iron stars where the ties come through.
         const float x = (h.look % 3 - 1) * .4f * f.half;

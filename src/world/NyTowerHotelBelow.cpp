@@ -515,7 +515,7 @@ void bathsFloor(Storey& k, const Looks& l, const Ring& r) {
         for (int i = 0; i < 4; ++i) shift(k.spot(f, 3.2f + 2.4f * (float)i, 1.45f, i % 2 ? FolkAct::Sit : FolkAct::SitTalk, TowerUse::Wait, "in a towel"), 9, 21).seat = .42f;
         const Face s = k.at(o.u1 - 1.5f, o.v0 + 5.4f, kToLeft);
         crate(k.part(s).of(K::Metal), s, -.45f, .45f, 0, .75f, -.4f, .4f, kIron * 2, kNoFoot);
-        for (int i = 0; i < 16; ++i) ball(k.part(s).of(K::Stone), s.at(k.g.in(-.34f, .34f), .78f + k.g.in(0, .1f), k.g.in(-.3f, .3f)), Vec3(.10f, .07f, .09f), kGranite * k.g.in(.8f, 1.4f), 4, 6);
+        for (int i = 0; i < 16; ++i) ball(k.part(s).of(K::Granite), s.at(k.g.in(-.34f, .34f), .78f + k.g.in(0, .1f), k.g.in(-.3f, .3f)), Vec3(.10f, .07f, .09f), kGranite * k.g.in(.8f, 1.4f), 4, 6);
         bar(k.part(s).glow, s, -.36f, .36f, .15f, .40f, .40f, .41f, Vec3(1.0f, .28f, .05f), 0);
         k.solid(s, -.45f, .45f, 0, .85f, -.4f, .4f, Surface::Metal);
         k.lamp(o.u1 - 2.2f, .8f, o.v0 + 5.4f, 40, 6, Vec3(1.0f, .4f, .12f));

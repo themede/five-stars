@@ -1,6 +1,7 @@
 #include "NewYorkRender.h"
 #include "NyGrime.h"
 #include "NyEdges.h"
+#include "NyWalks.h"
 #include "Roads.h"
 #include <algorithm>
 #include <cmath>
@@ -38,10 +39,11 @@ Material nyMaterial(NySkin s) {
     switch (s) {
     case NySkin::Metal: m = Materials::gunmetal(); m.metallic = 0.35f; m.roughness = 0.55f; return m;
     case NySkin::Wood: return Materials::wood();
-    case NySkin::Pavement: case NySkin::Asphalt: case NySkin::Hexes: return Materials::concrete();
+    case NySkin::Pavement: case NySkin::Asphalt: case NySkin::Hexes: case NySkin::WalkOld: case NySkin::WalkDark: case NySkin::Bluestone: return Materials::concrete();
     case NySkin::Grass: case NySkin::Sand: case NySkin::Soil: return Materials::dirt();
     // Polished, glazed or woven: the grain of concrete has no business on these.
     case NySkin::Terrazzo: case NySkin::Lino: case NySkin::WallTile: m.roughness = 0.40f; return m;
+    case NySkin::RedGranite: case NySkin::Marble: case NySkin::BrickWhite: m.roughness = 0.45f; return m;
     case NySkin::Carpet: m.roughness = 0.95f; return m;
     default: return Materials::stone();
     }
@@ -62,11 +64,13 @@ void NewYorkRender::Chunk::bound() {
 // The walls of one chunk that dirt runs down and splashes up.
 static void layGrime(NewYorkRender::Chunk& c, const std::function<bool(const Vec3&)>& hidden) {
     NyGrime g(c.dirt);
-    for (NySkin s : { NySkin::Brick, NySkin::Stone, NySkin::Plaster, NySkin::Brownstone, NySkin::FaceBrick }) g.walls(c.skin[(int)s], hidden);
+    for (NySkin s : { NySkin::Brick, NySkin::Stone, NySkin::Plaster, NySkin::Brownstone, NySkin::FaceBrick, NySkin::BrickBurnt, NySkin::BrickOrange,
+                      NySkin::BrickWhite, NySkin::BrickIron, NySkin::BrickRoman, NySkin::Granite, NySkin::Travertine, NySkin::Terracotta,
+                      NySkin::BoardConcrete, NySkin::Pebbled }) g.walls(c.skin[(int)s], hidden);
 }
 // Paving in the open is greyer than the same stone in a hall.
 static void weather(NewYorkRender::Chunk& c) {
-    for (NySkin s : { NySkin::Pavement, NySkin::Hexes, NySkin::Stone, NySkin::Roofing })
+    for (NySkin s : { NySkin::Pavement, NySkin::Hexes, NySkin::WalkOld, NySkin::WalkDark, NySkin::Bluestone, NySkin::Stone, NySkin::Roofing })
         for (auto& v : c.skin[(int)s].verts) if (v.nrm.y > .5f) v.col = v.col * .74f;
 }
 
@@ -76,7 +80,6 @@ void NewYorkRender::bakeFar(const NyBlock& b, const std::vector<NyRect>& cuts, c
     std::vector<NyRect> holes;
     if (b.zone != NyZone::Shore) {
         const Vec3 c(0.5f * (b.px0 + b.px1), 0.012f, 0.5f * (b.pz0 + b.pz1));
-        SimpleMeshData& pave = out.skin[(int)NySkin::Pavement];
         for (const NyRect& r : cuts)
             if (r.x1 > b.px0 && r.x0 < b.px1 && r.z1 > b.pz0 && r.z0 < b.pz1) holes.push_back(r);
         for (const NyBox& x : b.boxes)
@@ -84,17 +87,17 @@ void NewYorkRender::bakeFar(const NyBlock& b, const std::vector<NyRect>& cuts, c
                 holes.push_back({ x.center.x - x.half.x, x.center.z - x.half.z, x.center.x + x.half.x, x.center.z + x.half.z });
             }
         edges.lay(holes, out);
-        // In pieces, no two of quite the same tone.
-        const int nx = std::max(1, (int)((b.px1 - b.px0) / 12.0f)), nz = std::max(1, (int)((b.pz1 - b.pz0) / 12.0f));
-        for (int i = 0; i < nx; ++i)
-            for (int k = 0; k < nz; ++k) {
-                const float x0 = lerpf(b.px0, b.px1, (float)i / nx), x1 = lerpf(b.px0, b.px1, (float)(i + 1) / nx);
-                const float z0 = lerpf(b.pz0, b.pz1, (float)k / nz), z1 = lerpf(b.pz0, b.pz1, (float)(k + 1) / nz);
+        // In stretches, each owner's own: see NyWalks.h.
+        const std::vector<float> cx = nyStretches(b.px0, b.px1, 51u + (uint32_t)id), cz = nyStretches(b.pz0, b.pz1, 52u + (uint32_t)id);
+        for (size_t i = 0; i + 1 < cx.size(); ++i)
+            for (size_t k = 0; k + 1 < cz.size(); ++k) {
+                const float x0 = cx[i], x1 = cx[i + 1], z0 = cz[k], z1 = cz[k + 1];
                 // None under a lawn or the tarmac of the strip: sheets a centimetre
                 // apart flicker from across the district.
-                const float s = 0.30f + 0.03f * (float)(((i * 7 + k * 13 + id * 3) % 5) - 2);
+                const NyWall walk = nyWalk(b.zone, c, Vec3(x0, 0, z0));
+                SimpleMeshData& pave = out.skin[(int)walk.skin];
                 for (const NyRect& p : nyWithout({ x0, z0, x1, z1 }, holes))
-                    quad(pave, Vec3(p.x0, c.y, p.z1), Vec3(p.x1, c.y, p.z1), Vec3(p.x1, c.y, p.z0), Vec3(p.x0, c.y, p.z0), Vec3(s, s, s * 0.97f));
+                    quad(pave, Vec3(p.x0, c.y, p.z1), Vec3(p.x1, c.y, p.z1), Vec3(p.x1, c.y, p.z0), Vec3(p.x0, c.y, p.z0), walk.tint);
             }
     }
     for (const NyBox& x : b.boxes) {
@@ -410,7 +413,7 @@ void NewYorkRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float l
     int draws = 0;
     // By material, so a surface is bound once for the whole city.
     for (int s = 0; s < (int)NySkin::Count; ++s) {
-        const bool flat = s == (int)NySkin::Pavement || s == (int)NySkin::Grass || s == (int)NySkin::Hexes || s == (int)NySkin::Sand;
+        const bool flat = nyBase((NySkin)s) == NySkin::Pavement || s == (int)NySkin::Grass || s == (int)NySkin::Sand;
         if (shadow && flat) continue;
         if (!depthOnly) {
             gfx.setMaterial(nyMaterial((NySkin)s));

@@ -564,7 +564,7 @@ void shops(Site& s, const Face& f, float x0, float x1, float y1, const std::vect
     static const Vec3 paint[5] = { { .05f, .13f, .10f }, { .20f, .035f, .03f }, { .04f, .07f, .16f }, { .10f, .07f, .045f }, { .06f, .06f, .065f } };
     for (int i = 0; i <= n; ++i) {
         const float x = x0 + (float)i * w;
-        bar(s.of(NySkin::Stone), f, std::max(x0, x - .2f), std::min(x1, x + .2f), 0, y1, -.30f, .04f, kGranite, kNoTop | kNoFoot);
+        bar(s.of(NySkin::Granite), f, std::max(x0, x - .2f), std::min(x1, x + .2f), 0, y1, -.30f, .04f, kGranite, kNoTop | kNoFoot);
     }
     for (int i = 0; i < n; ++i) {
         const float a = x0 + (float)i * w + .2f, b = a + w - .4f, dw = 1.25f, dx = i & 1 ? a + .3f : b - .3f - dw;

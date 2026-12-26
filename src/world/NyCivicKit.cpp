@@ -172,7 +172,7 @@ void Works::outside(int k) {
         for (const Opening& o : m_openings)
             if (same(plane(o.b, i), plane(v.b, i)) && o.b.y0 > .05f && o.b.y0 < .2f) {
                 const float p = on(k, i, lowOf(o.b, i)), q = on(k, i, highOf(o.b, i));
-                if (std::max(p, q) > 0 && std::min(p, q) < f.len) panel(s.of(K::Stone), f, std::min(p, q), std::max(p, q), 0, o.b.y0, 0, kGranite);
+                if (std::max(p, q) > 0 && std::min(p, q) < f.len) panel(s.of(K::Granite), f, std::min(p, q), std::max(p, q), 0, o.b.y0, 0, kGranite);
             }
     }
     if (v.lid) roof(s, v.b.u0, v.b.u1, v.b.v0, v.b.v1, v.b.y1, v.parapet, v.col, v.skin);
