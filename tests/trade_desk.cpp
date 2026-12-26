@@ -2,7 +2,9 @@
 // nothing off the edge; then thousands of presses at random, and the purse still counts right.
 //   bash tools/city/quick.sh 'src/game/Trade*.cpp src/game/Shops.cpp src/world/NyTradeThings.cpp' trade_desk
 // `trade_desk <folder>` paints the pages.
-#include "ui_raster.h"
+#include "ui_picture.h"
+#include "ui_words.h"
+#include "../src/core/Lang.h"
 #include "../src/game/TradeDesk.h"
 #include "../src/game/ShopMenu.h"
 #include <memory>
@@ -17,20 +19,11 @@ struct Town {
     void step() { f.cash = cash; t.update(f); cash += t.takeCash(); }
     void days(int n) { for (int i = 0; i < n * 24; ++i) { f.hour += 1; if (f.hour >= 24) { f.hour -= 24; ++f.day; } step(); } }
 };
-// JobPen puts a shadow under every letter: the same letter, black, a pixel off. Not trouble.
-static uitest::Look clearLook(DevUI& ui, float w, float h) {
-    const auto all = ui.m_verts;
-    auto& v = ui.m_verts;
-    v.clear();
-    for (size_t i = 0; i + 6 <= all.size(); i += 6)
-        if (all[i].u == all[i + 1].u || all[i].r + all[i].g + all[i].b > 0.0f) v.insert(v.end(), all.begin() + (std::ptrdiff_t)i, all.begin() + (std::ptrdiff_t)i + 6);
-    const uitest::Look l = uitest::look(ui, w, h);
-    v = all;
-    return l;
-}
-static bool everyLetter(const std::vector<JobMark>& m) { for (const JobMark& k : m) for (wchar_t c : k.s) if (c < 32 || c > 126) return false; return true; }
+
+static std::string utf(const std::wstring& w) { std::string u; for (wchar_t c : w) { if (c < 128) u += (char)c; else if (c < 0x800) { u += (char)(0xC0 | c >> 6); u += (char)(0x80 | (c & 63)); } else u += '~'; } return u; }
 
 int main(int argc, char** argv) {
+    language() = Lang::English;
     const char* dir = argc > 1 ? argv[1] : nullptr;
     {   // ---- how it looks
         Town c(7, 90000);
@@ -50,33 +43,33 @@ int main(int argc, char** argv) {
         static const char* const kn[] = { "cart", "news", "bodega", "bar", "garage", "cabs" };
         for (int k = 0; k < kFirmKinds; ++k) at.push_back({ TradePlace::Site, kId[k], kn[k] });
         const struct { int w, h; } size[] = { { 1280, 720 }, { 1920, 1080 }, { 2560, 1080 }, { 3440, 1440 } };
-        int looks = 0, bad = 0, letters = 0; std::string first; std::set<std::string> ill;
-        for (const auto& z : size) for (float k : { .75f, 1.0f, 1.2f }) {
-            const float scale = std::min({ k * std::max(1.0f, (float)z.h / 1080.0f), (float)z.w / (126 * 7.7f), (float)z.h / (43 * 16.4f) });
-            DevUI ui; uitest::prepare(ui, scale);
+        int looks = 0, bad = 0, cut = 0; std::set<std::wstring> dots; std::string first; std::set<std::string> ill;
+        for (Lang tongue : { Lang::English, Lang::Russian }) for (const auto& z : size) for (float k : { .75f, 1.0f, 1.2f, 9.0f }) {
+            language() = tongue;
+            const float scale = std::min({ k * std::max(1.0f, (float)z.h / 1080.0f), (float)z.w / (92 * 7.7f), (float)z.h / (27 * 16.4f) });
+            DevUI ui; ui.initMeasured(scale);
             for (const At& a : at) {
-                TradeDesk d; std::vector<JobMark> marks; d.trace = &marks;
+                TradeDesk d;
                 d.open(a.p, a.id, c.t); if (a.p == TradePlace::Auction) for (int i = 0; i < 40; ++i) c.t.auction.update(.1f, c.t.town);
                 for (int tab = 0; tab < d.tabs(c.t); ++tab) {
-                    d.tab(tab); marks.clear();
-                    ui.begin(z.w, z.h, {});
-                    d.frame(ui, c.t, {}, (float)z.w, (float)z.h, .016f);
-                    const uitest::Look q = clearLook(ui, (float)z.w, (float)z.h);
-                    ++looks; letters += !everyLetter(marks);
-                    if (!q.fine()) { ++bad; const std::string n = std::string(a.n) + std::to_string(tab); if (ill.insert(n).second) { std::printf("    %s at %dx%d, %.2f: ", n.c_str(), z.w, z.h, (double)scale); for (wchar_t ch : q.where) std::printf("%c", (char)ch); std::printf("\n"); } }
-                    if (dir && z.w == 1920 && k == 1.0f) uitest::writeBmp(ui, z.w, z.h, (std::string(dir) + "/desk_" + a.n + std::to_string(tab) + ".bmp").c_str());
+                    d.tab(tab);
+                    const uiwords::Seen q = uiwords::look(ui, (float)z.w, (float)z.h, [&] { d.frame(ui, c.t, {}, (float)z.w, (float)z.h, .016f); });
+                    ++looks; if (q.cut) { cut += q.cut; dots.insert(q.shortened); }
+                    if (!q.fine()) { ++bad; const std::string n = std::string(a.n) + std::to_string(tab); if (ill.insert(n).second) { std::printf("    %s at %dx%d, %.2f: ", n.c_str(), z.w, z.h, (double)scale); std::printf("%s\n", utf(q.where).c_str()); } }
+                    if (dir && z.w == 1920 && k == 1.0f) uipic::save(uipic::draw(ui, uipic::fitted(uipic::Picture(), z.w, z.h)), std::string(dir) + "/desk_" + a.n + std::to_string(tab) + (tongue == Lang::Russian ? "_ru" : "") + ".png");
                 }
                 d.close(c.t);
             }
         }
         std::printf("  %d looks at %zu pages\n", looks, at.size());
         check(bad == 0, "nothing lies on anything or hangs over the edge", bad);
-        check(letters == 0, "only letters the font has", letters);
+        std::printf("  shortened %d times, %zu different:", cut, dots.size()); int n_ = 0; for (const std::wstring& w : dots) if (n_++ < 60) std::printf(" [%s]", utf(w).c_str()); std::printf("\n");
+        language() = Lang::English;
     }
     {   // ---- thousands of presses
         int presses = 0, did = 0, wrong = 0, keys = 0; std::set<std::string> pressed;
         for (uint32_t seed = 1; seed <= 6; ++seed) {
-            Town c(seed * 3, 30000); TradeRand r(seed); DevUI ui; uitest::prepare(ui, 1);
+            Town c(seed * 3, 30000); TradeRand r(seed); DevUI ui; ui.initMeasured(1);
             for (int round = 0; round < 90; ++round) {
                 TradeDesk d;
                 const int w = r.dice(9);
@@ -112,24 +105,24 @@ int main(int argc, char** argv) {
         Town c(9, 5000); c.t.town.shelves.add(ShopKind::Deli, "House"); Shops shops; shops.quotes = &c.t.town.shelves;
         const ShopAt a = shopAt(ShopKind::Deli, "House"); int bad = 0, said = 0;
         for (int w : { 1280, 1920, 3440 }) for (const char* own : { "", "Your books: A long name for a shop" }) {
-            DevUI ui; uitest::prepare(ui, (float)w / 1600.0f); const float W = (float)w, H = W * .5625f;
+            DevUI ui; ui.initMeasured((float)w / 1600.0f); const float W = (float)w, H = W * .5625f;
             ShopMenu m; m.open(a); m.owner = own; ui.begin(w, (int)H, {});
             m.update({}, .1f, shops, 12, 500, W, H, ui);
-            m.draw(ui, shops, 12, 500, W, H); const uitest::Look q = clearLook(ui, W, H);
+            const uiwords::Seen q = uiwords::look(ui, W, H, [&] { m.draw(ui, shops, 12, 500, W, H); });
             if (!q.fine()) { ++bad; std::printf("    %d: ", w); for (wchar_t ch : q.where) std::printf("%c", (char)ch); std::printf("\n"); }
             DevUIInput in; auto b = m.askBox(W, H, ui); in.mouseX = b.x + 3; in.mouseY = b.y + 3; in.mouseClicked = true; m.update(in, .1f, shops, 12, 500, W, H, ui); said += !m.said().empty();
             b = m.ownerBox(W, H, ui); in.mouseX = b.x + 3; in.mouseY = b.y + 3; m.update(in, .1f, shops, 12, 500, W, H, ui); bad += m.takeOwner() != (own[0] != 0);
             DevUIInput k; k.navLeft = true; m.update(k, .1f, shops, 12, 500, W, H, ui); bad += m.takeOwner() != (own[0] != 0);
         }
         check(bad == 0 && said == 6, "the counter: ask for less, and the owner", bad);
-        c.t.walkedOut(1); TradeDesk d; d.open(TradePlace::Site, 1, c.t); DevUI ui; uitest::prepare(ui, 1); ui.begin(1600, 900, {}); d.frame(ui, c.t, {}, 1600, 900, .1f);
+        c.t.walkedOut(1); TradeDesk d; d.open(TradePlace::Site, 1, c.t); DevUI ui; ui.initMeasured(1); ui.begin(1600, 900, {}); d.frame(ui, c.t, {}, 1600, 900, .1f);
         bool offers = false; for (const auto& b : d.buttons()) offers = offers || b.text.compare(0, 5, "Offer") == 0 || b.text.compare(0, 4, "Take") == 0;
         c.days(1); check(!offers && !c.t.isOut(1), "a seller who has walked out stays out until tomorrow", offers);
         c.cash = 60000; c.step(); c.t.town.buy(1, 0); c.t.town.buy(1003, 0); c.days(3); const PhoneMoney p = c.t.phone();
         check(p.firms.size() == 2 && !p.tax.empty() && p.worth > 0, "the phone knows what one has", (int)p.firms.size());
     }
     {   // ---- the arrows reach every button of a page
-        Town c(4, 50000); c.t.town.buy(1, 0); DevUI ui; uitest::prepare(ui, 1); int missed = 0, seen = 0;
+        Town c(4, 50000); c.t.town.buy(1, 0); DevUI ui; ui.initMeasured(1); int missed = 0, seen = 0;
         for (int tab = 0; tab < 7; ++tab) {
             TradeDesk d; d.open(TradePlace::Site, 1, c.t); d.tab(tab);
             std::vector<JobMark> marks; d.trace = &marks;

@@ -376,6 +376,7 @@ inline constexpr LangPair kToRussian[] = {
     { L"Where is the car?", L"Где машина?" },
     { L"The parked car is beside you. F gets in, V swaps the kind.", L"Машина стоит рядом с вами. Подойдите к двери и садитесь." },
 #include "LangMenu.h"
+#include "LangGoods.h"
 };
 
 namespace langdetail {
@@ -401,7 +402,8 @@ inline bool part(std::wstring_view s, std::wstring& out) {
     for (size_t i = 0; i < s.size();) {
         if (!digit(s[i])) { shape += s[i++]; continue; }
         size_t j = i;
-        while (j < s.size() && (digit(s[j]) || (s[j] == L'.' && j + 1 < s.size() && digit(s[j + 1])))) ++j;
+        while (j < s.size() && (digit(s[j]) || (s[j] == L'.' && j + 1 < s.size() && digit(s[j + 1])) ||
+               (s[j] == L',' && j + 3 < s.size() && digit(s[j + 1]) && digit(s[j + 2]) && digit(s[j + 3])))) ++j;       // 1,250 is one number
         if (n == 4) return false;
         number[n++] = s.substr(i, j - i);
         shape += L'#';
