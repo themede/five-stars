@@ -59,11 +59,13 @@ bool HeadHair::load(Renderer& gfx, const std::string& dir, std::string& error) {
         const float eyeY = balls ? eye.y/balls : 0; std::vector<uint32_t> bald, skin;
         for (size_t t = 0; t + 2 < ix.size(); t += 3) { const uint32_t a = ix[t]; if (v[a].mat[3] == kCards) continue; const int r = root(id[a]); if (size[r] < 40 && balls && std::fabs(v[a].pos.y - eyeY) < .025f && std::fabs(v[a].pos.x) > .008f) continue;
             for (int e = 0; e < 3; ++e) { bald.push_back(ix[t + e]); if (l == 0 && r == big) skin.push_back(ix[t + e]); } }
-        // Where strands grow the shader takes away the hair painted on the skin (skinned.hlsl): above a line from over the brows to under the ears.
-        if (balls) { const float eyeZ = eye.z/balls; float brow[2] = { .5f, .5f }, near_ = 1;
-            for (const SkinVertex& q : v) if (q.mat[3] != kCards && q.pos.z > eyeZ - .01f) { const float d = std::fabs(q.pos.x) + std::fabs(q.pos.y - eyeY - .046f); if (d < near_) { near_ = d; brow[0] = q.uv[0]; brow[1] = q.uv[1]; } }
-            for (SkinVertex& q : v) { if (q.mat[3] == kCards || q.mat[3] == 109 || q.mat[3] == 110) continue; const float back = saturate((eyeZ - .012f - q.pos.z)/.075f), line = eyeY + .031f - .075f*back;
-                q.mat[1] = (uint8_t)(255*saturate((q.pos.y - line)/.008f)); q.mat[0] = (uint8_t)(255*saturate(brow[0])); q.mat[2] = (uint8_t)(255*saturate(brow[1])); } }
+        // Hair painted on the skin that the strands do not cover (skinned.hlsl): loose locks on the forehead go (mat y), and in
+        // a parting on top there is skin (mat x). At the temples and the sides the paint stays: it is the roots.
+        if (balls) { const float eyeZ = eye.z/balls; float brow = .1f, near_ = 1; bool woman = false; for (const SkinVertex& q : v) woman |= q.mat[3] == 110;
+            for (const SkinVertex& q : v) if (q.mat[3] != kCards && q.pos.z > eyeZ - .01f) { const float d = std::fabs(q.pos.x) + std::fabs(q.pos.y - eyeY - .046f); if (d < near_) { near_ = d; brow = q.uv[1]; } }
+            for (SkinVertex& q : v) { if (q.mat[3] == kCards || q.mat[3] == 109 || q.mat[3] == 110) continue;
+                const float y = q.pos.y - eyeY, line = aboveHairLine(q.pos, eyeY, woman), fore = saturate((y - .026f)/.006f)*saturate((-line - .001f)/.006f)*saturate((q.pos.z - eyeZ + .055f)/.015f), top = saturate((y - .050f)/.020f)*saturate((line - .004f)/.008f);
+                q.mat[1] = (uint8_t)(255*fore); q.mat[0] = (uint8_t)(255*top); q.mat[2] = (uint8_t)(250*saturate(brow)); } }
         m_mesh[l] = gfx.createSkinMesh(v, bald); m_mesh[l].twoSided = true; m_bald[l] = &m_mesh[l]; ok = m_mesh[l].indexCount > 0;
         if (l == 0) { m_face.tri = skin; m_face.p.clear(); for (const SkinVertex& q : v) m_face.p.push_back(q.pos); }
     }

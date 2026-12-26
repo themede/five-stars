@@ -35,15 +35,6 @@ struct Head {
 inline Vec3 unit(const Vec3& v, const Vec3& or_ = Vec3(0,-1,0)) { return normalizeSafe(v, or_); }
 inline Vec3 flip(const Vec3& v, float side) { return Vec3(v.x*side, v.y, v.z); }
 
-// The line hair starts at, millimetres above the pupils by the direction seen from the middle of
-// the head: the same curve the portraits were painted with (portrait/head.h hairline()), stretched to
-// this head by the height of its crown.
-inline float hairLine(float az, bool woman) {
-    auto s = [](float a, float b, float x) { return smoothstep01((x - a)/(b - a)); };
-    return woman ? 70 - 31*s(.10f,.78f,az) - 35*s(.84f,1.36f,az) + 13*s(1.39f,1.66f,az) - 78*s(1.76f,2.68f,az)
-                 : 67 - 9*s(.3f,.89f,az) - 54*s(.87f,1.36f,az) + 13*s(1.39f,1.66f,az) - 78*s(1.76f,2.68f,az);
-}
-
 inline bool loadHead(const std::string& path, Head& h, std::string& error) {
     FILE* f = nullptr; if (fopen_s(&f, path.c_str(), "rb") || !f) { error = path + " is missing"; return false; }
     uint32_t top[4]; bool ok = fread(top, 4, 4, f) == 4 && top[2] == sizeof(SkinVertex); std::vector<SkinVertex> v[2]; std::vector<uint32_t> ix[2];
@@ -76,8 +67,8 @@ inline bool loadHead(const std::string& path, Head& h, std::string& error) {
     m.side = 0; for (const Vec3& p : h.skin.p) if (std::fabs(p.y - m.eye.y - .030f) < .004f) m.side = std::max(m.side, p.x);
     m.chin = Vec3(0, 0, -9); for (const Vec3& p : h.skin.p) if (std::fabs(p.x) < .004f && p.y < m.eye.y - .092f && p.y > m.eye.y - .135f && p.z > m.chin.z) m.chin = p;
     m.mouth = Vec3(0, lerpf(m.eye.y, m.chin.y, .62f), m.chin.z);
-    const float mm = h.mm = h.woman ? .001030f : .001085f, across = h.across = h.woman ? .000900f : .000950f;
-    for (const Vec3& p : h.skin.p) { const float x = std::fabs(p.x)/across, y = (p.y - m.eye.y)/mm, z = p.z/mm; h.line.push_back((y - hairLine(std::atan2(x/74.f, (z + 7)/92.f), h.woman))*mm); }
+    h.mm = h.woman ? .001030f : .001085f; h.across = h.woman ? .000900f : .000950f;
+    for (const Vec3& p : h.skin.p) h.line.push_back(pm::aboveHairLine(p, m.eye.y, h.woman));
     // Ears stand in the way of the curve: what is on them grows nothing.
     for (size_t i = 0; i < h.skin.p.size(); ++i) { const Vec3& p = h.skin.p[i]; if (std::fabs(p.x) > m.side + .001f && p.y < m.ear.y + .036f && p.y > m.ear.y - .05f && p.z > m.ear.z - .030f && p.z < m.ear.z + .022f) h.line[i] = -1; }
     return true;

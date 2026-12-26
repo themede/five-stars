@@ -422,14 +422,18 @@ float4 PSMain(VSOut i) : SV_Target
     // sky. No snow build-up here - the body keeps moving, so nothing settles.
     // Somebody with a wetness of their own (gBodyWetLow.w) goes by that: the
     // street says nothing about a man who has just come out of a door.
-    bool scalp = portrait && roughness > .69;
-    if (portrait && i.mat.y > .004) {
-        // Strands grow here (HeadHair): the hair painted on the skin gives way to the skin of the forehead, whose uv is in mat.xz.
-        float3 bare = gSurfAlbedo.SampleLevel(gDetailSamp, i.mat.xz, 5).rgb * gTint.rgb;
-        float dark = dot(baseColor,float3(.2126,.7152,.0722))/max(dot(bare,float3(.2126,.7152,.0722)),1e-3);
-        baseColor = lerp(baseColor, lerp(bare*.86, lerp(baseColor,bare,.50), smoothstep(.60,.72,roughness)), i.mat.y*smoothstep(.74,.50,dark));
-        ao = lerp(ao, max(ao, .8), i.mat.y);          // the map has the shadow of the old hair in it
+    if (portrait && max(i.mat.y, i.mat.x) > .004 && i.mat.z < .999) {
+        // The head wears strands (HeadHair): hair painted on it gives way to the skin of the forehead, whose v is in mat.z (u is the middle).
+        // mat.y: loose locks on the forehead; mat.x: the crown, where a parting shows the scalp.
+        float3 bare = gSurfAlbedo.SampleLevel(gDetailSamp, float2(.5, i.mat.z), 5).rgb * gTint.rgb;
+        float stroke = smoothstep(.80,.58, dot(baseColor,float3(.2126,.7152,.0722))/max(dot(bare,float3(.2126,.7152,.0722)),1e-3));
+        float fore = i.mat.y, top = i.mat.x;
+        stroke = max(stroke, smoothstep(.60,.68,roughness));                 // the paint is rougher than skin
+        baseColor = lerp(baseColor, lerp(bare*.93, lerp(baseColor,bare,.50), top), stroke*max(fore,top));
+        roughness = lerp(roughness, .52, fore*stroke);
+        ao = lerp(ao, max(ao, .85), max(fore,top));                          // the map has the shadow of the old hair in it
     }
+    bool scalp = portrait && roughness > .69;
     bool own = gBodyWetLow.w > .5, hairy = scalp || raw == 106 || slice == SLICE_HAIR;
     bool bareSkin = !hairy && (portrait || raw == 0 || raw == SLICE_UNIQUE_SKIN || raw == SLICE_LOWERLIP || (raw >= 40 && raw <= 44));
     float soak = 0, film = 0, wet = 0;                 // wet: rain on the skin, for livingSkin()

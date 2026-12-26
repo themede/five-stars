@@ -43,6 +43,20 @@ struct HairSolid {
     Vec3  out(const Vec3& p) const;
 };
 
+// The line hair starts at, millimetres above the pupils by the direction seen from the middle of
+// the head: the same curve the portraits were painted with (portrait/head.h hairline()), stretched to
+// this head by the height of its crown.
+inline float hairLine(float az, bool woman) {
+    auto s = [](float a, float b, float x) { return smoothstep01((x - a)/(b - a)); };
+    return woman ? 70 - 31*s(.10f,.78f,az) - 35*s(.84f,1.36f,az) + 13*s(1.39f,1.66f,az) - 78*s(1.76f,2.68f,az)
+                 : 67 - 9*s(.3f,.89f,az) - 54*s(.87f,1.36f,az) + 13*s(1.39f,1.66f,az) - 78*s(1.76f,2.68f,az);
+}
+// Metres a point of the skin (bind pose, world) lies above that line; less than 0: none grows.
+inline float aboveHairLine(const Vec3& p, float eyeY, bool woman) {
+    const float mm = woman ? .001030f : .001085f, x = std::fabs(p.x)/(woman ? .000900f : .000950f), z = p.z/mm;
+    return p.y - eyeY - hairLine(std::atan2(x/74.f, (z + 7)/92.f), woman)*mm;
+}
+
 // The skin of a person in the bind pose, world coordinates of the bind pose.
 struct HairSkin {
     std::vector<Vec3> p, n;

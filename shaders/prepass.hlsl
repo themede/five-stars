@@ -81,6 +81,7 @@ VSOut VSSkin(SkinIn i)
     applyClothBunch(p, n, i.mat.w);
     o.nrm = n;
     o.zrm  = float3(viewDepth(p), i.mat.x, i.mat.y);
+    if (faceIsHead((int)round(i.mat.w*255.0))) o.zrm.yz = float2(0.57, 0.0);      // its own bytes say where hair is painted on (skinned.hlsl)
     o.wpos = p;
     o.uv = i.uv;
     o.slice = i.mat.w;
