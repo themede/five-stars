@@ -145,7 +145,8 @@ bool Wardrobe::loadBody(const std::string& dir, const std::string& resident, std
         bc::parallel((int)(b.v.size() + 1023) / 1024, [&](int job) {
             for (size_t k = (size_t)job * 1024; k < std::min(b.v.size(), (size_t)job * 1024 + 1024); ++k) {
                 const Vec3 p = b.v[k].pos, n = b.v[k].nrm; const int x = (int)std::floor(p.x / g), y = (int)std::floor(p.y / g), z = (int)std::floor(p.z / g); float best = 1e9f;
-                float fore = 0; for (int w = 0; w < 4; ++w) { const int q = rigBone(b.v[k].bone[w]); if ((q >= 10 && q <= 12) || (q >= 15 && q <= 17)) fore += b.v[k].weight[w]; }      // forearm and hand
+                float fore = 0, upper = 0; for (int w = 0; w < 4; ++w) { const int q = rigBone(b.v[k].bone[w]); if ((q >= 10 && q <= 12) || (q >= 15 && q <= 17)) fore += b.v[k].weight[w]; else if (q == 9 || q == 14) upper += b.v[k].weight[w]; }
+                if (upper > 127) fore += upper;                 // the arm just over the elbow is no trunk either
                 for (int a = -1; a <= 1; ++a) for (int c = -1; c <= 1; ++c) for (int d = -1; d <= 1; ++d) {
                     auto it = grid.find(at(x + a, y + c, z + d)); if (it == grid.end()) continue;
                     for (uint16_t q : it->second) { const BodyCell& cell = m_cells[q]; if (p.y < 1.15f && (fore > 0) != (cell.part == 1 || cell.part == 2)) continue; const Vec3 e(cell.pos[0] - p.x, cell.pos[1] - p.y, cell.pos[2] - p.z);

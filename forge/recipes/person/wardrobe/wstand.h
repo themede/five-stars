@@ -18,7 +18,8 @@ struct Stand {
     bool read(const char* path) {
         FILE* f = nullptr; if (fopen_s(&f, path, "rb") || !f) return false; uint32_t m = 0, n = 0; float q[6]; bool ok = fread(&m,4,1,f) == 1 && m == 0x44545342u && fread(q,4,6,f) == 6 && whole.read(f) && hand.read(f) && fread(&n,4,1,f) == 1 && n < 400000u; static_assert(sizeof(Pt) == 44, "as the file has it");
         if (ok) { pt.resize(n); ok = fread(pt.data(), sizeof(Pt), n, f) == n; } fclose(f); if (!ok) return false;
-        sx = q[0]; sy = q[1]; hx = q[2]; hy = q[3]; armTurn = q[4]; legTurn = q[5]; for (int i = 0; i < (int)pt.size(); ++i) cell[key((int)std::floor(pt[i].p.x/kCell),(int)std::floor(pt[i].p.y/kCell),(int)std::floor(pt[i].p.z/kCell))].push_back(i); return on = true;
+        sx = q[0]; sy = q[1]; hx = q[2]; hy = q[3]; armTurn = q[4]; legTurn = q[5]; for (int i = 0; i < (int)pt.size(); ++i) cell[key((int)std::floor(pt[i].p.x/kCell),(int)std::floor(pt[i].p.y/kCell),(int)std::floor(pt[i].p.z/kCell))].push_back(i); armPt.resize(pt.size()); for (size_t i = 0; i < pt.size(); ++i) { float a = 0; for (int k = 0; k < 4; ++k) if (ofArm(pt[i].b[k])) a += pt[i].w[k]; armPt[i] = a > .5f; }
+        return on = true;
     }
     // ---- poses ---
     float legShare(const Vec3& p) const { return p.x > .36f && p.y > .60f ? 0.f : smoothstep01((hy+.05f-p.y)/.14f); }      // skin::Open::legShare
@@ -29,13 +30,24 @@ struct Stand {
     float body(const Vec3& s, float leg) const { return whole.at(toOpen(s, leg)); }
     float trunk(const Vec3& s, float leg) const { const Vec3 o = toOpen(s, leg); const float d = whole.at(o); return o.y < 1.0f && o.x < .30f ? d : smax(d, over(o)-.012f, .020f); }
     float leg(const Vec3& b) const { const Vec3 o = turnOut(b, hx, hy, legTurn); return smax(smax(whole.at(o), .001f-o.x, .010f), o.y-1.02f, .03f); }
-    float arm(const Vec3& b) const { if (hand.holds(b)) return hand.at(b); const Vec3 o = turnOut(b, sx, sy, armTurn); return smax(whole.at(o), -over(o)-.012f, .020f); }
+    float arm(const Vec3& b) const { if (hand.holds(b)) return hand.at(b); const Vec3 o = turnOut(b, sx, sy, armTurn); const float d = smax(whole.at(o), -over(o)-.012f, .020f); return b.y < sy-.18f ? smax(d, sx-.10f-b.x, .010f) : d; }      // the hip lies on the arm's side of that plane too
     // ---- the skin next to a point of the open pose ---
+    // side: 0 any skin, 1 only the arm's, 2 only what is not the arm.
+    void nearest(const Vec3& o, int side, float share, std::vector<std::pair<int, float>>& out) const {
+        const int x = (int)std::floor(o.x/kCell), y = (int)std::floor(o.y/kCell), z = (int)std::floor(o.z/kCell); float best = 1e9f; auto may = [&](int k) { return !side || armPt[k] == (side == 1); };
+        for (int r = 0; r <= 14; ++r) { for (int a = -r; a <= r; ++a) for (int b = -r; b <= r; ++b) for (int c = -r; c <= r; ++c) { if (std::max(std::abs(a),std::max(std::abs(b),std::abs(c))) != r) continue; auto i = cell.find(key(x+a,y+b,z+c)); if (i != cell.end()) for (int k : i->second) if (may(k)) best = std::min(best, lengthSq(pt[k].p-o)); } if (best < sq(r*kCell)) break; }
+        const float d = std::sqrt(best), wide = d + .008f + .30f*d; const int reach = std::min(16, (int)std::ceil(wide/kCell)); const float soft = 1/sq(.45f*(wide-d) + 1e-4f); const size_t first = out.size(); float sum = 0;
+        for (int a = -reach; a <= reach; ++a) for (int b = -reach; b <= reach; ++b) for (int c = -reach; c <= reach; ++c) { auto i = cell.find(key(x+a,y+b,z+c)); if (i != cell.end()) for (int k : i->second) if (may(k)) { const float e = length(pt[k].p-o); if (e < wide) { const float w = std::exp(-sq(e-d)*soft); out.push_back({ k, w }); sum += w; } } }
+        for (size_t i = first; i < out.size(); ++i) out[i].second *= share/sum;
+    }
+    // Under the armpit the side of a thick coat is nearer to the arm than to the ribs: there the cutter says which of the two a
+    // point belongs to (`split` > 0 the sleeve), not the distance.
+    std::function<float(const Vec3&)> split; std::vector<uint8_t> armPt;
     template <class T> void near_(const Vec3& o, const T& take) const {
-        const int x = (int)std::floor(o.x/kCell), y = (int)std::floor(o.y/kCell), z = (int)std::floor(o.z/kCell); float best = 1e9f; int reach = 1;
-        for (int r = 0; r <= 14; ++r) { for (int a = -r; a <= r; ++a) for (int b = -r; b <= r; ++b) for (int c = -r; c <= r; ++c) { if (std::max(std::abs(a),std::max(std::abs(b),std::abs(c))) != r) continue; auto i = cell.find(key(x+a,y+b,z+c)); if (i != cell.end()) for (int k : i->second) best = std::min(best, lengthSq(pt[k].p-o)); } if (best < sq(r*kCell)) break; }
-        const float d = std::sqrt(best), wide = d + .008f + .30f*d; reach = std::min(16, (int)std::ceil(wide/kCell)); const float soft = 1/sq(.45f*(wide-d) + 1e-4f);
-        for (int a = -reach; a <= reach; ++a) for (int b = -reach; b <= reach; ++b) for (int c = -reach; c <= reach; ++c) { auto i = cell.find(key(x+a,y+b,z+c)); if (i != cell.end()) for (int k : i->second) { const float e = length(pt[k].p-o); if (e < wide) take(pt[k], std::exp(-sq(e-d)*soft)); } }
+        const float parted = split ? sst(1.345f, 1.310f, o.y)*sst(1.02f, 1.06f, o.y)*sst(.110f, .135f, o.x) : 0.f; std::vector<std::pair<int, float>> q;
+        if (parted < 1) nearest(o, 0, 1 - parted, q);
+        if (parted > 0) nearest(o, split(o) > 0 ? 1 : 2, parted, q);
+        for (auto& i : q) take(pt[i.first], i.second);
     }
     static bool ofArm(int b) { return (b >= 9 && b <= 12) || (b >= 14 && b <= 17) || b >= 26; }
     static bool ofLeg(int b) { return b >= 18 && b < 26; }
