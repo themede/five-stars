@@ -42,14 +42,16 @@ private:
 std::vector<Piece> dressFor(const Who& w) {
     const TfOutfit& o = w.wear; const bool woman = w.woman(), kid = w.person.fig.child;
     Suitcase s(stir((uint32_t)w.look, w.salt));
+    // A standing collar on a woman breaks under the collar of a coat: under one she wears what lies flat.
+    const bool flat = woman && o.over != TfOver::None && o.over != TfOver::Guard && o.over != TfOver::ChefWhites && o.over != TfOver::HiVis && o.over != TfOver::Gilet;
     const bool suit = o.over == TfOver::Suit, neat = suit || o.neck == TfNeck::Tie || o.neck == TfNeck::BowTie;
 
     // Next to the skin.
     if (o.whole == TfWhole::None) switch (o.top) {
     case TfTop::LongTee:    s.take({ "tee_long", "henley" }, o.cTop); break;
     case TfTop::Stripes:    s.take({ "tee_breton" }, o.cTop); break;
-    case TfTop::Shirt:      if (neat || o.tucked) s.take({ "shirt_dress" }, o.cTop); else s.take({ "shirt_oxford", "shirt_oxford", "shirt_linen" }, o.cTop); break;
-    case TfTop::Blouse:     s.take({ "blouse" }, o.cTop); break;
+    case TfTop::Shirt:      if (flat && o.neck != TfNeck::Tie && o.neck != TfNeck::BowTie) s.take({ "polo", "tee_vneck" }, o.cTop); else if (neat || o.tucked) s.take({ "shirt_dress" }, o.cTop); else s.take({ "shirt_oxford", "shirt_oxford", "shirt_linen" }, o.cTop); break;
+    case TfTop::Blouse:     if (flat) s.take({ "tee_vneck" }, o.cTop); else s.take({ "blouse" }, o.cTop); break;
     case TfTop::Polo:       s.take({ "polo" }, o.cTop); break;
     case TfTop::Sweater:    s.take({ "jumper_merino", "jumper_cable", "sweatshirt" }, o.cTop); break;
     case TfTop::Turtleneck: s.take({ "turtleneck" }, o.cTop); break;
@@ -61,7 +63,7 @@ std::vector<Piece> dressFor(const Who& w) {
     } else switch (o.whole) {
     // A dress is a top and a skirt of one cloth.
     case TfWhole::Summer:     s.take({ "tank" }, o.cTop); s.take({ "skirt_mini" }, o.cTop); break;
-    case TfWhole::Midi:       s.take({ "blouse", "tee_vneck" }, o.cTop); s.take({ "skirt_mini" }, o.cTop); break;
+    case TfWhole::Midi:       s.take({ "tee_vneck" }, o.cTop); s.take({ "skirt_mini" }, o.cTop); break;
     case TfWhole::ShirtDress: s.take({ "shirt_dress" }, o.cTop); s.take({ "skirt_mini" }, o.cTop); break;
     case TfWhole::Knit:       s.take({ "turtleneck", "tee_long" }, o.cTop); s.take({ "skirt_mini" }, o.cTop); break;
     case TfWhole::Evening:    s.take({ "tank" }, o.cTop); s.take({ "skirt_mini" }, o.cTop); break;

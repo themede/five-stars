@@ -8498,7 +8498,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (hasFlag(L"-incident")) { if (!incidents.scene().people.empty()) { at = incidents.scene().people[0].pos; have = true; } }
                     else for (const PoliceFigure& p : police.figures())
                         if (!have || lengthXZ(p.body.pos - lf.player) < lengthXZ(at - lf.player)) { at = p.body.pos; have = true; }
-                    if (have) {
+                    // `-policenear 2.2`: from so near before the face of the first, the second.. of them, one for every view.
+                    if (const float close = flagValue(L"-policenear", 0.0f); close > 0.0f && !police.figures().empty()) {
+                        const auto& men = police.figures();
+                        std::vector<const PoliceFigure*> near_;
+                        for (const PoliceFigure& p : men) near_.push_back(&p);
+                        std::sort(near_.begin(), near_.end(), [&](const PoliceFigure* a, const PoliceFigure* b) { return lengthXZ(a->body.pos - lf.player) < lengthXZ(b->body.pos - lf.player); });
+                        const PoliceFigure& p = *near_[camViewAt % near_.size()];
+                        const float a = p.body.yaw + .35f;
+                        const Vec3 up(0, p.mounted ? 2.1f : 1.15f, 0);
+                        cam.setFixedView(p.body.pos + up + Vec3(std::sin(a), .12f, std::cos(a)) * (close * (p.mounted ? 1.8f : 1.0f)), p.body.pos + up, 0.0f);
+                    } else if (have) {
                         const Vec3 off = normalizeSafe(Vec3(lf.player.x - at.x, 0, lf.player.z - at.z), Vec3(0, 0, -1));
                         cam.setFixedView(at + off * 5.0f + Vec3(0, 2.1f, 0), at + Vec3(0, 1.0f, 0), 0.0f);
                     }
@@ -10344,6 +10354,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     trees.release();
     boxMesh.release();
     for (Soldier& person : pedestrians) person.release();
+    town.release();                         // first: its threads still cut clothes from these
     for (Wardrobe& w : wardrobes) w.release();
     for (Soldier& resident : residents) resident.release();
     gunBodyMesh.release();
@@ -10358,7 +10369,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     carRain.release();                      // rain: cars
     gfx.setOverlay(nullptr, nullptr);
     devui.shutdown();
-    town.release();
     nyScreens.release();
     curbRender.release();
     carStock.release();

@@ -107,6 +107,10 @@ private:
     Vec3  settle(Vec3 p, float lift, Vec3* normal = nullptr) const;           // onto what is outermost on the trunk
     float angleAt(float x, float y) const { float a = 0; for (int k = 0; k < 6; ++k) a = std::asin(clampf(x / std::max(m_outer(a, y), .02f), -.98f, .98f)); return a; }
     float roof(float x, float z) const;
+    Vec3  front(float x, float y, bool back = false) const { const float a = angleAt(std::fabs(x), y); return at(m_outer, (x < 0 ? -1 : 1) * (back ? PI - a : a), y); }      // by the distance from the middle
+    Vec3  above(float x, float z) const { const float h = roof(x, z); return Vec3(x, (h > 0 ? h : 1.45f) + .006f, z); }
+    std::vector<Vec3> round(float side, float x, std::initializer_list<std::pair<float, float>> down) const {      // from the nape over the shoulder and down the front
+        std::vector<Vec3> p{ at(m_outer, PI, 1.490f), front(side * .045f, 1.488f, true), above(side * x, -.030f), above(side * (x + .004f), .010f) }; for (const auto& d : down) p.push_back(front(side * d.first, d.second)); return p; }
     float ringAt(float a, float y) const { const Vec3 e = at(m_outer, a, std::min(m_top - .058f, y)); return std::sqrt(sq(e.x) + sq(e.z - m_skull.z)); }
     Vec3  joint(int side, float y) const;
 
@@ -287,12 +291,12 @@ void Atelier::robe(const Robe& s) {
 void Atelier::sleeve(int side, float cuff, float top, const TfCurve& ease, int cloth, float band, int trim) {
     const int C = (m_fine ? 32 : 16) + 1; const float step = m_fine ? .024f : .05f; std::vector<float> ys; for (float y = top; y > cuff + band + step * .4f; y -= step) ys.push_back(y);
     int cut = -1; if (band > 0) { cut = (int)ys.size(); ys.push_back(cuff + band); } ys.push_back(cuff);
-    Grid g((int)ys.size(), C); const Reach& R = m_arm[side]; const float out = side ? 1.f : -1.f, elbow = m_rig.skel.bindWorldPos[(size_t)m_rig.lowerarm[side]].y;
+    Grid g((int)ys.size(), C); std::vector<float> fall((size_t)C, 0.f); const Reach& R = m_arm[side]; const float out = side ? 1.f : -1.f, elbow = m_rig.skel.bindWorldPos[(size_t)m_rig.lowerarm[side]].y;
     for (int r = 0; r < g.rows; ++r) {
         const float y = ys[(size_t)r], e = ease(y), fore = rise(elbow + .06f, elbow - .06f, y); const Vec3 m = joint(side, y); g.mid[(size_t)r] = Vec3(m.x, y, m.z);
         for (int c = 0; c < C; ++c) {
             // Wide ones hang out and back, not into the ribs.
-            const float a = TWO_PI * (c % (C - 1)) / (C - 1), d = lerpf(R(a, y) + .0008f, R.taut(a, y, .8f) + .0025f, rise(top - .01f, top - .10f, y)) + e * (.72f + .28f * out * std::sin(a) + .12f * std::sin(a * 5 + 1.7f * side)); const size_t k = g.id(r, c);
+            const float a = TWO_PI * (c % (C - 1)) / (C - 1); float d = lerpf(R(a, y) + .0008f, R.taut(a, y, .8f) + .0025f, rise(top - .01f, top - .10f, y)) + e * (.72f + .28f * out * std::sin(a) + .12f * std::sin(a * 5 + 1.7f * side)); if (e > .012f) { d = std::max(d, fall[(size_t)c] - .10f * step); fall[(size_t)c] = d; } const size_t k = g.id(r, c);
             g.p[k] = Vec3(m.x + std::sin(a) * d, y - .25f * e * saturate(-std::cos(a)) * (r == g.rows - 1 ? 1.f : .5f), m.z + std::cos(a) * d);
             g.h[k] = y > 1.36f || e < .01f ? holdOf(R.vertex(a, y)) : TfHold().add(m_rig.upperarm[side], 1 - fore).add(m_rig.lowerarm[side], fore).even();
             g.u[k] = 4 + (a - PI) * .06f; g.v[k] = y; g.edge[k] = y - cuff; g.ao[k] = out * std::sin(a) < -.3f ? .75f : 1.f;
@@ -344,6 +348,7 @@ void Atelier::lay(const std::vector<Vec3>& path, const TfCurve& wide, float lift
             g.h[k] = in > 3 && !edge ? holdNear(g.p[k]) : h; g.u[k] = x * w; g.v[k] = along; g.edge[k] = edge ? 0.f : std::min(t, 1 - t) * w * 2; g.ao[k] = edge ? .6f : ripple > 0 ? .75f + .25f * wave : 1.f;
         }
     }
+    for (int pass = 0; pass < 2; ++pass) { const std::vector<Vec3> was = g.p; for (int r = 1; r + 1 < g.rows; ++r) for (int c = 0; c < C; ++c) g.p[g.id(r, c)] = lerp(was[g.id(r, c)], (was[g.id(r - 1, c)] + was[g.id(r + 1, c)]) * .5f, .5f); }
     sew(g, false, cloth, 0, -1, 0, .2f);
 }
 
@@ -448,16 +453,21 @@ void Atelier::tailor() {
     const int g = garment(WS_OUTER); if (g < 0 || !m_w.woman()) return;
     const std::string id = wearItem(m_on[(size_t)g].item).id; const bool jacket = id == "suit_jacket" || id == "blazer_tweed"; if (!jacket && id != "overcoat" && id != "trench" && id != "peacoat") return;
     const float keep = jacket ? .38f : .55f;
+    const int under = garment(WS_TOP);
     for (WardVertex& v : m_out.cloth) {
-        if (v.kind[0] / 6 != g) continue; const Vec3 p(v.pos[0], v.pos[1], v.pos[2]); const int s = p.x > 0 ? 1 : 0; float arm = 0;
+        if (v.kind[0] / 6 != g && v.kind[0] / 6 != under) continue; const Vec3 p(v.pos[0], v.pos[1], v.pos[2]); const int s = p.x > 0 ? 1 : 0; float arm = 0;
         for (int k = 0; k < 4; ++k) { const int b = rigBone(v.bone[k]); if (b == m_rig.upperarm[s] || b == m_rig.lowerarm[s] || b == m_rig.hand[s]) arm += v.weight[k] / 255.f; }
         auto in = [&](const Reach& R, const Vec3& c, float least, float room) { const float x = p.x - c.x, z = p.z - c.z, r = std::sqrt(x * x + z * z), to = R.taut(std::atan2(x, z), p.y, .6f) + least; return r > to && r > 1e-3f ? std::min(r - to, room) * (1 - keep) / r : 0.f; };
+        const float pad = rise(.105f, .165f, std::fabs(p.x)) * rise(1.30f, 1.42f, p.y); const Vec3 in_ = Vec3(p.x > 0 ? -.010f : .010f, -.006f, 0) * pad;      // the padding of the shoulder
+        if (v.kind[0] / 6 == under) {                     // its sleeve lies close to the arm, which is no thicker than this on any of them
+            if (arm > 0 && p.y > .90f) { const Vec3 c = joint(s, p.y); const float x = p.x - c.x, z = p.z - c.z, r = std::sqrt(x * x + z * z), thick = lerpf(.038f, .056f, rise(1.18f, 1.34f, p.y)); if (r > thick) { const float k = (1 - (thick + (r - thick) * .4f) / r) * arm * rise(1.42f, 1.34f, p.y); v.pos[0] -= x * k; v.pos[2] -= z * k; } }
+            v.pos[0] += in_.x * 1.4f; v.pos[1] += in_.y * 1.5f; continue;
+        }
         // The waist more than the breast; the hem and the lapels hang as they were.
-        const float waist = .35f + .65f * bell(p.y - 1.12f, .16f); Vec3 move(0, 0, 0);
+        const float waist = (.35f + .65f * bell(p.y - 1.12f, .16f)) * rise(.98f, 1.07f, p.y); Vec3 move(0, 0, 0);
         if (arm < 1 && p.y < 1.40f) { const float k = in(m_inner, Vec3(0, 0, m_cz), .008f, .05f) * waist * rise(1.40f, 1.32f, p.y); move = Vec3(p.x, 0, p.z - m_cz) * (-k * (1 - arm)); }
         if (arm > 0 && p.y > .75f) { const Vec3 c = joint(s, p.y); const float k = in(m_sleeve[s], c, .006f, .05f); move = move + Vec3(p.x - c.x, 0, p.z - c.z) * (-k * arm); }
-        // The padding of the shoulder.
-        const float pad = rise(.105f, .165f, std::fabs(p.x)) * rise(1.30f, 1.42f, p.y); move = move + Vec3(p.x > 0 ? -.010f : .010f, -.006f, 0) * pad;
+        move = move + in_;
         v.pos[0] += move.x; v.pos[1] += move.y; v.pos[2] += move.z;
     }
     measure();
@@ -474,7 +484,7 @@ void Atelier::straps() {
     m_out.clothIdx.swap(keep); const int cloth = g * 6, web = mat(FAB_WEBBING, kBlack), clip = mat(FAB_PLASTIC, kBlack);
     for (float z : { -1.f, 1.f }) {
         auto on = [&](float x, float y, bool back) { const float a = angleAt(x, y); return at(m_outer, z * (back ? PI - a : a), y); }; auto top = [&](float x, float dz) { const float h = roof(z * x, dz); return Vec3(z * x, (h > 0 ? h : 1.45f) + .006f, dz); };
-        lay({ on(.070f, 1.36f, true), on(.080f, 1.42f, true), top(.092f, -.040f), top(.096f, .005f), on(.098f, 1.405f, false), on(.104f, 1.32f, false), on(.112f, 1.225f, false) }, TfCurve{ { 0, .046f }, { .45f, .056f }, { .9f, .050f }, { 1, .030f } }, .006f, cloth, -1, 1, 0, .007f);
+        lay({ on(.070f, 1.36f, true), on(.098f, 1.42f, true), top(.116f, -.045f), top(.122f, .000f), on(.116f, 1.400f, false), on(.110f, 1.32f, false), on(.114f, 1.225f, false) }, TfCurve{ { 0, .046f }, { .45f, .056f }, { .9f, .050f }, { 1, .030f } }, .006f, cloth, -1, 1, 0, .007f);
         const float a0 = angleAt(.112f, 1.235f); ribbon({ { z * a0, 1.235f }, { z * (a0 + .28f), 1.13f }, { z * 1.75f, 1.05f }, { z * 2.5f, 1.02f } }, TfCurve{ { 0, .022f }, { 1, .022f } }, .005f, web);
         const Vec3 p = settle(on(.112f, 1.222f, false), .013f); ball(p, Vec3(.016f, .012f, .004f), clip, holdNear(p), 4, z * .8f);
     }
@@ -577,17 +587,15 @@ void Atelier::headgear() {
 }
 
 void Atelier::neckwear() {
-    auto both = [this](const std::vector<Spot>& p, const TfCurve& w, float lift, int k, float ripple = 0, float thick = .0015f) { ribbon(p, w, lift, k, -1, 1, ripple, thick); std::vector<Spot> q; for (const Spot& s : p) q.push_back({ -s.a, s.y }); ribbon(q, w, lift, k, -1, 1, ripple, thick); };
     switch (m_o.neck) {
     case TfNeck::Lanyard: {
-        const int cord = mat(FAB_WEBBING, m_o.cNeck); both({ { PI, 1.500f }, { 2.3f, 1.496f }, { 1.30f, 1.480f }, { .62f, 1.42f }, { .30f, 1.30f }, { .04f, 1.155f } }, TfCurve{ { 0, .012f }, { 1, .012f } }, .003f, cord);
+        const int cord = mat(FAB_WEBBING, m_o.cNeck); for (float z : { -1.f, 1.f }) lay(round(z, .080f, { { .078f, 1.40f }, { .045f, 1.28f }, { .006f, 1.155f } }), TfCurve{ { 0, .012f }, { 1, .012f } }, .003f, cord);
         patch(0, 1.105f, .058f, .088f, .006f, mat(FAB_PLASTIC, Vec3(.70f, .70f, .68f)), 0, 0); patch(0, 1.118f, .030f, .034f, .0075f, mat(FAB_PLASTIC, Vec3(.35f, .22f, .16f)), 0, 0); patch(0, 1.080f, .044f, .010f, .0075f, cord, 0, 0); break; }
     case TfNeck::Stethoscope: {
         const int hose = mat(FAB_RUBBER, kBlack), steel = metal(Vec3(.55f, .55f, .56f)); const TfCurve w{ { 0, .010f }, { 1, .010f } };
-        ribbon({ { PI, 1.505f }, { 2.3f, 1.500f }, { 1.30f, 1.482f }, { .66f, 1.40f }, { .50f, 1.28f }, { .46f, 1.19f } }, w, .004f, hose, -1, 1, 0, .006f); ribbon({ { -PI, 1.505f }, { -2.3f, 1.500f }, { -1.30f, 1.482f }, { -.66f, 1.40f }, { -.52f, 1.27f } }, w, .004f, hose, -1, 1, 0, .006f);
-        const Vec3 p = settle(at(m_outer, .46f, 1.175f), .010f), q = settle(at(m_outer, -.52f, 1.25f), .008f); ball(p, Vec3(.018f, .018f, .008f), steel, holdNear(p), 2.2f, .4f); ball(q, Vec3(.006f, .022f, .006f), steel, holdNear(q)); break; }
-    case TfNeck::Shawl: both({ { PI, 1.468f }, { 2.3f, 1.476f }, { 1.45f, 1.472f }, { .88f, 1.42f }, { .58f, 1.30f }, { .50f, 1.12f }, { .47f, .93f } }, TfCurve{ { 0, .10f }, { .4f, .12f }, { 1, .15f } }, .012f,
-        mat(m_o.whole != TfWhole::None ? FAB_LINEN : FAB_FLANNEL, m_o.cNeck, m_o.cNeck * .7f, lerp(m_o.cNeck, Vec3(.8f, .8f, .8f), .4f), lot(m_w.salt, 77) < .4f ? PAT_PAISLEY : PAT_NONE, .06f), .009f); break;
+        lay(round(1, .084f, { { .086f, 1.40f }, { .080f, 1.28f }, { .072f, 1.19f } }), w, .004f, hose, -1, 1, 0, .006f); lay(round(-1, .084f, { { .086f, 1.40f }, { .080f, 1.27f } }), w, .004f, hose, -1, 1, 0, .006f);
+        const Vec3 p = settle(front(.072f, 1.175f), .010f), q = settle(front(-.080f, 1.255f), .008f); ball(p, Vec3(.018f, .018f, .008f), steel, holdNear(p), 2.2f, .4f); ball(q, Vec3(.006f, .022f, .006f), steel, holdNear(q)); break; }
+    case TfNeck::Shawl: { const int k = mat(m_o.whole != TfWhole::None ? FAB_LINEN : FAB_FLANNEL, m_o.cNeck, m_o.cNeck * .7f, lerp(m_o.cNeck, Vec3(.8f, .8f, .8f), .4f), lot(m_w.salt, 77) < .4f ? PAT_PAISLEY : PAT_NONE, .06f); for (float z : { -1.f, 1.f }) lay(round(z, .108f, { { .104f, 1.40f }, { .092f, 1.28f }, { .085f, 1.10f }, { .082f, .93f } }), TfCurve{ { 0, .09f }, { .3f, .11f }, { .5f, .12f }, { 1, .14f } }, .012f, k, -1, 1, .009f); break; }
     default: break;
     }
 }
@@ -603,7 +611,7 @@ void Atelier::aprons() {
     if (m_o.over != TfOver::ChefWhites) {
         const int n = m_fine ? 15 : 8, m = m_fine ? 13 : 7; Grid b(m, n);
         for (int r = 0; r < m; ++r) for (int i = 0; i < n; ++i) { const float t = (float)r / (m - 1), s = 2.f * i / (n - 1) - 1, y = lerpf(1.055f, 1.345f, t), x = s * lerpf(.155f, .108f, std::pow(t, .7f)), a = angleAt(x, y); const size_t q = b.id(r, i); b.p[q] = settle(at(m_outer, a, y), .006f); b.h[q] = holdOf(m_outer.vertex(a, y)); b.u[q] = x; b.v[q] = y; b.edge[q] = std::min((1 - t) * .3f, (1 - std::fabs(s)) * .12f); b.mid[(size_t)r] = Vec3(0, y, m_cz); }
-        sew(b, false, k, 4, -1, 0, .15f); const float a0 = angleAt(.095f, 1.34f); for (float z : { -1.f, 1.f }) ribbon({ { z * a0, 1.335f }, { z * (a0 + .12f), 1.41f }, { z * 1.15f, 1.482f }, { z * 2.2f, 1.500f }, { z * PI, 1.500f } }, TfCurve{ { 0, .022f }, { 1, .022f } }, .006f, tie);
+        sew(b, false, k, 4, -1, 0, .15f); for (float z : { -1.f, 1.f }) lay(round(z, .082f, { { .090f, 1.41f }, { .095f, 1.335f } }), TfCurve{ { 0, .022f }, { 1, .022f } }, .006f, tie);
     }
     std::vector<Spot> round; for (int q = 0; q <= 8; ++q) round.push_back({ lerpf(1.40f, TWO_PI - 1.40f, q / 8.f), 1.058f }); const TfCurve w{ { 0, .023f }, { 1, .023f } }; ribbon(round, w, .004f, tie);
     ribbon({ { PI, 1.055f }, { PI + .12f, .98f }, { PI + .14f, .86f } }, w, .008f, tie); ribbon({ { PI, 1.055f }, { PI - .12f, .98f }, { PI - .10f, .84f } }, w, .008f, tie);
