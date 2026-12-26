@@ -82,14 +82,6 @@ void NyGrime::block(const NyBlock& b, const NyEdges& edges, const std::vector<Ny
             if (at[0] + at[1] + at[2] + at[3] > .30f) floor(Grime::Skirt, r, y, at, chance(mid, k));
         }
     };
-    const Vec3 E(1, 0, 0), N(0, 0, 1);
-    if (edges.walls()) {
-        const float W = b.x1 - b.x0, D = b.z1 - b.z0;
-        strip(Vec3(b.x0, 0, b.z0), E, -N, W, kFoot, kPave, 1.0f, 1);
-        strip(Vec3(b.x0, 0, b.z1), E, N, W, kFoot, kPave, 1.0f, 2);
-        strip(Vec3(b.x0, 0, b.z0), N, -E, D, kFoot, kPave, 1.0f, 3);
-        strip(Vec3(b.x1, 0, b.z0), N, E, D, kFoot, kPave, 1.0f, 4);
-    }
     int side = 0;
     for (const NyEdges::Run& r : edges.runs()) {
         const float k = 11.0f + 2.0f * (float)side++;
@@ -133,6 +125,31 @@ void NyGrime::block(const NyBlock& b, const NyEdges& edges, const std::vector<Ny
     }
 }
 
+// The floor along the foot of a wall. Thick at the wall, nothing at arm's length; where the
+// wall ends in the open it runs out, where the next house goes on it goes on.
+void NyGrime::foot(const Vec3& left, const Vec3& right, const Vec3& n, float wide, float up, const std::function<bool(const Vec3&)>& hidden) {
+    if (std::max(std::fabs(n.x), std::fabs(n.z)) < .999f) return;                 // pieces lie square to the city
+    const int c = std::max(1, (int)std::lround(wide / 4.0f));
+    const float step = wide / (float)c, reach = up > .6f ? kFoot : .45f, k = n.x + 2 * n.z;
+    auto lies = [&](float s) {
+        const bool first = s < .01f, last = s > wide - .01f;
+        if ((first || last) && !hidden(left + right * (last ? wide + .2f : -.2f) - n * .2f + Vec3(0, up, 0))) return 0.0f;
+        const float w = dot(left + right * s, right);
+        return clampf(1.25f * along(w * .19f, k) * (.55f + .9f * along(w * .43f, k + 7)), 0.0f, 1.0f);
+    };
+    for (int i = 0; i < c; ++i) {
+        const Vec3 p = left + right * (step * (float)i), q = p + right * step + n * reach, mid = (p + q) * .5f;
+        const float a = lies(step * (float)i), b = lies(step * (float)(i + 1));
+        if (a + b < .30f || hidden(Vec3(mid.x, up, mid.z))) continue;
+        const NyRect r{ std::min(p.x, q.x), std::min(p.z, q.z), std::max(p.x, q.x), std::max(p.z, q.z) };
+        auto corner = [&](float x, float z) {
+            const Vec3 o = Vec3(x, 0, z) - p;
+            return dot(o, n) > .5f * reach ? 0.0f : dot(o, right) > .5f * step ? b : a;
+        };
+        floor(Grime::Skirt, r, kPave, { corner(r.x0, r.z1), corner(r.x1, r.z1), corner(r.x1, r.z0), corner(r.x0, r.z0) }, chance(mid, k));
+    }
+}
+
 void NyGrime::walls(const SimpleMeshData& m, const std::function<bool(const Vec3&)>& hidden) {
     const size_t count = m.idx.size();
     for (size_t i = 0; i + 5 < count; i += 6) {
@@ -145,16 +162,17 @@ void NyGrime::walls(const SimpleMeshData& m, const std::function<bool(const Vec3
         for (int c = 1; c < 4; ++c) { lo = minV(lo, v[c]->pos); hi = maxV(hi, v[c]->pos); }
         const Vec3 right = cross(Vec3(0, 1, 0), n), mid = (lo + hi) * .5f;
         const float wide = dot(v[0]->pos - mid, right) != 0 ? 2 * std::fabs(dot(v[0]->pos - mid, right)) : 0, high = hi.y - lo.y;
-        if (wide < .9f || high < 1.3f) continue;
+        if (wide < .5f || high < .12f) continue;
         // A gable or a slope is no rectangle: its corners would hang in the air.
         bool square = true;
         for (const SimpleVertex* c : v) square = square && (c->pos.y - lo.y < .02f || hi.y - c->pos.y < .02f);
         if (!square) continue;
-        const bool stands = lo.y > -.2f && lo.y < .25f, ends = high > 3.0f && hi.y > 4.0f;
-        if (!stands && !ends) continue;
+        const Vec3 left = Vec3(mid.x, 0, mid.z) - right * (.5f * wide);
+        if (lo.y > -.3f && lo.y < .03f && hi.y > .1f) foot(left, right, n, wide, std::min(hi.y * .5f, 1.0f), hidden);
+        const bool stands = high > 1.3f && lo.y > -.2f && lo.y < .25f, ends = high > 3.0f && hi.y > 4.0f;
+        if (wide < .9f || (!stands && !ends)) continue;
         if (hidden(Vec3(mid.x, lo.y + 1.0f, mid.z) + n * .35f)) continue;
         const float often = kept(mid), s0 = dot(mid, right) - .5f * wide;
-        const Vec3 left = Vec3(mid.x, 0, mid.z) - right * (.5f * wide);
         if (stands) {
             const int c = std::max(1, (int)std::lround(wide / 2.8f));
             const float step = wide / (float)c, up = lerpf(.40f, .85f, chance(mid, 51));

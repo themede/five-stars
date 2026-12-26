@@ -73,6 +73,9 @@ public:
         void bound();
     };
 
+    // One block as meshes. Touches no graphics card, so a test can look at what it makes.
+    static void bakeFar(const NyBlock& b, const std::vector<NyRect>& cuts, const RoadNet& net, int id, Chunk& out);
+
 private:
     struct Near {
         int block = -1;
@@ -81,7 +84,6 @@ private:
         std::atomic<int> state{ 0 };      // 0 queued, 1 baked, 2 on the card
         size_t tris = 0;
     };
-    static void bakeFar(const NyBlock& b, const std::vector<NyRect>& cuts, const RoadNet& net, int id, Chunk& out);
     static void bakeNear(const NyBlock& b, int id, CityBatches& out);
     void worker();
     bool uploadChunk(Renderer& gfx, Chunk& c);

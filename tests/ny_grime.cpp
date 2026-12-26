@@ -3,7 +3,7 @@
 #include <cstdio>
 #include <cmath>
 #include <map>
-#include "../src/world/CityRender.h"
+#include "../src/world/NewYorkRender.h"
 #include "../src/world/NyGrime.h"
 using namespace pm;
 
@@ -12,7 +12,7 @@ static void check(bool ok, const char* what) { if (!ok) ++g_bad; std::printf("  
 
 int main() {
     RoadNet net; NewYork city; NewYork::layRoads(net); city.build(net);
-    size_t kinds[7] = {}, whole = 0, all = 0, away = 0, overHole = 0, loud = 0;
+    size_t kinds[7] = {}, whole = 0, all = 0, away = 0, overHole = 0, loud = 0, adrift = 0;
     auto count = [&](const SimpleMeshData& m, const NyBlock* b, const std::vector<NyRect>& holes) {
         if (m.verts.size() % 4 || m.idx.size() != m.verts.size() / 4 * 6) check(false, "pieces are quads");
         for (size_t i = 0; i + 3 < m.verts.size(); i += 4) {
@@ -29,6 +29,16 @@ int main() {
             for (int c = 0; c < 4; ++c)
                 if (v[c].pos.x < b->px0 - 1.2f || v[c].pos.x > b->px1 + 1.2f || v[c].pos.z < b->pz0 - 1.2f || v[c].pos.z > b->pz1 + 1.2f) { ++away; break; }
             const Vec3 mid = (v[0].pos + v[2].pos) * .5f;
+            if (k == (int)Grime::Skirt && mid.y < .02f) {
+                // Dust on the pavement lies at the foot of something: its thick edge is not out in the open.
+                float to = 1e9f;
+                for (const NyBox& x : b->boxes) {
+                    if (x.center.y - x.half.y > .1f || x.center.y + x.half.y < .1f) continue;
+                    to = std::min(to, std::max(std::max(std::fabs(mid.x - x.center.x) - x.half.x, std::fabs(mid.z - x.center.z) - x.half.z), 0.0f));
+                }
+                const float rim = std::min(std::min(mid.x - b->px0, b->px1 - mid.x), std::min(mid.z - b->pz0, b->pz1 - mid.z));
+                adrift += to > .5f && rim > .8f;
+            }
             if (mid.y < .1f) for (const NyRect& r : holes) if (mid.x > r.x0 && mid.x < r.x1 && mid.z > r.z0 && mid.z < r.z1) { ++overHole; break; }
         }
     };
@@ -36,11 +46,9 @@ int main() {
     for (const NyBlock* b : city.allBlocks()) {
         std::vector<NyRect> holes;
         for (const NyRect& r : city.cuts()) if (r.x1 > b->px0 && r.x0 < b->px1 && r.z1 > b->pz0 && r.z0 < b->pz1) holes.push_back(r);
-        CityBatches panes;
-        for (const CityFacade& f : b->facades) CityRender::bakeFacade(panes, f, ++n, CityRender::Part::Glass);
-        SimpleMeshData out;
-        const NyEdges edges(*b, net);
-        NyGrime(out).block(*b, edges, holes, panes.glass);
+        NewYorkRender::Chunk made;
+        NewYorkRender::bakeFar(*b, city.cuts(), net, n++, made);
+        const SimpleMeshData& out = made.dirt;
         ++blocks; washed += out.verts.empty();
         if (g_bad > 5) break;
         const int before = g_bad;
@@ -72,8 +80,9 @@ int main() {
     check(whole == all, "each piece knows its own size");
     check(away == 0, "a block's dirt stays on the block");
     check(overHole == 0, "none hangs over a hole in the ground");
+    check(adrift == 0, "dust on the pavement lies at a wall, a step or a kerb");
     check(loud == 0, "amounts are between nothing and full");
-    check(all < 300000, "fewer than 300 thousand pieces");
+    check(all < 400000, "fewer than 400 thousand pieces");
     std::printf("%d failed\n", g_bad);
     return g_bad != 0;
 }

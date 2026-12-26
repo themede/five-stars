@@ -32,16 +32,18 @@ public:
     void wall(Grime k, const Vec3& top, const Vec3& right, const Vec3& out, float wide, float high,
               float left, float right_, float seed);
 
-    // The pieces of a block: its pavement, kerbs, roofs and the sills of its windows.
+    // The pieces of a block that no wall makes: pavement, kerbs, roofs, sills of windows.
     // `panes` holds the glass of the block, four corners to a window.
     void block(const NyBlock& b, const NyEdges& edges, const std::vector<NyRect>& holes, const SimpleMeshData& panes);
-    // Every upright quad of a mesh that stands on the ground or ends in a cornice.
-    // `hidden` tells of a point just in front of a wall whether nobody can stand there.
+    // Every upright quad of a mesh that stands on the ground or ends in a cornice: its
+    // foot, the floor in front of it, its top. `hidden` tells of a point whether it is in
+    // something, or has no ground under it, so that nobody can stand there.
     void walls(const SimpleMeshData& m, const std::function<bool(const Vec3&)>& hidden);
     // Oil along the lanes. `at` picks the sheet for a place.
     static void roads(const RoadNet& net, const std::function<SimpleMeshData&(const Vec3&)>& at);
 
 private:
+    void foot(const Vec3& left, const Vec3& right, const Vec3& n, float wide, float up, const std::function<bool(const Vec3&)>& hidden);
     SimpleMeshData& m_out;
 };
 

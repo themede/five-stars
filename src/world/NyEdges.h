@@ -20,13 +20,11 @@ public:
         bool  corner[2];                       // an end where people cross: the kerb goes down
     };
     const std::vector<Run>& runs() const { return m_runs; }
-    bool walls() const { return m_walls; }     // houses stand on the building line
     // The kerb, but for the parts that lie in a hole of the ground.
     void lay(const std::vector<NyRect>& holes, NyPart& out) const;
 
 private:
     std::vector<Run> m_runs;
-    bool             m_walls = false;
 };
 
 } // namespace pm

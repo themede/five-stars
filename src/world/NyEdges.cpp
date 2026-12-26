@@ -41,7 +41,6 @@ void sheet(SimpleMeshData& m, const Vec3 (&p)[4], const Vec3 (&col)[4], const fl
 
 NyEdges::NyEdges(const NyBlock& b, const RoadNet& net) {
     // A lawn or a square has no wall on its building line.
-    m_walls = b.zone != NyZone::Park && b.zone != NyZone::Landmark && b.zone != NyZone::Shore && b.zone != NyZone::Quay;
     if (b.zone == NyZone::Shore) return;
     const Vec3 E(1, 0, 0), N(0, 0, 1);
     const Run side[4] = { { Vec3(b.px0, 0, b.pz0), E, N, b.px1 - b.px0, { false, false } }, { Vec3(b.px0, 0, b.pz1), E, -N, b.px1 - b.px0, { false, false } },

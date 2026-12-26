@@ -151,6 +151,7 @@ void NewYorkRender::bakeFar(const NyBlock& b, const std::vector<NyRect>& cuts, c
     NyGrime grime(out.dirt);
     grime.block(b, edges, holes, panes.glass);
     layGrime(out, [&](const Vec3& p) {
+        for (const NyRect& h : holes) if (p.x > h.x0 && p.x < h.x1 && p.z > h.z0 && p.z < h.z1) return true;
         for (const NyBox& x : b.boxes)
             if (x.solid && std::fabs(p.x - x.center.x) < x.half.x && std::fabs(p.y - x.center.y) < x.half.y && std::fabs(p.z - x.center.z) < x.half.z) return true;
         return false;
@@ -234,7 +235,9 @@ bool NewYorkRender::uploadChunk(Renderer& gfx, Chunk& c) {
 static Vec3 overBrick(const Vec3& c) {
     const float red = c.x / std::max(c.y, .01f);
     if (red > 6.0f) return c;
-    return lerp(c, Vec3(.86f, .62f, .56f) * c.x, .85f * saturate((red - 1.45f) / .9f));
+    Vec3 t = lerp(c, Vec3(.86f, .62f, .56f) * c.x, .85f * saturate((red - 1.45f) / .9f));
+    if (red > .9f) t.z = std::max(t.z, .80f * t.y);         // buff over red clay is orange
+    return t;
 }
 
 bool NewYorkRender::create(Renderer& gfx, const NewYork& city, const RoadNet& net, const NyTiles& tiles, NyDetail& detail) {
@@ -283,7 +286,10 @@ bool NewYorkRender::create(Renderer& gfx, const NewYork& city, const RoadNet& ne
         for (auto& v : c.skin[(int)NySkin::Brick].verts) v.col = overBrick(v.col);
         if (!c.clean) {
             weather(c);
-            layGrime(c, [&](const Vec3& p) { return nyIndoors(detail.rooms, p); });
+            layGrime(c, [&](const Vec3& p) {
+                for (const NyRect& h : city.cuts()) if (p.x > h.x0 && p.x < h.x1 && p.z > h.z0 && p.z < h.z1) return true;
+                return nyIndoors(detail.rooms, p);
+            });
         }
         m_chunks.push_back(std::move(c));
     }
