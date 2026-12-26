@@ -28,10 +28,10 @@ const missing = [], walk = (d) => fs.readdirSync(d, { withFileTypes: true }).for
 });
 walk(src);
 // The other way round, for the screens written in English: what the player meets there.
-const names = new Set(["Tab", "Caps", "Backspace", "Insert", "Del", "Home", "End", "Page Up", "Page Down", "Shift", "Ctrl", "Esc", "English", "Enter"]);
+const names = new Set(["Tab", "Caps", "Backspace", "Insert", "Del", "Home", "End", "Page Up", "Page Down", "Shift", "Ctrl", "Esc", "English", "Enter", "FIVE STARS"]);
 const pieces = new Set(["to the", "Found", "more will be written once you have tried the things they are about.", "-# min", "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]);   // of longer lines
 const tools = new Set(["weather", "clock", "exposure", "demo", "repair", "smoothing"]);   // the keys of the makers
-for (const f of ["Settings.cpp", "PauseMenu.cpp", "PauseMenuDraw.cpp", "Journal.cpp", "Hints.cpp"])
+for (const f of ["Settings.cpp", "PauseMenu.cpp", "PauseMenuDraw.cpp", "Journal.cpp", "Hints.cpp", "StartMenu.cpp"])
   fs.readFileSync(path.join(src, "game", f), "utf8").split(/\r?\n/).forEach((line, i) => {
     for (const m of line.replace(/^\s*\/\/.*/, "").matchAll(/L"((?:[^"\\]|\\.)*)"/g)) {
       const t = m[1].replace(/%0?[\d.]*(lld|[df])/g, "#").replace(/\d+(\.\d+)?/g, "#").replace(/^[ ,]+|[ ,]+$/g, "");

@@ -46,6 +46,7 @@ devui.hlsl    VSMain            vs
 devui.hlsl    PSMain            ps
 devui.hlsl    VSBlur            vs
 devui.hlsl    PSBlur            ps
+devui.hlsl    PSPicture         ps
 # modules with programs of their own (Renderer::registerProgram)
 props.hlsl    VSMain            vs
 props.hlsl    PSMain            ps

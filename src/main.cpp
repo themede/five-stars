@@ -908,6 +908,34 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const Lang given = language();
     const auto ownLanguage = [&settings, given] { const int l = settings.pick(Opt::Language); language() = l == 1 ? Lang::English : l == 2 ? Lang::Russian : given; };
     ownLanguage();
+    // What a setting changes about the window and the words on it: at once, on the
+    // start screen as in the city. The launcher's own size holds until another is picked here.
+    int windowOpt = settings.pick(Opt::WindowSize);
+    const auto applyWindow = [&] {
+        win.setKeyMap(settings.keyMap());
+        keyMap().follow(settings.keyMap());      // the prompts name the keys as they are now
+        ownLanguage();
+        devui.setRecolor(&settingsColor, settings.pick(Opt::Palette), settings.on(Opt::HighContrast));
+        int w = 0, h = 0;
+        settings.windowSize(w, h);
+        const bool launcherSize = hasFlag(L"-res") && settings.pick(Opt::WindowSize) == windowOpt;
+        if (!launcherSize) windowOpt = -1;
+        if (!ultra && !hasFlag(L"-fullscreen") && !launcherSize && (w != win.width() || h != win.height())) {
+            RECT r{ 0, 0, w, h };
+            AdjustWindowRect(&r, (DWORD)GetWindowLongPtrW(win.hwnd(), GWL_STYLE), FALSE);
+            SetWindowPos(win.hwnd(), nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+    };
+    // Between frames: letters of another size are another atlas.
+    const auto applyLetters = [&] {
+        const float want = uiScale();
+        if (!byHand || std::fabs(want - uiScaleNow) <= 0.01f) return;
+        uiScaleNow = want;
+        devui.shutdown();
+        devui.style() = DevUIStyle();
+        if (!devui.init(gfx.device(), gfx.context(), gfx.shaderDir(), want))
+            MessageBoxA(win.hwnd(), devui.lastError().c_str(), "Dev UI", MB_ICONWARNING);
+    };
     // ---- content -----------------------------------------------------------
     HumanRig rig;
     rig.build();
@@ -945,85 +973,62 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     float startHour = -1.0f;
     const bool hosting = hasFlag(L"-host"), visiting = !hosting && (hasFlag(L"-join") || hasFlag(L"-lan"));
     if (__argc <= 1 || hasFlag(L"-menu")) {
-        const int latest = slots.newest();
-        const bool any = latest >= 0;
-        const WorldSave found = any ? slots.slot(latest).world : WorldSave();
         StartMenu menu;
-        wchar_t when[96] = L"No saved game yet";
-        if (any) {
-            const int m = (int)(found.clockHours * 60.0f) % 1440;
-            swprintf_s(when, L"%ls, %02d:%02d", found.newYork ? L"New York" : found.timesSquare ? L"Times Square" : L"Washington Square", m / 60, m % 60);
-        }
-        menu.items = {
-            { L"New York", L"The big district: avenues, highways, the river and the bridge", L"M opens the map", true },
-            { L"Times Square", L"Eight bright blocks around the square", L"", true },
-            { L"Washington Square", L"The park, brownstones and the beach", L"", true },
-            { L"Continue", when, L"", any } };
-        if (any) menu.selected = 3;
-        menu.fromSave = 3;
-        std::string kept, ignored;
-        const bool wasWoman = readTextFile("start.txt", kept, ignored) && kept.find("woman 1") != std::string::npos;
-        menu.options.push_back({ L"Character", { L"Man", L"Woman" }, hasFlag(L"-woman") || (wasWoman && !hasFlag(L"-man")) ? 1 : 0 });
+        menu.settings = &settings;
+        menu.slots = &slots;
         // Over the network the launcher has chosen the district: the host's own, or
         // the one the host is in. The hour and the weather are the host's to say.
-        if (hosting || visiting) {
-            const int d = hasFlag(L"-village") || hasFlag(L"-town") ? 2 : hasFlag(L"-times") ? 1 : 0;
-            menu.heading = hosting ? L"Your server on the local network" : L"Joining a server";
-            menu.items = { menu.items[(size_t)d] };
-            menu.items[0].hint = L"";
-            menu.fromSave = -1;
-            menu.selected = 0;
-        }
-        const float hours[] = { 15.0f, 8.0f, 19.0f, 21.5f };
-        if (!visiting) {
-            menu.options.push_back({ L"Time", { L"Day", L"Morning", L"Evening", L"Night" }, hasFlag(L"-night") ? 3 : 0 });
-            menu.options.push_back({ L"Weather", { L"As it comes", L"Clear", L"Cloudy", L"Overcast", L"Fog", L"Rain", L"Storm", L"Snow", L"Blizzard" }, 0 });
-        }
-        const float menuShot = flagValue(L"-menu", 0.0f);     // `-menu 1`: a picture of it, and out
+        menu.mode = hosting ? StartMode::Host : visiting ? StartMode::Visit : StartMode::Alone;
+        menu.district = hasFlag(L"-village") || hasFlag(L"-town") ? 2 : hasFlag(L"-times") ? 1 : 0;
+        std::string kept, ignored;
+        const bool wasWoman = readTextFile("start.txt", kept, ignored) && kept.find("woman 1") != std::string::npos;
+        menu.who = hasFlag(L"-woman") || (wasWoman && !hasFlag(L"-man")) ? 1 : 0;
+        menu.hour = hasFlag(L"-night") ? 3 : 0;
+        applyWindow();
+        menu.open();
+        // `-menu 1`: a picture of it, and out. With -page 1..4 a page is open: a new game, the saves, the settings, the loading.
+        const float menuShot = flagValue(L"-menu", 0.0f);
+        const int menuPage = (int)flagValue(L"-page", 0.0f);
+        if (menuShot > 0.0f && menuPage >= 1 && menuPage <= 3) menu.show(menuPage == 1 ? StartItem::New : menuPage == 2 ? StartItem::Load : StartItem::Settings);
         LARGE_INTEGER f0, t0, t1;
         QueryPerformanceFrequency(&f0);
         QueryPerformanceCounter(&t0);
+        float before = 0.0f;
         while (pick == PickNone) {
             win.beginFrame();
-            if (!win.pumpMessages() || win.keyPressed(VK_ESCAPE)) return 0;
+            if (!win.pumpMessages()) return 0;
             if (win.resized()) gfx.resize(win.width(), win.height());
+            applyLetters();
             QueryPerformanceCounter(&t1);
             const float t = (float)((double)(t1.QuadPart - t0.QuadPart) / (double)f0.QuadPart);
-            DevUIInput in;
-            in.mouseX = win.mouseX(); in.mouseY = win.mouseY();
-            in.mouseDown = win.keyDown(VK_LBUTTON);
-            in.mouseClicked = win.keyPressed(VK_LBUTTON);
-            in.navUp = win.keyPressed(VK_UP) || win.keyPressed('W');
-            in.navDown = win.keyPressed(VK_DOWN) || win.keyPressed('S');
-            in.navLeft = win.keyPressed(VK_LEFT) || win.keyPressed('A');
-            in.navRight = win.keyPressed(VK_RIGHT) || win.keyPressed('D');
-            in.navActivate = win.keyPressed(VK_RETURN) || win.keyPressed(VK_SPACE);
-            const float w = (float)win.width(), h = (float)win.height();
-            int got = menu.update(in, w, h, devui);
-            if (got == 0 && (hosting || visiting)) got = hasFlag(L"-village") || hasFlag(L"-town") ? 2 : hasFlag(L"-times") ? 1 : 0;
-            if (got == 3) slotAsked = latest;
-            else if (got >= 0) {
-                startWoman = menu.options[0].picked;
+            const StartDo got = menu.update(pauseInput(win, settings, t - before), devui);
+            before = t;
+            if (got == StartDo::Quit) return 0;
+            if (got == StartDo::Settings) applyWindow();
+            if (got == StartDo::Load) { slotAsked = menu.slot; pick = PickSaved; }
+            if (got == StartDo::New) {
+                startWoman = menu.who;
                 if (!visiting) {
-                    startHour = hours[menu.options[1].picked];
-                    startWeather = menu.options[2].picked - 1;         // the kinds in their own order
+                    startHour = StartMenu::hourOf(menu.hour);
+                    startWeather = menu.sky - 1;         // the kinds in their own order
                 }
                 writeTextFile("start.txt", startWoman ? "woman 1\n" : "woman 0\n", ignored);
+                pick = menu.district == 0 ? PickNewYork : menu.district == 1 ? PickTimes : PickVillage;
             }
-            if (got >= 0) pick = got == 0 ? PickNewYork : got == 1 ? PickTimes : got == 2 ? PickVillage : PickSaved;
-            devui.begin(win.width(), win.height(), in);
-            menu.draw(devui, w, h, t);
+            devui.begin(win.width(), win.height(), DevUIInput());
+            if (menuShot > 0.0f && menuPage == 4) drawLoading(devui, (float)win.width(), (float)win.height(), settings, menu.district, L"Raising the blocks", 0.52f, 2);
+            else menu.draw(devui, (float)win.width(), (float)win.height());
             devui.end();
             gfx.presentOverlay(true);
             if (menuShot > 0.0f && t > menuShot) { gfx.saveScreenshot(L"shot000.bmp"); return 0; }
         }
     }
-    const wchar_t* loadingPlace = L"";
+    int loadingDistrict = 0;
+    const int loadingTip = byHand ? (int)(GetTickCount64() / 1000 % 997) : -1;
     auto progress = [&](const wchar_t* what, float done) {
         win.pumpMessages();
-        DevUIInput none;
-        devui.begin(win.width(), win.height(), none);
-        drawLoading(devui, (float)win.width(), (float)win.height(), loadingPlace, what, done);
+        devui.begin(win.width(), win.height(), DevUIInput());
+        drawLoading(devui, (float)win.width(), (float)win.height(), settings, loadingDistrict, what, done, loadingTip);
         devui.end();
         gfx.presentOverlay(false);
     };
@@ -1036,7 +1041,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                          (hasFlag(L"-newyork") || pick == PickNewYork || !loaded || savedGame.newYork);
     const bool timesSquare = !newYork && !villageDemo && !wantVillage &&
                              (wantTimes || !loaded || savedGame.timesSquare);
-    loadingPlace = newYork ? L"New York" : timesSquare ? L"Times Square" : L"Washington Square";
+    loadingDistrict = newYork ? 0 : timesSquare ? 1 : 2;
     progress(L"Laying out the streets", 0.04f);
     // Both big districts are streets from edge to edge: no yard, no beach.
     const bool bigCity = timesSquare || newYork;
@@ -3923,7 +3928,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::wstring startAgain;
     uint32_t settingsSeen = settings.revision();
     float quarrel = 0.0f, healthWas = heroHealth;         // seconds since blows or shots, counting down
-    int windowOpt = settings.pick(Opt::WindowSize);
     const auto applySettings = [&] {
         settingsSeen = settings.revision();
         settings.applyImage(gfx.post(), gfx.ao());
@@ -3934,20 +3938,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         runClock = settings.on(Opt::ClockRuns);
         clockSpeed = settings.clockSpeed();
         vsync = settings.on(Opt::VSync) && !hasFlag(L"-novsync");
-        win.setKeyMap(settings.keyMap());
-        keyMap().follow(settings.keyMap());      // the prompts name the keys as they are now
-        ownLanguage();
-        devui.setRecolor(&settingsColor, settings.pick(Opt::Palette), settings.on(Opt::HighContrast));
-        // The launcher's own size holds until the player picks another one here.
-        int w = 0, h = 0;
-        settings.windowSize(w, h);
-        const bool launcherSize = hasFlag(L"-res") && settings.pick(Opt::WindowSize) == windowOpt;
-        if (!launcherSize) windowOpt = -1;
-        if (!ultra && !hasFlag(L"-fullscreen") && !launcherSize && (w != win.width() || h != win.height())) {
-            RECT r{ 0, 0, w, h };
-            AdjustWindowRect(&r, (DWORD)GetWindowLongPtrW(win.hwnd(), GWL_STYLE), FALSE);
-            SetWindowPos(win.hwnd(), nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
-        }
+        applyWindow();
         auto word = [&](int vk) {
             const wchar_t* n = keyName(settings.physical(vk));
             std::string s;
@@ -3957,6 +3948,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         board.keyUse = word('E'); board.keyNext = word('Q'); board.keyBoard = word('9');
         storyPage.keyUse = word('E'); storyPage.keySkip = word('Q'); storyPage.keyGiveUp = word('X'); storyPage.keyBook = word(VK_OEM_2);
     };
+    devui.dropPictures();                 // the city is built: the photographs have done their work
     if (byHand) applySettings();
     else { board.keyUse = "E"; board.keyNext = "Q"; board.keyBoard = "9"; }
     // The board and the menu take the mouse the way the map does.
@@ -10173,13 +10165,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             gfx.saveScreenshot(std::wstring(name.begin(), name.end()).c_str());
             pagesOut.picture.clear();
         }
-        if (const float want = uiScale(); byHand && std::fabs(want - uiScaleNow) > 0.01f) {     // other letters
-            uiScaleNow = want;
-            devui.shutdown();
-            devui.style() = DevUIStyle();
-            if (!devui.init(gfx.device(), gfx.context(), gfx.shaderDir(), want))
-                MessageBoxA(win.hwnd(), devui.lastError().c_str(), "Dev UI", MB_ICONWARNING);
-        }
+        applyLetters();
 
         // -rtcycle: every mixture of the ray effects in turn, switched while
         // the game runs, as a player at the graphics page does. For -vkvalidate.
