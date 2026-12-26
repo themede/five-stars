@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdio>
 #include <map>
+#include <sstream>
 #include <windows.h>
 
 namespace pm {
@@ -14,6 +15,23 @@ constexpr int kHatRows_ = 24, kHatCols_ = 48;      // kHatRows, kHatCols of Ward
 
 HeadLook HeadLook::standard(bool woman) {
     HeadLook l; l.style = woman ? "bob" : "crop"; l.beard = woman ? "" : "stubble"; l.colour = woman ? "auburn" : "darkbrown"; return l;
+}
+
+void HeadLook::read(const std::string& l) { std::stringstream s(l); std::string a, b, c; if (!(s >> a >> b >> c)) return; style = a == "-" ? "" : a; beard = b == "-" ? "" : b; colour = c; }
+
+bool HeadLook::next(int what, const std::vector<std::string>& files) {
+    std::vector<std::string> all; std::string& now = what == 1 ? style : what == 2 ? beard : colour;
+    if (what == 3) { int n = 0; const HairColour* c = hairColours(n); for (int i = 0; i < n; ++i) all.push_back(c[i].id); }
+    else { all.push_back(""); for (const std::string& f : files) { const bool face = f == "stubble" || f == "beard" || f == "moustache"; if (f != "brows" && f != "lashes" && face == (what == 2)) all.push_back(f); } }
+    if (all.size() < 2) return false; size_t at = 0; while (at < all.size() && all[at] != now) ++at; now = all[(at + 1) % all.size()]; return true;
+}
+
+std::wstring HeadLook::words() const {
+    static const std::pair<const char*, const wchar_t*> w[] = {
+        {"crop",L"короткая с выбритыми висками"},{"quiff",L"пробор, чёлка вверх"},{"buzz",L"под машинку"},{"swept",L"средняя, назад"},{"curls",L"короткие кудри"},{"bob",L"каре"},{"waves",L"длинные волны"},{"ponytail",L"хвост"},{"pixie",L"пикси"},{"ringlets",L"кудри до плеч"},
+        {"stubble",L"щетина"},{"beard",L"борода"},{"moustache",L"усы"},{"chestnut",L"каштановый"},{"black",L"чёрный"},{"darkbrown",L"тёмно-русый"},{"brown",L"коричневый"},{"lightbrown",L"русый"},{"darkblond",L"светло-русый"},{"blond",L"блонд"},{"auburn",L"медно-каштановый"},{"red",L"рыжий"},{"salt",L"с проседью"},{"grey",L"седой"} };
+    auto say = [&](const std::string& id, const wchar_t* none) -> std::wstring { if (id.empty()) return none; for (auto& p : w) if (id == p.first) return p.second; return std::wstring(id.begin(), id.end()); };
+    return L"H  причёска: " + say(style, L"нет") + L"\nJ  борода: " + say(beard, L"нет") + L"\nK  цвет: " + say(colour, L"");
 }
 
 StrandHairKit& HeadHair::kit() { static StrandHairKit k; return k; }
@@ -41,6 +59,11 @@ bool HeadHair::load(Renderer& gfx, const std::string& dir, std::string& error) {
         const float eyeY = balls ? eye.y/balls : 0; std::vector<uint32_t> bald, skin;
         for (size_t t = 0; t + 2 < ix.size(); t += 3) { const uint32_t a = ix[t]; if (v[a].mat[3] == kCards) continue; const int r = root(id[a]); if (size[r] < 40 && balls && std::fabs(v[a].pos.y - eyeY) < .025f && std::fabs(v[a].pos.x) > .008f) continue;
             for (int e = 0; e < 3; ++e) { bald.push_back(ix[t + e]); if (l == 0 && r == big) skin.push_back(ix[t + e]); } }
+        // Where strands grow the shader takes away the hair painted on the skin (skinned.hlsl): above a line from over the brows to under the ears.
+        if (balls) { const float eyeZ = eye.z/balls; float brow[2] = { .5f, .5f }, near_ = 1;
+            for (const SkinVertex& q : v) if (q.mat[3] != kCards && q.pos.z > eyeZ - .01f) { const float d = std::fabs(q.pos.x) + std::fabs(q.pos.y - eyeY - .046f); if (d < near_) { near_ = d; brow[0] = q.uv[0]; brow[1] = q.uv[1]; } }
+            for (SkinVertex& q : v) { if (q.mat[3] == kCards || q.mat[3] == 109 || q.mat[3] == 110) continue; const float back = saturate((eyeZ - .012f - q.pos.z)/.075f), line = eyeY + .031f - .075f*back;
+                q.mat[1] = (uint8_t)(255*saturate((q.pos.y - line)/.008f)); q.mat[0] = (uint8_t)(255*saturate(brow[0])); q.mat[2] = (uint8_t)(255*saturate(brow[1])); } }
         m_mesh[l] = gfx.createSkinMesh(v, bald); m_mesh[l].twoSided = true; m_bald[l] = &m_mesh[l]; ok = m_mesh[l].indexCount > 0;
         if (l == 0) { m_face.tri = skin; m_face.p.clear(); for (const SkinVertex& q : v) m_face.p.push_back(q.pos); }
     }

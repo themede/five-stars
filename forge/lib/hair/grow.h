@@ -11,7 +11,7 @@ namespace hair {
 inline Vec3 v3(const HairF4& a) { return Vec3(a.x, a.y, a.z); }
 struct Dice { std::mt19937 g; explicit Dice(uint32_t s) : g(s) {} float operator()() { return (float)(g() >> 8)*(1.f/16777216.f); } float in(float a, float b) { return a + (b - a)*(*this)(); } };
 // How deep the hair under a point lies, by its height over the skin.
-inline float under(float h) { return h > .030f ? .0015f : std::max(.0015f, h*.96f); }
+inline float under(float h) { return h > .030f ? .0015f : std::max(.0005f, h*.96f); }
 
 struct Root { uint32_t tri = 0; float u = 0, v = 0; Vec3 p; float line = 0; };       // p in the world of the bind pose; line: metres above the hair line
 

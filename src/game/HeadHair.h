@@ -22,6 +22,12 @@ struct HeadLook {
     std::string style, beard, colour;         // names of files in hair/ and of hairColours(); empty style: bald, empty beard: none
     bool operator!=(const HeadLook& o) const { return style != o.style || beard != o.beard || colour != o.colour; }
     static HeadLook standard(bool woman);
+    // One line of the save file, and back.
+    std::string line() const { return (style.empty() ? "-" : style) + " " + (beard.empty() ? "-" : beard) + " " + colour; }
+    void read(const std::string& line);
+    // The next style (1), beard (2) or colour (3) out of what is there; false: no other.
+    bool next(int what, const std::vector<std::string>& files);
+    std::wstring words() const;               // for the clothes page
 };
 
 struct HeadSeen {

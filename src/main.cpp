@@ -169,6 +169,7 @@
 #include <cstdlib>
 #include <cstdio>
 #include <array>
+#include <sstream>
 #include <vector>
 #include <map>
 #include <algorithm>
@@ -182,6 +183,7 @@
 #include "render/Quality.h"
 #include "render/DevUI.h"
 #include "game/DevPanel.h"
+#include "game/HeadHair.h"
 #include "game/Hud.h"
 #include "game/Save.h"
 #include "game/Talk.h"
@@ -2826,6 +2828,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (wardrobes[i].valid() && wardrobes[i].worn() != outfits[i] && !wardrobes[i].wear(gfx, outfits[i], err))
             OutputDebugStringA((err + "\n").c_str());
     };
+    // Hair made of strands, read when its head is first seen. `-nostrands` keeps the
+    // cards; `-hairstyle`, `-haircolour` and `-beard` (none: shaved) say what is worn,
+    // the clothes page (Tab) changes it. docs/anatomy/HAIR.md.
+    HeadHair heroHair[2];
+    HeadLook heroLook[2] = { HeadLook::standard(false), HeadLook::standard(true) };
+    for (HeadLook& l : heroLook) {
+        if (const std::string s = flagText(L"-hairstyle"); !s.empty()) l.style = s == "none" ? "" : s;
+        if (const std::string s = flagText(L"-haircolour"); !s.empty()) l.colour = s;
+        if (const std::string s = flagText(L"-beard"); !s.empty()) l.beard = s == "none" ? "" : s;
+    }
+    bool strands = !hasFlag(L"-nostrands"), hairAsked[2] = { false, false };
+    auto combed = [&](int i) -> HeadHair& {
+        std::string err;
+        if (!hairAsked[i]) {
+            hairAsked[i] = true;
+            if (strands && !heroHair[i].load(gfx, peopleDir + (i ? "\\woman" : "\\man"), err)) OutputDebugStringA((err + "\n").c_str());
+        }
+        if (strands && !heroHair[i].styles().empty() && heroHair[i].worn() != heroLook[i] && !heroHair[i].wear(gfx, heroLook[i], err))
+            OutputDebugStringA((err + "\n").c_str());
+        return heroHair[i];
+    };
     // Two shared pedestrians, independent of the player's current preview.
     Soldier pedestrians[2];
     for (int i = 0; i < 2; ++i) {
@@ -3394,12 +3417,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // `-front <metres>` pulls the boom in and lifts the focus to the head, which
     // is the only way to judge millimetre features like a lid or a lash line:
     // at the normal arm length a whole face is ninety pixels.
-    const float faceDist = faceCam ? flagValue(L"-front", 0.0f) : 0.0f;
+    float faceDist = faceCam ? flagValue(L"-front", 0.0f) : 0.0f;
     // `-turn <degrees>` swings that shot round the head. A feature placed on a
     // curved surface - a brow on the ridge, a lid on the eyeball - looks right
     // head on whether or not it is actually ON the surface; only an oblique
     // view shows it floating.
-    const float faceTurn = hasFlag(L"-turn") ? flagValue(L"-turn", 0.0f) * PI / 180.0f : 0.0f;
+    float faceTurn = hasFlag(L"-turn") ? flagValue(L"-turn", 0.0f) * PI / 180.0f : 0.0f;
+    // `-turns 0,90,180:3,30:.6:22`: with -front and -shot, one picture after another in a
+    // single run, each "degrees[:metres[:hour]]"; what is left out stays as it was.
+    std::vector<std::array<float, 3>> faceTurns;
+    { std::stringstream all(flagText(L"-turns")); std::string one; while (std::getline(all, one, ',')) { std::array<float, 3> t = { 0, -1, -1 }; sscanf_s(one.c_str(), "%f:%f:%f", &t[0], &t[1], &t[2]); faceTurns.push_back(t); } }
+    size_t faceTurnAt = 0;
     // `-inspect` points the camera at whatever `-model` loaded, instead of at
     // the character. A reference chart is no use if the thing standing in front
     // of it is the thing in focus.
@@ -3445,6 +3473,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         cam.setFixedView(eye, at, got >= 7 ? c[6] * PI / 180.0f : 0.0f);
     };
     if (!camViews.empty()) applyCamView(camViews[0]);
+    auto applyTurn = [&](const std::array<float, 3>& t) { faceTurn = t[0] * PI / 180.0f; if (t[1] > 0) faceDist = t[1]; if (t[2] >= 0) viewHour = t[2]; };
+    if (!faceTurns.empty()) applyTurn(faceTurns[0]);
     bool showPortrait = (hasFlag(L"-portrait") || hasFlag(L"-expressions")) && !walkDemo && !faceCam && !inspect && !cam.fixedView();
     const bool expressionDemo = hasFlag(L"-expressions");
     bool portraitSnapped = false;
@@ -3528,6 +3558,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             for (const std::string& w : sav.wear)
                 if (w.compare(0, who.size(), who) == 0) any |= readOutfitLine(w.c_str() + who.size(), o);
             if (any) outfits[i] = o;
+            for (const std::string& w : sav.wear) if (w.compare(0, who.size() + 5, who + "hair ") == 0) heroLook[i].read(w.substr(who.size() + 5));
         }
         if (sav.timesSquare == timesSquare && sav.newYork == newYork) {
             refreshPool(sav.feet);
@@ -3701,6 +3732,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             for (int r = 0; r < kSkinRegions && (heroLivings[i].born || heroLivings[i].skin.tanKnown()); ++r) sav.tan[i][r] = heroLivings[i].skin.tan(r);
         for (int i = 0; i < 2; ++i)
             for (const std::string& l : outfitLines(outfits[i])) sav.wear.push_back((i ? "woman " : "man ") + l);
+        for (int i = 0; i < 2; ++i) sav.wear.push_back((i ? "woman hair " : "man hair ") + heroLook[i].line());
         sav.timesSquare = timesSquare;
         sav.newYork = newYork;
         sav.weapon = weaponDrawn ? (curWeapon + 1) : 0;
@@ -4072,6 +4104,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 di.mouseDown = win.rawDown(VK_LBUTTON); di.mouseClicked = win.rawPressed(VK_LBUTTON);
                 di.mouseX = win.mouseX(); di.mouseY = win.mouseY(); di.wheel = win.wheel();
                 if (dresser.update(di, dt, previewWoman, outfits[previewWoman])) gfx.postfx().resetHistory();
+                if (strands) {
+                    const int k = win.rawPressed('H') ? 1 : win.rawPressed('J') ? 2 : win.rawPressed('K') ? 3 : 0;
+                    if (k && heroLook[previewWoman].next(k, combed(previewWoman).styles())) gfx.postfx().resetHistory();
+                    dresser.hair = heroLook[previewWoman].words();
+                }
                 if (win.rawPressed(VK_RETURN) && residents[previewWoman].valid()) {
                     woman = previewWoman;
                     showSelection(false);
@@ -8777,6 +8814,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             gfx.setStreetWater(streetWater.texture());
             gfx.setWeatherConstants(wc);
         }
+        if (strands && resident.valid() && (int)playerBones.size() > rig.head) {
+            HeadSeen hs; hs.head = playerBones[rig.head]; hs.chest = playerBones[rig.chest];
+            hs.wind = seated || interiors.sealed() ? Vec3() : weather.windAt(HairMotion::centre(hs.head)); hs.gust = saturate(length(hs.wind) * 0.12f);
+            hs.wet = heroWet.gpu().v[0]; hs.sun = Vec3(fc.lightDir[0], fc.lightDir[1], fc.lightDir[2]);
+            hs.eye = cam.position(); hs.pixel = 2.0f * tanHalf / (float)std::max(1, win.height()); hs.dt = dt; hs.clock = totalTime;
+            hs.face = &face.pose(); hs.hat = wardrobes[shown].hatField(); hs.cloth = wardrobes[shown].shoulders(); hs.hidden = inCabin;
+            combed(shown).update(gfx, hs);
+        }
         // The wave set, the shore and how far under the surface the camera is.
         // Every shader reads it: the sea surface displaces vertices with it, the
         // sea bed gets its caustics from it, and the fog turns into water.
@@ -8898,7 +8943,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 const Wardrobe& w = wardrobes[shown];
                 const GpuMesh* hairUnderHat[3] = { w.hair(0), w.hair(1), w.hair(2) };
                 w.draw(gfx, far_, shadowPass, noHead);
-                if (!noHead) resident.drawHead(gfx, far_, shadowPass, hairUnderHat);
+                if (!noHead) resident.drawHead(gfx, far_, shadowPass, heroHair[shown].heads(hairUnderHat));
+                heroHair[shown].draw(gfx);
             } else if (resident.valid())
                 resident.drawBody(gfx, inCabin ? 0.f : length(cam.position() - (cs.pos + Vec3(0, 1.1f, 0))),
                                   shadowPass, inCabin && gfx.pass() != RenderPass::Rays && (!shadowPass || gfx.inDepthPrepass()));
@@ -10011,8 +10057,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             swprintf_s(shotPath, L"%hs%hs%03d.bmp", shotAs.c_str(), fallDemo.kind > 0 ? ("k" + std::to_string(fallDemo.kind) + "_").c_str() : "", shotIndex++);
             gfx.saveScreenshot(shotPath);
             if (shotAt > 0.0f && totalTime >= std::max(shotAt, nextShot)) {
-                if (++camViewAt >= camViews.size()) break;
-                applyCamView(camViews[camViewAt]);
+                if (++faceTurnAt < faceTurns.size()) applyTurn(faceTurns[faceTurnAt]);
+                else if (++camViewAt >= camViews.size()) break;
+                else applyCamView(camViews[camViewAt]);
                 if (viewHour >= 0.0f) timeOfDay = viewHour;
                 gfx.postfx().resetHistory();
                 nextShot = totalTime + 1.2f;        // let the exposure settle
@@ -10288,6 +10335,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     for (Soldier& person : pedestrians) person.release();
     for (Wardrobe& w : wardrobes) w.release();
     for (Soldier& resident : residents) resident.release();
+    for (HeadHair& h : heroHair) h.release();
+    HeadHair::shutdownKit();
     gunBodyMesh.release();
     gunBarrelMesh.release();
     carplay.release();

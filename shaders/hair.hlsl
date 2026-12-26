@@ -128,7 +128,7 @@ float3 hairLight(float3 T, float3 V, float3 L, float3 colour, float rough, float
     // What has gone from hair to hair before it comes out: soft, and more coloured the deeper.
     const float3 N = normalize(V - T*sv + 1e-4);
     const float wrap = saturate((dot(N, L) + 1.0)*0.25), y = max(dot(colour, float3(0.2126, 0.7152, 0.0722)), 1e-4);
-    s += sqrt(colour)*(wrap/3.14159)*pow(max(colour/y, 1e-3), 1.0 - through)*0.75;
+    s += pow(colour, 0.72)*(wrap/3.14159)*pow(max(colour/y, 1e-3), 1.0 - through)*0.75;
     s += pow(colour, 0.7)*(0.24*gHairLook.y*through*saturate(-vl)*saturate(1.0 - sl*sl));          // against the light it glows
     return max(s, 0.0);
 }
@@ -156,8 +156,8 @@ float4 shade(HairV i)
     const float3 round_ = 0.5*(gIrradiance.SampleLevel(gIblSamp, normalize(N + float3(0, 0.6, 0)), 0).rgb + gIrradiance.SampleLevel(gIblSamp, normalize(-T*sign(T.y + 1e-4) + N*0.5), 0).rgb*0.5 + gIrradiance.SampleLevel(gIblSamp, float3(0, 1, 0), 0).rgb*0.5);
     const float3 R = normalize(reflect(-V, N) + float3(0, 0.35, 0) + N*0.3);
     const float3 mirror = gSpecular.SampleLevel(gIblSamp, R, 0.62*max(gIblParams.x - 1.0, 0.0)).rgb;
-    const float3 deep = pow(max(sqrt(colour), 1e-3), 1.0 + 1.3*(1.0 - sky));
-    c += (round_*deep*(1.7*(0.12 + 0.88*sky)) + mirror*(0.052*gHairLook.x)*sky)*gIblParams.y;
+    const float3 deep = pow(max(colour, 1e-3), 0.78 + 0.5*(1.0 - sky));
+    c += (round_*deep*(1.35*(0.12 + 0.88*sky)) + mirror*(0.036*gHairLook.x)*sky)*gIblParams.y;
 
     // Lamps
     const int n = min((int)gLightCount.x, PM_MAX_LIGHTS);

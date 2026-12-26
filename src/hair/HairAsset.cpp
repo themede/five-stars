@@ -75,7 +75,7 @@ HairSolid makeHairSolid(const HairSkin& s, const Vec3& o, const Vec3& lo, const 
 
 void makeHairSolids(const HairSkin& s, HairSolid& head, HairSolid& trunk) {
     const Vec3 h = s.head, c = s.chest;
-    head  = makeHairSolid(s, h, h + Vec3(-.125f, -.165f, -.155f), h + Vec3(.125f, .245f, .165f), .006f, h.y - .20f, 9);
+    head  = makeHairSolid(s, h, h + Vec3(-.125f, -.115f, -.155f), h + Vec3(.125f, .245f, .165f), .006f, h.y - .20f, 9);
     trunk = makeHairSolid(s, c, Vec3(-.27f, c.y - .22f, -.20f), Vec3(.27f, h.y - .03f, .20f), .010f, c.y - .26f, h.y + .03f);
 }
 

@@ -343,7 +343,7 @@ float4 PSMain(VSOut i) : SV_Target
 
     float roughness = i.mat.x;
     float metallic  = i.mat.y;
-    float ao        = i.mat.z;
+    float ao        = faceIsHead((int)(i.mat.w * 255.0 + 0.5)) ? 1.0 : i.mat.z;     // a head has it in its map
 
     // mat.w is a 0..1 byte. 0..6 are detail slices; 8 and 9 are the eye.
     int raw = (int)(i.mat.w * 255.0 + 0.5);
@@ -423,6 +423,13 @@ float4 PSMain(VSOut i) : SV_Target
     // Somebody with a wetness of their own (gBodyWetLow.w) goes by that: the
     // street says nothing about a man who has just come out of a door.
     bool scalp = portrait && roughness > .69;
+    if (portrait && i.mat.y > .004) {
+        // Strands grow here (HeadHair): the hair painted on the skin gives way to the skin of the forehead, whose uv is in mat.xz.
+        float3 bare = gSurfAlbedo.SampleLevel(gDetailSamp, i.mat.xz, 5).rgb * gTint.rgb;
+        float dark = dot(baseColor,float3(.2126,.7152,.0722))/max(dot(bare,float3(.2126,.7152,.0722)),1e-3);
+        baseColor = lerp(baseColor, lerp(bare*.86, lerp(baseColor,bare,.50), smoothstep(.60,.72,roughness)), i.mat.y*smoothstep(.74,.50,dark));
+        ao = lerp(ao, max(ao, .8), i.mat.y);          // the map has the shadow of the old hair in it
+    }
     bool own = gBodyWetLow.w > .5, hairy = scalp || raw == 106 || slice == SLICE_HAIR;
     bool bareSkin = !hairy && (portrait || raw == 0 || raw == SLICE_UNIQUE_SKIN || raw == SLICE_LOWERLIP || (raw >= 40 && raw <= 44));
     float soak = 0, film = 0, wet = 0;                 // wet: rain on the skin, for livingSkin()

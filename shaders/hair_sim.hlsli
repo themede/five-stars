@@ -122,12 +122,13 @@ void hairStep(HairMove m, HAIR_ARRAY(float3, p), HAIR_ARRAY(float3, v), HAIR_ARR
     float3 tp = tp0 + (tp1 - tp0)*t1;
     float3 grav = float3(m.gravity.x, m.gravity.y, m.gravity.z), wind = float3(m.air.x, m.air.y, m.air.z);
     float3 from[HAIR_N];
+    float  lain[HAIR_N];                                            // 1: lies on the shoulders
     int i, k;
 
     // ---- 1. weight, air ----
     for (i = 0; i < HAIR_N; ++i)
     {
-        from[i] = p[i];
+        from[i] = p[i]; lain[i] = 0.0f;
         float3 place = float3(rest[i].x, rest[i].y, rest[i].z);
         if (i < 2) { p[i] = hairTurn(r1, place); continue; }        // the root and the way it leaves the skin
         float s = (float)i / (float)(HAIR_N - 1);
@@ -180,12 +181,14 @@ void hairStep(HairMove m, HAIR_ARRAY(float3, p), HAIR_ARRAY(float3, v), HAIR_ARR
             float3 place = float3(rest[i].x, rest[i].y, rest[i].z);
             p[i] = p[i] + (hairTurn(r1, place) - p[i])*share;
 
-            float4 a = hairSolid(m.head, hairUnturn(r1, p[i]));
-            float under = rest[i].w;
+            float3 local = hairUnturn(r1, p[i]);
+            float4 a = hairSolid(m.head, local);
+            // Towards the lower end of the grid the hair lying below lets go, so that nothing changes at once at its edge.
+            float skin = min(rest[i].w, 0.0015f), under = skin + (rest[i].w - skin)*saturate((local.y - m.head.lo.y)*25.0f);
             if (a.w < under)
             {
                 float3 n = hairTurn(r1, float3(a.x, a.y, a.z));
-                float hard = max(0.0015f - a.w, 0.0f), soft = under - max(a.w, 0.0015f);
+                float hard = max(skin - a.w, 0.0f), soft = under - max(a.w, skin);
                 p[i] = p[i] + n*(hard + max(soft, 0.0f)*hairShare(9000.0f, h));
                 // On the skin and on the hair below it does not slide freely.
                 float3 slip = (p[i] - hairTurn(r1, place)) - (from[i] - hairTurn(r0, place));
@@ -194,7 +197,7 @@ void hairStep(HairMove m, HAIR_ARRAY(float3, p), HAIR_ARRAY(float3, v), HAIR_ARR
             }
             float4 b = hairSolid(m.trunk, hairUnturn(tr, p[i] - tp));
             float low = 0.003f + 0.004f*frac(phase*3.7f) + m.trunkPos1.w;           // not every lock lies equally deep on the shoulder
-            if (b.w < low) p[i] = p[i] + hairTurn(tr, float3(b.x, b.y, b.z))*(low - b.w);
+            if (b.w < low) { p[i] = p[i] + hairTurn(tr, float3(b.x, b.y, b.z))*(low - b.w); lain[i] = 1.0f; }
         }
         // ---- 4. length, all segments at once ----
         for (int turn = 0; turn < 2; ++turn)
@@ -223,20 +226,22 @@ void hairStep(HairMove m, HAIR_ARRAY(float3, p), HAIR_ARRAY(float3, v), HAIR_ARR
     // What is left of the error, from the root outwards: exact.
     for (i = 2; i < HAIR_N; ++i)
     {
+        // Hair that lies on cloth stays where it lies until something moves it by more than a hair's breadth or ten.
+        if (lain[i] > 0.0f) { float3 slid = p[i] - from[i]; float far_ = length(slid); p[i] = p[i] - slid*(0.85f*saturate(1.5f - far_*500.0f)); }
         float3 d = p[i] - p[i - 1]; float l = length(d);
         p[i] = p[i - 1] + (l > 1e-6f ? d*(seg/l) : float3(0.0f, -seg, 0.0f));
-        for (k = 0; k < 3; ++k)                                     // a landing or a gale presses harder than the rounds above can hold
+        for (k = 0; k < 6; ++k)                                     // a landing or a gale presses harder than the rounds above can hold
         {
-            float4 a = hairSolid(m.head, hairUnturn(r1, p[i]));
-            if (a.w >= 0.0005f) break;
-            d = p[i] + hairTurn(r1, float3(a.x, a.y, a.z))*(0.0005f - a.w) - p[i - 1]; l = length(d);
+            float4 a = hairSolid(m.head, hairUnturn(r1, p[i])), b = hairSolid(m.trunk, hairUnturn(tr, p[i] - tp));
+            if (a.w >= 0.0005f && b.w >= 0.0005f) break;
+            d = p[i] + hairTurn(r1, float3(a.x, a.y, a.z))*max(0.0005f - a.w, 0.0f) + hairTurn(tr, float3(b.x, b.y, b.z))*max(0.0005f - b.w, 0.0f) - p[i - 1]; l = length(d);
             if (l > 1e-6f) p[i] = p[i - 1] + d*(seg/l);
         }
     }
     for (i = 0; i < HAIR_N; ++i)
     {
-        float3 n = (p[i] - from[i] + hop)*(1.0f/h), off = n - headV; float l = length(off);
-        v[i] = l > 14.0f ? headV + off*(14.0f/l) : n;               // no lock is flung faster than this from its head
+        float3 n = (p[i] - from[i] + hop)*(1.0f/h), off = (n - headV)*(1.0f/(1.0f + 90.0f*h*lain[i])); float l = length(off);      // cloth takes the swing out
+        v[i] = l > 14.0f ? headV + off*(14.0f/l) : headV + off;               // no lock is flung faster than this from its head
     }
 }
 
