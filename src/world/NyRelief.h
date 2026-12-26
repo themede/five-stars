@@ -44,7 +44,8 @@ public:
     static const Lot* holds(const Vec3& p);
 
     // Geometry made for a flat city, put on the ground. Long edges over a bend are cut.
-    static void lift(SimpleMeshData& m, bool open = false);              // open: by street(), else by datum()
+    // open: by street(), else by datum(). went: where the indices of every triangle begin now, and the end; empty: as before.
+    static void lift(SimpleMeshData& m, bool open = false, std::vector<uint32_t>* went = nullptr);
     static void raise(SimpleMeshData& m, size_t firstVertex, float by);
     // Boxes to collide with: a house's go down to its ground, long ones in the street become steps.
     static void lift(const NewYork::Solid& s, std::vector<NewYork::Solid>& out);

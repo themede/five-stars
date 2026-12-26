@@ -22,6 +22,7 @@ void GpuMesh::release() {
     if (ib && !piece) ib->release();
     vb = ib = nullptr; piece = false;
     indexCount = first = 0; vbBytes = ibBytes = 0;
+    gaps.clear();
 }
 
 template <class T> static void releaseObj(T*& p) { if (p) { p->release(); p = nullptr; } }
@@ -524,7 +525,7 @@ void Renderer::drawMesh(const GpuMesh& mesh, const Program& p) {
     m_gpu.setTopology(gpu::Topology::Triangles);
     m_gpu.setVertexBuffer(mesh.vb, mesh.stride);
     m_gpu.setIndexBuffer(mesh.ib);
-    m_gpu.drawIndexed(mesh.indexCount, mesh.first);
+    mesh.runs([&](uint32_t first, uint32_t count) { m_gpu.drawIndexed(count, first); });
 }
 
 // ---------------------------------------------------------------------------
@@ -833,7 +834,7 @@ void Renderer::addStaticRay(const GpuMesh& mesh, const Mat4& world, const Vec3& 
     if ((int)maps & 8) r.emissive = m_night;             // a tower's windows light up by themselves
     if ((int)maps & 32) r.flags |= gpu::RayLeaf;
     if (r.emissive > 1.5f && !(m_surface && m_surface->valid())) r.flags |= gpu::RayLamp;
-    m_rayScene.add(d);
+    mesh.runs([&](uint32_t first, uint32_t count) { d.first = first; d.count = count; m_rayScene.add(d); });
 }
 
 void Renderer::addSkinnedRay(const GpuMesh& mesh, const Vec3& tint) {

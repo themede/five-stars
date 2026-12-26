@@ -4,6 +4,8 @@
 //   relief_houses list     every lot that leaves its pavement by over .45 m
 #include "ny_view.h"
 #include "relief_walk.h"
+#include "../src/world/LandHeight.h"
+#include "../src/world/NewYorkRender.h"
 #include "../src/world/NyParts.h"
 #include "../src/world/Roads.h"
 #include <chrono>
@@ -217,6 +219,63 @@ int main(int argc, char** argv) {
         check(short_ == 0, "the pieces of a solid cover what it covered", short_);
         check(moved == 0, "decks stay", moved);
         check(pieces < plan.size() * 2, "the cutting does not double them, ratio", (double)pieces / (double)plan.size());
+    }
+
+    // ---- what can be knocked down ---------------------------------------------
+    {   // Its triangles are known by number: after the lifting they are still its own, whole, and on the ground.
+        int things = 0, astray = 0, high = 0, shrunk = 0;
+        auto area = [](const SimpleMeshData& m, const NyPart::Own& o) {
+            double a = 0;
+            for (uint32_t i = o.first; i + 2 < o.first + o.count && i + 2 < m.idx.size(); i += 3) a += length(cross(m.verts[m.idx[i + 1]].pos - m.verts[m.idx[i]].pos, m.verts[m.idx[i + 2]].pos - m.verts[m.idx[i]].pos));
+            return a;
+        };
+        auto look = [&](NyPart& p, const std::vector<double>& was) {
+            for (size_t k = 0; k < p.owned.size(); ++k) {
+                const NyPart::Own& o = p.owned[k];
+                if (!inHill(o.foot)) continue;
+                ++things;
+                const SimpleMeshData& m = p.sheet(o.sheet);
+                float far_ = 0, low = 1e9f;
+                for (uint32_t i = o.first; i < o.first + o.count; ++i) {
+                    if (i >= m.idx.size()) { far_ = 1e9f; break; }
+                    const Vec3 q = m.verts[m.idx[i]].pos;
+                    far_ = std::max(far_, lengthXZ(q - o.foot)); low = std::min(low, q.y);
+                }
+                astray += far_ > 1.6f;
+                // A banner and a glass hang high; nothing begins under the ground.
+                const float g = Land::streetAt(o.foot.x, o.foot.z);
+                high += low < g - .12f || low > g + 12.0f;
+                if (!was.empty()) shrunk += std::fabs(area(m, o) - was[k]) > 1e-3 + .01 * was[k];
+            }
+        };
+        for (const NyPart& p : d.parts) {
+            if (p.owned.empty()) continue;
+            NyPart c = p;
+            std::vector<double> was;
+            for (const NyPart::Own& o : c.owned) was.push_back(area(c.sheet(o.sheet), o));
+            for (int s = 0; s < NyPart::kSheets; ++s) {
+                std::vector<uint32_t> went;
+                NyRelief::lift(c.sheet(s), false, &went);
+                if (!went.empty()) for (NyPart::Own& o : c.owned) if (o.sheet == s) { const uint32_t end = went[(o.first + o.count) / 3]; o.first = went[o.first / 3]; o.count = end - o.first; }
+            }
+            look(c, was);
+        }
+        const int hung = things;
+        int id = 0;
+        for (const NyBlock* b : city.allBlocks()) {
+            const int n = id++;
+            bool near_ = false;
+            for (const CityLamp& l : b->lamps) near_ = near_ || inHill(l.pos);
+            if (!near_) continue;
+            NewYorkRender::Chunk c;
+            NewYorkRender::bakeFar(*b, city.cuts(), net, n, c);
+            look(c, {});
+        }
+        std::printf("  %d pieces of things to knock down in the parts, %d in the blocks\n", hung, things - hung);
+        check(things - hung > 20, "the hill has lamps to knock down", things - hung);
+        check(astray == 0, "no triangle of another is taken for theirs", astray);
+        check(high == 0, "they stand on the slope", high);
+        check(shrunk == 0, "and none lost a part", shrunk);
     }
 
     // ---- what is drawn --------------------------------------------------------

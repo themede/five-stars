@@ -181,10 +181,15 @@ struct Raising {
                 for (size_t v = v0; v < v1; ++v) { to.verts.push_back(m.verts[v]); to.verts.back().pos.y += by; }
                 for (size_t i = i0; i < i1; ++i) to.idx.push_back(m.idx[i] - (uint32_t)v0 + base);
             };
+            std::vector<size_t> now(own.size(), 0);          // where the triangles of a House piece went
             for (size_t k = 0; k < own.size(); ++k) {
+                if (own[k].how == House) now[k] = all.idx.size();
                 const size_t v1 = k + 1 < own.size() ? own[k + 1].vert : m.verts.size(), i1 = k + 1 < own.size() ? own[k + 1].idx : m.idx.size();
                 take(own[k].how == House ? all : part[own[k].how], own[k].vert, v1, own[k].idx, i1, own[k].how == House ? own[k].by : 0.0f);
             }
+            // Things that can be knocked down know their triangles by number. They are all in House pieces.
+            for (NyPart::Own& o : out.owned) if (o.sheet == (int)s)
+                for (size_t k = own.size(); k-- > 0;) if (own[k].idx <= o.first) { o.first = (uint32_t)(now[k] + (o.first - own[k].idx)); break; }
             NyRelief::lift(part[Ground], true);
             NyRelief::lift(part[Loose]);
             for (const SimpleMeshData& p : part) {
@@ -282,10 +287,12 @@ void NewYorkRender::bakeFar(const NyBlock& b, const std::vector<NyRect>& cuts, c
         const Vec3 col(.10f, .12f, .12f), foot(l.pos.x, 0, l.pos.z);
         const float land = Land::streetAt(l.pos.x, l.pos.z);
         hill.from(NySkin::Ironwork, Raising::House, land);
-        box(out.glow, l.pos + Vec3(0, land, 0), Vec3(0.16f, 0.10f, 0.16f), l.color);
-        if (l.pos.y < 5.0f) continue;                    // the short ones are lanterns, in the near half
-        beam(m, foot, foot + Vec3(0, l.pos.y + 0.5f, 0), 0.075f, col);
-        box(m, foot + Vec3(0, 0.35f, 0), Vec3(0.17f, 0.35f, 0.17f), col);
+        out.own(foot, [&] {
+            box(out.glow, l.pos + Vec3(0, land, 0), Vec3(0.16f, 0.10f, 0.16f), l.color);
+            if (l.pos.y < 5.0f) return;                  // the short ones are lanterns, in the near half
+            beam(m, foot, foot + Vec3(0, l.pos.y + 0.5f, 0), 0.075f, col);
+            box(m, foot + Vec3(0, 0.35f, 0), Vec3(0.17f, 0.35f, 0.17f), col);
+        });
     }
     hill.from(NySkin::Ironwork, Raising::Ground);
     hill.from(NySkin::TreadPlate, Raising::Ground);
@@ -347,8 +354,11 @@ void NewYorkRender::bakeNear(const NyBlock& b, int id, CityBatches& out) {
         for (; front < out.shopfronts.size(); ++front) out.shopfronts[front].y += by;
     };
     for (const CityFacade& f : b.facades) raised(levelOf(f), [&] { CityRender::bakeFacade(out, f, ++n, CityRender::Part::Relief); });
-    for (const CityFixture& f : b.fixtures) raised(NyRelief::datum(f.base), [&] { CityRender::bakeFixture(out, f); });
-    for (const CityLamp& l : b.lamps) if (l.pos.y < 5.0f) raised(Land::streetAt(l.pos.x, l.pos.z), [&] { CityRender::bakeLantern(out, l); });
+    for (const CityFixture& f : b.fixtures) raised(NyRelief::datum(f.base), [&] {
+        if (f.kind == FixtureKind::Hydrant || f.kind == FixtureKind::Bin) out.own(f.base, [&] { CityRender::bakeFixture(out, f); });
+        else CityRender::bakeFixture(out, f);
+    });
+    for (const CityLamp& l : b.lamps) if (l.pos.y < 5.0f) raised(Land::streetAt(l.pos.x, l.pos.z), [&] { out.own(Vec3(l.pos.x, 0, l.pos.z), [&] { CityRender::bakeLantern(out, l); }); });
 }
 
 // ================================ loading ====================================
@@ -496,8 +506,15 @@ bool NewYorkRender::create(Renderer& gfx, const NewYork& city, const RoadNet& ne
             });
         }
         if (NyRelief::on()) {                                // so far all was judged on the plan, where the rooms are
-            for (SimpleMeshData& m : c.skin) NyRelief::lift(m);
-            for (SimpleMeshData* m : { &c.glass, &c.paint, &c.glow }) NyRelief::lift(*m);
+            NyRelief::lift(c.glass);
+            for (int s = 0; s < NyPart::kSheets; ++s) {
+                std::vector<uint32_t> went;                  // things to knock down keep their triangles, though some are cut in two
+                NyRelief::lift(c.sheet(s), false, &went);
+                if (!went.empty()) for (NyPart::Own& o : c.owned) if (o.sheet == s) {
+                    const uint32_t end = went[(o.first + o.count) / 3];
+                    o.first = went[o.first / 3]; o.count = end - o.first;
+                }
+            }
             liftDirt(c.dirt);
         }
         c.bound();
@@ -540,6 +557,29 @@ void NewYorkRender::place(int model, const std::vector<Mat4>& at, bool plan) {
     if (!plan || !NyRelief::on()) return;
     const Vec3 mid = (m.mesh.lo + m.mesh.hi) * 0.5f;       // some are made where they stand, their matrix says nothing
     for (Mat4& a : m.at) a.m[3][1] += NyRelief::datum(transformPoint(a, mid));
+}
+
+void NewYorkRender::hide(const Vec3& foot, bool on) {
+    m_hidden.erase(std::remove_if(m_hidden.begin(), m_hidden.end(), [&](const Vec3& f) { return sameFoot(f, foot); }), m_hidden.end());
+    if (on) m_hidden.push_back(foot);
+    for (Chunk& c : m_chunks)
+        for (const NyPart::Own& o : c.owned) if (sameFoot(o.foot, foot)) {
+            GpuMesh& m = c.meshOf(o.sheet);
+            m.gap(m.first + o.first, o.count, on);
+            if (o.sheet < (int)NySkin::Count) c.whole.gap(m.first + o.first, o.count, on);      // the depth and the shadows are drawn from here
+        }
+    for (const auto& n : m_near) if (n->state == 2) n->render.hide(foot, on);
+}
+
+void NewYorkRender::drawOwned(Renderer& gfx, const Vec3& foot, const Mat4& moved, bool depthOnly) const {
+    for (const Chunk& c : m_chunks) {
+        if (c.owned.empty() || foot.x < c.lo.x - 1 || foot.x > c.hi.x + 1 || foot.z < c.lo.z - 1 || foot.z > c.hi.z + 1) continue;
+        for (const NyPart::Own& o : c.owned) {
+            if (o.sheet >= (int)NySkin::Count || !sameFoot(o.foot, foot)) continue;       // its light is out
+            if (!depthOnly) { gfx.setMaterial(nyMaterial((NySkin)o.sheet)); gfx.setSurface(m_tiles.skin[o.sheet]); }
+            gfx.drawStatic(c.mesh[o.sheet].part(c.mesh[o.sheet].first + o.first, o.count), moved, Vec3(1), depthOnly);
+        }
+    }
 }
 
 void NewYorkRender::worker() {
@@ -598,6 +638,7 @@ void NewYorkRender::update(Renderer& gfx, const Vec3& eye, bool wait) {
         for (const SimpleMeshData* m : { &d.masonry, &d.oak, &d.iron, &d.fabric, &d.timber, &d.hardware, &d.signs, &d.directions, &d.lenses })
             n->tris += m->idx.size() / 3;
         n->render.upload(gfx, d, m_tiles.city);
+        for (const Vec3& f : m_hidden) n->render.hide(f, true);
         n->data = CityBatches{};
         n->state = 2;
         if (!wait) break;                 // one a frame

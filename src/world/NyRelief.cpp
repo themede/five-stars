@@ -165,7 +165,7 @@ void NyRelief::raise(SimpleMeshData& m, size_t from, float by) {
     if (by != 0.0f) for (size_t i = from; i < m.verts.size(); ++i) m.verts[i].pos.y += by;
 }
 
-void NyRelief::lift(SimpleMeshData& m, bool open) {
+void NyRelief::lift(SimpleMeshData& m, bool open, std::vector<uint32_t>* went) {
     if (!s_on || m.verts.empty()) return;
     auto high = [&](const Vec3& p) { return open ? street(p.x, p.z) : datum(p); };
     bool any = false;
@@ -195,10 +195,17 @@ void NyRelief::lift(SimpleMeshData& m, bool open) {
         m.verts.push_back(v);
         return (uint32_t)m.verts.size() - 1;
     };
-    std::vector<uint32_t> todo, done;
-    todo.swap(m.idx);
-    done.reserve(todo.size());
-    while (!todo.empty()) {
+    std::vector<uint32_t> todo, done, all;
+    all.swap(m.idx);
+    done.reserve(all.size());
+    if (went) went->clear();
+    // One after another, so that they stay in their order.
+    for (size_t next = 0; next + 2 < all.size() || !todo.empty(); ) {
+        if (todo.empty()) {
+            if (went) went->push_back((uint32_t)done.size());
+            todo.assign(all.begin() + (std::ptrdiff_t)next, all.begin() + (std::ptrdiff_t)next + 3);
+            next += 3;
+        }
         const uint32_t c = todo[todo.size() - 1], b = todo[todo.size() - 2], a = todo[todo.size() - 3];
         todo.resize(todo.size() - 3);
         const Vec3 A = m.verts[a].pos, B = m.verts[b].pos, C = m.verts[c].pos;
@@ -211,6 +218,7 @@ void NyRelief::lift(SimpleMeshData& m, bool open) {
         else if (bc == most) { const uint32_t n = middle(b, c); todo.insert(todo.end(), { a, b, n, a, n, c }); }
         else                 { const uint32_t n = middle(c, a); todo.insert(todo.end(), { a, b, n, n, b, c }); }
     }
+    if (went) went->push_back((uint32_t)done.size());
     m.idx.swap(done);
     for (SimpleVertex& v : m.verts) {
         const Vec3 p = v.pos;
