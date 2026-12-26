@@ -287,7 +287,8 @@ void CityMapView::casters(const Mat4& viewProj, const Vec3& eye, bool shadow) {
         for (int i = 0; i < 4; ++i) { wear(kRoad[i]); put(m_roads[i]); }
     }
     for (int s = 0; s < (int)NySkin::Count; ++s) {
-        const bool flat = nyBase((NySkin)s) == NySkin::Pavement || s == (int)NySkin::Grass;
+        const NySkin under = nyBase((NySkin)s);
+        const bool flat = under == NySkin::Pavement || under == NySkin::Grass;
         if (shadow && flat) continue;
         const Look& look = lookOf((NySkin)s);
         const float much = &look == &kHouse ? 1.0f : &look == &kMetal ? .35f : 0.0f;

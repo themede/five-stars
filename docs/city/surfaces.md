@@ -59,6 +59,11 @@ close to grey, the tile brings the red.
 normal). A 2048 px tile takes 17 MB instead of 67, one with relief 34. `-rawtiles` turns
 it off, for a comparison.
 
+On Third Avenue (`-at -60,-700,0 -bench 300`, 1920 wide, RTX 5070, 2026-12-26) the game
+held 6251 MB at its peak before this change and 5803 MB after it, with ten more surfaces
+and the dirt (68 MB of it) on the card. A frame took 12.5 ms (median) before and 12.1 after,
+on a machine other games were running on.
+
 ## Dirt
 
 A tile is clean. So is every surface in the shaders: nothing in `pbr.hlsli` or
@@ -67,22 +72,27 @@ laid over the city where the place asks for it (`src/world/NyGrime.h`):
 
 | kind | where |
 | --- | --- |
-| Skirt | along the foot of the walls, behind the kerb, in the gutter |
+| Skirt | on the floor at the foot of walls and steps, behind the kerb, in the gutter |
 | Foot | what splashes up the bottom of a wall |
 | Streak | under some window sills and cornices |
 | Oil | in the lanes, thick where cars wait for the light |
 | Gum, Stain | on the pavement, a piece every few metres |
-| Pond | silt and tide marks on flat roofs |
+| Pond | silt and tide marks on flat roofs, over the felt that `NyRoofsPlant` rolls out |
 
 A piece is a quad a few millimetres over the surface with a kind, a size, a seed and an
 amount at each corner. `shaders/grime.hlsl` draws its shape from noise in world metres and
 says how much of the light is left; the blend multiplies (`Blend::Multiply`,
 `Renderer::drawGrime`). So it takes the light, the shadow, the rain and the haze of what it
 lies on, needs no texture and costs nothing where there is none. About a third of the
-houses are kept clean, a quarter are dirty (`kept()`).
+houses are kept clean, about as many are dirty (`kept()`).
+
+Walls are read off the finished mesh (`NyGrime::walls`), not off the plan of the block:
+houses stand back from the building line, and dust laid along that line was a ruled stripe
+in the middle of the pavement. The dust runs out where a wall ends in the open.
 
 `-nodirt` runs the city washed, `-dirt 1.5` dirtier; the slider is in the developer panel
-under the render effects. A new kind of dirt is a value of `Grime`, a branch in the shader
+under the render effects. It costs the card 0.1 ms of 5.2:
+`-bench 600 -dirtcost` with `PM_GFX_PROFILE=1` turns it off and on within one run and says so. A new kind of dirt is a value of `Grime`, a branch in the shader
 and a place that lays it. Do not put it into a tile.
 
 ## Where two surfaces meet
@@ -104,3 +114,9 @@ frame, two sashes and, on some houses, glazing bars. The pane sits 12 cm back in
 
 fails when a skin is worn by less than 3000 m2 of the city, that is, when a tile is loaded
 for nothing. `ny_surfaces where <skin>` tells where a skin lies, by squares of 400 m.
+
+    bash tools/city/test.sh ny_grime
+
+bakes every block and fails when dust lies away from a wall, a step or a kerb, when a piece
+hangs over a hole or lies under the felt of a roof, or when there are over 400 000 pieces
+(it prints how many, by kind, and what they weigh on the card).

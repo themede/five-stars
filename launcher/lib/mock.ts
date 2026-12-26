@@ -8,7 +8,7 @@ export function mock(): Api {
   const state = new URLSearchParams(location.search).get("state") ?? "ready";
   const release: Release = {
     version: "0.2.0", date: "2026-12-24", download: 268_000_000, unpacked: 301_000_000,
-    notes: ["A sample note | Пример списка изменений", "The second one | Вторая строка примера"],
+    notes: ["A sample note | Пример списка изменений", "The second one | Вторая строка примера", "The third is long enough to need a second line in the card on the first page of the window | Третья строка длинная, чтобы в карточке на первой странице окна ей понадобилась вторая строка", "The fourth is only in the full list | Четвёртая видна только в полном списке"],
   };
   let installed: Release | null = state === "ready" ? release : state === "update" ? { ...release, version: "0.1.0" } : null;
   let settings: Settings = {

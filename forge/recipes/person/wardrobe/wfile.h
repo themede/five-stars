@@ -100,6 +100,11 @@ struct SaveOpt { size_t tris[3] = {11500, 4200, 1300}; float err[3] = {.0005f, .
 // The nearest cell that is not an arm: what goes round the body has nothing to do with the arm beside it.
 inline int trunkCell(const Vec3& p) { int best = 0; float bd = 1e9f; for (size_t i = 0; i < CELLS.stand.size(); ++i) { if ((CELLS.part[i] == 1 || CELLS.part[i] == 2) && CELLS.stand[i].y < 1.40f) continue; const float d = lengthSq(CELLS.stand[i] - p); if (d < bd) { bd = d; best = (int)i; } } return best; }
 
+// Between a sleeve and the side of a coat the nearest cell may be that of the other one; it faces the other way, and cloth lifted along
+// it goes in instead of out. `arm`: which of the two the cloth belongs to.
+inline int cellOf(const Vec3& p, bool arm) { const int c = CELLS.nearest(p); auto isArm = [](int i) { return CELLS.part[i] == 1 || CELLS.part[i] == 2; }; if (!STAND.on || c < 0 || p.y > 1.36f || isArm(c) == arm) return c;
+    int best = c; float bd = sq(.11f); for (size_t i = 0; i < CELLS.stand.size(); ++i) { if (isArm((int)i) != arm) continue; const float d = lengthSq(CELLS.stand[i] - p); if (d < bd) { bd = d; best = (int)i; } } return best; }
+
 inline bool save(const std::string& path, Out o, const SaveOpt& so, std::string& report) {
     using namespace pm; const bool head = o.headBone >= 0;
     if (!head) CELLS.pose();
@@ -124,7 +129,7 @@ inline bool save(const std::string& path, Out o, const SaveOpt& so, std::string&
     struct Skin { BW w; uint16_t cell; int16_t h; }; std::vector<Skin> sk(o.v.size()); const std::vector<OV> stood = o.v;      // a turned edge moves with the cloth it is turned from
     forge::parallelFor((int)(o.v.size()+255)/256, [&](int job) { for (size_t i = job*256; i < std::min(o.v.size(), (size_t)job*256+256); ++i) { OV& q = o.v[i]; Skin& s = sk[i];
         const OV& bq = q.base >= 0 ? stood[q.base] : q; if (head) { s.w.b[0] = o.headBone; s.w.w[0] = 1; for (int k = 1; k < 4; ++k) { s.w.b[k] = 0; s.w.w[k] = 0; } s.cell = 0xffff; s.h = 0; q.wr = clampf(q.wr,0,1); continue; }
-        s.w = weightAt(q.s, o.skirt, q.boot); s.cell = (uint16_t)(so.trunk ? trunkCell(q.held ? q.s : bq.p) : CELLS.nearest(q.held ? q.s : bq.p)); s.h = (int16_t)(q.held ? 60 : clampf(BODY.at(bq.p)*1e4f, -3000, 30000));      // a bag moves in one piece
+        s.w = weightAt(q.s, o.skirt, q.boot); s.cell = (uint16_t)(so.trunk ? trunkCell(q.held ? q.s : bq.p) : cellOf(q.held ? q.s : bq.p, carryOf(q.s).arm > .5f)); s.h = (int16_t)(q.held ? 60 : clampf(BODY.at(bq.p)*1e4f, -3000, 30000));      // a bag moves in one piece
         const Carry c = carryOf(q.s); q.p = lower(q.p, c, q.s.x); q.n = normalizeSafe(lower(q.n, c, q.s.x, true), q.n); q.t = normalizeSafe(lower(q.t, c, q.s.x, true), q.t); } });
     // With the arm down the cloth of the armpit lies in a fold, and the side of it that was turned over has to know.
     for (int go = 0; go < 4 && !head; ++go) {

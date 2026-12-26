@@ -17,7 +17,7 @@ struct VSOut
     float4 clip : SV_POSITION;
     float3 wpos : TEXCOORD0;
     nointerpolation float3 what : TEXCOORD1;
-    float3 at   : TEXCOORD2;  // metres in the piece, amount
+    float4 at   : TEXCOORD2;  // metres in the piece, amount, how much of it the haze lets through
     nointerpolation float2 dir : TEXCOORD3;
 };
 
@@ -26,11 +26,17 @@ VSOut VSMain(VSIn i)
     VSOut o;
     o.wpos = mul(float4(i.pos, 1.0), gWorld).xyz;
     o.what = i.col;
-    o.at = float3(i.uv, max(i.tan.x, 0.0));
+    // The haze in front of the wall is not dirty: only what came through it is dimmed. Pieces
+    // are a few metres across, so the corners are enough to know it.
+    float through = saturate(dot(applyFog(float3(1, 1, 1), o.wpos) - applyFog(float3(0, 0, 0), o.wpos), 0.3333));
+    o.at = float4(i.uv, max(i.tan.x, 0.0), through);
     o.dir = i.nrm.xz;
     o.clip = mul(float4(o.wpos, 1.0), gViewProj);
     return o;
 }
+
+// How far off each kind is drawn, metres. Beyond it a piece is thrown out before any noise.
+static const float kReach[7] = { 110.0, 110.0, 150.0, 80.0, 24.0, 60.0, 150.0 };
 
 float4 PSMain(VSOut i) : SV_Target
 {
@@ -40,7 +46,9 @@ float4 PSMain(VSOut i) : SV_Target
     const float dist = distance(gCamPos.xyz, i.wpos), lies = i.at.z;
     // Noise runs on in the world, so two pieces side by side are one.
     const float2 p = abs(i.dir.x) + abs(i.dir.y) > 0.5 ? float2(dot(i.wpos.xz, float2(i.dir.y, -i.dir.x)), i.wpos.y) : i.wpos.xz;
-    float cover = 0.0, reach = 110.0;
+    const float reach = kReach[clamp(kind, 0, 6)];
+    clip(min(reach - dist, lies - 0.004));
+    float cover = 0.0;
     float3 left = 1.0;                                          // what the dirt lets through
     if (kind == 0)
     {
@@ -72,15 +80,15 @@ float4 PSMain(VSOut i) : SV_Target
         float ends = exp(-e * 11.0);
         float len = size.y * saturate(0.22 + 0.62 * broad + 0.30 * ends);
         float fall = 1.0 - smoothstep(0.12 * len, len, q.y);
-        cover = saturate(smoothstep(0.34, 0.86, 0.42 * broad + 0.38 * thread + 0.20 * fine) * 0.80 + ends * (0.35 + 0.5 * thread))
-              * fall * smoothstep(0.0, 0.07, e) * smoothstep(0.0, 0.03, q.y) * lies;
+        cover = saturate(smoothstep(0.32, 0.68, 0.42 * broad + 0.38 * thread + 0.20 * fine) * 0.95 + ends * (0.35 + 0.5 * thread))
+              * fall * smoothstep(0.0, 0.07, e) * smoothstep(0.0, 0.03, q.y) * sqrt(lies) * 0.9;
         left = float3(0.40, 0.385, 0.36);
-        reach = 150.0;
     }
     else
     {
         const float2 c = q - size * 0.5;
         const float R = size.x * 0.5, r = length(c) / R;
+        if (r > 1.0) discard;                                   // the corners of a round one
         const float2 own = c + seed * float2(131.0, 77.0);
         if (kind == 3)
         {
@@ -92,7 +100,6 @@ float4 PSMain(VSOut i) : SV_Target
             float drop = (1.0 - smoothstep(0.07, 0.13 + 0.12 * weatherHash(cell + 7.0), length(o))) * step(0.62, weatherHash(cell + 41.0)) * (1.0 - smoothstep(0.55, 0.95, r)) * saturate(1.4 - dist / 26.0);
             cover = saturate(blot * 0.85 + drop * 0.7) * lies;
             left = float3(0.36, 0.36, 0.375);
-            reach = 80.0;
         }
         else if (kind == 4)
         {
@@ -105,7 +112,6 @@ float4 PSMain(VSOut i) : SV_Target
                 cover = (1.0 - smoothstep(rim * 0.72, rim, length((frac(own * 4.6) - at) / 4.6))) * (1.0 - smoothstep(0.75, 1.0, r)) * lies;
             }
             left = h > 0.93 ? float3(1.18, 1.14, 1.12) : float3(0.50, 0.49, 0.48);
-            reach = 24.0;
         }
         else if (kind == 5)
         {
@@ -113,22 +119,20 @@ float4 PSMain(VSOut i) : SV_Target
             float inside = 1.0 - smoothstep(0.52, 0.56, edge), rim = inside * smoothstep(0.38, 0.53, edge);
             cover = inside * (0.30 + 0.45 * rim) * lies;
             left = float3(0.55, 0.52, 0.48);
-            reach = 60.0;
         }
         else
         {
             // It dried from the rim inwards and stopped a few times on the way.
             float edge = r + (finishFbm(own * 0.9 + 3.0) - 0.5) * 1.1 + (finishFbm(own * 5.0) - 0.5) * 0.10;
             float inside = 1.0 - smoothstep(0.60, 0.70, edge);
-            float rings = max(1.0 - smoothstep(0.0, 0.035, abs(edge - 0.62)), 0.6 * (1.0 - smoothstep(0.0, 0.03, abs(edge - 0.42))));
-            left = lerp(float3(1.16, 1.12, 1.04), float3(0.62, 0.58, 0.52), saturate(rings));
+            float rings = max(1.0 - smoothstep(0.0, 0.055, abs(edge - 0.62)), 0.6 * (1.0 - smoothstep(0.0, 0.045, abs(edge - 0.42))));
+            // Pale dust in one, dark silt in the next.
+            float3 silt = seed < 0.4 ? float3(1.24, 1.19, 1.08) : float3(0.68, 0.65, 0.60);
+            left = lerp(silt, float3(0.50, 0.46, 0.40), saturate(rings));
             cover = saturate(inside * 0.75 + rings) * (1.0 - smoothstep(0.86, 1.0, r)) * lies;
-            reach = 150.0;
         }
     }
     cover = saturate(cover * gDetailParams.w) * (1.0 - smoothstep(0.65 * reach, reach, dist));
     clip(cover - 0.004);
-    // The haze in front of the wall is not dirty: only what came through it is dimmed.
-    float through = saturate(dot(applyFog(float3(1, 1, 1), i.wpos) - applyFog(float3(0, 0, 0), i.wpos), 0.3333));
-    return float4(lerp(float3(1, 1, 1), left, cover * through), 1.0);
+    return float4(lerp(float3(1, 1, 1), left, cover * i.at.w), 1.0);
 }
