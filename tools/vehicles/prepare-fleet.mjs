@@ -442,7 +442,7 @@ function choose(spec, c, x, y, z) {
     case "trail":
       if ([50, 80, 154, 155, 156, 203].includes(i)) return;
       if (m === 17) {
-        if ([198, 240, 241, 242, 243, 244, 248, 214].includes(i) || (a > 600 && l > 770 && h < 137)) return;
+        if ([198, 240, 241, 242, 243, 244, 248, 214, 212, 232, 233, 234, 235, 236, 246].includes(i) || (a > 600 && l > 770 && h < 137)) return;
         if (c.z < -1800) return ["rear", "glass"];
         if (a < 500) return ["screen", "glass"];
         return sideWindow(c.z > 65);
