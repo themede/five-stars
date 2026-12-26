@@ -954,7 +954,9 @@ void floorAndBulkhead(Design& d) {
 
     // The bulkhead: hide up to the shelf behind the seats, suede round the rear window.
     const float z=-.348f;
-    sheet(c,40,12,1,hide,[&](float u,float v){return P((2*u-1)*.799f,.150f+.730f*v,z);});
+    // Its lower corners are cut as the sills are: they had come out under the car.
+    auto foot=[](float u){return .150f+.028f*ramp(.735f,.799f,std::fabs(2*u-1)*.799f);};
+    sheet(c,40,12,1,hide,[&](float u,float v){return P((2*u-1)*.799f,lerpf(foot(u),.880f,v),z);});
     // Rib of piping across it and three upright seams between the seats.
     for(float y:{.835f,.640f}) pipe(c,70,7,.0028f,hideDeep,Z,[&](float u){return P(-.80f+1.60f*u,y,z+.0010f);});
     for(float x:{-.150f,-.050f,.050f,.150f}) pipe(c,20,6,.0020f,hideDeep,Z,[&](float u){return P(x,.602f+.230f*u,z+.0008f);});
@@ -986,7 +988,7 @@ void floorAndBulkhead(Design& d) {
     sheet(c,128,3,-1,suede,[&](float u,float v){return lerp(hole(u,.012f,0),wall(u,0),v);});
     // Its other side, black, seen from the engine and through the slats of the wings.
     sheet(c,64,1,1,coal,[&](float u,float v){return lerp(hole(u,.012f,-.0035f),wall(u,-.0035f),v);});
-    sheet(c,4,2,-1,coal,[&](float u,float v){return P((2*u-1)*.799f,.150f+.730f*v,z-.0035f);});
+    sheet(c,40,1,-1,coal,[&](float u,float v){return P((2*u-1)*.799f,lerpf(foot(u),.880f,v),z-.0035f);});
     // The front of the engine cover behind the glass: black, with slats across.
     auto lid=[&](float x){x=std::fabs(x);return x<.130f?1.117f:x<.250f?lerpf(1.117f,1.044f,(x-.130f)/.120f):x<.340f?1.040f:1.028f;};
     sheet(c,60,1,1,coal,[&](float u,float v){const float x=(2*u-1)*.470f;return P(x,lerpf(.850f,lid(x),v),-.4035f);});
@@ -1168,6 +1170,10 @@ template<> struct OwnCabin<CarKind::Cuneo> {
         otherSide(chin,{{0,.12f,1.90f},{.860f,.325f,2.27f},Y,.22f},g,still);
         patch(chin,1,1,Z,coal,[&](float u,float v){return Vec3((2*u-1)*.480f,g+lerpf(.130f,.375f,v),2.130f);});
         for(float side:{-1.f,1.f}) patch(chin,1,1,Z,coal,[&](float u,float v){return Vec3(side*lerpf(.440f,.785f,u),g+lerpf(.262f,.440f,v),2.050f);});
+        const Vec3 satin(.022f,.024f,.027f);
+        auto same=[](const Vec3& a,const Vec3& b){return a.x==b.x && a.y==b.y && a.z==b.z;};
+        std::vector<Mesh*> meshes{&d.m.shell};
+        for(auto& m:d.m.panel) meshes.push_back(&m);
         // The strip round the side glass and the bars that split it are black, not bright metal.
         // Whole triangles: the material is read from the colour and may not change within one.
         for(Mesh* m:{&d.m.panel[PanelDoorL],&d.m.panel[PanelDoorR],&d.m.shell}) for(size_t i=0;i<m->idx.size();i+=3) {
@@ -1175,7 +1181,41 @@ template<> struct OwnCabin<CarKind::Cuneo> {
             const Vec3 c=(v[0].pos+v[1].pos+v[2].pos)*(1/3.f);
             if(v[0].col.x<.50f || v[0].col.x>.60f || v[0].col.z<.55f) continue;
             if(c.y<g+.88f || std::fabs(c.x)<.50f || c.z<-.16f || c.z>1.06f) continue;
-            for(int k=0;k<3;k++) {v[k].col=Vec3(.032f,.036f,.042f);m->idx[i+k]=uint32_t(m->verts.size());m->verts.push_back(v[k]);}
+            for(int k=0;k<3;k++) {v[k].col=satin;m->idx[i+k]=uint32_t(m->verts.size());m->verts.push_back(v[k]);}
+        }
+        // The lining behind the rear wheels faced away from them: from ahead one saw the road through the arch.
+        for(Mesh* m:{&d.m.shell,&d.m.panel[PanelRearBumper]}) {
+            const size_t n=m->idx.size();
+            for(size_t i=0;i<n;i+=3) {
+                const uint32_t t[3]={m->idx[i],m->idx[i+1],m->idx[i+2]};
+                const Vec3 p=m->verts[t[0]].pos,q=m->verts[t[1]].pos,r=m->verts[t[2]].pos,c=(p+q+r)*(1/3.f);
+                const Vec3 in=Vec3(0,g+.303f,-1.1224f)-Vec3(0,c.y,c.z);
+                if(!same(m->verts[t[0]].col,carbon) || std::fabs(c.x)<.55f || length(in)>.62f || length(in)<.33f) continue;
+                const Vec3 face=normalizeSafe(cross(q-p,r-p),Y);
+                if(dot(face,normalizeSafe(in,Y))>-.02f) continue;
+                for(int k:{0,2,1}) {SimpleVertex v=m->verts[t[k]];v.nrm=v.nrm*-1.f;m->idx.push_back(uint32_t(m->verts.size()));m->verts.push_back(v);}
+            }
+        }
+        // Dark behind the crack between the chin and the wing.
+        for(float side:{-1.f,1.f}) patch(chin,3,1,Vec3(side,0,.25f),coal,[&](float u,float v){
+            const float z=lerpf(1.768f,2.010f,u);
+            return Vec3(side*(.796f+.080f*(1-u)*(1-u)),g+lerpf(.240f,.2715f,v),z);
+        });
+        // This black is the game's carbon weave under a lacquer that turns white at a low angle.
+        // The real car has none: dull in the arches and underneath, satin above.
+        for(Mesh* m:meshes) {
+            std::vector<char> as(m->verts.size(),0);
+            for(size_t i=0;i<m->idx.size();i+=3) {
+                const Vec3 c=(m->verts[m->idx[i]].pos+m->verts[m->idx[i+1]].pos+m->verts[m->idx[i+2]].pos)*(1/3.f);
+                const float fore=std::hypot(c.y-g-.303f,c.z-1.3718f),aft=std::hypot(c.y-g-.303f,c.z+1.1224f);
+                const char want=c.y<g+.36f || std::min(fore,aft)<.47f?1:2;
+                if(as[m->idx[i]]==0 && !same(m->verts[m->idx[i]].col,carbon)) continue;
+                for(int k=0;k<3;k++) {
+                    uint32_t& at=m->idx[i+k];
+                    if(as[at] && as[at]!=want) {const SimpleVertex v=m->verts[at];at=uint32_t(m->verts.size());m->verts.push_back(v);as.push_back(0);}
+                    as[at]=want; m->verts[at].col=want==1?ventBlack:satin;
+                }
+            }
         }
         // The four pipes were open right through: soot a finger deep. Places as in assets/cars/pipes.
         for(float x:{-.3820f,-.3068f,.3068f,.3820f}) {
