@@ -72,8 +72,8 @@ float4 PSMain(VSOut i) : SV_Target
         float ends = exp(-e * 11.0);
         float len = size.y * saturate(0.22 + 0.62 * broad + 0.30 * ends);
         float fall = 1.0 - smoothstep(0.12 * len, len, q.y);
-        cover = saturate(smoothstep(0.34, 0.86, 0.42 * broad + 0.38 * thread + 0.20 * fine) * 0.80 + ends * (0.35 + 0.5 * thread))
-              * fall * smoothstep(0.0, 0.07, e) * smoothstep(0.0, 0.03, q.y) * lies;
+        cover = saturate(smoothstep(0.32, 0.68, 0.42 * broad + 0.38 * thread + 0.20 * fine) * 0.95 + ends * (0.35 + 0.5 * thread))
+              * fall * smoothstep(0.0, 0.07, e) * smoothstep(0.0, 0.03, q.y) * sqrt(lies) * 0.9;
         left = float3(0.40, 0.385, 0.36);
         reach = 150.0;
     }
@@ -120,8 +120,10 @@ float4 PSMain(VSOut i) : SV_Target
             // It dried from the rim inwards and stopped a few times on the way.
             float edge = r + (finishFbm(own * 0.9 + 3.0) - 0.5) * 1.1 + (finishFbm(own * 5.0) - 0.5) * 0.10;
             float inside = 1.0 - smoothstep(0.60, 0.70, edge);
-            float rings = max(1.0 - smoothstep(0.0, 0.035, abs(edge - 0.62)), 0.6 * (1.0 - smoothstep(0.0, 0.03, abs(edge - 0.42))));
-            left = lerp(float3(1.16, 1.12, 1.04), float3(0.62, 0.58, 0.52), saturate(rings));
+            float rings = max(1.0 - smoothstep(0.0, 0.055, abs(edge - 0.62)), 0.6 * (1.0 - smoothstep(0.0, 0.045, abs(edge - 0.42))));
+            // Pale dust in one, dark silt in the next.
+            float3 silt = seed < 0.4 ? float3(1.24, 1.19, 1.08) : float3(0.68, 0.65, 0.60);
+            left = lerp(silt, float3(0.50, 0.46, 0.40), saturate(rings));
             cover = saturate(inside * 0.75 + rings) * (1.0 - smoothstep(0.86, 1.0, r)) * lies;
             reach = 150.0;
         }
