@@ -89,3 +89,8 @@ In New York the frame time could not be compared: other sessions' games held the
 Tests: `anatomy`, `anatomy_bend`, `anatomy_move`, `anatomy_skin` 0 to 7, wardrobe on both sets, hair 187 of 187: green. `anatomy_shapes` woman: the one red line known from `skin.md`
 (strongman 3.2 % light, limit 3). Nine body tests: the same as main, two red there as well (`touch_shape_fit`, `body_fit_logic`).
 `proof/game/`: `walk_new_york.jpg`, `face_moves.jpg`, `skin_tones.jpg`.
+
+Hair on the new heads, after the merge: `hair_strands` given the files of `new_man` and `new_woman`: 187 good, 0 bad. `-vkvalidate`, face close up, man and woman: 0 messages.
+Brows follow a frown and stubble follows the open jaw (`hair_face.hlsl` knows tags 111 and 112); lashes in a full blink were not caught close enough to judge.
+`hair_cards` with its paths turned to the new heads: 22 checks out of limits (buzz, quiff level 1, pixie levels 1 and 2, ponytail, ringlets level 0, waves), mostly the outline.
+Nothing in the game draws these cards yet; whoever wires them in for far heads must mend that first.
