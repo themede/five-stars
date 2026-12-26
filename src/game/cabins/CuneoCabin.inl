@@ -226,13 +226,13 @@ void box(Design& d) {
     const float dz[]={.483f,.250f,.0260f,.0090f,.0022f,0,.0018f,.0060f,.0125f,.0220f,.0500f,.1080f};
     for(int part=0;part<2;part++) {
         const int a=part?5:0,n=part?6:5;
-        sheet(c,176,n*2,-1,black,[&](float u,float v) {
+        sheet(c,144,n*2,-1,black,[&](float u,float v) {
             const float k=a+v*n;
             return ring(u,along(in,12,k),along(dz,12,k));
         });
     }
     // Two rows of thread along the edge and a welt between the lid and the front.
-    pipe(c,176,8,.0021f,coal,Z,[&](float u){return ring(u,.0003f,.0275f);},true);
+    pipe(c,144,6,.0021f,coal,Z,[&](float u){return ring(u,.0003f,.0275f);},true);
     for(int k=0;k<150;k++) {
         const float u=(k+.1f)/150,w=(k+.68f)/150;
         const Vec3 a=ring(u,.0098f,-.0009f),b=ring(w,.0098f,-.0009f);
@@ -248,12 +248,12 @@ void box(Design& d) {
 
 // ---- the wheel, in the frame of the rim ------------------------------------------------------
 void wheel(Mesh& w,float radius) {
-    const float mid=radius-.0095f;
+    const float mid=radius-.0045f;      // the hands close here
     auto rim=[&](float a,float t,float grow=0.f) {
         const Vec3 r=X*std::sin(a)+Y*std::cos(a);
         return r*(mid+(.0142f+grow)*std::cos(t))+Z*((.0152f+grow)*std::sin(t));
     };
-    sheet(w,128,18,1,black,[&](float u,float v){return rim(u*TWO_PI,v*TWO_PI);});
+    sheet(w,112,16,1,black,[&](float u,float v){return rim(u*TWO_PI,v*TWO_PI);});
     // The seam runs round the inside of the rim, laced.
     pipe(w,128,6,.0011f,coal,Z,[&](float u){return rim(u*TWO_PI,2.62f,-.0002f);},true);
     for(int i=0;i<150;i++) {
@@ -369,7 +369,7 @@ void dash(Design& d,const Screen& glass) {
     // The welt where the shelf begins to climb to the glass, and the slots of the demister.
     pipe(c,90,6,.0019f,coal,Y,[&](float u) {
         const float x=(2*u-1)*.985f; const Vec3 e=glass.low(.79f*x)-Vec3(0,.005f,.020f);
-        return shelf.at(x,ramp(Shelf::kZ,e.z,Shelf::kRise+.004f))+Y*.0006f;
+        return shelf.at(x,ramp(Shelf::kZ,e.z,Shelf::kRise+.004f))+Y*.0013f;
     });
     for(int i=0;i<6;i++) {
         const float mid=(i-2.5f)*.270f;
@@ -550,7 +550,7 @@ void tunnel(Design& d) {
     for(float side:{-1.f,1.f}) {
         // Each rail is a soft wedge with a nose that dies into the tunnel.
         auto body=[&](float u,float v) {
-            const float t=lerpf(-.158f,.158f,u),nose=std::sqrt(saturate(1-sq(1-saturate((u+.002f)/.16f))));
+            const float t=lerpf(-.158f,.180f,u),nose=std::sqrt(saturate(1-sq(1-saturate((u+.002f)/.16f))));
             const float a=(v-.5f)*PI,h=.0290f*nose,wide=.0205f*(.55f+.45f*nose);
             const float x=std::sin(a),y=std::cos(a);
             return R(side*.1390f+wide*std::copysign(std::pow(std::fabs(x),.55f),x),t,-.030f+(h+.030f)*std::pow(std::max(y,0.f),.42f));
@@ -650,7 +650,7 @@ struct Seat {
 
 void seat(Mesh& c,Vec3 hip,float inboard) {
     const Seat seat{hip};
-    sheet(c,88,56,-1,hide,[&](float u,float v){return seat.at(u*(Seat::N-1),2*v-1);});
+    sheet(c,76,48,-1,hide,[&](float u,float v){return seat.at(u*(Seat::N-1),2*v-1);});
     // Back of the shell, and the plinth on its runners.
     sheet(c,40,8,1,hideDeep,[&](float u,float v) {
         const float s=lerpf(7.0f,Seat::N-1.f,u);
@@ -676,7 +676,7 @@ void seat(Mesh& c,Vec3 hip,float inboard) {
             const float taper=std::min(1.f,.985f-.004f*i);
             return seat.at(s,b*.300f*taper,-.004f+.0255f*round*crease);
         };
-        sheet(c,16,34,-1,hide,cushion);
+        sheet(c,12,26,-1,hide,cushion);
         for(float e:{.115f,.885f}) for(int k=0;k<34;k++) {
             const Vec3 a=cushion(e,(k+1.2f)/36),b=cushion(e,(k+1.8f)/36),n=seat.normal(lerpf(from[i],to[i],e));
             stroke(c,n,a+n*.0009f,b+n*.0009f,.0012f,thread);
@@ -745,7 +745,7 @@ void sill(Mesh& c,float side,float g) {
         py=.150f+(py-.150f)*(1+.10f*rear-.05f*front);
         return Vec3(side*px,g+py,z);
     };
-    sheet(c,48,40,side,hide,[&](float u,float v){return at(lerpf(-.348f,.985f,u),v);});
+    sheet(c,36,32,side,hide,[&](float u,float v){return at(lerpf(-.348f,.985f,u),v);});
     pipe(c,70,7,.0024f,hideDeep,Y,[&](float u){return at(lerpf(-.340f,.930f,u),.392f)+Vec3(-side*.0004f,.0004f,0);});
     stitch(c,180,.0012f,thread,normalize(Vec3(-side*.35f,1,0)),[&](float u){return at(lerpf(-.330f,.925f,u),.440f);});
     // Rubber seal of the door and the plate to step on.
@@ -787,8 +787,8 @@ void door(Mesh& panel,float side,float g) {
     auto loop=[&](float u,float v,float lift) {
         return lerp(a,b,u)+X*(-side*(.004f+.026f*std::sin(PI*u)+lift))+Y*(-.012f*std::sin(PI*u)+(v-.5f)*.026f);
     };
-    for(float k:{-1.f,1.f}) sheet(panel,24,3,-k*side,black,[&](float u,float v){return loop(u,v,k*.0016f);});
-    for(float v:{.13f,.87f}) stitch(panel,26,.0011f,darkThread,X*-side,[&](float u){return loop(.05f+.9f*u,v,.0017f);});
+    for(float k:{-1.f,1.f}) sheet(panel,24,3,-k*side,hide,[&](float u,float v){return loop(u,v,k*.0016f);});
+    for(float v:{.13f,.87f}) stitch(panel,26,.0011f,hideDeep,X*-side,[&](float u){return loop(.05f+.9f*u,v,.0017f);});
     cover(panel,start,Cover::Hide);
     start=panel.verts.size();
     for(const Vec3& p:{a,b}) {
@@ -796,6 +796,13 @@ void door(Mesh& panel,float side,float g) {
         addCyl(panel,p-X*(side*.0060f),p-X*(side*.0090f),.0042f,alu,14);
         disc(panel,p-X*(side*.0091f),X*-side,.0042f,alu,14);
     }
+    // The bars that split the window, on the inside of its glass.
+    start=panel.verts.size();
+    auto pane=[&](float y,float z){return Vec3(side*(.530f+1.39f*(1.180f-y)-.13f*std::max(0.f,z-.30f)-.010f),g+y,z);};
+    pipe(panel,12,10,.0085f,coal,X,[&](float u){return pane(lerpf(1.074f,1.047f,u),lerpf(-.080f,.580f,u));});
+    pipe(panel,12,10,.0085f,coal,X,[&](float u){return pane(lerpf(1.150f,.900f,u),lerpf(.505f,.718f,u));});
+    cover(panel,start,Cover::Polymer);
+    start=panel.verts.size();
     // Release lever in its cup.
     const Vec3 cup=at(.520f,5.35f,.002f);
     pad(panel,cup,{.0052f,.0190f,.0480f},.0042f,alu);
@@ -828,37 +835,36 @@ void lining(Design& d,const Screen& glass) {
     // The roof: from the frame of the windscreen back to the bulkhead, down to the doors.
     auto roof=[&](float x,float t) {
         const float a=clampf(x,-1,1);
-        const Vec3 front=glass.high(.505f*a)-Vec3(0,.012f,.012f);
+        const Vec3 front=glass.high(.487f*a)-Vec3(0,.012f,.012f);
         const float z=lerpf(front.z,-.350f,t),crown=1.214f+.004f*std::sin(PI*t)-.010f*sq(t);
         const float fall=.046f*sq(sq(a));
         const float y=lerpf(front.y-g,crown-fall,smooth(ramp(0,.16f,t)));
-        const float wide=lerpf(lerpf(.505f,.556f,smooth(ramp(0,.10f,t))),.470f,smooth(ramp(.58f,1,t)));
+        const float wide=t<.60f?lerpf(.487f,.512f,smooth(ramp(0,.10f,t))):lerpf(lerpf(.512f,.538f,smooth(ramp(.60f,.66f,t))),.462f,ramp(.645f,1,t));
         return P(a*wide,y,z);
     };
     sheet(c,44,40,-1,suede,[&](float u,float v){return roof(2*u-1,v);});
-    // Header with the soft edge over the glass.
-    sheet(c,44,8,1,suede,[&](float u,float v) {
-        const float a=2*u-1; const Vec3 e=glass.high(.505f*a);
-        const float t=v*PI*.72f;
-        return e+Vec3(0,-.013f-.013f*std::sin(t),.006f-.018f*(1-std::cos(t))*.5f-.0f);
+    // Header: the same soft roll before the rubber of the glass.
+    sheet(c,44,8,-1,suede,[&](float u,float v) {
+        const float a=lerpf(1.15f,-.10f,v)*PI,r=.0105f;
+        return roof(2*u-1,0)+Vec3(0,.0015f-r*std::sin(a)*(a>PI?.6f:1.f),r*.8f+r*std::cos(a));
     });
     for(float e:{-.33f,.33f}) stitch(c,120,.0012f,thread*.7f,-Y,[&](float u){return roof(e*2,.10f+.86f*u);});
     for(float side:{-1.f,1.f}) {
         auto S=[&](float x,float y,float z){return P(side*x,y,z);};
         // Rail over the door.
         sheet(c,36,10,side,suede,[&](float u,float v) {
-            const float t=lerpf(.02f,.62f,u); const Vec3 p=roof(side,t);
-            const float a=v*PI*.80f;
-            return p+Vec3(side*(.006f+.012f*std::sin(a)-.020f*(1-std::cos(a))*.5f),-.026f*v+.002f,0);
+            // A soft roll that hides the rubber of the door from the seat.
+            const float t=lerpf(.004f,.64f,u),r=.0050f+.0065f*smooth(ramp(0,.08f,u))*smooth(ramp(1,.92f,u)),a=lerpf(1.15f,-.10f,v)*PI;
+            return roof(side*.985f,t)+Vec3(side*(r*.8f+r*std::cos(a)),.0015f-r*std::sin(a)*(a>PI?.6f:1.f),0);
         });
         // Windscreen pillar: between the edge of the glass and the frame of the door.
-        static const float py[]={1.186f,1.130f,1.060f,.990f,.925f,.890f};
-        static const float dx[]={.532f,.580f,.660f,.728f,.792f,.845f},dz[]={.500f,.592f,.705f,.885f,1.010f,1.040f};
+        static const float py[]={1.204f,1.165f,1.120f,1.040f,.950f,.890f};
+        static const float dx[]={.512f,.550f,.592f,.679f,.777f,.845f},dz[]={.462f,.484f,.594f,.758f,.952f,1.040f};
         auto post=[&](float t,float v) {
             const float k=t*5,y=along(py,6,k);
             const Vec3 in=glass.side(g+y);
             const Vec3 a(in.x+.004f,in.y-.004f,in.z-.022f),b(along(dx,6,k)-.012f,g+y-.006f,along(dz,6,k)-.012f);
-            Vec3 p=lerp(a,b,v)+Vec3(-.012f*std::sin(PI*v),0,-.020f*std::sin(PI*v));
+            Vec3 p=lerp(a,b,v)+Vec3(-.012f*std::sin(PI*v),0,-.020f*std::sin(PI*v))*smooth(ramp(-.05f,.35f,t));
             return Vec3(side*p.x,p.y,p.z);
         };
         sheet(c,30,12,-side,suede,post);
@@ -870,16 +876,18 @@ void lining(Design& d,const Screen& glass) {
         sheet(c,4,12,-side,black,[&](float u,float v){return lerp(S(.800f,.430f,.985f),S(.930f,.430f,.940f),u)+Y*(.470f*v)-Z*(.040f*v);});
         // Behind the door: a trimmed quarter that closes to the narrow rear window.
         static const float fx[]={.878f,.882f,.784f,.686f,.598f,.532f},fy[]={.880f,.944f,1.026f,1.096f,1.150f,1.186f};
-        static const float rx[]={.808f,.768f,.660f,.572f,.494f,.456f},ry[]={.880f,.930f,.998f,1.054f,1.112f,1.158f};
+        static const float rx[]={.796f,.764f,.660f,.572f,.494f,.456f},ry[]={.880f,.930f,.998f,1.054f,1.112f,1.158f};
         auto quarter=[&](float u,float v) {
             const float k=v*5;
             return S(lerpf(along(fx,6,k),along(rx,6,k),u)-.010f*std::sin(PI*u),lerpf(along(fy,6,k),along(ry,6,k),u)-.004f,lerpf(-.052f,-.348f,u));
         };
         sheet(c,14,26,-side,suede,quarter);
-        sheet(c,10,12,-side,hide,[&](float u,float v){return S(lerpf(.872f,.808f,u),lerpf(.300f,.880f,v),lerpf(-.052f,-.348f,u));});
+        sheet(c,10,12,-side,hide,[&](float u,float v){return S(lerpf(.872f,.796f,u),lerpf(.300f,.880f,v),lerpf(-.052f,-.348f,u));});
+        // Its back, dark behind the duct in the flank.
+        sheet(c,4,2,side,coal,[&](float u,float v){return S(lerpf(.885f,.800f,u),lerpf(.300f,.885f,v),lerpf(-.010f,-.348f,u));});
         pipe(c,20,7,.0026f,hideDeep,Y,[&](float u){return quarter(u,0)+X*(-side*.0008f);});
         // Kick panel of the footwell.
-        sheet(c,12,8,side,carpet,[&](float u,float v){return S(lerpf(.690f,.705f,u),lerpf(.150f,.620f,v),lerpf(.560f,1.000f,u));});
+        sheet(c,12,8,side,carpet,[&](float u,float v){return S(lerpf(.700f,.722f,u),lerpf(.150f,.350f,v),lerpf(.560f,1.000f,u));});
         // Coat hook and the lamp in the rail.
         addCyl(c,quarter(.35f,.86f),quarter(.35f,.86f)+Vec3(-side*.020f,-.006f,0),.0042f,alu,12);
         addSphere(c,quarter(.35f,.86f)+Vec3(-side*.021f,-.006f,0),.0062f,alu,14,10);
@@ -898,9 +906,9 @@ void floorAndBulkhead(Design& d) {
     Mesh& c=d.m.cabin;
     const float g=d.g;
     auto P=[&](float x,float y,float z){return Vec3(x,g+y,z);};
-    sheet(c,20,24,-1,carpet,[&](float u,float v){return P(-.86f+1.72f*u,.150f,-.350f+1.200f*v);});
+    sheet(c,20,24,-1,carpet,[&](float u,float v){return P((2*u-1)*.712f,.150f,-.350f+1.200f*v);});
     // Toe board, steeper where the feet rest.
-    sheet(c,20,10,-1,carpet,[&](float u,float v){return P(-.86f+1.72f*u,.150f+.470f*v,.846f+.150f*std::pow(v,.7f));});
+    sheet(c,20,10,-1,carpet,[&](float u,float v){return P((2*u-1)*lerpf(.712f,.830f,v),.150f+.470f*v,.846f+.150f*std::pow(v,.7f));});
     for(float side:{-1.f,1.f}) {
         // Loose mats bound with leather, a rubber heel pad in the driver's.
         const Vec3 mid=P(side*.392f,.1535f,.560f);
@@ -936,29 +944,46 @@ void floorAndBulkhead(Design& d) {
 
     // The bulkhead: hide up to the shelf behind the seats, suede round the rear window.
     const float z=-.348f;
-    sheet(c,40,12,1,hide,[&](float u,float v){return P(-.86f+1.72f*u,.150f+.690f*v,z);});
+    sheet(c,40,12,1,hide,[&](float u,float v){return P((2*u-1)*.799f,.150f+.730f*v,z);});
     // Rib of piping across it and three upright seams between the seats.
     for(float y:{.835f,.640f}) pipe(c,70,7,.0028f,hideDeep,Z,[&](float u){return P(-.80f+1.60f*u,y,z+.0010f);});
     for(float x:{-.150f,-.050f,.050f,.150f}) pipe(c,20,6,.0020f,hideDeep,Z,[&](float u){return P(x,.602f+.230f*u,z+.0008f);});
     // The padded roll behind the shoulders.
     sheet(c,60,14,1,black,[&](float u,float v) {
         const float a=v*PI;
-        return P(-.810f+1.62f*u,.872f-.032f*std::cos(a),z+.030f*std::sin(a));
+        return P((2*u-1)*.797f,.872f-.032f*std::cos(a),z+.030f*std::sin(a));
     });
     stitch(c,150,.0012f,darkThread,normalize(Vec3(0,.6f,.8f)),[&](float u){return P(-.79f+1.58f*u,.872f+.0195f,z+.0245f);});
     // Around the window: from its frame out to the lining on all sides.
     const float wx=.432f,wy0=.936f,wy1=1.150f,wr=.030f;
     const Vec3 mid=P(0,.5f*(wy0+wy1),z);
     auto hole=[&](float u,float grow,float depth){Vec3 f=frameLine(u,wx+grow,.5f*(wy1-wy0)+grow,wr+grow*.6f);return mid+Vec3(f.x,f.y,depth);};
-    auto wall=[&](float u) {
-        // The same ray on out to the edge of the bulkhead.
+    auto wall=[&](float u,float depth) {
+        // The same ray on out to where the quarters and the roof end.
+        static const float ex[]={0,.803f,.771f,.668f,.580f,.502f,.464f,.300f,.150f,0},ey[]={.880f,.880f,.932f,1.002f,1.060f,1.118f,1.164f,1.198f,1.206f,1.206f};
         const Vec3 f=hole(u,0,0)-mid;
-        const float top=1.212f,low=.895f,wide=.88f;
-        const float k=std::min(wide/std::max(std::fabs(f.x),1.e-4f),
-                               f.y>0?(g+top-mid.y)/std::max(f.y,1.e-4f):(mid.y-g-low)/std::max(-f.y,1.e-4f));
-        return mid+f*k;
+        const float fx=std::fabs(f.x),oy=mid.y-g;
+        float k=1;
+        for(int i=0;i<9;i++) {
+            // o+f*k on the line from station i to the next.
+            const float ax=ex[i],ay=ey[i]-oy,bx=ex[i+1]-ax,by=ey[i+1]-ey[i],det=fx*by-f.y*bx;
+            if(std::fabs(det)<1.e-7f) continue;
+            const float s=(ax*f.y-ay*fx)/det,reach=(ax*by-ay*bx)/det;
+            if(s>-.002f && s<1.002f && reach>0) k=std::max(k,reach);
+        }
+        return mid+f*k+Z*depth;
     };
-    sheet(c,128,3,-1,suede,[&](float u,float v){return lerp(hole(u,.012f,0),wall(u),v);});
+    sheet(c,128,3,-1,suede,[&](float u,float v){return lerp(hole(u,.012f,0),wall(u,0),v);});
+    // Its other side, black, seen from the engine and through the slats of the wings.
+    sheet(c,64,1,1,coal,[&](float u,float v){return lerp(hole(u,.012f,-.0035f),wall(u,-.0035f),v);});
+    sheet(c,4,2,-1,coal,[&](float u,float v){return P((2*u-1)*.799f,.150f+.730f*v,z-.0035f);});
+    // The front of the engine cover behind the glass: black, with slats across.
+    auto lid=[&](float x){x=std::fabs(x);return x<.130f?1.117f:x<.250f?lerpf(1.117f,1.044f,(x-.130f)/.120f):x<.340f?1.040f:1.028f;};
+    sheet(c,60,1,1,coal,[&](float u,float v){const float x=(2*u-1)*.470f;return P(x,lerpf(.850f,lid(x),v),-.4035f);});
+    for(int i=0;i<7;i++) {
+        const float y=.900f+.0285f*i,half=y<1.02f?.325f:lerpf(.255f,.130f,ramp(1.044f,1.117f,y));
+        pad(c,P(0,y,-.3990f),{half,.0030f,.0085f},.0024f,coal,Quat::rotX(.50f));
+    }
     sheet(c,128,8,1,black,[&](float u,float v) {
         const float a=v*PI;
         return hole(u,.012f-.020f*v,.010f*std::sin(a)-.028f*ramp(.75f,1,v));
@@ -976,11 +1001,8 @@ void mirror(Design& d,const Screen& glass) {
     auto at=[&](float x,float y,float z){return p+rotate(q,Vec3(x,y,z));};
     auto rim=[&](float u,float grow,float z){const Vec3 f=frameLine(u,.1090f+grow,.0270f+grow,.0190f+grow);return at(f.x,f.y,z);};
     sheet(c,80,12,-1,coal,[&](float u,float v){const float a=v*PI*.5f;return rim(u,.0025f-.030f*(1-std::cos(a))*.75f,-.006f+.024f*std::sin(a));});
-    sheet(c,80,4,1,coal,[&](float u,float v){return rim(u,.0025f-.0055f*v,-.006f-.0045f*std::sin(v*PI));});
-    patch(d.m.shell,24,4,rotate(q,-Z),{.39f,.52f,.63f},[&](float u,float v) {
-        const float y=2*v-1,end=std::sqrt(std::max(0.f,1-std::pow(std::fabs(y),3.2f)));
-        return at((2*u-1)*(.0900f+.0165f*end),.0245f*y,-.0072f);
-    });
+    sheet(c,80,4,-1,coal,[&](float u,float v){return rim(u,.0025f-.0055f*v,-.006f-.0045f*std::sin(v*PI));});
+    sheet(d.m.shell,72,1,1,{.39f,.52f,.63f},[&](float u,float v){const Vec3 f=frameLine(u,.1068f,.0248f,.0168f);return at(f.x*v,f.y*v,-.0072f);});
 }
 
 // ---- the body ------------------------------------------------------------------------------------
@@ -1019,6 +1041,61 @@ void trim(Mesh& m,float z,Inside inside) {
     }
     m.idx.swap(kept);
 }
+// The source is made of single faces, and where only their backs can be seen the game draws
+// nothing. Such faces get their other side: `see` points to whoever looks, x away from the
+// middle of the car. Boxes are |x|, y from the road, z.
+struct Bare { Vec3 lo,hi,see; float least; };
+bool within(const Vec3& p,const Bare& b,float g) {
+    const float x=std::fabs(p.x),y=p.y-g;
+    return x>=b.lo.x && x<=b.hi.x && y>=b.lo.y && y<=b.hi.y && p.z>=b.lo.z && p.z<=b.hi.z;
+}
+template<class Shift>
+void otherSide(Mesh& m,const Bare& b,float g,Shift shift) {
+    const size_t n=m.idx.size();
+    for(size_t i=0;i<n;i+=3) {
+        const uint32_t t[3]={m.idx[i],m.idx[i+1],m.idx[i+2]};
+        const Vec3 p=m.verts[t[0]].pos,q=m.verts[t[1]].pos,r=m.verts[t[2]].pos;
+        if(!within(p,b,g) || !within(q,b,g) || !within(r,b,g)) continue;
+        const Vec3 face=normalizeSafe(cross(q-p,r-p),Y);
+        if(dot(face,normalizeSafe(Vec3(p.x<0?-b.see.x:b.see.x,b.see.y,b.see.z),Y))>-b.least) continue;
+        for(int k:{0,2,1}) {
+            SimpleVertex v=m.verts[t[k]];
+            v.nrm=v.nrm*-1.f; v.pos=v.pos+shift(v.pos);
+            m.idx.push_back(uint32_t(m.verts.size())); m.verts.push_back(v);
+        }
+    }
+}
+// Close openings of three or four edges in the paint: slips of the source, not vents.
+void closeHoles(Mesh& m,const Bare& b,float g) {
+    struct Edge { uint32_t a,b; };
+    std::vector<Edge> all,open;
+    for(size_t i=0;i<m.idx.size();i+=3) for(int k=0;k<3;k++) {
+        const uint32_t a=m.idx[i+k],c=m.idx[i+(k+1)%3];
+        if(m.verts[a].col.x>.2f && within(m.verts[a].pos,b,g) && within(m.verts[c].pos,b,g)) all.push_back({a,c});
+    }
+    auto same=[&](uint32_t a,uint32_t c){return lengthSq(m.verts[a].pos-m.verts[c].pos)<6.e-8f;};
+    for(const Edge& e:all) {
+        bool shared=same(e.a,e.b);
+        for(const Edge& f:all) if(same(e.a,f.b) && same(e.b,f.a)) {shared=true;break;}
+        if(!shared) open.push_back(e);
+    }
+    std::vector<char> used(open.size(),0);
+    for(size_t s=0;s<open.size();s++) {
+        if(used[s]) continue;
+        size_t way[4]={s,0,0,0}; int n=1; bool closed=false;
+        while(!closed) {
+            const uint32_t end=open[way[n-1]].a;
+            if(n>2 && same(end,open[s].b)) {closed=true;break;}
+            size_t next=open.size();
+            for(size_t i=s+1;i<open.size() && n<4;i++) if(!used[i] && same(open[i].b,end)) {next=i;break;}
+            if(next==open.size()) break;
+            way[n++]=next;
+        }
+        if(!closed) continue;
+        for(int i=0;i<n;i++) used[way[i]]=1;
+        for(int i=2;i<n;i++) for(int k:{0,i-1,i}) m.idx.push_back(open[way[k]].b);
+    }
+}
 } // namespace cuneoCab
 
 template<> struct OwnCabin<CarKind::Cuneo> {
@@ -1049,14 +1126,49 @@ template<> struct OwnCabin<CarKind::Cuneo> {
     }
     static void body(Design& d) {
         using namespace cuneoCab;
-        if(!d.close) return;
         const float g=d.g;
+        Mesh& boot=d.m.panel[PanelTrunk];
+        // The outer thirds of the wing had stayed on the shell while its middle was on the lid.
+        const Bare wing{{0,1.115f,-1.93f},{.90f,1.26f,-1.37f},Y,.35f};
+        size_t left=0;
+        for(size_t i=0;i<d.m.shell.idx.size();i+=3) {
+            const uint32_t t[3]={d.m.shell.idx[i],d.m.shell.idx[i+1],d.m.shell.idx[i+2]};
+            const bool mine=within(d.m.shell.verts[t[0]].pos,wing,g) && within(d.m.shell.verts[t[1]].pos,wing,g) && within(d.m.shell.verts[t[2]].pos,wing,g);
+            for(int k=0;k<3;k++) if(mine) {boot.idx.push_back(uint32_t(boot.verts.size()));boot.verts.push_back(d.m.shell.verts[t[k]]);}
+                                 else d.m.shell.idx[left++]=t[k];
+        }
+        d.m.shell.idx.resize(left);
+        // It had only an underside. The upper one bulges as a wing does.
+        otherSide(boot,wing,g,[&](Vec3 p) {
+            const float x=std::fabs(p.x),t=saturate((-1.377f-.277f*x-p.z)/(.431f-.163f*x));
+            return Y*(.052f*std::sqrt(t)*(1-t));
+        });
+        auto still=[](Vec3){return Vec3(0,0,0);};
+        otherSide(boot,{{.840f,1.10f,-1.93f},{.900f,1.26f,-1.50f},{-1,0,0},.60f},g,still);     // end plates
+        otherSide(boot,{{.450f,.965f,-1.80f},{.515f,1.175f,-1.38f},{-1,0,0},.35f},g,still);    // struts
+        const Bare bare[]={
+            {{.300f,.93f,-1.46f},{.560f,1.22f,-.30f},{-.5f,.85f,0},.10f},      // walls beside the engine cover
+            {{.600f,.56f,-.46f},{1.00f,.90f,.12f},{.60f,.45f,.65f},.15f},      // the duct in the flank
+            {{.500f,.90f,-.53f},{.930f,1.21f,-.35f},{.30f,.20f,1},.20f},        // the box above it
+        };
+        for(const Bare& b:bare) {otherSide(d.m.shell,b,g,still); otherSide(boot,b,g,still);}
+        for(int door:{PanelDoorL,PanelDoorR}) otherSide(d.m.panel[door],{{.885f,.56f,-.20f},{1.02f,.90f,.40f},{.60f,.45f,.65f},.15f},g,still);
+        // The chin: floors of its outer ducts, and dark behind the slots and the grilles.
+        Mesh& chin=d.m.panel[PanelFrontBumper];
+        otherSide(chin,{{0,.12f,1.90f},{.860f,.325f,2.27f},Y,.22f},g,still);
+        patch(chin,1,1,Z,coal,[&](float u,float v){return Vec3((2*u-1)*.480f,g+lerpf(.130f,.375f,v),2.130f);});
+        for(float side:{-1.f,1.f}) patch(chin,1,1,Z,coal,[&](float u,float v){return Vec3(side*lerpf(.440f,.785f,u),g+lerpf(.262f,.440f,v),2.050f);});
+        // A radiator behind the duct in each flank: one had seen the road through it.
+        for(float side:{-1.f,1.f}) patch(d.m.shell,1,1,Z,coal,[&](float u,float v){return Vec3(side*lerpf(.520f,.940f,u),g+lerpf(.560f,.885f,v),-.620f);});
+        closeHoles(d.m.shell,{{.860f,.50f,-1.62f},{1.10f,.74f,-.75f},Y,0},g);
+        if(!d.close) return;
         // The converter had put a rear window and its frame across the middle of the head rests,
         // and the front of the engine cover reached over them: a plate before the eyes of anyone
         // who sits back. Window and cover now meet behind the bulkhead.
         Mesh& shell=d.m.shell;
         drop(shell,[&](Vec3 p){return std::fabs(p.x)<.476f && p.y>g+.836f && p.y<g+1.146f && p.z>-.322f && p.z<-.250f;});
         drop(shell,[&](Vec3 p){return std::fabs(p.x)<.350f && p.y>g+1.050f && p.y<g+1.195f && p.z>-.280f && p.z<-.274f;});
+        drop(shell,[&](Vec3 p){const float x=std::fabs(p.x);return x>.300f && x<.3655f && p.y>g+1.050f && p.y<g+1.2136f && p.z>-.357f && p.z<-.294f;});
         trim(shell,-.402f,[&](Vec3 p){return std::fabs(p.x)<.372f && p.y>g+1.010f && p.y<g+1.2045f && p.z<-.255f;});
         for(auto& v:d.m.glass[GlassRear].verts) {
             v.pos.x*=.955f;
