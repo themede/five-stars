@@ -114,7 +114,8 @@ void motorcycle(Maker& m) {
         f.hand[0] = Vec3(-.34f, 1.06f, .40f); f.hand[1] = Vec3(.34f, 1.06f, .40f);
         f.foot[0] = Vec3(-.21f, .40f, -.16f); f.foot[1] = Vec3(.23f, .40f, -.16f);
         f.coat = who.coat; f.trousers = who.trousers; f.skin = who.skin; f.hat = m.look == 1 ? ink::white : col; f.hatKind = 1; f.girth = 1.08f;
-        figure(k, f);
+        WagonSitter sits; sits.steers = true; sits.forkZ = zf;
+        m.person(k, f, sits);
     });
     WagonPiece& fork = m.piece(WagonMove::Fork, [&](Kit& k) {
         for (float e : { -1.0f, 1.0f }) {
@@ -168,7 +169,8 @@ void scooter(Maker& m) {
         f.hand[0] = Vec3(-.27f, 1.03f, .30f); f.hand[1] = Vec3(.27f, 1.03f, .30f);
         f.foot[0] = Vec3(-.12f, .325f, .16f); f.foot[1] = Vec3(.12f, .325f, .16f);
         f.coat = m.look == 0 ? ink::red * .9f : who.coat; f.trousers = who.trousers; f.skin = who.skin; f.hat = who.hat; f.hatKind = 1;
-        figure(k, f);
+        WagonSitter sits; sits.steers = true; sits.forkZ = zf;
+        m.person(k, f, sits);
     });
     WagonPiece& fork = m.piece(WagonMove::Fork, [&](Kit& k) {
         tube(k, Vec3(.09f, r, 0), Vec3(.05f, .52f, -.10f), .024f, ink::grey);
@@ -201,7 +203,9 @@ void courier(Maker& m) {
         g.hand[0] = Vec3(-.21f, 1.02f, .40f); g.hand[1] = Vec3(.21f, 1.02f, .40f);
         g.legs = false;
         g.coat = m.look == 2 ? ink::yellow : who.coat * 1.4f; g.trousers = who.trousers; g.skin = who.skin; g.hat = who.hat; g.hatKind = 2; g.girth = .95f;
-        figure(k, g);
+        WagonSitter sits; sits.steers = true; sits.forkZ = f.front.z;
+        sits.pedals = true; sits.crank = f.crank + Vec3(0, .06f, 0); sits.rise = sits.reach = .17f; sits.apart = .092f;
+        m.person(k, g, sits);
         // The bag, square on the back.
         const Vec3 up = normalize(g.chest - g.hip), back = normalize(cross(up, Vec3(1, 0, 0)));
         const Vec3 at = lerp(g.hip, g.chest, .72f) + back * (dot(back, Vec3(0, 0, -1)) > 0 ? .27f : -.27f);
@@ -280,13 +284,16 @@ void pedicab(Maker& m) {
             p.hand[0] = Vec3(-.34f, .90f, -.70f); p.hand[1] = Vec3(-.08f, .92f, -.68f);
             p.foot[0] = Vec3(-.28f, .50f, -.36f); p.foot[1] = Vec3(-.12f, .50f, -.34f);
             p.coat = m.look ? Vec3(.52f, .28f, .30f) : Vec3(.20f, .34f, .46f); p.trousers = ink::dark; p.skin = ink::skin; p.hat = m.look ? ink::leather : ink::black; p.girth = .92f;
-            figure(k, p);
+            WagonSitter sits; sits.part = 1;
+            m.person(k, p, sits);
         }
         Figure g;
         g.hip = Vec3(0, 1.02f, .24f); g.chest = Vec3(0, 1.44f, .44f); g.head = Vec3(0, 1.69f, .53f);
         g.hand[0] = Vec3(-.27f, 1.12f, .74f); g.hand[1] = Vec3(.27f, 1.12f, .74f);
         g.legs = false; g.coat = Vec3(.50f, .48f, .40f); g.trousers = who.trousers; g.skin = who.skin; g.hat = ink::wood; g.hatKind = m.look == 2 ? 2 : 4;
-        figure(k, g);
+        WagonSitter sits; sits.steers = true; sits.forkZ = f.front.z;
+        sits.pedals = true; sits.crank = f.crank + Vec3(0, .06f, 0); sits.rise = sits.reach = .17f; sits.apart = .092f;
+        m.person(k, g, sits);
         if (!k.fine) for (float e : { -1.0f, 1.0f }) {
             limb(k, g.hip + Vec3(e * .09f, 0, 0), Vec3(e * .10f, .72f + e * .08f, .68f), .075f, .055f, g.trousers);
             limb(k, Vec3(e * .10f, .72f + e * .08f, .68f), Vec3(e * .10f, .33f + e * .12f, .46f), .055f, .04f, g.trousers);

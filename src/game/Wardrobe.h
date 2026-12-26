@@ -13,7 +13,7 @@
 //  not drawn at all.
 // =============================================================================
 #pragma once
-#include "WardrobeFile.h"
+#include "WardrobeFit.h"
 #include "WardrobeItems.h"
 #include "../render/Renderer.h"
 #include <memory>
@@ -37,20 +37,17 @@ bool readOutfitLine(const char* text, Outfit& o);
 // "tee_crew:2,jeans_straight": items with their dyes, for command lines and tools.
 Outfit outfitFromList(const char* text);
 
-// A garment as the file has it.
-struct ClothData {
-    ClothHeader head = {};
-    std::vector<ClothVertex> v[3]; std::vector<uint16_t> i[3];
-    std::vector<CellSpan> span; std::vector<float> hat;
-    bool read(const std::string& path, std::string& error);
-};
+// One of the materials of a garment as cloth.hlsl reads it; `rgb`: the six colours of a dye.
+struct WearMatCB { float a[4], b[4], c[4], fab[4], pat[4]; };
+void wearMaterials(const WearItem& it, const uint32_t rgb[6], WearMatCB out[6]);
 
 class Wardrobe {
 public:
     static const int kLods = 3;
     // `dir`: assets/character/wardrobe; `who`: man or woman; `resident`: the
     // folder with that person's resident.mesh, whose hair goes under the hats.
-    bool load(Renderer& gfx, const std::string& dir, const std::string& who, const std::string& resident, std::string& error);
+    bool load(Renderer& gfx, const std::string& dir, const std::string& who, const std::string& resident, std::string& error, const Wardrobe* fabricsOf = nullptr, bool packed = false);
+    // `fabricsOf`: hangs its garments from the fabrics of another wardrobe, which must outlive this one; `packed`: the skin in block compression.
     void release();
     bool valid() const { return m_ready; }
     // Puts the outfit on. Reads what is new and fits the layers; nothing to do if it is worn already.
@@ -63,6 +60,11 @@ public:
     // The head with its hair pressed under the hat, or null when no hat is worn.
     const GpuMesh* hair(int lod) const { return m_hat ? &m_head[lod] : nullptr; }
 
+    // For whoever else is dressed from the same shelf (StreetPeople).
+    const WardBody& body() const { return m_bare; }
+    const SurfaceTexture* skinMaps() const { return &m_skinMaps; }
+    gpu::Texture* fabric(int k) const { return k ? m_fabM : m_fabN; }
+    gpu::Sampler* sampler() const { return m_samp; }
     // How far every direction from the middle of the head is under the hat, kHatRows x kHatCols metres (0: open), or null; and
     // how thick the clothes lie on the shoulders, metres. For hair made of strands (HeadHair).
     const float* hatField() const { return m_hatField.empty() ? nullptr : m_hatField.data(); }
@@ -74,27 +76,20 @@ public:
     float fitMs() const { return m_fitMs; }
 
 private:
-    struct GpuVertex { float pos[3]; int16_t nrm[4]; int8_t tan[4]; float uv[2]; uint8_t bone[4], weight[4], seam[4], kind[4]; };      // 48 bytes, matches kLayout
     struct Garment {
         std::string id; ClothData data; int item = -1, slot = 0;
         gpu::DeviceBuffer* vb[kLods] = {}; gpu::DeviceBuffer* ib[kLods] = {}; uint32_t count[kLods] = {};
         gpu::ConstantBuffer* cb = nullptr; uint8_t dye = 255;
         void release();
     };
-    struct BodyPart { std::vector<SkinVertex> v; std::vector<uint32_t> i; std::vector<uint16_t> cell; };
 
-    bool loadBody(const std::string& dir, const std::string& resident, std::string& error);
     void fit(Renderer& gfx);
-    void pressUnder(int lod, std::vector<std::vector<GpuVertex>>& verts, const std::vector<std::vector<float>>& top, const std::vector<uint8_t>& hide) const;
-    void raiseOver(int lod, std::vector<std::vector<GpuVertex>>& verts) const;
     void paint(Renderer& gfx, Garment& g, int dye);
     void rayCopy(Renderer& gfx);
 
-    bool m_ready = false, m_hat = false;
+    bool m_ready = false, m_hat = false, m_lentFabrics = false;
     std::string m_dir;
-    std::vector<BodyCell> m_cells;
-    std::vector<std::vector<uint16_t>> m_near;           // the cells round each cell
-    BodyPart m_body[kLods], m_headData[kLods];
+    WardBody m_bare;                                      // the skin, the head and the net of cells
     GpuMesh m_skin[kLods], m_head[kLods];
     GpuMesh m_ray;                                       // all that is worn as one plain mesh, for the traced light
     std::vector<SkinVertex> m_rayV; std::vector<uint32_t> m_rayI; std::vector<uint16_t> m_rayOf;   // and which garment and material a vertex is

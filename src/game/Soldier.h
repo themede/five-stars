@@ -21,8 +21,9 @@ namespace pm {
 struct ForgeLook {
     std::string mesh = "resident.mesh";
     int parts = 2;                       // 1: body only, 2: body and rifle (or head)
-    std::string bodyMaps = "body", rifleMaps = "rifle";
+    std::string bodyMaps = "body", rifleMaps = "rifle";      // no bodyMaps: only the head is wanted
     std::string headMaps = "head";                // set: the second part is a head on these maps, not a rifle
+    bool packed = false;                 // maps in block compression, a quarter of the memory
     bool crowd = false;                  // combine the coarsest parts for shadow and depth draws
 };
 
@@ -51,6 +52,8 @@ public:
     // The modelled rifle, in weapon space.
     static WeaponGrip rifleGrip() { return WeaponGrip(); }
     static Vec3       rifleMuzzle() { return Vec3(0.0f, 0.044f, 0.580f); }
+
+    const SurfaceTexture* headMaps() const { return &m_headMaps; }
 
     uint32_t triangles(int lod) const { return (m_lod[lod].body.indexCount + m_lod[lod].head.indexCount) / 3; }
     static const int kLods = 3;

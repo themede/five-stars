@@ -312,6 +312,8 @@
 #include "world/NyHarbourMove.h"
 #include "world/NyPlay.h"
 #include "world/NyWagonRender.h"
+#include "game/WagonRiders.h"
+#include "game/FolkSpeech.h"
 #include "world/CityRender.h"
 #include "world/StreetProps.h"
 #include "world/RoadsVisual.h"
@@ -2916,6 +2918,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // keep the ones baked into their mesh. `-wear cap:1,tee_crew` dresses the
     // player, `-nowardrobe` leaves the baked ones, `-wardrobe <dir>` is another export.
     Wardrobe wardrobes[2];
+    Soldier streetBodies[2]; Wardrobe streetWardrobes[2];          // of the pedestrians, when the player is not on the same bodies
     Outfit outfits[2] = { defaultOutfit(false), defaultOutfit(true) };
     std::string wardrobeDir = flagText(L"-wardrobe");
     if (wardrobeDir.empty()) wardrobeDir = assetRoot + (newPeople ? "\\character\\wardrobe_new" : "\\character\\wardrobe");
@@ -3049,6 +3052,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         auto warn = [&](const std::string& e) {
             if (!e.empty()) MessageBoxA(win.hwnd(), e.c_str(), "Surface", MB_ICONWARNING);
         };
+        // New York and its hundred tiles at full size do not fit into a card of six gigabytes.
+        const bool smallCard = newYork && (hasFlag(L"-smallcard") || gfx.device()->memoryStats().localCapacity < (7ull << 30));
         auto loadTile = [&](SurfaceTexture& tex, tiles::Tile spec, bool modulate, bool panel = false, bool pale = false, bool soft = false) {
             if (!useTiles) return false;
             const std::string dir = tileLibrary + spec.name;
@@ -3060,7 +3065,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 m.fitBox = panel;
                 m.weathering = !panel;
                 m.pale = pale;
-                m.soft = soft;
+                m.soft = soft || smallCard;
                 m.packed = !hasFlag(L"-rawtiles");
                 m.deep = spec.deep; m.across = spec.across; m.rows = spec.rows;
                 if (tex.load(gfx.device(), gfx.context(), m, serr)) return true;
@@ -3264,6 +3269,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::vector<MindBid>   mindBidList;
     CityPolice       police;
     CityPoliceDraw   policeDraw;
+    WagonRiders      wagonRiders;          // people on motorcycles, bicycles, carriages
+    std::vector<FolkFace>  mouths;         // whose mouth moves: FolkSpeech.h
+    std::vector<FolkVoice> voices;
     Incidents        incidents;
     IncidentsThings* incidentThings = nullptr;
     std::vector<int> shutNow;
@@ -3440,7 +3448,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // Everybody but the player and the old crowd is dressed from here.
         if (!hasFlag(L"-plainfolk")) {
             town.build(rig);
-            if (town.init(gfx)) folk.town = street.town = standIns.town = eventsDraw.town = scenesDraw.town = &town;
+            if (town.init(gfx)) folk.town = street.town = standIns.town = eventsDraw.town = scenesDraw.town = seasonsDraw.town = policeDraw.town = wagonRiders.town = &town;
+            // `-oldfolk`: the tailor's figures, as they were before there were people (docs/forge/STREET_PEOPLE.md).
+            if (!hasFlag(L"-oldfolk")) {
+                StreetPeople::Lent lent; std::string err;
+                // The street stands on the anatomical bodies whatever the player wears; their own copy only when the player has not got them on.
+                lent.wardrobeDir = newPeople ? wardrobeDir : assetRoot + "\\character\\wardrobe_new";
+                for (int i = 0; i < 2; ++i) {
+                    lent.resident[i] = newPeople ? residentDir[i] : peopleDir + (i ? "\\new_woman" : "\\new_man");
+                    if (!newPeople) {
+                        ForgeLook look; look.bodyMaps.clear(); look.packed = true;      // the skin of the body comes with the wardrobe
+                        if (!streetBodies[i].load(gfx, lent.resident[i], err, look) || !streetWardrobes[i].load(gfx, lent.wardrobeDir, i ? "woman" : "man", lent.resident[i], err, i ? &streetWardrobes[0] : wardrobes[0].valid() ? &wardrobes[0] : nullptr, true)) OutputDebugStringA((err + "\n").c_str());
+                    }
+                    lent.head[i] = newPeople ? &residents[i] : &streetBodies[i]; lent.wardrobe[i] = newPeople ? &wardrobes[i] : &streetWardrobes[i];
+                }
+                if (!town.dress(gfx, rig, lent, err)) OutputDebugStringA((err + "\n").c_str());
+            }
         }
         standIns.init(rig);
         folk.init(rig);
@@ -3457,12 +3480,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         nycMovers.push_back(pages->makeFurniture());
         eventsDraw.init(rig);
         eventsDraw.makeMovers(nycMovers);
-        seasonsDraw.town = &town;
         seasonsDraw.init(rig);
         seasonsDraw.makeMovers(nycMovers);
         scenesDraw.init(rig);
         scenesDraw.makeMovers(nycMovers);
         policeDraw.init(rig);
+        wagonRiders.init(rig);
+        eventsDraw.someone = wagonRiders.someone();
         policeDraw.makeMovers(nycMovers);
         nycMovers.push_back(std::make_unique<IncidentsThings>());
         incidentThings = static_cast<IncidentsThings*>(nycMovers.back().get());
@@ -3625,6 +3649,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // single -shot run: loading is most of what a photograph costs. A view may
     // end in @H for its own hour, which holds until the next one says otherwise.
     const bool serviceCam = hasFlag(L"-servicecam");
+    // `-folkcam`: a view is "ahead,aside,eye,look,which,0[,fov]" metres before a walker on the pavement, the
+    // which-th from the player, and goes along with them.
+    const bool folkCam = hasFlag(L"-folkcam");
+    size_t folkCamView = (size_t)-1; uint32_t folkCamKey = 0;
     std::vector<std::string> camViews;
     {
         std::string all = flagText(L"-cam");
@@ -8418,7 +8446,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             nycRender.update(gfx, cam.position(), fixedStep > 0.0f || nycFirst);
             { NyUnderCost cost; underRender.update(gfx, cam.position(), fixedStep > 0.0f || nycFirst); }        // under:
             fleetRender.update(dt, nycRender, fleet);
-            wagonRender.update(nycRender, service, cam.position());
+            {
+                const Vec3 f = cam.forward(), r = normalizeSafe(cross(Vec3(0, 1, 0), f), Vec3(1, 0, 0));
+                wagonRiders.moment = standIns.moment;
+                wagonRiders.begin(nycSeconds, FolkFrustum{ cam.position(), f, r, cross(f, r), std::tan(0.5f * cam.fov()), (float)win.width() / (float)std::max(1, win.height()) });
+                wagonRender.update(nycRender, service, cam.position(), wagonRiders.someone());
+            }
             nycSeconds += dt;
             jobProps->show(jobs.state());
             storyProps->show(story.state());
@@ -8435,10 +8468,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 ff.degrees = weather.temperature();
                 town.tend(gfx);
                 standIns.moment.degrees = ff.degrees; standIns.moment.rain = ff.rain; standIns.moment.hour = timeOfDay;
-                eventsDraw.moment = scenesDraw.moment = seasonsDraw.moment = standIns.moment;
+                eventsDraw.moment = scenesDraw.moment = seasonsDraw.moment = policeDraw.moment = standIns.moment;
                 folk.closed.clear();
                 if (games.playing() != CityGame::None) folk.closed.push_back({ hero.state().pos, 1.6f });
                 folk.update(ff, dt);
+                if (folkCam && camViewAt < camViews.size()) {
+                    float c[7] = {};
+                    const int got = sscanf_s(camViews[camViewAt].c_str(), "%f,%f,%f,%f,%f,%f,%f", &c[0], &c[1], &c[2], &c[3], &c[4], &c[5], &c[6]);
+                    const Folk::Person* who = nullptr;
+                    if (folkCamView == camViewAt) for (const auto& q : street.people()) if (q->key == folkCamKey) who = q.get();
+                    if (!who) {
+                        std::vector<const Folk::Person*> near_;
+                        for (const auto& q : street.people()) if (q->walks && q->town >= 0 && q->speed > 0.3f) near_.push_back(q.get());
+                        const Vec3 me = hero.state().pos;
+                        std::sort(near_.begin(), near_.end(), [&](const Folk::Person* a, const Folk::Person* b) { return lengthSq(a->pos - me) < lengthSq(b->pos - me); });
+                        if (!near_.empty()) { who = near_[(size_t)c[4] % near_.size()]; folkCamKey = who->key; folkCamView = camViewAt; }
+                    }
+                    if (who && got >= 6) {
+                        const Vec3 f(std::sin(who->yaw), 0, std::cos(who->yaw)), r(f.z, 0, -f.x);
+                        cam.setFixedView(who->pos + f * c[0] + r * c[1] + Vec3(0, c[2], 0), who->pos + Vec3(0, c[3], 0), got >= 7 ? c[6] * PI / 180.0f : 0.0f);
+                    }
+                }
                 street.cap = settings.share(Opt::People, nyc.cfg.streetFolk);
                 street.closed.clear();
                 for (const EventPerson& p : events.scene().people) street.closed.push_back({ p.pos, 0.6f });
@@ -8714,7 +8764,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (hasFlag(L"-incident")) { if (!incidents.scene().people.empty()) { at = incidents.scene().people[0].pos; have = true; } }
                     else for (const PoliceFigure& p : police.figures())
                         if (!have || lengthXZ(p.body.pos - lf.player) < lengthXZ(at - lf.player)) { at = p.body.pos; have = true; }
-                    if (have) {
+                    // `-policenear 2.2`: from so near before the face of the first, the second.. of them, one for every view.
+                    if (const float close = flagValue(L"-policenear", 0.0f); close > 0.0f && !police.figures().empty()) {
+                        const auto& men = police.figures();
+                        std::vector<const PoliceFigure*> near_;
+                        for (const PoliceFigure& p : men) near_.push_back(&p);
+                        std::sort(near_.begin(), near_.end(), [&](const PoliceFigure* a, const PoliceFigure* b) { return lengthXZ(a->body.pos - lf.player) < lengthXZ(b->body.pos - lf.player); });
+                        const PoliceFigure& p = *near_[camViewAt % near_.size()];
+                        const float a = p.body.yaw + .35f;
+                        const Vec3 up(0, p.mounted ? 2.1f : 1.15f, 0);
+                        cam.setFixedView(p.body.pos + up + Vec3(std::sin(a), .12f, std::cos(a)) * (close * (p.mounted ? 1.8f : 1.0f)), p.body.pos + up, 0.0f);
+                    } else if (have) {
                         const Vec3 off = normalizeSafe(Vec3(lf.player.x - at.x, 0, lf.player.z - at.z), Vec3(0, 0, -1));
                         cam.setFixedView(at + off * 5.0f + Vec3(0, 2.1f, 0), at + Vec3(0, 1.0f, 0), 0.0f);
                     }
@@ -8923,6 +8983,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 for (const SeasonSpeech& l : seasonsLife.speech()) say(l.text, l.pos, l.left);
                 for (const TowerWord& l : towersIn.words(ef.player)) say(l.text, l.head, l.left);  // towers:
                 for (const TradeLine& l : trade->scene.lines()) say(l.text, l.pos, l.left);          // trade:
+                // Mouths: whoever has the floor, and whoever has one of these lines over the head.
+                if (folkReal(&town)) {
+                    mouths.clear(); voices.clear();
+                    for (const Folk* some : { &folk, &street }) for (const auto& p : some->people()) if (p->seen && p->town >= 0 && p->away < 14.0f)
+                        mouths.push_back({ p->pos + Vec3(0, (folkSits(p->act) ? 1.2f : 1.6f) * p->who.scale, 0), p->town, p->walks ? 0.0f : folkSays(p->act, (float)std::fmod(nycSeconds, 36000.0), p->who) });
+                    eventsDraw.faces(mouths); scenesDraw.faces(mouths); seasonsDraw.faces(mouths); policeDraw.faces(mouths);
+                    for (const std::vector<ChatSpeech>* all : { &chat.speech(), (const std::vector<ChatSpeech>*)&chatScreen.also }) for (const ChatSpeech& t : *all)
+                        if (t.age < t.lasts && t.away < 14.0f) voices.push_back({ t.head, t.tone == ChatTone::Loud || t.tone == ChatTone::Cry ? 1.0f : t.tone == ChatTone::Quiet ? .45f : .7f });
+                    folkMouths(&town, mouths, voices);
+                }
                 streetHud.task = police.stance() >= PoliceStance::Word ? "" : incidents.objective();
                 streetHud.left = incidents.timeLeft(); streetHud.share = incidents.share(); streetHud.grab = police.grab(); streetHud.fade = police.fade();
                 streetHud.choices = police.choices().empty() ? incidents.choices() : police.choices();
@@ -9137,6 +9207,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 seasonsDraw.draw(gfx, pedestrians, shadowPass, shadow);
                 scenesDraw.draw(gfx, pedestrians, shadowPass, shadow);
                 policeDraw.draw(gfx, pedestrians, shadowPass, shadow);
+                wagonRiders.draw(gfx, shadowPass, shadow);
             }
             for (int i = 0; i < remotes.count(); ++i) {
                 const RemoteBody* r = remotes.at(i);
@@ -9147,6 +9218,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 const SkinLook seen = l ? l->seen(length(r->ctrl.state().pos - cam.position())) : SkinLook();
                 gfx.setBones(r->bones.data(), (int)r->bones.size(), nullptr, nullptr, nullptr, nullptr,
                              l ? &l->flesh.pose() : nullptr, l ? &seen : nullptr, l ? &l->work.pose() : nullptr);
+                if (newYork && folkReal(&town)) {           // somebody else at another machine: always the same one, whatever the weather
+                    TownsfolkMoment fine;
+                    town.draw(gfx, town.grown((uint32_t)i * 2654435761u + 0x9E7u, fine, 0), length(r->ctrl.state().pos - cp), shadowPass);
+                    continue;
+                }
                 const Vec3 tint(0.75f, 0.92f, 1.15f);      // whose side, never how hurt
                 const int var = r->meshVariant < kBodyVariants ? r->meshVariant : 1;
                 gfx.drawSkinned(bodyMesh[var], tint, shadowPass);
@@ -10333,6 +10409,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 g[0].push_back((float)gfx.device()->lastGpuMs());
                 g[1].push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) / (float)freq.QuadPart);
             }
+            static std::vector<float> folkMs[2][2];
             if (lightCost) {
                 if (benchSeen >= 120 && benchSeen % 40 >= 16) {
                     std::vector<float> (&g)[2] = lightMs[(benchSeen / 40) % 5];
@@ -10349,6 +10426,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (dirtCost) {
                 if (benchSeen >= 120 && benchSeen % 12 >= 5) dirtMs[(benchSeen / 12) % 2].push_back((float)gfx.device()->lastGpuMs());
                 nycRender.dirt = (float)(((benchSeen + 1) / 12) % 2);
+            }
+            // `-folkcost` with PM_GFX_PROFILE=1: the old figures and the people of the street by turns; whatever else runs on the machine slows both.
+            static const bool folkCost = hasFlag(L"-folkcost");
+            if (folkCost) {
+                if (benchSeen >= 480 && benchSeen % 12 >= 5) {          // by then everybody has been cooked
+                    std::vector<float> (&g)[2] = folkMs[(benchSeen / 12) % 2];
+                    g[0].push_back((float)gfx.device()->lastGpuMs());
+                    g[1].push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) / (float)freq.QuadPart);
+                }
+                town.oldLook = ((benchSeen + 1) / 12) % 2 == 0;
             }
             static std::vector<float> cityMs;
             if (benchSeen >= 120) cityMs.push_back((float)nycRender.stats().cpuMs);
@@ -10381,6 +10468,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         for (auto& v : dirtMs) std::sort(v.begin(), v.end());
                         auto at = [&](int on, float q) { return dirtMs[on][(size_t)(q * (float)(dirtMs[on].size() - 1))]; };
                         fprintf(bf, "dirt_card_ms without %.3f, dirt +%.3f; lower quarter %.3f, +%.3f\n", at(0, .5f), at(1, .5f) - at(0, .5f), at(0, .25f), at(1, .25f) - at(0, .25f));
+                    }
+                    if (folkMs[0][0].size() > 8 && folkMs[1][0].size() > 8) for (int k = 0; k < 2; ++k) {
+                        for (auto& v : folkMs) std::sort(v[k].begin(), v[k].end());
+                        auto at = [&](int now, float q) { return folkMs[now][k][(size_t)(q * (float)(folkMs[now][k].size() - 1))]; };
+                        fprintf(bf, "folk_%s_ms old %.3f, new %+.3f; lower quarter %.3f, %+.3f; least tenth %.3f, %+.3f\n", k ? "frame" : "card", at(0, .5f), at(1, .5f) - at(0, .5f),
+                                at(0, .25f), at(1, .25f) - at(0, .25f), at(0, .1f), at(1, .1f) - at(0, .1f));
                     }
                     if (tileMs[0].size() > 8 && tileMs[1].size() > 8) {
                         for (auto& v : tileMs) std::sort(v.begin(), v.end());
@@ -10635,6 +10728,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     trees.release();
     boxMesh.release();
     for (Soldier& person : pedestrians) person.release();
+    town.release();                         // first: its threads still cut clothes from these
+    for (Wardrobe& w : streetWardrobes) w.release();
+    for (Soldier& s : streetBodies) s.release();
     for (Wardrobe& w : wardrobes) w.release();
     for (Soldier& resident : residents) resident.release();
     for (HeadHair& h : heroHair) h.release();
@@ -10652,7 +10748,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     gfx.setOverlay(nullptr, nullptr);
     overlay.view.release();
     devui.shutdown();
-    town.release();
     nyScreens.release();
     curbRender.release();
     carStock.release();

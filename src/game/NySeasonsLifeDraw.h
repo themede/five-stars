@@ -17,6 +17,7 @@ namespace pm {
 class Renderer;
 class Soldier;
 struct FolkFrustum;
+struct FolkFace;
 struct ParticleVertex;
 
 class NySeasonsLifeDraw {
@@ -32,6 +33,7 @@ public:
     // After update(). `rig` is the one his body is drawn with.
     void rider(const SeasonRide& r, double seconds, const HumanRig& rig, std::vector<Mat4>& bones);
     void draw(Renderer& gfx, const Soldier* people, bool shadowPass, bool shadowMap) const;
+    void faces(std::vector<FolkFace>& out) const;      // as CityEventsDraw::faces
     // Steam, spray and puffs of snow, for Renderer::drawParticles.
     void particles(const SeasonScene& s, std::vector<ParticleVertex>& out) const;
     int  shown() const { return (int)m_count; }
@@ -40,7 +42,7 @@ public:
     int   cap = 120;                           // bodies at once, the nearest
 
 private:
-    struct Shown { Mat4 place; float away; int look, town = -1; std::vector<Mat4> bones; };
+    struct Shown { Mat4 place; float away; int look, town = -1; float says = 0.0f; std::vector<Mat4> bones; };
     int  dressed(const SeasonPerson& p);
     void hold(const Mat4& place);
     HumanRig m_mesh;

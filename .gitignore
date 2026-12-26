@@ -41,3 +41,4 @@ assets/wood048/
 
 # Forge cache (compiled shaders, draft bakes)
 forge/.cache/
+packed.cache

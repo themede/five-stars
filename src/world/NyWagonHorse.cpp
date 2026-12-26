@@ -140,7 +140,7 @@ void carriage(Maker& m) {
         g.hand[0] = Vec3(-.10f, 1.86f, .20f); g.hand[1] = Vec3(.10f, 1.88f, .20f);
         g.foot[0] = Vec3(-.14f, 1.00f, .26f); g.foot[1] = Vec3(.14f, 1.00f, .26f);
         g.coat = m.look == 1 ? ink::dark : ink::navy; g.trousers = ink::dark; g.hat = ink::black; g.hatKind = 3; g.girth = 1.06f;
-        figure(k, g);
+        m.person(k, g);
         if (m.look != 2) for (float e : { -1.0f, 1.0f }) {
             Figure p;
             p.hip = Vec3(e * .22f, 1.24f, -2.06f); p.chest = Vec3(e * .22f, 1.64f, -2.12f); p.head = Vec3(e * .21f, 1.88f, -2.08f);
@@ -148,7 +148,8 @@ void carriage(Maker& m) {
             p.foot[0] = Vec3(e * .22f - .08f, .92f, -1.52f); p.foot[1] = Vec3(e * .22f + .08f, .92f, -1.50f);
             p.coat = e > 0 ? Vec3(.50f, .20f, .18f) : Vec3(.22f, .26f, .32f); p.trousers = e > 0 ? ink::cream * .8f : ink::navy; p.skin = m.look ? ink::skinDark : ink::skin;
             p.hat = e > 0 ? ink::leather : ink::black; p.girth = .95f;
-            figure(k, p);
+            WagonSitter sits; sits.part = e > 0 ? 1 : 2;
+            m.person(k, p, sits);
         }
         if (!k.fine) for (float z : { kFore, kHind }) for (float e : { -1.0f, 1.0f }) limb(k, Vec3(e * .15f, 1.05f, z), Vec3(e * .15f, .02f, z + (e > 0 ? .12f : -.12f)), .075f, .045f, coat[m.look]);
     });
