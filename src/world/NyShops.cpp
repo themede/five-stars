@@ -78,9 +78,9 @@ void lights(Shop& s, Pen p) {
             case Lights::Pendants: for (float k : { -.34f, .34f }) pendant(p, x + k * s.half * (rows == 1 ? 1.0f : .6f), s.ceil, z, .55f, shade, l.light, look); break;
             case Lights::Globes:   for (float k : { -.38f, .38f }) pendant(p, x + k * s.half * (rows == 1 ? 1.0f : .6f), s.ceil, z, .22f, ink::brass, l.light, 1); break;
             case Lights::Spots:
-                p.slab(S::Metal, x - .9f, x + .9f, s.ceil - .10f, s.ceil - .06f, z - .02f, z + .02f, ink::black, Whole);
+                p.slab(S::Enamel, x - .9f, x + .9f, s.ceil - .10f, s.ceil - .06f, z - .02f, z + .02f, ink::black, Whole);
                 for (float k : { -.7f, 0.0f, .7f }) {
-                    p.pipe(p.of(S::Metal), Vec3(x + k, s.ceil - .12f, z), Vec3(x + k * 1.25f, s.ceil - .30f, z), .03f, .055f, ink::black, 7);
+                    p.pipe(p.of(S::Enamel), Vec3(x + k, s.ceil - .12f, z), Vec3(x + k * 1.25f, s.ceil - .30f, z), .03f, .055f, ink::black, 7);
                     p.disc(p.glow(), Vec3(x + k * 1.25f, s.ceil - .30f, z), Vec3(k * .3f, -1, 0), .05f, l.light, 7);
                 }
                 break;
@@ -96,15 +96,19 @@ void dress(Shop& s) {
     const float h = s.half, z0 = s.zf + kThickFront, z1 = s.z1;
     Dice g(s.g.s ^ 0xF100Bu);
     const float y = .032f;
-    if (l.floor == FloorKind::Checks || l.floor == FloorKind::Tiles) {
+    if (l.floor == FloorKind::Tiles && (l.tin || s.nth % 2)) {
+        p.floor(S::HexMosaic, -h, h, z0, z1, y, Vec3(.60f, .59f, .56f));
+    } else if (l.floor == FloorKind::Boards && s.nth % 3 == 1) {
+        p.floor(S::Herringbone, -h, h, z0, z1, y, Vec3(.27f, .15f, .07f));
+    } else if (l.floor == FloorKind::Checks || l.floor == FloorKind::Tiles) {
         const float want = l.floor == FloorKind::Checks ? .55f : .80f;
         const int nx = std::max(2, (int)std::lround(2 * h / want)), nz = std::max(2, (int)std::lround((z1 - z0) / want));
         const float dx = 2 * h / (float)nx, dz = (z1 - z0) / (float)nz;
         for (int i = 0; i < nx; ++i)
             for (int k = 0; k < nz; ++k) {
                 const float x = -h + dx * (float)i, z = z0 + dz * (float)k;
-                if (l.floor == FloorKind::Checks) { if ((i + k) % 2) p.floor(S::Stone, x, x + dx, z, z + dz, y, l.floorB); }
-                else p.floor(S::Stone, x + .012f, x + dx - .012f, z + .012f, z + dz - .012f, y, l.floorA * g.in(.95f, 1.35f));
+                if (l.floor == FloorKind::Checks) { if ((i + k) % 2) p.floor(S::Lino, x, x + dx, z, z + dz, y, l.floorB); }
+                else p.floor(S::Terrazzo, x + .012f, x + dx - .012f, z + .012f, z + dz - .012f, y, l.floorA * g.in(.95f, 1.35f));
             }
     } else if (l.floor == FloorKind::Boards) {
         const int n = std::max(6, (int)(2 * h / .24f));
@@ -122,15 +126,15 @@ void dress(Shop& s) {
         // Lino has a border; concrete has joints.
         const Vec3 line = l.floor == FloorKind::Lino ? l.floorB : l.floorA * .55f;
         if (l.floor == FloorKind::Lino) {
-            for (float k : { -1.0f, 1.0f }) p.floor(S::Stone, k > 0 ? h - .45f : -h + .25f, k > 0 ? h - .25f : -h + .45f, z0, z1, y, line);
+            for (float k : { -1.0f, 1.0f }) p.floor(S::SheetLino, k > 0 ? h - .45f : -h + .25f, k > 0 ? h - .25f : -h + .45f, z0, z1, y, line);
         } else {
-            for (float z = z0 + 2.5f; z < z1; z += 2.5f) p.floor(S::Stone, -h, h, z, z + .03f, y, line);
-            for (float x = -h + 2.5f; x < h; x += 2.5f) p.floor(S::Stone, x, x + .03f, z0, z1, y, line);
+            for (float z = z0 + 2.5f; z < z1; z += 2.5f) p.floor(S::Pavement, -h, h, z, z + .03f, y, line);
+            for (float x = -h + 2.5f; x < h; x += 2.5f) p.floor(S::Pavement, x, x + .03f, z0, z1, y, line);
         }
     }
     // A mat inside the door, its edge brass.
-    p.slab(S::Metal, s.door - .72f, s.door + .72f, .02f, .042f, z0 + .10f, z0 + 1.15f, ink::brass * .7f, Standing);
-    p.floor(S::Plaster, s.door - .68f, s.door + .68f, z0 + .14f, z0 + 1.11f, .048f, ink::black * 1.6f);
+    p.slab(S::Bronze, s.door - .72f, s.door + .72f, .02f, .042f, z0 + .10f, z0 + 1.15f, ink::brass * .7f, Standing);
+    p.floor(S::Carpet, s.door - .68f, s.door + .68f, z0 + .14f, z0 + 1.11f, .048f, ink::black * 1.6f);
 
     const float d0 = s.backDoor - .65f, d1 = s.backDoor + .65f;
     auto along = [&](float y0, float y1, float t, const Vec3& col, bool lid) {
@@ -145,18 +149,15 @@ void dress(Shop& s) {
     // The way to the back: a casing, and a curtain of beads or a plain board over it.
     for (float x : { d0 - .10f, d1 }) p.slab(S::Wood, x, x + .10f, 0, 2.40f, z1 - .05f, z1, l.frame * 1.2f, Back | Left | Right);
     p.slab(S::Wood, d0 - .10f, d1 + .10f, 2.30f, 2.42f, z1 - .05f, z1, l.frame * 1.2f, Whole);
-    p.face(p.of(S::Plaster), s.backDoor - .34f, s.backDoor + .34f, 2.52f, 2.68f, z1 - .02f, ink::white, -1);
+    p.face(p.of(S::Moulded), s.backDoor - .34f, s.backDoor + .34f, 2.52f, 2.68f, z1 - .02f, ink::white, -1);
     p.text(p.of(S::Plaster), s.kind == ShopKind::Bar || s.kind == ShopKind::Diner ? "REST ROOM" : "STAFF", s.backDoor, 2.60f, z1 - .028f, .075f, ink::red, { .2f }, -1);
-    if (l.tin) {                                              // pressed tin: a grid of ribs and a rose in the squares
-        const int nx = std::max(3, (int)(2 * h / 1.0f)), nz = std::max(4, (int)((z1 - z0) / 1.0f));
-        const Vec3 rib = l.ceiling * .78f;
-        for (int i = 0; i <= nx; ++i) { const float x = -h + 2 * h * (float)i / (float)nx; p.slab(S::Metal, x - .025f, x + .025f, s.ceil - .03f, s.ceil, z0, z1, rib, Left | Right | Under); }
-        for (int k = 0; k <= nz; ++k) { const float z = lerpf(z0, z1, (float)k / (float)nz); p.slab(S::Metal, -h, h, s.ceil - .032f, s.ceil, z - .025f, z + .025f, rib, Front | Back | Under); }
+    if (l.tin) {                                              // pressed tin is in its tile; a cove runs along the walls
+        for (float k : { -1.0f, 1.0f }) p.slab(S::SignBoard, k > 0 ? h - .09f : -h, k > 0 ? h : -h + .09f, s.ceil - .09f, s.ceil, z0, z1, l.ceiling * .85f, Left | Right | Under);
     } else {
         // Pipes and a sprinkler line, painted over with the ceiling.
         const float x = -s.a * h * .82f;
         p.pipe(S::Metal, Vec3(x, s.ceil - .09f, z0), Vec3(x, s.ceil - .09f, z1), .035f, l.ceiling * .8f, 5);
-        for (float z = z0 + 1.5f; z < z1; z += 3.0f) p.pipe(S::Metal, Vec3(x, s.ceil - .09f, z), Vec3(x, s.ceil - .22f, z), .012f, ink::brass, 4);
+        for (float z = z0 + 1.5f; z < z1; z += 3.0f) p.pipe(S::Bronze, Vec3(x, s.ceil - .09f, z), Vec3(x, s.ceil - .22f, z), .012f, ink::brass, 4);
     }
     lights(s, p);
 }

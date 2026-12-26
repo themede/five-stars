@@ -159,7 +159,7 @@ void cabinets(Works& w, const Face& f, float x0, int n, const Vec3& col) {
             const float y = .04f + .32f * (float)k;
             bar(m, f, a + .025f, a + wide - .025f, y, y + .30f, deep, deep + .014f, col * 1.15f, 0);
             bar(m, f, a + .15f, a + .32f, y + .13f, y + .15f, deep + .014f, deep + .04f, kChrome, 0);
-            panel(q.of(K::Plaster), f, a + .18f, a + .29f, y + .20f, y + .25f, deep + .018f, kPaper);
+            panel(q.of(K::Paper), f, a + .18f, a + .29f, y + .20f, y + .25f, deep + .018f, kPaper);
         }
     }
     solidOn(w.s, f, x0, x0 + wide * (float)n, 0, high, .02f, deep, Surface::Metal);
@@ -243,13 +243,13 @@ void sofa(Works& w, const Face& f, float wide, const Vec3& col) {
     crate(c, f, -a + .012f, a - .012f, .34f, .84f, -.46f, -.36f, col * .95f);
     smooth(c, from, .9f);
     for (float x : { -a + .08f, a - .08f })
-        for (float d : { -.36f, .34f }) beam(q.of(K::Wood), f.at(x, 0, d), f.at(x, .10f, d), .025f, kWalnut);
+        for (float d : { -.36f, .34f }) beam(q.of(K::Varnished), f.at(x, 0, d), f.at(x, .10f, d), .025f, kWalnut);
     solidOn(w.s, f, -a, a, 0, .45f, -.42f, .40f);
 }
 void rug(Works& w, float u0, float u1, float v0, float v1, float y, const Vec3& field, const Vec3& border) {
-    Mesh& m = w.h.thing(.5f * (u0 + u1), .5f * (v0 + v1)).of(K::Plaster);
+    Mesh& m = w.h.thing(.5f * (u0 + u1), .5f * (v0 + v1)).of(K::Carpet);
     flat(w.h, m, u0, u1, v0, v1, y + .012f, true, border);
-    flat(w.h, m, u0 + .22f, u1 - .22f, v0 + .22f, v1 - .22f, y + .020f, true, field);
+    flat(w.h, w.h.thing(.5f * (u0 + u1), .5f * (v0 + v1)).of(K::RugField), u0 + .22f, u1 - .22f, v0 + .22f, v1 - .22f, y + .020f, true, field);
     const float cu = .5f * (u0 + u1), cv = .5f * (v0 + v1), a = .5f * (u1 - u0) - .5f, b = .5f * (v1 - v0) - .5f;
     if (a > .2f && b > .2f)
         for (int i = 0; i < 3; ++i) { // lozenges one in the other
@@ -272,7 +272,7 @@ void extinguisher(Works& w, const Face& f, float x) {
             9);
     bar(m, f, x - .05f, x + .05f, .95f, 1.0f, 0, .05f, kBlack);
     beam(m, f.at(x + .02f, 1.22f, .12f), f.at(x + .10f, .98f, .19f), .012f, kBlack);
-    bar(w.h.things.at(f.at(x, 0, 0)).of(K::Plaster), f, x - .11f, x + .11f, 1.42f, 1.62f, 0, .012f, kRed, 0);
+    bar(w.h.things.at(f.at(x, 0, 0)).of(K::Moulded), f, x - .11f, x + .11f, 1.42f, 1.62f, 0, .012f, kRed, 0);
 }
 void clockOn(Works& w, const Face& f, float x, float y, float r) { nyshop::clock(w.pen(f).in(-x, y, 0), 0, 0, 0, r); }
 void signOver(Works& w, const Face& f, float cx, float y, float size, const char* t, const Vec3& plate, const Vec3& ink, bool lit) {
@@ -292,7 +292,7 @@ void buffet(Works& w, const Face& f, float x0, float x1, float high, float deep,
     NyPart& q = w.h.things.at(f.at(.5f * (x0 + x1), 0, 0));
     Mesh& m = q.of(skin);
     crate(m, f, x0, x1, .11f, high - .05f, -deep, 0, body, kNoTop | kNoFoot);
-    crate(q.of(K::Metal), f, x0 + .05f, x1 - .05f, 0, .11f, -deep + .05f, -.05f, kBlack * 1.6f, kNoTop | kNoFoot);
+    crate(q.of(K::Enamel), f, x0 + .05f, x1 - .05f, 0, .11f, -deep + .05f, -.05f, kBlack * 1.6f, kNoTop | kNoFoot);
     crate(q.of(K::Stone), f, x0 - .05f, x1 + .05f, high - .05f, high, -deep - .03f, .07f, top, 0);
     const float p = (x1 - x0) / (float)std::max(1, panels);
     for (int i = 0; i < panels; ++i) bar(m, f, x0 + p * (float)i + .08f, x0 + p * (float)(i + 1) - .08f, .20f, high - .18f, 0, .03f, body * 1.25f, 0);
@@ -348,7 +348,7 @@ void toilet(Works& w, const Face& f, float x) {
     lathe(c, f.at(x, 0, .44f), { { .14f, 0 }, { .11f, .12f }, { .19f, .36f }, { .20f, .40f }, { .14f, .40f }, { .08f, .28f }, { 0, .26f } },
             kTileWhite, 12);
     crate(c, f, x - .10f, x + .10f, .04f, .38f, .10f, .36f, kTileWhite);
-    bar(q.of(K::Metal), f, x - .16f, x - .10f, .72f, .74f, .20f, .23f, kChrome, 0);
+    bar(q.of(K::Chrome), f, x - .16f, x - .10f, .72f, .74f, .20f, .23f, kChrome, 0);
     solidOn(w.s, f, x - .2f, x + .2f, 0, .42f, .03f, .64f);
 }
 void stall(Works& w, const Face& f, float x0, int n, float wide, const Vec3& col) {
@@ -384,7 +384,7 @@ void bathtub(Works& w, const Face& f, float x0, float x1) {
     facing(c, -f.n, f.at(i0, y, e1), f.at(i1, y, e1), f.at(i1, .52f, e1), f.at(i0, .52f, e1), kTileWhite * .9f);
     facing(c, f.r, f.at(i0, y, e0), f.at(i0, y, e1), f.at(i0, .52f, e1), f.at(i0, .52f, e0), kTileWhite * .9f);
     facing(c, -f.r, f.at(i1, y, e0), f.at(i1, y, e1), f.at(i1, .52f, e1), f.at(i1, .52f, e0), kTileWhite * .9f);
-    rod(q.of(K::Metal), f.at(i0 + .1f, .70f, .03f), f.at(i0 + .1f, .66f, .20f), .014f, .014f, kChrome, 6);
+    rod(q.of(K::Chrome), f.at(i0 + .1f, .70f, .03f), f.at(i0 + .1f, .66f, .20f), .014f, .014f, kChrome, 6);
     solidOn(w.s, f, x0, x1, 0, .52f, .02f, d1);
 }
 void shower(Works& w, const Face& f, float x) {
@@ -544,7 +544,7 @@ void parcels(Works& w, const Face& f, float x0, float x1, float deep, float high
 }
 void sack(Works& w, const Face& f, float x, float d, float r, const Vec3& col, const char* mark) {
     NyPart& q = w.h.things.at(f.at(x, 0, 0));
-    Mesh& c = q.of(K::Plaster);
+    Mesh& c = q.of(K::Burlap);
     const size_t from = c.verts.size();
     lathe(c, f.at(x, 0, d),
             { { .8f * r, 0 }, { r, .35f * r }, { 1.05f * r, 1.0f * r }, { .8f * r, 1.9f * r }, { .28f * r, 2.35f * r }, { .36f * r, 2.7f * r },

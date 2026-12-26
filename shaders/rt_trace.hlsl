@@ -132,6 +132,8 @@ float4 PSAmbient(FullOut i) : SV_Target
     [branch] if (h.hit)
     {
         RtSurf s = rtSurface(h, o, d, 0.08);
+        // A sign or a bulb is asked by name in PSLamps; met by chance it would count twice, and sparkle.
+        if (s.lamp) s.glow = 0.0;
         c = rtShade(s, d, noise1(i.clip.xy, 7.0), 0.0);
     }
     else c = rtSky(d, 3.0);

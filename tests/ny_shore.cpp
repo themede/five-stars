@@ -8,6 +8,7 @@
 #include "../src/game/ShoreRides.h"
 #include "../src/world/Kings.h"
 #include "../src/world/NyHarbourKit.h"
+#include "../src/world/NyKinds.h"
 #include "../src/world/NyParts.h"
 #include "../src/world/NyShoreKit.h"
 #include "../src/world/NyShoreSpots.h"
@@ -83,7 +84,8 @@ bool picture(
         for (int s = 0; s < (int)NySkin::Count; ++s) {
             const SimpleMeshData& m = p.skin[s];
             static const Vec3 tone[(int)NySkin::Count] = { { 1.15f, .85f, .78f }, { 1.05f, 1.02f, .95f }, { 1, 1, 1 }, { .85f, .92f, 1.0f },
-                { 1.1f, .85f, .6f }, { 1, 1, .98f }, { .22f, .23f, .25f }, { .16f, .32f, .10f } };
+                { 1.1f, .85f, .6f }, { 1, 1, .98f }, { .22f, .23f, .25f }, { .16f, .32f, .10f },
+                { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, .98f }, { 1, 1, 1 }, { 1, 1, 1 } };
             for (size_t i = 0; i + 2 < m.idx.size(); i += 3) {    // as if it glowed by what falls on it
                 Vec3 at(0, 0, 0), n = m.verts[m.idx[i]].nrm, col = m.verts[m.idx[i]].col;
                 for (int k = 0; k < 3; ++k) at += m.verts[m.idx[i + (size_t)k]].pos * (1.0f / 3);
@@ -168,7 +170,9 @@ int flicker(const NyDetail& d, int show) {
     std::unordered_map<int64_t, std::vector<Sheet>> plane;    // by the plane and a square of six metres
     std::set<std::string> told;                               // one of a kind is enough to find the rest
     int found = 0;
-    for (const NyPart& p : d.parts)
+    for (const NyPart& made : d.parts) {
+        NyPart p = made;
+        nySettle(p, p.clean);                                 // as the game does when it goes to the card
         for (int s = 0; s <= (int)NySkin::Count; ++s) {
             const SimpleMeshData& m = s < (int)NySkin::Count ? p.skin[s] : p.glow;
             for (size_t i = 0; i + 2 < m.idx.size(); i += 3) {
@@ -207,6 +211,7 @@ int flicker(const NyDetail& d, int show) {
                     }
             }
         }
+    }
     if (found) std::printf("  %d in all\n", found);
     return found;
 }

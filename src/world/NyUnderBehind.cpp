@@ -88,7 +88,7 @@ void shed(Kit& k) {
     }
     for (int i = 0; i < kPitSteps; ++i) {
         const float s = kPit.s0 + 0.30f * (float)i, t = y - kPitDeep * (float)(i + 1) / (float)(kPitSteps + 1);
-        k.box(Fine, S::Metal, w, kPit.a0, t - 0.05f, s, kPit.a1, t, s + 0.30f, ink::steel * 0.6f, Top | S1 | Low);
+        k.box(Fine, S::Brushed, w, kPit.a0, t - 0.05f, s, kPit.a1, t, s + 0.30f, ink::steel * 0.6f, Top | S1 | Low);
         k.solid(w, kPit.a0, low, s, kPit.a1, t, s + 0.30f, Surface::Metal);
     }
     // Rails: off the main line, over the throat, and from there to the second road.
@@ -112,19 +112,19 @@ void shed(Kit& k) {
     for (float s = -800.0f; s < -740.0f; s += 7.5f) {
         if (s > -783.0f && s < -758.0f) continue;        // the second road crosses there
         k.box(Fine, S::Metal, w, 13.95f, y, s - 0.14f, 14.25f, top, s + 0.14f, Vec3(.40f, .31f, .05f), Round);
-        for (int i = 0; i < 3; ++i) k.box(Fine, S::Metal, w, 13.94f, y + 0.2f + 0.4f * (float)i, s - 0.15f, 14.26f, y + 0.4f + 0.4f * (float)i, s + 0.15f, ink::black, Round);
+        for (int i = 0; i < 3; ++i) k.box(Fine, S::Enamel, w, 13.94f, y + 0.2f + 0.4f * (float)i, s - 0.15f, 14.26f, y + 0.4f + 0.4f * (float)i, s + 0.15f, ink::black, Round);
         k.solid(w, 13.95f, y, s - 0.14f, 14.25f, top, s + 0.14f, Surface::Metal);
     }
     k.box(Fine, S::Metal, w, 8.4f, top - 0.36f, -768.2f, 21.6f, top - 0.04f, -767.9f, Vec3(.42f, .32f, .05f), Round | Low);
     const Vec3 hook = w.p(14.0f, top - 1.5f, -768.05f);
-    rod(k.mesh(Fine, S::Metal, hook), hook, hook + up * 1.2f, 0.02f, 0.02f, ink::steel * 0.5f, 6);
+    rod(k.mesh(Fine, S::Brushed, hook), hook, hook + up * 1.2f, 0.02f, 0.02f, ink::steel * 0.5f, 6);
     k.box(Fine, S::Metal, w, 13.6f, top - 0.62f, -768.35f, 14.4f, top - 0.34f, -767.75f, Vec3(.40f, .06f, .04f), Whole);
-    rod(k.mesh(Fine, S::Metal, hook), hook - up * 0.22f, hook, 0.10f, 0.05f, ink::steel * 0.6f, 8);
+    rod(k.mesh(Fine, S::Brushed, hook), hook - up * 0.22f, hook, 0.10f, 0.05f, ink::steel * 0.6f, 8);
     // Wheels in a row by the wall; the bench; what is on it.
     for (int i = 0; i < 4; ++i) wheels(k, w, 12.4f + 2.3f * (float)i, y, -803.9f);
     const float b0 = -774.6f, b1 = -765.4f, ba = kShed.a1 - 0.95f;
     k.box(Fine, S::Wood, w, ba, y + 0.86f, b0, kShed.a1, y + 0.93f, b1, ink::wood * 0.8f, Whole);
-    for (float s = b0 + 0.2f; s < b1; s += 2.9f) k.box(Fine, S::Metal, w, ba + 0.06f, y, s - 0.05f, kShed.a1 - 0.05f, y + 0.86f, s + 0.05f, ink::steel * 0.5f, Round);
+    for (float s = b0 + 0.2f; s < b1; s += 2.9f) k.box(Fine, S::Brushed, w, ba + 0.06f, y, s - 0.05f, kShed.a1 - 0.05f, y + 0.86f, s + 0.05f, ink::steel * 0.5f, Round);
     k.solid(w, ba, y, b0, kShed.a1, y + 0.93f, b1, Surface::Wood);
     const Panel tools = panelOn(w, true, kShed.a1, -1, 0.5f * (b0 + b1), y);
     plate(k.mesh(Fine, S::Wood, tools.o), tools, -4.4f, 1.15f, 4.4f, 2.25f, 0.02f, Vec3(.16f, .20f, .17f));
@@ -142,9 +142,9 @@ void shed(Kit& k) {
         lathe(k.mesh(Close, S::Metal, p), p, { { 0.07f, 0 }, { 0.075f, 0.16f }, { 0.05f, 0.18f }, { 0.0f, 0.18f } }, i & 1 ? Vec3(.44f, .10f, .04f) : Vec3(.08f, .16f, .28f), 10);
     }
     const Panel sign = panelOn(w, false, kShed.s1, -1, 14.8f, y);
-    plate(k.mesh(Fine, S::Metal, sign.o), sign, -2.3f, 2.65f, 2.3f, 3.45f, 0.02f, ink::black);
-    paintWord(k.mesh(Close, S::Metal, sign.o), sign, "DAYS WITHOUT AN ACCIDENT", 0, 3.24f, 0.17f, 0.03f, ink::white);
-    paintWord(k.mesh(Close, S::Metal, sign.o), sign, "3", 0, 2.90f, 0.30f, 0.03f, ink::yellow);
+    plate(k.mesh(Fine, S::Enamel, sign.o), sign, -2.3f, 2.65f, 2.3f, 3.45f, 0.02f, ink::black);
+    paintWord(k.mesh(Close, S::Enamel, sign.o), sign, "DAYS WITHOUT AN ACCIDENT", 0, 3.24f, 0.17f, 0.03f, ink::white);
+    paintWord(k.mesh(Close, S::Enamel, sign.o), sign, "3", 0, 2.90f, 0.30f, 0.03f, ink::yellow);
     for (int i = 0; i < 5; ++i) {                        // lockers
         const Panel p = panelOn(w, true, kShed.a0, 1, -778.0f + 0.66f * (float)i, y);
         board(k.mesh(Fine, S::Metal, p.o), p, -0.32f, 0.05f, 0.32f, 1.95f, 0, 0.45f, Vec3(.13f, .20f, .22f) * (0.8f + 0.1f * (float)i));
@@ -182,7 +182,7 @@ void signals_(Kit& k) {
     chamber(k, w, c);
     k.room(w, r, y, top, 0.16f, 0.9f, "Signal room");
     const Panel p = diagram();
-    board(k.mesh(Fine, S::Metal, p.o), p, -kBoardHalf - 0.08f, 0.52f, kBoardHalf + 0.08f, 2.42f, 0, 0.10f, ink::steel * 0.5f);
+    board(k.mesh(Fine, S::Brushed, p.o), p, -kBoardHalf - 0.08f, 0.52f, kBoardHalf + 0.08f, 2.42f, 0, 0.10f, ink::steel * 0.5f);
     plate(k.mesh(Fine, S::Metal, p.o), p, -kBoardHalf, 0.58f, kBoardHalf, 2.36f, 0.104f, Vec3(.022f, .045f, .036f));
     SimpleMeshData& m = k.mesh(Close, S::Metal, p.o);
     for (int ln = 0; ln < kLines; ++ln) {
@@ -209,33 +209,33 @@ void signals_(Kit& k) {
         const float s = lerpf(s0 + 0.25f, s1 - 0.95f, (float)i / 13.0f);
         const bool thrown = hash01((uint32_t)i * 31u) < 0.4f;
         const Vec3 b = w.p(d0 + 0.18f, y + 0.78f, s), e = b + up * 0.24f + w.across() * (thrown ? -0.10f : 0.08f);
-        bar(k.mesh(Close, S::Metal, b), b, e, 0.010f, ink::steel);
-        ball(k.mesh(Close, S::Metal, b), e, Vec3(0.022f, 0.03f, 0.022f), i % 3 == 0 ? ink::red : i % 3 == 1 ? ink::black * 2.0f : ink::yellow, 4, 8);
+        bar(k.mesh(Close, S::Brushed, b), b, e, 0.010f, ink::steel);
+        ball(k.mesh(Close, S::Enamel, b), e, Vec3(0.022f, 0.03f, 0.022f), i % 3 == 0 ? ink::red : i % 3 == 1 ? ink::black * 2.0f : ink::yellow, 4, 8);
     }
     for (int i = 0; i < 2; ++i) {
         const Vec3 t = w.p(d0 + 0.45f, y + 0.78f, s1 - 0.62f + 0.32f * (float)i);
-        block(k.mesh(Close, S::Metal, t), t + up * 0.045f, w.across() * 0.09f, up * 0.045f, w.along() * 0.09f, i ? ink::red : ink::black);
-        bar(k.mesh(Close, S::Metal, t), t + up * 0.12f - w.along() * 0.10f, t + up * 0.12f + w.along() * 0.10f, 0.022f, i ? ink::red : ink::black);
+        block(k.mesh(Close, S::Enamel, t), t + up * 0.045f, w.across() * 0.09f, up * 0.045f, w.along() * 0.09f, i ? ink::red : ink::black);
+        bar(k.mesh(Close, S::Enamel, t), t + up * 0.12f - w.along() * 0.10f, t + up * 0.12f + w.along() * 0.10f, 0.022f, i ? ink::red : ink::black);
     }
     const Vec3 tea = w.p(d0 + 0.55f, y + 0.78f, 0.5f * (s0 + s1) - 0.3f);
-    lathe(k.mesh(Close, S::Plaster, tea), tea, { { 0.03f, 0 }, { 0.042f, 0.09f }, { 0.038f, 0.09f }, { 0.0f, 0.075f } }, ink::white, 10);
+    lathe(k.mesh(Close, S::Moulded, tea), tea, { { 0.03f, 0 }, { 0.042f, 0.09f }, { 0.038f, 0.09f }, { 0.0f, 0.075f } }, ink::white, 10);
     // His chair; a calendar; a rule of the house.
     const float cs = 0.5f * (s0 + s1), ca = d1 + 0.45f;
     k.box(Fine, S::Metal, w, ca - 0.21f, y + 0.41f, cs - 0.21f, ca + 0.21f, y + 0.445f, cs + 0.21f, Vec3(.10f, .10f, .11f), Whole);
     k.box(Fine, S::Metal, w, ca + 0.19f, y + 0.62f, cs - 0.19f, ca + 0.22f, y + 0.95f, cs + 0.19f, Vec3(.10f, .10f, .11f), Whole);
-    for (float e : { -0.16f, 0.16f }) for (float f : { -0.16f, 0.16f }) bar(k.mesh(Fine, S::Metal, w.p(ca, y, cs)), w.p(ca + e, y, cs + f), w.p(ca + e, y + (e > 0 ? 0.95f : 0.42f), cs + f), 0.012f, ink::steel);
+    for (float e : { -0.16f, 0.16f }) for (float f : { -0.16f, 0.16f }) bar(k.mesh(Fine, S::Brushed, w.p(ca, y, cs)), w.p(ca + e, y, cs + f), w.p(ca + e, y + (e > 0 ? 0.95f : 0.42f), cs + f), 0.012f, ink::steel);
     const Panel n = panelOn(w, false, r.s0, 1, 0.5f * (r.a0 + r.a1) + 0.3f, y);
-    plate(k.mesh(Fine, S::Plaster, n.o), n, -0.55f, 1.25f, 0.55f, 1.95f, 0.012f, ink::white);
-    paintWord(k.mesh(Close, S::Plaster, n.o), n, "IF IT IS RED", 0, 1.74f, 0.11f, 0.018f, ink::red);
-    paintWord(k.mesh(Close, S::Plaster, n.o), n, "IT IS NOT MY FAULT", 0, 1.48f, 0.075f, 0.018f, ink::black);
+    plate(k.mesh(Fine, S::Moulded, n.o), n, -0.55f, 1.25f, 0.55f, 1.95f, 0.012f, ink::white);
+    paintWord(k.mesh(Close, S::Moulded, n.o), n, "IF IT IS RED", 0, 1.74f, 0.11f, 0.018f, ink::red);
+    paintWord(k.mesh(Close, S::Moulded, n.o), n, "IT IS NOT MY FAULT", 0, 1.48f, 0.075f, 0.018f, ink::black);
     const Vec3 l = w.p(0.5f * (r.a0 + r.a1) + 0.5f, top - 0.12f, 0.5f * (r.s0 + r.s1));
     tubeLight(k, l, w.along(), 0.9f, ink::tube);
     k.lamp(l - up * 0.2f, ink::tube, 34.0f, 6.0f);
     k.place(NyUse::Look, w.p(d1 + 0.55f, y, cs + 1.0f), w.ns ? -HALF_PI : 0.0f, "Every lamp is a train. White runs, yellow stands at a platform, red is in trouble", 1.3f);
     // On its door, from the hall: it stands open, the lock went years ago.
     const Panel sign = panelOn(w, true, -hallOf(q.station).half, 1, 0.5f * (q.door0 + q.door1), y);
-    plate(k.mesh(Fine, S::Metal, sign.o), sign, -0.42f, 2.27f, 0.42f, 2.47f, 0.02f, ink::red);
-    paintWord(k.mesh(Close, S::Metal, sign.o), sign, "SIGNALS", 0, 2.37f, 0.11f, 0.026f, ink::white);
+    plate(k.mesh(Fine, S::Enamel, sign.o), sign, -0.42f, 2.27f, 0.42f, 2.47f, 0.02f, ink::red);
+    paintWord(k.mesh(Close, S::Enamel, sign.o), sign, "SIGNALS", 0, 2.37f, 0.11f, 0.026f, ink::white);
 }
 
 // ---- what moves there ----

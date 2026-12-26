@@ -210,7 +210,7 @@ private:
             const Vec3 at = s.spot(d, 0);
             Kit k(m_sheets.small.at(at), m_out, Frame::facing(at, s.in));
             k.flat(k[S::Stone], -.95f, .22f, .95f, 1.58f, .024f, Vec3(.34f, .33f, .31f));
-            k.flat(k[S::Plaster], -.82f, .34f, .82f, 1.46f, .036f, ink::soil * pick(rng, .8f, 1.3f));
+            k.flat(k[S::Soil], -.82f, .34f, .82f, 1.46f, .036f, ink::soil * pick(rng, .8f, 1.3f));
             if (s.railway || rnd(rng) > .035f) continue;
             const Rect r = s.rect(d - .85f, d + .85f, .30f, 1.50f);
             if (!m_plan.clear(r, 0, 1, Plan::Own | Plan::Keep, .1f)) continue;

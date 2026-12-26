@@ -122,7 +122,7 @@ void approach(Site& s, float w) {
         s.box(m, c - 1.1f, c + 1.1f, .35f, 1.75f, v0, v1, kMarble * .95f);
         band(m, p, c - 1.1f, c + 1.1f, v0, v1, 1.75f, { { 0, 0 }, { .16f, .12f }, { .16f, .30f }, { 0, .30f } }, kMarble);
         s.box(m, c - 1.05f, c + 1.05f, 2.0f, 2.06f, v0 + .05f, v1 - .05f, kMarble);
-        letters(part.of(NySkin::Metal), p.front(c - 1.1f, c + 1.1f, v0), 1.1f, .9f, .32f, e < 0 ? "WISDOM" : "WONDER", .03f, kBronze);
+        letters(part.of(NySkin::Bronze), p.front(c - 1.1f, c + 1.1f, v0), 1.1f, .9f, .32f, e < 0 ? "WISDOM" : "WONDER", .03f, kBronze);
         lion(m, p.at(c, 2.06f, 2.95f), -p.in, 1.18f, kMarble * 1.08f, -e * .35f);
         s.solid(c - 1.3f, c + 1.3f, 0, 3.6f, v0 - .1f, v1 + .1f);
     }
@@ -170,17 +170,17 @@ void portico(Site& s, float w) {
         archWall(stone, in, cut[i], cut[i + 1], 13.2f, d, 0, .5f, kMarble * .93f, 18);
         archRing(stone, in, d, .35f, 0, .14f, kMarble, 18);
         archSheet(s.body.glow, in, { d.cx, d.half, 7.4f, 8.2f, 1.7f }, -.5f, kRoom * 3.0f, 18);
-        archBars(near_.of(NySkin::Metal), in, { d.cx, d.half, 7.4f, 8.2f, 1.7f }, 6, .8f, .04f, -.5f, -.38f, kBronze);
+        archBars(near_.of(NySkin::Bronze), in, { d.cx, d.half, 7.4f, 8.2f, 1.7f }, 6, .8f, .04f, -.5f, -.38f, kBronze);
         bar(stone, in, d.cx - 1.7f, d.cx + 1.7f, 6.7f, 7.4f, -.5f, -.1f, kMarble);
         Face g = in; g.o.y = 0;
         openDoors(s, g, d.cx - 1.7f, d.cx + 1.7f, kFloor, 6.7f, -.48f, kBronze);
         // A lantern hangs in each arch; it is a real light.
         const Vec3 l = p.at(u0 + a.cx, 7.6f, .5f * (wall + back) + .4f);
-        rod(near_.of(NySkin::Metal), l + up * .8f, l + up * 5.5f, .025f, .025f, kBronze, 6);
+        rod(near_.of(NySkin::Bronze), l + up * .8f, l + up * 5.5f, .025f, .025f, kBronze, 6);
         lathe(near_.glow, l, { { .30f, -.5f }, { .42f, .45f } }, kWarm * .75f, 8);
-        lathe(near_.of(NySkin::Metal), l, { { 0, -.85f }, { .33f, -.55f }, { .33f, -.48f }, { 0, -.48f } }, kBronze, 8);
-        lathe(near_.of(NySkin::Metal), l, { { .47f, .45f }, { .47f, .52f }, { .2f, .8f }, { 0, .95f } }, kBronze, 8);
-        for (int k = 0; k < 8; ++k) { const float t = TWO_PI * (float)k / 8.0f; const Vec3 v(std::sin(t), 0, std::cos(t)); beam(near_.of(NySkin::Metal), l + v * .31f - up * .5f, l + v * .43f + up * .45f, .02f, kBronze); }
+        lathe(near_.of(NySkin::Bronze), l, { { 0, -.85f }, { .33f, -.55f }, { .33f, -.48f }, { 0, -.48f } }, kBronze, 8);
+        lathe(near_.of(NySkin::Bronze), l, { { .47f, .45f }, { .47f, .52f }, { .2f, .8f }, { 0, .95f } }, kBronze, 8);
+        for (int k = 0; k < 8; ++k) { const float t = TWO_PI * (float)k / 8.0f; const Vec3 v(std::sin(t), 0, std::cos(t)); beam(near_.of(NySkin::Bronze), l + v * .31f - up * .5f, l + v * .43f + up * .45f, .02f, kBronze); }
         s.lamp(l - up * .6f, 300, 18);
     }
     // Porch: floor, coffered ceiling, end walls.
@@ -189,8 +189,8 @@ void portico(Site& s, float w) {
         facing(stone, up, p.at(a, kFloor, x), p.at(b, kFloor, x), p.at(b, kFloor, y), p.at(a, kFloor, y), (i + k) & 1 ? kMarble * .85f : Vec3(.42f, .33f, .28f));
     }
     facing(stone, -up, p.at(u0, 13.2f, wall), p.at(u1, 13.2f, wall), p.at(u1, 13.2f, back), p.at(u0, 13.2f, back), kMarble * .75f);
-    for (int i = 0; i <= 12; ++i) s.box(near_.of(NySkin::Stone), u0 + (u1 - u0 - .3f) * (float)i / 12.0f, u0 + (u1 - u0 - .3f) * (float)i / 12.0f + .3f, 12.85f, 13.19f, wall + 1.2f, back, kMarble * .9f);
-    for (int i = 1; i < 3; ++i) s.box(near_.of(NySkin::Stone), u0, u1, 12.9f, 13.18f, wall + 1.2f + 1.5f * (float)i - .15f, wall + 1.2f + 1.5f * (float)i + .15f, kMarble * .9f);
+    for (int i = 0; i <= 12; ++i) s.box(near_.of(NySkin::Marble), u0 + (u1 - u0 - .3f) * (float)i / 12.0f, u0 + (u1 - u0 - .3f) * (float)i / 12.0f + .3f, 12.85f, 13.19f, wall + 1.2f, back, kMarble * .9f);
+    for (int i = 1; i < 3; ++i) s.box(near_.of(NySkin::Marble), u0, u1, 12.9f, 13.18f, wall + 1.2f + 1.5f * (float)i - .15f, wall + 1.2f + 1.5f * (float)i + .15f, kMarble * .9f);
     for (float e : { -1.0f, 1.0f }) {
         const float u = e < 0 ? u0 : u1;
         facing(stone, p.r * -e, p.at(u, kFloor, wall), p.at(u, kFloor, back), p.at(u, 13.2f, back), p.at(u, 13.2f, wall), kMarble * .9f);
@@ -235,10 +235,10 @@ void portico(Site& s, float w) {
     const Face attic = p.front(u0 + .4f, u1 - .4f, wall + .4f);
     for (int i = 0; i < 3; ++i) {
         const float x = .5f * attic.len + 8.6f * (float)(i - 1);
-        bar(near_.of(NySkin::Stone), attic, x - 3.4f, x + 3.4f, kTop + .9f, kTop + 3.6f, 0, .12f, kMarble * 1.05f);
-        panel(near_.of(NySkin::Stone), attic, x - 3.1f, x + 3.1f, kTop + 1.2f, kTop + 3.3f, .14f, kMarble * .85f);
+        bar(near_.of(NySkin::Marble), attic, x - 3.4f, x + 3.4f, kTop + .9f, kTop + 3.6f, 0, .12f, kMarble * 1.05f);
+        panel(near_.of(NySkin::Marble), attic, x - 3.1f, x + 3.1f, kTop + 1.2f, kTop + 3.3f, .14f, kMarble * .85f);
         static const char* line[3][2] = { { "OPEN TO", "ALL READERS" }, { "ALDERSEY", "LIBRARY" }, { "FOUNDED", "MDCCCXCV" } };
-        for (int t = 0; t < 2; ++t) letters(near_.of(NySkin::Metal), attic, x, kTop + 2.4f - .95f * (float)t, .62f, line[i][t], .18f, kBronze);
+        for (int t = 0; t < 2; ++t) letters(near_.of(NySkin::Bronze), attic, x, kTop + 2.4f - .95f * (float)t, .62f, line[i][t], .18f, kBronze);
     }
     s.solid(u0, u1, 0, kFloor, 14.96f, back);
 }
@@ -271,13 +271,13 @@ void hall(Site& s, float w) {
             const bool lit = s.rnd() < .7f;
             archSheet(lit ? s.body.glow : metal, f, a, -.55f, lit ? kRoom * 1.6f : kGlassTint, 14);
             archSheet(s.rnd() < .5f ? s.body.glow : metal, f, sq, -.45f, kRoom, 4);
-            archBars(q.of(NySkin::Metal), f, a, 4, .95f, .035f, -.55f, -.45f, kBronze);
-            archBars(q.of(NySkin::Metal), f, sq, 4, .7f, .03f, -.45f, -.38f, kBronze);
-            archRing(q.of(NySkin::Stone), f, a, .32f, 0, .12f, kMarble, 14);
-            block(q.of(NySkin::Stone), f.at(c, a.spring + a.rise + .2f, .12f), f.r * .28f, Vec3(0, .42f, 0), f.n * .2f, kMarble);
-            bar(q.of(NySkin::Stone), f, c - 1.75f, c + 1.75f, a.foot - .3f, a.foot, 0, .3f, kMarble);
-            for (float e : { -1.35f, 1.35f }) block(q.of(NySkin::Stone), f.at(c + e, a.foot - .55f, .12f), f.r * .14f, Vec3(0, .25f, 0), f.n * .14f, kMarble);
-            bar(q.of(NySkin::Stone), f, c - 1.4f, c + 1.4f, 5.95f, 6.2f, 0, .22f, kMarble);
+            archBars(q.of(NySkin::Bronze), f, a, 4, .95f, .035f, -.55f, -.45f, kBronze);
+            archBars(q.of(NySkin::Bronze), f, sq, 4, .7f, .03f, -.45f, -.38f, kBronze);
+            archRing(q.of(NySkin::Marble), f, a, .32f, 0, .12f, kMarble, 14);
+            block(q.of(NySkin::Marble), f.at(c, a.spring + a.rise + .2f, .12f), f.r * .28f, Vec3(0, .42f, 0), f.n * .2f, kMarble);
+            bar(q.of(NySkin::Marble), f, c - 1.75f, c + 1.75f, a.foot - .3f, a.foot, 0, .3f, kMarble);
+            for (float e : { -1.35f, 1.35f }) block(q.of(NySkin::Marble), f.at(c + e, a.foot - .55f, .12f), f.r * .14f, Vec3(0, .25f, 0), f.n * .14f, kMarble);
+            bar(q.of(NySkin::Marble), f, c - 1.4f, c + 1.4f, 5.95f, 6.2f, 0, .22f, kMarble);
             const float b = x - .45f;
             if (i > 0) {
                 bar(stone, f, b, b + .9f, kFloor, kEnt - .9f, 0, .22f, kMarble, kNoFoot);
@@ -285,7 +285,7 @@ void hall(Site& s, float w) {
             }
         }
         for (float x : { 0.0f, f.len - 1.0f }) bar(stone, f, x, x + 1.0f, kFloor, kEnt, 0, .22f, kMarble, kNoFoot | kNoTop);
-        dentils(s.fine.at(f.at(.5f * f.len, 0, 0)).of(NySkin::Stone), f, 0, f.len, kTop - .76f, .2f, .22f, .24f, .2f, .5f, kMarble);
+        dentils(s.fine.at(f.at(.5f * f.len, 0, 0)).of(NySkin::Marble), f, 0, f.len, kTop - .76f, .2f, .22f, .24f, .2f, .5f, kMarble);
     }
     // The front either side of the porch: pavilions with a niche of water.
     for (float e : { -1.0f, 1.0f }) {
@@ -341,7 +341,7 @@ void hall(Site& s, float w) {
             panel(stone, f, step * (float)k, step * (float)(k + 1), kTop, q.foot, 0, kMarble);
             archWall(stone, f, step * (float)k, step * (float)(k + 1), eave, q, 0, .4f, kMarble, 14);
             archSheet(s.body.glow, f, q, -.4f, kRoom * 2.2f, 14);
-            archBars(s.fine.at(f.at(q.cx, 0, 0)).of(NySkin::Metal), f, q, 6, .8f, .035f, -.4f, -.3f, kBronze);
+            archBars(s.fine.at(f.at(q.cx, 0, 0)).of(NySkin::Bronze), f, q, 6, .8f, .035f, -.4f, -.3f, kBronze);
         }
         moulding(stone, f, 0, f.len, eave, cornice(.8f, .7f), kMarble, 1, 1);
     }
@@ -393,7 +393,7 @@ void hall(Site& s, float w) {
         for (float v : { s0 + 12, s0 + 21 }) tree(s, p.at(x0 + 2.2f, .4f, v), 6.5f, 1.8f, false);
         const Face f = e < 0 ? p.left(8, s0, s1) : p.right(w - 8, s0, s1);
         const float x = e < 0 ? f.len - 4 : 4;
-        bar(s.small.at(f.at(x, 0, 0)).of(NySkin::Stone), f, x - 1.3f, x + 1.3f, 0, 3.0f, 0, .42f, kMarble, kNoFoot);
+        bar(s.small.at(f.at(x, 0, 0)).of(NySkin::Marble), f, x - 1.3f, x + 1.3f, 0, 3.0f, 0, .42f, kMarble, kNoFoot);
         doors(s, f, x - .9f, x + .9f, 0, 2.6f, 2, .44f, kBronzeGreen);
         lantern(s, f.moved(0, .42f), x, 3.3f, .7f, kBronzeGreen);
     }
@@ -460,7 +460,7 @@ void garden(Site& s, float w, float v0, float v1) {
     s.box(stone, mid - 3.2f, mid + 3.2f, 5.51f, 6.5f, ap - 2.4f, ap + 2.3f, kMarble);
     band(stone, p, mid - 3.2f, mid + 3.2f, ap - 2.4f, ap + 2.3f, 6.5f, cornice(.4f, .35f), kMarble);
     lathe(stone, p.at(mid, 6.94f, ap), { { 2.2f, 0 }, { 2.2f, .3f }, { 1.9f, 1.0f }, { 1.2f, 1.6f }, { .3f, 1.9f }, { .15f, 2.4f }, { 0, 2.5f } }, kCopper, 24);
-    letters(s.fine.at(p.at(mid, 0, ap)).of(NySkin::Metal), p.back(mid - 3.2f, mid + 3.2f, ap + 2.3f), 3.2f, 5.75f, .42f, "SILENCE", .04f, kBronze);
+    letters(s.fine.at(p.at(mid, 0, ap)).of(NySkin::Bronze), p.back(mid - 3.2f, mid + 3.2f, ap + 2.3f), 3.2f, 5.75f, .42f, "SILENCE", .04f, kBronze);
     s.box(stone, mid - .7f, mid + .7f, .51f, 1.7f, ap - .8f, ap + .6f, kGranite);
     figure(s.fine.at(p.at(mid, 0, ap)).of(NySkin::Metal), p.at(mid, 1.7f, ap - .1f), 2.3f, p.in, kBronzeGreen, .25f);
     s.solid(mid - 4.4f, mid + 4.4f, 0, .51f, ap - 3.2f, ap + 2.8f);

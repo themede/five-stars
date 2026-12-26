@@ -52,6 +52,15 @@ struct SurfaceMaps {
     // architecture can instead take broad variations in world space.
     bool  fitBox = false;
     bool  weathering = false;
+    // Give the map the hue of pale stone: the city's tints were chosen over that, and
+    // a brown map would make a brown tint red, a grey one a warm tint cold.
+    bool  pale = false;
+    // Keep it block compressed on the card: a quarter of the memory, a half where
+    // the normal map carries a relief, which stays as it is.
+    bool  packed = false;
+    // Leave the finest level on the disk: paint, polished stone and bare concrete have
+    // nothing in it, and it is three quarters of the memory. Packed maps only.
+    bool  soft = false;
     // tile_Height.png of a baked tile, and what it means: see tiles::Tile.
     std::string height;
     float deep = 0;
@@ -90,8 +99,6 @@ public:
     bool  foliage()        const { return m_foliage; }
     void  setFoliage(bool on)    { m_foliage = on; }
     // Masonry and paving out in a street: soot runs, splash, spills, gum.
-    bool  worn()           const { return m_worn; }
-    void  setWorn(bool on)       { m_worn = on; }
     // Linear mean of the colour map, for the modulate path. 1 if there is none.
     float albedoMean()     const { return m_albedoMean; }
     void  setTilesPerMetre(float t)  { m_tiles = t; }
@@ -110,7 +117,7 @@ private:
     float m_normalStrength = 1.0f;
     float m_albedoMean = 1.0f;
     bool  m_modulate = false;
-    bool  m_fitBox = false, m_weathering = false, m_foliage = false, m_worn = false;
+    bool  m_fitBox = false, m_weathering = false, m_foliage = false;
     int   m_width = 0, m_height = 0;
     float m_deep = 0;
     int   m_across = 0, m_rows = 0;

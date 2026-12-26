@@ -56,7 +56,7 @@ struct Goods final : Ride {
         const float R = kTableR - .25f;
         for (float s : { -1.0f, 1.0f }) {
             box(m, Vec3(s * 1.55f, .12f, 0), Vec3(.10f, .30f, R), kPaintDark);
-            box(p.of(NySkin::Wood), Vec3(s * 1.32f, .10f, 0), Vec3(.50f, .035f, R), kPlank * .7f);
+            box(p.of(NySkin::Planks), Vec3(s * 1.32f, .10f, 0), Vec3(.50f, .035f, R), kPlank * .7f);
             box(m, Vec3(s * kGauge, .10f, 0), Vec3(.036f, .10f, R), kRailHead);
             for (int i = 0; i < 9; ++i) beam(m, Vec3(s * 1.72f, .3f, -R + 2 * R * (float)i / 8), Vec3(s * 1.72f, 1.35f, -R + 2 * R * (float)i / 8),
                 .02f, kSun);
@@ -67,7 +67,7 @@ struct Goods final : Ride {
         box(p.of(NySkin::Wood), Vec3(2.55f, 1.35f, R - 1.6f), Vec3(.62f, 1.1f, .8f), kOxblood);
         box(p.of(NySkin::Metal), Vec3(2.55f, 1.75f, R - 1.6f), Vec3(.64f, .32f, .55f), kPane);
         box(p.of(NySkin::Metal), Vec3(2.55f, 2.50f, R - 1.6f), Vec3(.75f, .05f, .95f), kFrameDark);
-        box(p.of(NySkin::Wood), Vec3(2.45f, .18f, R - 1.6f), Vec3(.75f, .06f, .95f), kPlank * .6f);
+        box(p.of(NySkin::Planks), Vec3(2.45f, .18f, R - 1.6f), Vec3(.75f, .06f, .95f), kPlank * .6f);
     }
     void pose(std::vector<NyModel>& all, double seconds, float) override {
         for (size_t i = first; i < last; ++i) all[i].at.clear();

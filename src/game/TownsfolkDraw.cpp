@@ -33,7 +33,25 @@ bool Townsfolk::init(Renderer& gfx) {
     return !m_up.empty();
 }
 
+bool Townsfolk::dress(Renderer& gfx, const HumanRig& rig, const StreetPeople::Lent& lent, std::string& error) {
+    m_street = std::make_unique<StreetPeople>();
+    if (m_street->load(gfx, rig, lent, error)) return true;
+    m_street.reset();
+    return false;
+}
+
+street::Who Townsfolk::whoIs(int look) const {
+    const Model& m = m_models[(size_t)modelOf(look)];
+    street::Who w;
+    w.look = look; w.salt = (uint32_t)faceOf(look) * 977u + (uint32_t)m.member * 31u;
+    w.person = m_cast[(size_t)m.member].who;
+    w.wear = m_cast[(size_t)m.member].wear[m.dress];
+    (w.wear.over != tfolk::TfOver::None ? w.wear.cOver : w.wear.cTop) = tintOf(look);
+    return w;
+}
+
 void Townsfolk::release() {
+    m_street.reset();
     for (Up& u : m_up) { for (auto& l : u.part) for (GpuMesh& m : l) m.release(); u.depth.release(); }
     m_up.clear(); m_wanted.clear();
     m_fine = 0; m_bytes = 0;
@@ -41,6 +59,7 @@ void Townsfolk::release() {
 
 void Townsfolk::tend(Renderer& gfx) {
     ++m_frame;
+    if (m_street) m_street->tend(gfx);
     int brought = 0;
     for (int w : m_wanted) {
         Up& u = m_up[(size_t)w];
@@ -62,6 +81,7 @@ void Townsfolk::tend(Renderer& gfx) {
 
 void Townsfolk::draw(Renderer& gfx, int look, float away, bool depthOnly) const {
     if (m_up.empty()) return;
+    if (m_street && !oldLook && m_street->draw(gfx, look, away, depthOnly, [&] { return whoIs(look); })) return;
     const int id = modelOf(look);
     const Up& u = m_up[(size_t)id];
     // Prepass and picture take the same mesh; which are up changes only in tend(), between frames.

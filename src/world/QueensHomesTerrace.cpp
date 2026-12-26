@@ -71,7 +71,7 @@ void stoop(const Plot& p, Kit& b, Kit& k, float x, float z, int look) {
 
 void cooler(Kit& k, float x, float y) {
     slab(k, k[S::Metal], x - .31f, x + .31f, y, y + .38f, .04f, .42f, kVinyl * .92f, kFace3 | Top);
-    face(k, k[S::Metal], x - .24f, x + .24f, y + .05f, y + .30f, .43f, kZinc * .5f);
+    face(k, k[S::ZincSheet], x - .24f, x + .24f, y + .05f, y + .30f, .43f, kZinc * .5f);
 }
 
 // What the owner has done with the ground between the stoop and the pavement.
@@ -86,7 +86,7 @@ void garden(const Plot& p, Kit& b, Kit& k, float x0, float x1, float z0, float z
         b.flat(b[S::Stone], x0, z0, x1, z1, .032f, tone);
         for (float x = x0 + .7f; x < x1 - .2f; x += .95f) k.flat(k[S::Stone], x - .012f, z0, x + .012f, z1, .042f, tone * .6f);
     } else {
-        b.flat(b[dug ? S::Plaster : S::Grass], x0, z0, x1, z1, .032f, dug ? kEarth : kTurf * p.in(.8f, 1.05f));
+        b.flat(b[dug ? S::Soil : S::Grass], x0, z0, x1, z1, .032f, dug ? kEarth : kTurf * p.in(.8f, 1.05f));
         k.box(k[S::Stone], x0 < 0 && x1 < .3f ? x1 : x0, .05f, cz, .045f, .06f, .5f * (z1 - z0), kLime * .8f, Right | Left | Top);
     }
     uint32_t& g = p.rng;
@@ -172,7 +172,7 @@ void terrace(const Plot& p) {
         slab(r, r[S::Brick], -H, H, 0, 2.44f, 0, out, brick, kFace3);
         r.sheet(r[S::Metal], Vec3(0, 1, .3f), Vec3(-H, 2.78f, .02f), Vec3(H, 2.78f, .02f), Vec3(H, 2.46f, out + .16f), Vec3(-H, 2.46f, out + .16f),
             tiles);
-        face(r, r[S::Wood], -H, H, 2.30f, 2.46f, out + .16f, kWhite * .9f);
+        face(r, r[S::SignBoard], -H, H, 2.30f, 2.46f, out + .16f, kWhite * .9f);
         b.sheet(b[S::Wood], Vec3(0, -1, 0), Vec3(-H, 2.32f, out), Vec3(H, 2.32f, out), Vec3(H, 2.32f, out + .16f), Vec3(-H, 2.32f, out + .16f),
             kWhite * .7f);
         for (float s : { -1.0f, 1.0f }) b.tri(b[S::Brick], Vec3(s, 0, 0), Vec3(s * H, 2.44f, .0f), Vec3(s * H, 2.44f, out), Vec3(s * H, 2.78f, .02f),
@@ -228,9 +228,9 @@ void terrace(const Plot& p) {
     if (style != Tudor) {
         const float y = style == Sunporch || style == Vestibule ? 0 : 2.66f;
         if (y > 0 && (style == Hood ? h.look % 3 != 0 : h.look % 5 == 0)) {
-            folded(r, false, dx, y, .52f, .52f, { { -1.0f, 0 }, { 0, .30f }, { 1.0f, 0 } }, .10f, tiles, S::Wood, kWhite * .9f, kWhite * .9f);
-            for (float s : { -.86f, .86f }) { k.pipe(k[S::Wood], Vec3(dx + s, y - .62f, .06f), Vec3(dx + s, y - .03f, .82f), .04f, kWhite * .85f, 4);
-                k.pipe(k[S::Wood], Vec3(dx + s, y - .05f, .04f), Vec3(dx + s, y - .05f, .95f), .04f, kWhite * .85f, 4); }
+            folded(r, false, dx, y, .52f, .52f, { { -1.0f, 0 }, { 0, .30f }, { 1.0f, 0 } }, .10f, tiles, S::SignBoard, kWhite * .9f, kWhite * .9f);
+            for (float s : { -.86f, .86f }) { k.pipe(k[S::SignBoard], Vec3(dx + s, y - .62f, .06f), Vec3(dx + s, y - .03f, .82f), .04f, kWhite * .85f, 4);
+                k.pipe(k[S::SignBoard], Vec3(dx + s, y - .05f, .04f), Vec3(dx + s, y - .05f, .95f), .04f, kWhite * .85f, 4); }
         } else if (y > 0) awning(b, dx - .92f, dx + .92f, y + .05f, .06f, 1.15f, .42f, ca, cb, 4);
         else if (h.look % 3 == 0) {                                          // out on posts of its own over the stoop
             awning(b, dx - .86f, dx + .86f, 2.42f, out + (style == Vestibule ? .10f : .17f), .92f, .22f, ca, cb, 4);
@@ -246,14 +246,14 @@ void terrace(const Plot& p) {
             const float x = w.x(i), y = w.y(row);
             if (style != Tudor && shade && (row == 0 || all)) awning(b, x - w.w - .14f, x + w.w + .14f, y + w.h + .10f, .15f, .62f, .48f, ca, cb, 3);
             else if (row > 0 && p.chance(.08f)) cooler(k, x, y - w.h);
-            else if (row > 0 && p.chance(.04f)) { slab(k, k[S::Wood], x - .5f, x + .5f, y - w.h - .02f, y - w.h + .18f, .19f, .40f, kPine * .7f,
+            else if (row > 0 && p.chance(.04f)) { slab(k, k[S::Softwood], x - .5f, x + .5f, y - w.h - .02f, y - w.h + .18f, .19f, .40f, kPine * .7f,
                 kFace3 | Top); for (int q = 0; q < 3; ++q) k.lathe(k[S::Plaster], x - .32f + .32f * (float)q, y - w.h + .22f, .30f,
                 { { .17f, -.04f }, { 0, .12f } }, kBloom[(h.look + q % 2) % 7], 5); }
         }
     if (h.look % 17 == 0) flagOn(k, dx + side * -1.1f, 2.75f, out > 0 ? .1f : .3f, kBloom[p.n(7)], kWhite);
     if (style != Tudor) {
         const float top = h.high;
-        slab(r, r[S::Metal], -p.half, p.half, top - .10f, top + .16f, .04f, .34f, gs & 512 ? tiles * 1.4f : kWhite * .75f, Front | Top | Under);
+        slab(r, r[S::Enamel], -p.half, p.half, top - .10f, top + .16f, .04f, .34f, gs & 512 ? tiles * 1.4f : kWhite * .75f, Front | Top | Under);
         if (gs & 1024) for (int i = 0; i < 3; ++i) { const float x = p.half * (-.80f + .80f * (float)i); slab(b, b[S::Metal], x - .06f, x + .06f,
             top - .42f, top - .10f, .06f, .28f, kWhite * .7f, kFace3); }
         else slab(b, b[S::Stone], -p.half, p.half, w.step + .22f, w.step + .32f, .03f, .11f, stone, Front | Top);
@@ -315,9 +315,9 @@ void terraceYard(const Plot& p) {
     const nyhouse::Bays& w = p.pane[1];
     const float dx = w.x(p.nth % 2 ? 0 : w.cols - 1);
     if (shown) {                                                         // out of the kitchen: a door in a frame, steps
-        slab(k, k[S::Plaster], dx - .72f, dx + .72f, 0, 2.62f, 0, .24f, kWhite * .85f, kFace3 | Top);
+        slab(k, k[S::Moulded], dx - .72f, dx + .72f, 0, 2.62f, 0, .24f, kWhite * .85f, kFace3 | Top);
         face(k, k[S::Wood], dx - .45f, dx + .45f, .54f, 2.52f, .255f, kDoors[(h.look / 11) % 9]);
-        slab(k, k[S::Stone], dx - .7f, dx + .7f, 0, .54f, .24f, 1.05f, kGranite, kFace3 | Top);
+        slab(k, k[S::Granite], dx - .7f, dx + .7f, 0, .54f, .24f, 1.05f, kGranite, kFace3 | Top);
     }
     // Concrete by the house, grass or beds beyond.
     const float patio = std::min(p.in(2.6f, 4.2f), .6f * end);
@@ -330,7 +330,7 @@ void terraceYard(const Plot& p) {
     switch (kind) {
     case 0: case 1: {                                                   // from the back wall to an iron pole, for sheets
         const Vec3 a(-dx * .5f, 2.9f, .1f), b(-dx * .5f - .8f, 2.6f, end - .5f);
-        k.pipe(k[S::Metal], Vec3(b.x, 0, b.z), b + kUp * .2f, .045f, kIron * 1.5f, 4);
+        k.pipe(k[S::Ironwork], Vec3(b.x, 0, b.z), b + kUp * .2f, .045f, kIron * 1.5f, 4);
         washing(k, a, b, g);
         if (kind) { gardenChair(k, dx * .5f, patio - .6f, PI, kVinyl); barbecue(k, -dx, patio - .7f, h.look); }
         break;
@@ -344,7 +344,7 @@ void terraceYard(const Plot& p) {
     case 6:
         table(k, 0, patio - .9f, .9f, .5f, .74f, kVinyl);
         for (float s : { -1.0f, 1.0f }) { lawnChair(k, s * .5f, patio - .15f, PI, kCloth[h.look % 8]); }
-        k.pipe(k[S::Metal], Vec3(0, .7f, patio - .9f), Vec3(0, 2.2f, patio - .9f), .02f, kZinc, 3);
+        k.pipe(k[S::ZincSheet], Vec3(0, .7f, patio - .9f), Vec3(0, 2.2f, patio - .9f), .02f, kZinc, 3);
         { Kit q = k.in(0, 0, patio - .9f); nystreet::parasol(q, 0, 0, 1.25f, 2.05f, ink::cream, kCloth[(h.look / 3) % 8]); }
         break;
     case 7: slide(k, .3f * H, mid - .6f); dogHouse(k, -.5f * H, end - .9f, PI, kCloth[1]); break;
@@ -356,7 +356,7 @@ void terraceYard(const Plot& p) {
     }
     // What closes it: a fence shared with the plot behind, or a garage on the lane.
     if (!cars) {
-        if (p.h.out.z < 0 || p.h.out.x != 0) { slab(k, k[S::Wood], -H, H, .05f, 1.75f, end - .03f, end + .03f, kPine * p.in(.75f, 1.15f),
+        if (p.h.out.z < 0 || p.h.out.x != 0) { slab(k, k[S::Softwood], -H, H, .05f, 1.75f, end - .03f, end + .03f, kPine * p.in(.75f, 1.15f),
             Front | Back | Top); }
         return;
     }
@@ -366,7 +366,7 @@ void terraceYard(const Plot& p) {
     garage(q, a, b, end, p.room, lerp(h.tint, kDrive, .4f), h.look % 3 ? kVinyl : kCloth[h.look % 8] * 1.2f, h.look / 3);
     if (h.look % 17 == 0) hoop(k, .5f * (a + b), p.room + .05f, 2.55f, false);
     const float c = w0 > 0 ? -H : b, d = w0 > 0 ? a : H;
-    slab(k, k[S::Wood], c, d, .05f, 1.9f, p.room - .10f, p.room - .04f, kPine * .8f, Front | Back | Top);
+    slab(k, k[S::Softwood], c, d, .05f, 1.9f, p.room - .10f, p.room - .04f, kPine * .8f, Front | Back | Top);
     if (h.look % 3 == 0) trashCan(k, .5f * (c + d), p.room + .35f);
     p.fenceSolid(-H, -p.deep - p.room + .04f, H, -p.deep - p.room + .04f, 2.3f, .08f);
 }

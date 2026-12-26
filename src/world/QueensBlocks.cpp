@@ -5,6 +5,7 @@
 // QueensHomes and QueensAve can put doors, porches and shop windows on them. A named
 // place (Queens.h) gets its ground here, paved or grassed, and nothing else.
 #include "Queens.h"
+#include "NyWalls.h"
 #include <algorithm>
 #include <cmath>
 
@@ -92,6 +93,7 @@ struct Builder {
             h.high = rnd(rng) < .8f ? 6.0f : 3.6f; h.tint = kBoards[dice(rng, 9)];
             skin = rnd(rng) < .66f ? S::Wood : rnd(rng) < .5f ? S::Plaster : S::Brick;
             if (skin == S::Brick) h.tint = kBrick[dice(rng, 7)];
+            if (skin == S::Wood) skin = nySiding(Vec3(h.at.x0 + h.at.x1, 0, h.at.z0 + h.at.z1));
             faces = 15;
             break;
         case Home::Flats:    h.high = 14.0f + 3.46f * (float)dice(rng, 3); h.tint = kBrick[dice(rng, 7)]; art = CityFacade::Campus; upper = false;

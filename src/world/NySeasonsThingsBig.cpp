@@ -36,12 +36,12 @@ void placed(const std::function<Kit(SeasonThing, float)>& on) {
         const Vec3 c(.12f, .22f, .34f);
         k.ball(k[S::Plaster], 0, .24f, 0, .17f, .20f, .30f, c, 6, 10);
         k.ball(k[S::Plaster], 0, .46f, .24f, .12f, .12f, .12f, c * 1.1f, 6, 10);
-        k.ball(k[S::Plaster], 0, .42f, .34f, .06f, .045f, .05f, kWhite, 4, 8);
-        k.ball(k[S::Plaster], 0, .45f, .39f, .018f, .014f, .012f, kDark, 3, 6);
+        k.ball(k[S::Moulded], 0, .42f, .34f, .06f, .045f, .05f, kWhite, 4, 8);
+        k.ball(k[S::Moulded], 0, .45f, .39f, .018f, .014f, .012f, kDark, 3, 6);
         for (float e : { -1.0f, 1.0f }) {
-            k.ball(k[S::Plaster], e * .05f, .51f, .34f, .014f, .018f, .012f, kDark, 3, 6);
-            k.box(k[S::Plaster], e * .14f, .02f, 0, .02f, .02f, .32f, kDark, nystreet::Whole);
-            k.pipe(k[S::Metal], Vec3(e * .15f, .30f, -.16f), Vec3(e * .17f, .72f, -.24f), .013f, kSteel, 6);
+            k.ball(k[S::Moulded], e * .05f, .51f, .34f, .014f, .018f, .012f, kDark, 3, 6);
+            k.box(k[S::Moulded], e * .14f, .02f, 0, .02f, .02f, .32f, kDark, nystreet::Whole);
+            k.pipe(k[S::Brushed], Vec3(e * .15f, .30f, -.16f), Vec3(e * .17f, .72f, -.24f), .013f, kSteel, 6);
         }
         k.pipe(k[S::Metal], Vec3(-.18f, .72f, -.24f), Vec3(.18f, .72f, -.24f), .017f, kDark, 6);
     }
@@ -49,17 +49,17 @@ void placed(const std::function<Kit(SeasonThing, float)>& on) {
         Kit        k = on(T::IceMachine, 140);
         const Vec3 c(.10f, .24f, .46f);
         k.box(k[S::Plaster], 0, .78f, .25f, .80f, .42f, 1.05f, c, nystreet::Whole);
-        k.box(k[S::Plaster], 0, 1.42f, .55f, .80f, .24f, .75f, kWhite, nystreet::Whole);
+        k.box(k[S::Moulded], 0, 1.42f, .55f, .80f, .24f, .75f, kWhite, nystreet::Whole);
         k.box(k[S::Plaster], 0, .45f, -1.15f, .95f, .22f, .30f, kIron, nystreet::Whole);
-        k.box(k[S::Metal], 0, .10f, -1.30f, 1.0f, .05f, .16f, kSteel, nystreet::Whole);
-        k.box(k[S::Plaster], 0, .92f, -.62f, .28f, .05f, .24f, kDark, nystreet::Whole);
-        k.box(k[S::Plaster], 0, 1.16f, -.86f, .28f, .20f, .04f, kDark, nystreet::Whole);
+        k.box(k[S::Brushed], 0, .10f, -1.30f, 1.0f, .05f, .16f, kSteel, nystreet::Whole);
+        k.box(k[S::Moulded], 0, .92f, -.62f, .28f, .05f, .24f, kDark, nystreet::Whole);
+        k.box(k[S::Moulded], 0, 1.16f, -.86f, .28f, .20f, .04f, kDark, nystreet::Whole);
         k.pipe(k[S::Metal], Vec3(0, 1.10f, -.75f), Vec3(0, 1.32f, -.32f), .025f, kDark, 6);
-        k.hoop(k[S::Plaster], Vec3(0, 1.34f, -.30f), Vec3(0, .5f, -.85f), .15f, .19f, kDark, 14);
+        k.hoop(k[S::Moulded], Vec3(0, 1.34f, -.30f), Vec3(0, .5f, -.85f), .15f, .19f, kDark, 14);
         for (float e : { -1.0f, 1.0f }) for (float z : { -.65f, .95f }) {
             const Vec3 w(e * .74f, .38f, z);
-            k.pipe(k[S::Plaster], w - Vec3(.10f, 0, 0), w + Vec3(.10f, 0, 0), .38f, kDark, 14);
-            k.disc(k[S::Plaster], w + Vec3(e * .101f, 0, 0), Vec3(e, 0, 0), .38f, kDark, 14);
+            k.pipe(k[S::Moulded], w - Vec3(.10f, 0, 0), w + Vec3(.10f, 0, 0), .38f, kDark, 14);
+            k.disc(k[S::Moulded], w + Vec3(e * .101f, 0, 0), Vec3(e, 0, 0), .38f, kDark, 14);
             k.disc(k[S::Metal], w + Vec3(e * .105f, 0, 0), Vec3(e, 0, 0), .20f, kSilver, 10);
         }
         for (float e : { -.55f, .55f }) k.ball(k.glow(), e, .95f, 1.31f, .09f, .07f, .03f, kCool, 4, 8);
@@ -80,16 +80,16 @@ void placed(const std::function<Kit(SeasonThing, float)>& on) {
             k.box(k[S::Wood], lerpf(.62f, .04f, v), 2.25f * v, 0, .045f, .012f, .22f * lerpf(1.25f, .8f, v), kGold, nystreet::Whole);
         }
         k.box(k[S::Wood], 0, 2.26f, 0, .11f, .015f, .20f, kGold, nystreet::Whole);
-        k.pipe(k[S::Metal], Vec3(.32f, 1.15f, .24f), Vec3(-.32f, 1.15f, .24f), .006f, kSteel, 3);
+        k.pipe(k[S::Brushed], Vec3(.32f, 1.15f, .24f), Vec3(-.32f, 1.15f, .24f), .006f, kSteel, 3);
     }
     {
         Kit k = on(T::SaltCart, 60);
         k.lathe(k[S::Plaster], 0, .34f, 0, { { .08f, 0 }, { .27f, .32f }, { .28f, .36f } }, Vec3(.66f, .30f, .04f), 12);
         heap(k, k[S::Plaster], Vec3(0, .66f, 0), .25f, .25f, .10f, kIceBlue, rng, 9, 2);
         for (float e : { -1.0f, 1.0f }) {
-            k.pipe(k[S::Plaster], Vec3(e * .24f, .15f, 0), Vec3(e * .30f, .15f, 0), .15f, kDark, 12);
+            k.pipe(k[S::Moulded], Vec3(e * .24f, .15f, 0), Vec3(e * .30f, .15f, 0), .15f, kDark, 12);
             k.disc(k[S::Plaster], Vec3(e * .301f, .15f, 0), Vec3(e, 0, 0), .15f, kIron, 12);
-            k.pipe(k[S::Metal], Vec3(e * .20f, .20f, .05f), Vec3(e * .19f, .98f, -.55f), .014f, kSteel, 6);
+            k.pipe(k[S::Brushed], Vec3(e * .20f, .20f, .05f), Vec3(e * .19f, .98f, -.55f), .014f, kSteel, 6);
         }
         k.pipe(k[S::Metal], Vec3(-.22f, .98f, -.55f), Vec3(.22f, .98f, -.55f), .017f, kDark, 6);
     }
@@ -98,9 +98,9 @@ void placed(const std::function<Kit(SeasonThing, float)>& on) {
         const Vec3 c(.30f, .10f, .07f);
         k.box(k[S::Wood], 0, .62f, .10f, .74f, .60f, .22f, c, nystreet::Whole);
         k.box(k[S::Wood], 0, .68f, -.28f, .74f, .05f, .17f, c * 1.1f, nystreet::Whole);
-        k.box(k[S::Plaster], 0, .738f, -.33f, .66f, .010f, .085f, kWhite, nystreet::Whole);
+        k.box(k[S::Moulded], 0, .738f, -.33f, .66f, .010f, .085f, kWhite, nystreet::Whole);
         for (int i = 0; i < 25; ++i)
-            if (i % 7 != 2 && i % 7 != 6) k.box(k[S::Plaster], -.63f + .0525f * (float)i, .752f, -.30f, .012f, .009f, .055f, kDark, nystreet::Whole);
+            if (i % 7 != 2 && i % 7 != 6) k.box(k[S::Moulded], -.63f + .0525f * (float)i, .752f, -.30f, .012f, .009f, .055f, kDark, nystreet::Whole);
         for (float e : { -.68f, .68f }) k.box(k[S::Wood], e, .32f, -.36f, .04f, .32f, .04f, c, nystreet::Whole);
         k.box(k[S::Plaster], 0, 1.08f, -.135f, .30f, .13f, .004f, kCream, nystreet::Whole);
         for (int i = 0; i < 9; ++i) {
@@ -115,14 +115,14 @@ void placed(const std::function<Kit(SeasonThing, float)>& on) {
         k.box(k[S::Wood], 0, .55f, 0, .10f, .55f, .10f, kRibbon, nystreet::Whole);
         k.box(k[S::Plaster], 0, 1.18f, 0, .24f, .16f, .14f, kGold, nystreet::Whole);
         words(k, k[S::Plaster], "LIGHTS", Vec3(0, 1.26f, .145f), .07f, kRibbon, .4f);
-        k.pipe(k[S::Metal], Vec3(.25f, 1.18f, 0), Vec3(.27f, 1.18f, 0), .05f, kSteel, 8);
-        k.pipe(k[S::Metal], Vec3(.28f, 1.18f, 0), Vec3(.28f, 1.45f, .16f), .014f, kSteel, 6);
+        k.pipe(k[S::Brushed], Vec3(.25f, 1.18f, 0), Vec3(.27f, 1.18f, 0), .05f, kSteel, 8);
+        k.pipe(k[S::Brushed], Vec3(.28f, 1.18f, 0), Vec3(.28f, 1.45f, .16f), .014f, kSteel, 6);
         k.ball(k[S::Plaster], .28f, 1.47f, .17f, .035f, .035f, .035f, kRibbon, 4, 8);
         bow(k, Vec3(0, 1.36f, .10f), .16f, kRibbon);
     }
     {   // Lights as they come out of the box every year.
         Kit k = on(T::StringTangle, 45);
-        k.box(k[S::Plaster], .42f, .14f, 0, .20f, .14f, .16f, kCard);
+        k.box(k[S::Paper], .42f, .14f, 0, .20f, .14f, .16f, kCard);
         std::vector<Vec3> l;
         for (int i = 0; i < 40; ++i) l.push_back(Vec3(pick(rng, -.28f, .26f), .02f + pick(rng, 0, .11f), pick(rng, -.24f, .24f)));
         wire(k, l, .005f, kFir);
@@ -134,8 +134,8 @@ void placed(const std::function<Kit(SeasonThing, float)>& on) {
                 const float a = TWO_PI * (float)i / 6, b = TWO_PI * (float)(i + 1) / 6, m = (a + b) * .5f, u = PI * (float)r / 5,
                             v = PI * (float)(r + 1) / 5;
                 auto at = [](float q, float w) { return Vec3(std::sin(w) * std::cos(q), std::cos(w), std::sin(w) * std::sin(q)) * .22f; };
-                k.sheet(k[S::Plaster], at(m, (u + v) * .5f), at(a, u), at(m, u), at(m, v), at(a, v), i & 1 ? kWhite : kSix[i] * 1.3f);
-                k.sheet(k[S::Plaster], at(m, (u + v) * .5f), at(m, u), at(b, u), at(b, v), at(m, v), i & 1 ? kWhite : kSix[i] * 1.3f);
+                k.sheet(k[S::Moulded], at(m, (u + v) * .5f), at(a, u), at(m, u), at(m, v), at(a, v), i & 1 ? kWhite : kSix[i] * 1.3f);
+                k.sheet(k[S::Moulded], at(m, (u + v) * .5f), at(m, u), at(b, u), at(b, v), at(m, v), i & 1 ? kWhite : kSix[i] * 1.3f);
         }
     }
     {
@@ -150,7 +150,7 @@ void placed(const std::function<Kit(SeasonThing, float)>& on) {
         for (float e : { -1.0f, 1.0f }) k.pipe(k[S::Wood], Vec3(e * .32f, 0, -.05f), Vec3(e * .04f, 1.65f, .08f), .014f, kWood, 5);
         k.pipe(k[S::Wood], Vec3(0, 0, .55f), Vec3(0, 1.6f, .09f), .014f, kWood, 5);
         k.box(k[S::Wood], 0, .82f, .0f, .34f, .018f, .035f, kWood, nystreet::Whole);
-        k.box(k[S::Plaster], 0, 1.12f, .03f, .32f, .27f, .010f, kWhite, nystreet::Whole);
+        k.box(k[S::Moulded], 0, 1.12f, .03f, .32f, .27f, .010f, kWhite, nystreet::Whole);
         k.box(k[S::Plaster], 0, 1.22f, .0185f, .30f, .14f, .001f, kIceBlue, nystreet::Back);
         k.box(k[S::Plaster], 0, .98f, .0185f, .30f, .10f, .001f, Vec3(.30f, .40f, .16f), nystreet::Back);
         k.box(k[S::Plaster], .06f, 1.05f, .0175f, .010f, .10f, .001f, kBark, nystreet::Back);
@@ -275,15 +275,15 @@ void lastNight(const std::function<Kit(SeasonThing, float)>& on) {
         }
         for (int i = 0; i < 24; ++i) {
             const float a = TWO_PI * (float)i / 24, b = TWO_PI * (float)(i + 1) / 24;
-            k.pipe(k[S::Metal], Vec3(std::sin(a), 0, std::cos(a)) * 1.53f, Vec3(std::sin(b), 0, std::cos(b)) * 1.53f, .03f, kGold, 4);
+            k.pipe(k[S::GoldLeaf], Vec3(std::sin(a), 0, std::cos(a)) * 1.53f, Vec3(std::sin(b), 0, std::cos(b)) * 1.53f, .03f, kGold, 4);
         }
     }
     {
         Kit k = on(T::BallLatch, 500);
-        k.lathe(k[S::Metal], 0, -.25f, 0, { { .42f, 0 }, { .46f, .12f }, { .30f, .50f } }, kSteel, 10);
+        k.lathe(k[S::Brushed], 0, -.25f, 0, { { .42f, 0 }, { .46f, .12f }, { .30f, .50f } }, kSteel, 10);
         for (int i = 0; i < 3; ++i) {
             const Vec3 q = circle(2.0944f * (float)i, .44f);
-            k.pipe(k[S::Metal], q, q * .3f + Vec3(0, .9f, 0), .03f, kSteel, 5);
+            k.pipe(k[S::Brushed], q, q * .3f + Vec3(0, .9f, 0), .03f, kSteel, 5);
         }
     }
     uint32_t rng = 3;

@@ -5,8 +5,12 @@
 # newer than its .spv or the .spv is missing. A new entry point goes here.
 skinned.hlsl  VSMain            vs
 skinned.hlsl  PSMain            ps
+street_skin.hlsl VSMain         vs
+street_skin.hlsl PSMain         ps
 ground.hlsl   VSMain            vs
 ground.hlsl   PSMain            ps
+grime.hlsl    VSMain            vs
+grime.hlsl    PSMain            ps
 shadow.hlsl   VSSkin            vs
 shadow.hlsl   VSStatic          vs
 shadow.hlsl   PSMain            ps
@@ -14,6 +18,8 @@ line.hlsl     VSMain            vs
 line.hlsl     PSMain            ps
 sky.hlsl      VSMain            vs
 sky.hlsl      PSMain            ps
+lamphaze.hlsl VSMain            vs
+lamphaze.hlsl PSMain            ps
 weather.hlsl  VSMain            vs
 weather.hlsl  PSMain            ps
 prepass.hlsl  VSSkin            vs
@@ -46,6 +52,7 @@ devui.hlsl    VSMain            vs
 devui.hlsl    PSMain            ps
 devui.hlsl    VSBlur            vs
 devui.hlsl    PSBlur            ps
+devui.hlsl    PSPicture         ps
 # modules with programs of their own (Renderer::registerProgram)
 props.hlsl    VSMain            vs
 props.hlsl    PSMain            ps
@@ -87,6 +94,8 @@ facade.hlsl   VSPrepass         vs
 facade.hlsl   PSPrepass         ps
 facade.hlsl   VSShadow          vs
 tree.hlsl     VSMain            vs
+tree.hlsl     VSLeaf            vs
+tree.hlsl     VSShadowLeaf      vs
 tree.hlsl     PSBark            ps
 tree.hlsl     PSPreBark         ps
 tree.hlsl     PSLeaf            ps
@@ -115,6 +124,10 @@ rt_denoise.hlsl PSResolve         ps
 rt_denoise.hlsl PSKeep            ps
 rt_skin.hlsl    CSSkin            cs
 rt_skin.hlsl    CSBake            cs
+street_cloth.hlsl VSMain        vs
+street_cloth.hlsl PSMain        ps
+street_cloth.hlsl VSPrepass     vs
+street_cloth.hlsl PSPrepass     ps
 hair.hlsl       VSHair            vs
 hair.hlsl       PSHairPre         ps
 hair.hlsl       PSHair            ps

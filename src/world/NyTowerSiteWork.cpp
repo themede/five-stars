@@ -60,7 +60,7 @@ void bucket(Storey& k, const Vec3& at_, const Vec3& col, const Vec3& in) {
 }
 void boards(Storey& k, const Face& f, float wide, float deep, int count, const Vec3& col) {
     Mesh& m = k.part(f).of(K::Plaster);
-    for (float x : { -.38f * wide, 0.0f, .38f * wide }) crate(k.part(f).of(K::Wood), f, x - .05f, x + .05f, 0, .09f, -.5f * deep, .5f * deep, kPly, kNoFoot);
+    for (float x : { -.38f * wide, 0.0f, .38f * wide }) crate(k.part(f).of(K::Softwood), f, x - .05f, x + .05f, 0, .09f, -.5f * deep, .5f * deep, kPly, kNoFoot);
     float y = .09f;
     for (int i = 0; i < count; ++i) { const float s = k.g.in(-.02f, .02f), h = .035f; crate(m, f, -.5f * wide + s, .5f * wide + s, y, y + h - .004f, -.5f * deep - s, .5f * deep - s, col * k.g.in(.90f, 1.06f), kNoFoot); y += h; }
     k.solid(f, -.5f * wide, .5f * wide, 0, y, -.5f * deep, .5f * deep);
@@ -79,15 +79,15 @@ void leaning(Storey& k, const Face& f, float x, float wide, float high, int coun
 void drumOf(Storey& k, const Face& f, float r, const Vec3& col) {          // a wooden reel lying ready to roll along x
     NyPart& q = k.part(f);
     const float half = .55f * r;
-    for (float s : { -1.0f, 1.0f }) annulus(q.of(K::Wood), f.at(0, r, s * half), f.n, .08f, r, .03f, kPly, 18);
+    for (float s : { -1.0f, 1.0f }) annulus(q.of(K::Softwood), f.at(0, r, s * half), f.n, .08f, r, .03f, kPly, 18);
     annulus(q.of(K::Metal), f.at(0, r, 0), f.n, .3f * r, .72f * r, half - .03f, col, 16);
     cable(q.of(K::Metal), f.at(.7f * r, r, 0), f.at(1.5f * r, .02f, .1f), .1f, .014f, col);
-    for (float x : { -.8f * r, .8f * r }) crate(q.of(K::Wood), f, x - .06f, x + .06f, 0, .10f, -half, half, kPly * .8f, kNoFoot);
+    for (float x : { -.8f * r, .8f * r }) crate(q.of(K::Softwood), f, x - .06f, x + .06f, 0, .10f, -half, half, kPly * .8f, kNoFoot);
     k.solid(f, -r, r, 0, 2 * r, -half - .03f, half + .03f);
 }
 void sacks(Storey& k, const Face& f, float wide, int layers, const Vec3& col) {
     Mesh& m = k.part(f).of(K::Plaster);
-    crate(k.part(f).of(K::Wood), f, -.5f * wide, .5f * wide, 0, .12f, -.42f, .42f, kPly, kNoFoot);
+    crate(k.part(f).of(K::Softwood), f, -.5f * wide, .5f * wide, 0, .12f, -.42f, .42f, kPly, kNoFoot);
     const int n = std::max(1, (int)(wide / .5f));
     for (int j = 0; j < layers; ++j) for (int i = 0; i < n; ++i) for (float d : { -.21f, .21f })
         blob(m, f.at(lerpf(-.5f * wide, .5f * wide, ((float)i + .5f) / (float)n) + k.g.in(-.02f, .02f), .19f + .125f * (float)j, d), f.r * (.52f * wide / (float)n), kUp * .078f, f.n * .22f, col * k.g.in(.9f, 1.08f), 5, 8);
@@ -95,7 +95,7 @@ void sacks(Storey& k, const Face& f, float wide, int layers, const Vec3& col) {
 }
 void blockPallet(Storey& k, const Face& f, int layers) {
     Mesh& m = k.part(f).of(K::Pavement);
-    crate(k.part(f).of(K::Wood), f, -.55f, .55f, 0, .12f, -.45f, .45f, kPly, kNoFoot);
+    crate(k.part(f).of(K::Softwood), f, -.55f, .55f, 0, .12f, -.45f, .45f, kPly, kNoFoot);
     for (int j = 0; j < layers; ++j) for (int i = 0; i < 5; ++i) for (int d = 0; d < 2; ++d) {
         if (j + 1 == layers && i + 2 * d > 3) continue;                    // some are gone from the top
         crate(m, f, -.54f + .218f * (float)i, -.332f + .218f * (float)i, .12f + .20f * (float)j, .315f + .20f * (float)j, -.44f + .445f * (float)d, -.005f + .445f * (float)d, kBlock * k.g.in(.88f, 1.10f), kNoFoot);
@@ -124,7 +124,7 @@ void mixer(Storey& k, const Face& f, const Vec3& col) {
     const Vec3 ax = normalize(f.r * .55f + kUp * .83f), c = f.at(-.05f, 1.0f, 0);
     rod(m, c - ax * .36f, c - ax * .05f, .20f, .42f, col, 14); rod(m, c - ax * .05f, c + ax * .18f, .42f, .42f, col * .95f, 14); rod(m, c + ax * .18f, c + ax * .52f, .42f, .22f, col, 14);
     annulus(m, c - ax * .02f, ax, .42f, .46f, .03f, kBlack, 16);
-    rod(q.of(K::Plaster), c + ax * .50f, c + ax * .525f, .205f, .205f, kBlack, 12);
+    rod(q.of(K::Moulded), c + ax * .50f, c + ax * .525f, .205f, .205f, kBlack, 12);
     crate(m, f, -.62f, -.28f, .40f, .80f, -.22f, .22f, col * .7f, 0);
     annulus(m, f.at(.15f, 1.0f, .52f), f.n, .22f, .26f, .015f, kSteel, 14);
     k.solid(f, -.62f, .50f, 0, 1.5f, -.45f, .50f, Surface::Metal);
@@ -160,7 +160,7 @@ void scaffold(Storey& k, const Face& f, float wide, float high) {
     for (float x : { -a, a }) for (float z : { -d, d }) { rod(m, f.at(x, .12f, z), f.at(x, high + .75f, z), .022f, .022f, kSteel, 6); annulus(m, f.at(x, .07f, z), f.r, .02f, .07f, .02f, kBlack, 9); }
     for (float x : { -a, a }) for (float y = .35f; y < high + .7f; y += .34f) beam(m, f.at(x, y, -d), f.at(x, y, d), .014f, kSteel);
     for (float z : { -d, d }) { beam(m, f.at(-a, .3f, z), f.at(a, high - .1f, z), .014f, kSteel); beam(m, f.at(-a, high + .72f, z), f.at(a, high + .72f, z), .016f, kSiteYellow); }
-    crate(q.of(K::Wood), f, -a, a, high, high + .05f, -d, d, kPly * 1.1f, 0);
+    crate(q.of(K::Softwood), f, -a, a, high, high + .05f, -d, d, kPly * 1.1f, 0);
     k.solid(f, -a - .03f, a + .03f, 0, high + .75f, -d - .03f, d + .03f, Surface::Metal);
 }
 void prop(Storey& k, float u, float v, float high) {
@@ -224,7 +224,7 @@ void hut(Storey& k, const Face& f, float wide, float deep, const Vec3& col, cons
     k.solid(f, -a, door, 0, high, -t, 0, Surface::ThinMetal);
     crate(m, f, -a - .08f, a + .08f, high, high + .07f, -deep - .08f, .10f, col * .7f, 0);
     for (float x = -a + .25f; x < a; x += .25f) crate(m, f, x - .012f, x + .012f, .02f, high, -deep - .015f, -deep, col * .85f, kNoFoot);
-    written(q.of(K::Plaster), f, .5f * (door - a), 2.06f, .17f, wide - 1.8f, name, .012f, kPaper);
+    written(q.of(K::Paper), f, .5f * (door - a), 2.06f, .17f, wide - 1.8f, name, .012f, kPaper);
     ball(q.glow, f.at(0, high - .06f, -.5f * deep), Vec3(.09f, .035f, .09f), kWarm, 3, 8);
     k.w.h.lamp(f.at(0, high - .22f, -.5f * deep), 60, 5);
 }
@@ -234,7 +234,7 @@ void lavatory(Storey& k, const Face& f, const Vec3& col) {
     crate(m, f, -.55f, .55f, .06f, 2.15f, -1.1f, 0, col, 0); crate(m, f, -.60f, .60f, 2.15f, 2.28f, -1.15f, .05f, kPaper, 0); crate(m, f, -.52f, .52f, 0, .06f, -1.05f, -.05f, kBlack, kNoFoot);
     crate(m, f, -.42f, .42f, .10f, 2.02f, 0, .025f, col * 1.2f, 0);
     for (int i = 0; i < 4; ++i) crate(m, f, -.25f, .25f, 1.72f + .05f * (float)i, 1.745f + .05f * (float)i, .025f, .035f, kBlack, 0);
-    crate(q.of(K::Metal), f, .28f, .36f, .98f, 1.10f, .025f, .05f, k.g.chance(.4f) ? kRed : kMint * .8f, 0);
+    crate(q.of(K::Enamel), f, .28f, .36f, .98f, 1.10f, .025f, .05f, k.g.chance(.4f) ? kRed : kMint * .8f, 0);
     rod(q.of(K::Metal), f.at(-.42f, 2.28f, -.95f), f.at(-.42f, 2.62f, -.95f), .05f, .05f, kPaper, 8);
     k.solid(f, -.55f, .55f, 0, 2.3f, -1.1f, .03f, Surface::ThinMetal);
 }
@@ -270,7 +270,7 @@ void skip(Storey& k, const Face& f) {                                        // 
     crate(m, f, -.85f, .85f, .14f, .18f, -.55f, .55f, col * .8f, 0);
     for (float x : { -.6f, .6f }) for (float d : { -.4f, .4f }) annulus(m, f.at(x, .09f, d), f.n, .02f, .09f, .03f, kBlack, 9);
     blob(k.part(f).of(K::Pavement), f.at(0, .80f, 0), f.r * .80f, kUp * .30f, f.n * .50f, kBlock * 1.2f, 5, 10);
-    for (int i = 0; i < 5; ++i) beam(k.part(f).of(K::Wood), f.at(k.g.in(-.6f, .6f), .85f, k.g.in(-.3f, .3f)), f.at(k.g.in(-.9f, .9f), k.g.in(1.2f, 1.6f), k.g.in(-.6f, .6f)), .022f, kPly * k.g.in(.9f, 1.4f));
+    for (int i = 0; i < 5; ++i) beam(k.part(f).of(K::Softwood), f.at(k.g.in(-.6f, .6f), .85f, k.g.in(-.3f, .3f)), f.at(k.g.in(-.9f, .9f), k.g.in(1.2f, 1.6f), k.g.in(-.6f, .6f)), .022f, kPly * k.g.in(.9f, 1.4f));
     k.solid(f, -.87f, .87f, 0, 1.05f, -.57f, .57f, Surface::Metal);
 }
 void planks(Storey& k, const Face& f) {
@@ -412,8 +412,8 @@ void frame(Storey& k) {
     Mesh& m = q.of(K::Metal);
     for (float x : { -.5f * kGap - .07f, .5f * kGap + .07f }) for (int i = 0; i < 9; ++i) crate(m, f, x - .05f, x + .05f, .26f * (float)i, .26f * (float)(i + 1), -.06f, .06f, i & 1 ? kBlack : kSiteYellow, 0);
     crate(m, f, -.5f * kGap - .12f, .5f * kGap + .12f, 2.34f, 2.72f, -.05f, .05f, kSiteYellow, 0);
-    written(q.of(K::Plaster), f, 0, 2.44f, .19f, kGap, "HOIST  MIND THE GAP", .06f, kBlack);
-    for (int i = 0; i < 7; ++i) block(q.of(K::Plaster), f.at(-.5f * kGap + .15f + .28f * (float)i, .006f, .28f), f.r * .06f + f.n * .10f, kUp * .004f, f.r * .05f - f.n * .03f, i & 1 ? kBlack : kSiteYellow);
+    written(q.of(K::Moulded), f, 0, 2.44f, .19f, kGap, "HOIST  MIND THE GAP", .06f, kBlack);
+    for (int i = 0; i < 7; ++i) block(q.of(K::Moulded), f.at(-.5f * kGap + .15f + .28f * (float)i, .006f, .28f), f.r * .06f + f.n * .10f, kUp * .004f, f.r * .05f - f.n * .03f, i & 1 ? kBlack : kSiteYellow);
     ball(q.glow, f.at(-.5f * kGap - .07f, 2.42f, 0), Vec3(.07f, .08f, .07f), Vec3(1, .22f, .02f), 5, 8);
     // Its mast: two legs and rungs, clear of the slab by the width of a cage.
     for (float x : { -.35f, .35f }) for (float d : { -2.35f, -2.75f }) beam(m, f.at(x, -.55f, d), f.at(x, up + kTowerSlab, d), .035f, kSiteYellow);     // over the edge one sees it going down
@@ -429,18 +429,18 @@ void frame(Storey& k) {
 }
 void steelPile(Storey& k, const Face& f, float len, int wide, int layers) {
     Mesh& m = k.part(f).of(K::Metal);
-    for (float x : { -.35f * len, .35f * len }) crate(k.part(f).of(K::Wood), f, x - .08f, x + .08f, 0, .14f, -.24f * (float)wide, .24f * (float)wide, kPly * .8f, kNoFoot);
+    for (float x : { -.35f * len, .35f * len }) crate(k.part(f).of(K::Softwood), f, x - .08f, x + .08f, 0, .14f, -.24f * (float)wide, .24f * (float)wide, kPly * .8f, kNoFoot);
     for (int j = 0; j < layers; ++j) for (int i = 0; i < wide - j % 2; ++i) {
         const float d = (-.5f * (float)(wide - 1 - j % 2) + (float)i) * .40f, y = .14f + .32f * (float)j, a = .5f * len - k.g.in(0, .5f);
         const Vec3 col = kRust * k.g.in(1.1f, 1.7f);
         crate(m, f, -a, a, y, y + .03f, d - .15f, d + .15f, col, 0); crate(m, f, -a, a, y + .03f, y + .27f, d - .015f, d + .015f, col * .85f, 0); crate(m, f, -a, a, y + .27f, y + .30f, d - .15f, d + .15f, col, 0);
-        written(k.part(f).of(K::Plaster), shifted(f, 0, d + .152f), -a + .8f, y + .005f, .02f, .4f, "K 17", 0, kPaper);
+        written(k.part(f).of(K::Paper), shifted(f, 0, d + .152f), -a + .8f, y + .005f, .02f, .4f, "K 17", 0, kPaper);
     }
     k.solid(f, -.5f * len, .5f * len, 0, .14f + .32f * (float)layers, -.2f * (float)wide, .2f * (float)wide, Surface::Metal);
 }
 void keg(Storey& k, const Face& f, float x, float d) {                      // of rivets, the lid off
     NyPart& q = k.part(shifted(f, x, d));
-    lathe(q.of(K::Wood), f.at(x, 0, d), { { .17f, 0 }, { .21f, .22f }, { .18f, .46f }, { .16f, .46f }, { .16f, .40f }, { 0, .42f } }, kPly * .9f, 11);
+    lathe(q.of(K::Softwood), f.at(x, 0, d), { { .17f, 0 }, { .21f, .22f }, { .18f, .46f }, { .16f, .46f }, { .16f, .40f }, { 0, .42f } }, kPly * .9f, 11);
     for (int i = 0; i < 6; ++i) ball(q.of(K::Metal), f.at(x + .09f * std::cos((float)i), .43f, d + .09f * std::sin((float)i)), Vec3(.026f, .02f, .026f), kRust * 1.8f, 3, 5);
     k.solid(f, x - .2f, x + .2f, 0, .46f, d - .2f, d + .2f);
 }
@@ -467,12 +467,12 @@ void rebarMat(Storey& k, float u0, float u1, float v0, float v1) {           // 
 void barBundle(Storey& k, const Face& f, float len) {
     Mesh& m = k.part(f).of(K::Metal);
     for (int i = 0; i < 26; ++i) { const float x = k.g.in(-.2f, .2f), d = -.24f + .06f * (float)(i % 9), y = .12f + .03f * (float)(i / 9); beam(m, f.at(-.5f * len + x, y, d), f.at(.5f * len + x, y + k.g.in(-.01f, .01f), d + k.g.in(-.03f, .03f)), .012f, kRust * k.g.in(1.2f, 1.8f)); }
-    for (float x : { -.35f * len, .35f * len }) crate(k.part(f).of(K::Wood), f, x - .05f, x + .05f, 0, .10f, -.32f, .32f, kPly, kNoFoot);
+    for (float x : { -.35f * len, .35f * len }) crate(k.part(f).of(K::Softwood), f, x - .05f, x + .05f, 0, .10f, -.32f, .32f, kPly, kNoFoot);
     k.solid(f, -.5f * len, .5f * len, 0, .24f, -.30f, .30f, Surface::Metal);
 }
 void sheetPile(Storey& k, const Face& f, float wide, float deep, int count) {   // ribbed iron the next slab is poured on
     Mesh& m = k.part(f).of(K::Metal);
-    for (float x : { -.35f * wide, .35f * wide }) crate(k.part(f).of(K::Wood), f, x - .06f, x + .06f, 0, .10f, -.5f * deep, .5f * deep, kPly, kNoFoot);
+    for (float x : { -.35f * wide, .35f * wide }) crate(k.part(f).of(K::Softwood), f, x - .06f, x + .06f, 0, .10f, -.5f * deep, .5f * deep, kPly, kNoFoot);
     const float y = .10f + .03f * (float)count;
     crate(m, f, -.5f * wide, .5f * wide, .10f, y, -.5f * deep, .5f * deep, kSteel * .85f, 0);
     for (float d = -.5f * deep + .1f; d < .5f * deep - .05f; d += .22f) crate(m, f, -.5f * wide, .5f * wide, y, y + .045f, d, d + .11f, kSteel, 0);
@@ -498,12 +498,12 @@ void forge(Storey& k, const Face& f) {                                       // 
 void lunchBeam(Storey& k, const Face& f, float len) {                         // a girder on blocks: whoever has sandwiches sits on it
     Mesh& m = k.part(f).of(K::Metal);
     const float a = .5f * len;
-    for (float x : { -.7f * a, .7f * a }) crate(k.part(f).of(K::Wood), f, x - .15f, x + .15f, 0, .14f, -.25f, .25f, kPly, kNoFoot);
+    for (float x : { -.7f * a, .7f * a }) crate(k.part(f).of(K::Softwood), f, x - .15f, x + .15f, 0, .14f, -.25f, .25f, kPly, kNoFoot);
     crate(m, f, -a, a, .14f, .17f, -.15f, .15f, kRust * 1.6f, 0); crate(m, f, -a, a, .17f, .42f, -.015f, .015f, kRust * 1.4f, 0); crate(m, f, -a, a, .42f, .45f, -.15f, .15f, kRust * 1.6f, 0);
     k.solid(f, -a, a, 0, .45f, -.15f, .15f, Surface::Metal);
     static const FolkAct acts[4] = { FolkAct::SitEat, FolkAct::SitTalk, FolkAct::SitDrink, FolkAct::SitPaper };
     const int n = (int)(len / .85f);
-    for (int i = 0; i < n; ++i) { TowerSpot& s = k.spot(f, lerpf(-a + .4f, a - .4f, (float)i / (float)std::max(1, n - 1)), .02f, acts[(i + k.n) % 4], TowerUse::Lunch, "ironworker"); s.seat = .45f; s.from = 11.8f; s.to = 13; crate(k.part(f).of(K::Plaster), f, lerpf(-a + .4f, a - .4f, (float)i / (float)std::max(1, n - 1)) + .26f, lerpf(-a + .4f, a - .4f, (float)i / (float)std::max(1, n - 1)) + .44f, .45f, .56f, -.08f, .08f, i & 1 ? kNavy * 2 : kSteel, 0); }
+    for (int i = 0; i < n; ++i) { TowerSpot& s = k.spot(f, lerpf(-a + .4f, a - .4f, (float)i / (float)std::max(1, n - 1)), .02f, acts[(i + k.n) % 4], TowerUse::Lunch, "ironworker"); s.seat = .45f; s.from = 11.8f; s.to = 13; crate(k.part(f).of(K::Moulded), f, lerpf(-a + .4f, a - .4f, (float)i / (float)std::max(1, n - 1)) + .26f, lerpf(-a + .4f, a - .4f, (float)i / (float)std::max(1, n - 1)) + .44f, .45f, .56f, -.08f, .08f, i & 1 ? kNavy * 2 : kSteel, 0); }
 }
 }
 
@@ -550,10 +550,10 @@ void openFloor(Storey& k) {
     case 0: {                                                                 // tea, dry socks, the office
         hut(k, at_(lu, k.V0 + 4.6f, kToBack), 7.0f, 3.0f, Vec3(.10f, .30f, .20f), "CANTEEN");
         { const Face f = at_(lu - .6f, k.V0 + 3.4f, kToBack);
-          crate(k.part(f).of(K::Wood), f, -1.7f, 1.7f, .70f, .74f, -.32f, .32f, kPly * 1.2f, 0); for (float x : { -1.4f, 1.4f }) crate(k.part(f).of(K::Wood), f, x - .04f, x + .04f, 0, .7f, -.26f, .26f, kPly, kNoFoot);
+          crate(k.part(f).of(K::Softwood), f, -1.7f, 1.7f, .70f, .74f, -.32f, .32f, kPly * 1.2f, 0); for (float x : { -1.4f, 1.4f }) crate(k.part(f).of(K::Softwood), f, x - .04f, x + .04f, 0, .7f, -.26f, .26f, kPly, kNoFoot);
           k.solid(f, -1.7f, 1.7f, 0, .74f, -.32f, .32f);
           bench(k.w, shifted(f, 0, -.72f), -1.6f, 1.6f, kPly, false);
-          for (float x : { -1.1f, .1f, 1.2f }) { mugAt(k.part(f).of(K::Plaster), f.at(x, .74f, -.1f), kPaper); TowerSpot& p = k.spot(shifted(f, 0, -.72f), x, 0, x > 0 ? FolkAct::SitDrink : FolkAct::SitEat, TowerUse::Lunch, "ironworker"); p.table = .74f; p.from = 11.5f; p.to = 13; }
+          for (float x : { -1.1f, .1f, 1.2f }) { mugAt(k.part(f).of(K::Paper), f.at(x, .74f, -.1f), kPaper); TowerSpot& p = k.spot(shifted(f, 0, -.72f), x, 0, x > 0 ? FolkAct::SitDrink : FolkAct::SitEat, TowerUse::Lunch, "ironworker"); p.table = .74f; p.from = 11.5f; p.to = 13; }
           const Face c = at_(lu + 2.6f, k.V0 + 2.4f, kToBack);
           (void)c;
           coffeePot(k, f, 1.4f, .74f, 6); k.act(f, 1.4f, .85f, TowerAct::Coffee, "Pour yourself some of the men's coffee", 6, .8f); }
@@ -562,7 +562,7 @@ void openFloor(Storey& k) {
         k.act(at_(k.cu + 1.2f, k.V0 + 2.6f, kToBack), .5f, .80f, TowerAct::Read, "Read the drawing under the brick", 1110, .9f);
         for (int i = 0; i < 4; ++i) lavatory(k, at_(ru - 2.5f + 1.45f * (float)i, k.V0 + 2.2f, kToBack), i & 1 ? Vec3(.10f, .28f, .46f) : Vec3(.12f, .38f, .28f));
         hut(k, at_(k.cu - 6.0f, k.V1 - 4.7f, kToFront), 8.0f, 3.0f, kSage * 1.4f, "DRYING ROOM");
-        for (int i = 0; i < 9; ++i) { const Face f = at_(k.cu - 9.2f + .55f * (float)i, k.V1 - 1.95f, kToFront); blob(k.part(f).of(K::Plaster), f.at(0, 1.35f, .02f), f.r * .20f, kUp * .36f, f.n * .07f, i % 3 ? kSafety : kSiteYellow, 5, 8); ball(k.part(f).of(K::Plaster), f.at(0, 1.86f, .02f), Vec3(.14f, .09f, .15f), i % 4 ? kSiteYellow : kPaper, 5, 8); }
+        for (int i = 0; i < 9; ++i) { const Face f = at_(k.cu - 9.2f + .55f * (float)i, k.V1 - 1.95f, kToFront); blob(k.part(f).of(K::Paper), f.at(0, 1.35f, .02f), f.r * .20f, kUp * .36f, f.n * .07f, i % 3 ? kSafety : kSiteYellow, 5, 8); ball(k.part(f).of(K::Paper), f.at(0, 1.86f, .02f), Vec3(.14f, .09f, .15f), i % 4 ? kSiteYellow : kPaper, 5, 8); }
         lunchBeam(k, at_(ru, bv, kToBack), 5.2f);
         generator(k, at_(lu - 1.0f, bv, kToFront), "Start the site generator");
         boards(k, at_(ru + 1.0f, k.cv - 1.2f, kToFront), 2.4f, 1.2f, 14, kBoard); break; }
@@ -584,8 +584,8 @@ void openFloor(Storey& k) {
         boards(k, at_(lu, bv, kToFront), 2.4f, 1.25f, 18, kPly * 1.15f); boards(k, at_(lu + 3.4f, bv, kToFront), 2.4f, 1.25f, 9, kPly * 1.15f);
         barBundle(k, at_(k.cu, bv + 1.2f, kToFront), 8.0f); barBundle(k, at_(k.cu + .6f, bv - 1.0f, kToFront), 7.0f);
         { const Face f = at_(ru, bv, kToFront);                                // a bench with a saw in the middle of it
-          crate(k.part(f).of(K::Wood), f, -1.3f, 1.3f, .82f, .88f, -.5f, .5f, kPly * 1.2f, 0); for (float x : { -1.1f, 1.1f }) crate(k.part(f).of(K::Wood), f, x - .05f, x + .05f, 0, .82f, -.42f, .42f, kPly, kNoFoot);
-          annulus(k.part(f).of(K::Metal), f.at(0, .88f, 0), f.n, .02f, .20f, .004f, kSteel * 1.3f, 24); heap(k, f.at(0, 0, .1f), .45f, .16f, kPly * 1.5f);
+          crate(k.part(f).of(K::Softwood), f, -1.3f, 1.3f, .82f, .88f, -.5f, .5f, kPly * 1.2f, 0); for (float x : { -1.1f, 1.1f }) crate(k.part(f).of(K::Softwood), f, x - .05f, x + .05f, 0, .82f, -.42f, .42f, kPly, kNoFoot);
+          annulus(k.part(f).of(K::Brushed), f.at(0, .88f, 0), f.n, .02f, .20f, .004f, kSteel * 1.3f, 24); heap(k, f.at(0, 0, .1f), .45f, .16f, kPly * 1.5f);
           k.solid(f, -1.3f, 1.3f, 0, .9f, -.5f, .5f); hand(k, f, -.4f, .82f, FolkAct::Counter, "carpenter").table = .88f; }
         rebarMat(k, k.U0 + 1.2f, k.cu - kHalfU - 1.0f, k.cv - 2.6f, k.cv + 2.6f);
         barrow(k, at_(ru + 1.5f, k.cv + 1.2f, kToBack)); mixer(k, at_(ru, k.cv - 1.6f, kToFront), kSafety); break; }
@@ -593,7 +593,7 @@ void openFloor(Storey& k) {
         rebarMat(k, k.U0 + 1.0f, k.U0 + 14.0f, k.V0 + 1.0f, k.core0 - 6.0f);
         { Mesh& m = k.w.h.form(k.cu, fv).of(K::Pavement); flat(k.w.h, m, k.U0 + 14.6f, k.cu + 6.0f, k.V0 + .7f, k.core0 - 5.6f, k.y + .012f, true, kConcrete * .52f); }          // still wet
         const Face f = at_(k.U0 + 14.3f, fv, kToRight);
-        crate(k.part(f).of(K::Wood), f, -3.0f, 3.0f, 0, .08f, -.04f, .04f, kPly * 1.2f, kNoFoot);
+        crate(k.part(f).of(K::Softwood), f, -3.0f, 3.0f, 0, .08f, -.04f, .04f, kPly * 1.2f, kNoFoot);
         for (float x : { -1.9f, .2f, 1.9f }) hand(k, f, x, -.7f, x < 0 ? FolkAct::Sweep : x < 1 ? FolkAct::Sweep : FolkAct::OnHips, "concrete finisher", false);
         for (int i = 0; i < 3; ++i) sheetPile(k, at_(ru - 3.2f + 4.4f * (float)(i % 2), i < 2 ? fv - 1.2f : bv, kToFront), 3.2f, 1.4f, 10 + 5 * i);
         // What the crane pours from.
@@ -614,7 +614,7 @@ void openFloor(Storey& k) {
             // Two beams on trestles with a plate half driven.
             const Face g = shifted(f, 3.4f, 0);
             Mesh& m = k.part(g).of(K::Metal);
-            for (float x : { -1.1f, 1.1f }) crate(k.part(g).of(K::Wood), g, x - .10f, x + .10f, 0, .52f, -.3f, .3f, kPly, kNoFoot);
+            for (float x : { -1.1f, 1.1f }) crate(k.part(g).of(K::Softwood), g, x - .10f, x + .10f, 0, .52f, -.3f, .3f, kPly, kNoFoot);
             crate(m, g, -1.7f, 1.7f, .52f, .56f, -.18f, .18f, kRust * 1.6f, 0); crate(m, g, -1.7f, 1.7f, .56f, .86f, -.02f, .02f, kRust * 1.4f, 0); crate(m, g, -1.7f, 1.7f, .86f, .90f, -.18f, .18f, kRust * 1.6f, 0);
             for (int j = 0; j < 14; ++j) { const Vec3 p = g.at(-.7f + .20f * (float)(j / 2), .905f, j & 1 ? .11f : -.11f); ball(j == 9 ? k.part(g).glow : m, p, Vec3(.025f, .018f, .025f), j == 9 ? Vec3(1, .25f, .03f) : kSteel, 3, 6); }
             k.solid(g, -1.7f, 1.7f, 0, .9f, -.2f, .2f, Surface::Metal);

@@ -10,17 +10,17 @@ const Vec3 kGreen(.06f, .19f, .15f), kCream(.62f, .56f, .43f), kGilt(.56f, .43f,
 
 void clockFace(NyPart& p, const Vec3& c, const Vec3& out, float r) {
     const Vec3 a = cross(kUp, -out);
-    rod(p.of(NySkin::Plaster), c - out * .1f, c, r, r, kWhite, 24);
-    rod(p.of(NySkin::Metal), c - out * .12f, c - out * .04f, r * 1.12f, r * 1.12f, kGilt, 24);
+    rod(p.of(NySkin::Moulded), c - out * .1f, c, r, r, kWhite, 24);
+    rod(p.of(NySkin::GoldLeaf), c - out * .12f, c - out * .04f, r * 1.12f, r * 1.12f, kGilt, 24);
     for (int i = 0; i < 12; ++i) {
         const float t = TWO_PI * (float)i / 12;
         const Vec3 d = a * std::sin(t) + kUp * std::cos(t), s = a * std::cos(t) - kUp * std::sin(t);
-        block(p.of(NySkin::Metal), c + d * (r * .82f) + out * .02f, d * (r * (i % 3 ? .06f : .11f)), s * (r * .025f), out * .015f, kBlack);
+        block(p.of(NySkin::Enamel), c + d * (r * .82f) + out * .02f, d * (r * (i % 3 ? .06f : .11f)), s * (r * .025f), out * .015f, kBlack);
     }
     for (int i = 0; i < 2; ++i) {                                     // ten past ten
         const float t = i ? TWO_PI * .1667f : TWO_PI * .847f, l = i ? .72f : .48f;
         const Vec3 d = a * std::sin(t) + kUp * std::cos(t), s = a * std::cos(t) - kUp * std::sin(t);
-        block(p.of(NySkin::Metal), c + d * (r * l * .45f) + out * (.05f + .02f * (float)i), d * (r * l * .55f), s * (r * .035f), out * .01f, kBlack);
+        block(p.of(NySkin::Enamel), c + d * (r * l * .45f) + out * (.05f + .02f * (float)i), d * (r * l * .55f), s * (r * .035f), out * .01f, kBlack);
     }
 }
 
@@ -33,17 +33,17 @@ void slip(Quay& q, float z, float inner, float outer) {
         q.piles(Vec3(x0 + 1.2f, 0, s + away * 1.1f), Vec3(x1, 0, s + away * 1.1f), 4.8f, 2.5f, .26f);
         for (float y : { .1f, 1.1f, 2.1f }) {
             const Vec3 c(.5f * (x0 + x1), y, s - away * .30f);
-            box(q.of(c, NySkin::Wood), c, Vec3(.5f * (x1 - x0), .20f, .10f), kTimber * (y > 1.5f ? 1.3f : .8f));
+            box(q.of(c, NySkin::Planks), c, Vec3(.5f * (x1 - x0), .20f, .10f), kTimber * (y > 1.5f ? 1.3f : .8f));
         }
-        for (float x = x0 + 3; x < x1; x += 9.6f) beam(q.of(Vec3(x, 0, s), NySkin::Wood), Vec3(x, 2.4f, s), Vec3(x, -1.5f, s + away * 1.1f), .12f, kPile);
+        for (float x = x0 + 3; x < x1; x += 9.6f) beam(q.of(Vec3(x, 0, s), NySkin::PierTimber), Vec3(x, 2.4f, s), Vec3(x, -1.5f, s + away * 1.1f), .12f, kPile);
         q.d.solid(Vec3(.5f * (x0 + x1), .5f * (kBed + 2.8f), s + away * .5f), Vec3(.5f * (x1 - x0) + .3f, .5f * (2.8f - kBed), .85f), Surface::Wood);
         for (int i = 0; i < 9; ++i) {                                  // the dolphin at the end, wired into one
             const float a = TWO_PI * (float)i / 8, r = i == 8 ? 0.0f : .8f;
             const Vec3 b(x1 + 1.6f + r * std::sin(a), 0, s + away * .9f + r * std::cos(a));
-            rod(q.of(b, NySkin::Wood), Vec3(x1 + 1.6f + 2 * (b.x - x1 - 1.6f), kBed, b.z + (b.z - s - away * .9f)), Vec3(b.x, 3.9f, b.z), .24f, .22f, kPile * 1.2f, 7);
+            rod(q.of(b, NySkin::PierTimber), Vec3(x1 + 1.6f + 2 * (b.x - x1 - 1.6f), kBed, b.z + (b.z - s - away * .9f)), Vec3(b.x, 3.9f, b.z), .24f, .22f, kPile * 1.2f, 7);
         }
         const Vec3 t(x1 + 1.6f, 0, s + away * .9f);
-        for (float y : { 1.4f, 3.1f }) lathe(q.of(t, NySkin::Metal), t, { { 1.12f, y }, { 1.10f, y + .16f } }, kBlack, 12);
+        for (float y : { 1.4f, 3.1f }) lathe(q.of(t, NySkin::Enamel), t, { { 1.12f, y }, { 1.10f, y + .16f } }, kBlack, 12);
         lathe(q.big.at(t).glow, t + kUp * 3.95f, { { .14f, 0 }, { .16f, .26f }, { 0, .34f } }, s < z ? Vec3(.05f, .7f, .2f) : Vec3(.85f, .05f, .03f), 8);
         q.d.solid(t + kUp * -3.7f, Vec3(1.0f, 7.6f, 1.0f), Surface::Wood);
     }
@@ -173,8 +173,8 @@ void buildFerryTerminal(Quay& q) {
         for (float s : { -1.0f, 1.0f }) bench(q.d, q.fine.at(Vec3(786, 0, z)), Vec3(786.5f + s * .5f, D, z), s * HALF_PI, kTimber * 1.7f, kGreen);
     for (float s : { -1.0f, 1.0f }) {
         const Vec3 c(775.6f, D, s * 28.0f);
-        box(p.of(NySkin::Wood), c + kUp * 1.35f, Vec3(1.8f, 1.35f, 1.5f), kGreen);
-        box(p.of(NySkin::Wood), c + kUp * 2.8f, Vec3(2.0f, .12f, 1.7f), kCream);
+        box(p.of(NySkin::SignBoard), c + kUp * 1.35f, Vec3(1.8f, 1.35f, 1.5f), kGreen);
+        box(p.of(NySkin::SignBoard), c + kUp * 2.8f, Vec3(2.0f, .12f, 1.7f), kCream);
         for (float x : { -.8f, .8f }) {
             const Vec3 w = c + Vec3(x, 1.65f, -s * 1.52f);
             facing(p.glow, Vec3(0, 0, -s), w + Vec3(-.5f, -.4f, 0), w + Vec3(.5f, -.4f, 0), w + Vec3(.5f, .4f, 0), w + Vec3(-.5f, .4f, 0), Vec3(.60f, .48f, .28f));
@@ -293,7 +293,7 @@ void buildCargoDock(Quay& q) {
         q.d.solid(Vec3(777.4f, D + .9f, z), Vec3(7.3f, .9f, .45f));
         if (i == 3) break;
         const Vec3 h(777.5f, D, z + 8.5f), grit = i == 0 ? Vec3(.36f, .32f, .27f) : i == 1 ? Vec3(.46f, .38f, .25f) : Vec3(.26f, .26f, .27f);
-        lathe(pv, h, { { 7.4f, 0 }, { 5.0f, 1.7f }, { 2.0f, 3.9f }, { .7f, 4.6f }, { 0, 4.75f } }, grit, 17);
+        lathe(q.of(h, NySkin::Gravel), h, { { 7.4f, 0 }, { 5.0f, 1.7f }, { 2.0f, 3.9f }, { .7f, 4.6f }, { 0, 4.75f } }, grit, 17);
         q.d.solid(h + kUp * .75f, Vec3(5.0f, .75f, 5.0f), Surface::Dirt);
         q.d.solid(h + kUp * 2.2f, Vec3(2.4f, .75f, 2.4f), Surface::Dirt);
     }

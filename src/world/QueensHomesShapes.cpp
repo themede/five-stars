@@ -50,7 +50,7 @@ void folded(Kit& k, bool alongX, float cx, float y, float cz, float run, const s
     on(e[n - 1], p[n - 2]);
     const float U = run + over * .8f, t = .10f;
     const bool big = over > .18f;                                        // a hand of eave has no underside worth drawing
-    Mesh &m = k[S::Metal], &w = k[S::Wood];
+    Mesh &m = k[S::RoofShingle], &w = k[S::SignBoard];
     for (size_t i = 0; i + 1 < n; ++i) {
         const Fold a = e[i], b = e[i + 1];
         const Vec3 up = D(0, a.y - b.y, b.d - a.d);
@@ -92,7 +92,7 @@ void chimney(Kit& k, float x, float z, float y0, float y1, const Vec3& brick, in
 
 // ================================= fronts ====================================
 void awning(Kit& k, float x0, float x1, float y, float z, float out, float drop, const Vec3& a, const Vec3& b, int stripes) {
-    Mesh& c = k[S::Plaster];
+    Mesh& c = k[S::AwningCloth];
     const float w = (x1 - x0) / (float)stripes, z1 = z + out, y1 = y - drop;
     for (int i = 0; i < stripes; ++i) {
         const float p = x0 + w * (float)i, q = p + w;
@@ -165,21 +165,21 @@ void fence(Kit& b, Kit& k, float x0, float x1, float z, Fence kind, const Vec3& 
     switch (kind) {
     case Fence::Iron:                                                   // painted bars on a brick kerb
         slab(b, b[S::Brick], x0, x1, 0, .24f, z - .10f, z + .10f, col, kSides3);
-        for (float y : { .32f, .88f }) b.box(b[S::Metal], mid, y, z, .5f * len, .02f, .02f, kIron, Front | Back);
-        bars(k[S::Metal], .30f, .24f, .98f, .016f, kIron);
+        for (float y : { .32f, .88f }) b.box(b[S::Ironwork], mid, y, z, .5f * len, .02f, .02f, kIron, Front | Back);
+        bars(k[S::Ironwork], .30f, .24f, .98f, .016f, kIron);
         break;
     case Fence::Steel:                                                  // the shining kind: tube, hoops, gilt balls
-        for (float y : { .52f, .92f }) b.box(b[S::Metal], mid, y, z, .5f * len, .022f, .022f, kZinc * 1.25f, Front | Back);
-        bars(k[S::Metal], .30f, .10f, .92f, .016f, kZinc * 1.3f);
-        for (float x = x0 + .4f; x < x1 - .1f; x += 1.35f) k.hoop(k[S::Metal], Vec3(x, .72f, z), Vec3(0, 0, 1), .10f, .13f, kGilt, 4);
+        for (float y : { .52f, .92f }) b.box(b[S::ZincSheet], mid, y, z, .5f * len, .022f, .022f, kZinc * 1.25f, Front | Back);
+        bars(k[S::ZincSheet], .30f, .10f, .92f, .016f, kZinc * 1.3f);
+        for (float x = x0 + .4f; x < x1 - .1f; x += 1.35f) k.hoop(k[S::GoldLeaf], Vec3(x, .72f, z), Vec3(0, 0, 1), .10f, .13f, kGilt, 4);
         break;
     case Fence::Wall:                                                   // brick, a coping, every other brick left out near the top
         slab(b, b[S::Brick], x0, x1, 0, .56f, z - .09f, z + .09f, col, Front | Back);
         slab(b, b[S::Stone], x0, x1, .56f, .63f, z - .13f, z + .13f, kLime * .85f, kSides3);
-        for (float x = x0 + .22f; x < x1 - .1f; x += 1.2f) face(k, k[S::Metal], x - .09f, x + .09f, .38f, .46f, z + .095f, kIron);
+        for (float x = x0 + .22f; x < x1 - .1f; x += 1.2f) face(k, k[S::Ironwork], x - .09f, x + .09f, .38f, .46f, z + .095f, kIron);
         break;
     case Fence::Links: {
-        b.box(b[S::Metal], mid, .98f, z, .5f * len, .022f, .022f, kZinc, Front | Back);
+        b.box(b[S::ZincSheet], mid, .98f, z, .5f * len, .022f, .022f, kZinc, Front | Back);
         const int n = std::max(1, (int)std::lround(len / .6f));
         for (int i = 0; i < n; ++i) {
             const float a = x0 + len * (float)i / (float)n, c = x0 + len * (float)(i + 1) / (float)n;
@@ -191,8 +191,8 @@ void fence(Kit& b, Kit& k, float x0, float x1, float z, Fence kind, const Vec3& 
         break;
     }
     case Fence::Pickets:
-        for (float y : { .24f, .66f }) b.box(b[S::Wood], mid, y, z - .03f, .5f * len, .04f, .018f, kWhite * .95f, Front | Back);
-        bars(k[S::Wood], .22f, .05f, .88f, .07f, kWhite);
+        for (float y : { .24f, .66f }) b.box(b[S::SignBoard], mid, y, z - .03f, .5f * len, .04f, .018f, kWhite * .95f, Front | Back);
+        bars(k[S::SignBoard], .22f, .05f, .88f, .07f, kWhite);
         break;
     case Fence::Hedge: {
         const int n = std::max(1, (int)std::lround(len / 2.0f));
@@ -220,7 +220,7 @@ void fence(Kit& b, Kit& k, float x0, float x1, float z, Fence kind, const Vec3& 
             slab(b, b[heavy ? kind == Fence::Wall ? S::Brick : S::Stone : kind == Fence::Pickets ? S::Wood : S::Metal], x - h, x + h, 0, y, z - h,
                 z + h, heavy ? kind == Fence::Wall ? col : kLime * .95f : kind == Fence::Pickets ? kWhite : kind == Fence::Iron ? kIron : kZinc,
                 heavy ? kFace3 | Top : kFace3);
-            if (kind == Fence::Steel) k.ball(k[S::Metal], x, 1.12f, z, .07f, .07f, .07f, kGilt, 2, 5);
+            if (kind == Fence::Steel) k.ball(k[S::GoldLeaf], x, 1.12f, z, .07f, .07f, .07f, kGilt, 2, 5);
         }
 }
 void sideFence(Kit& k, float x, float z0, float z1, int kind, const Vec3& col, float high) {
@@ -237,13 +237,13 @@ void sideFence(Kit& k, float x, float z0, float z1, int kind, const Vec3& col, f
         if (kind == 0) { sheet(k[S::Wood], a, b, .05f, high - .04f * (float)(i & 1), 0, col * shade); k.box(k[S::Wood], x, .5f * high + .04f, a,
             .05f, .5f * high + .04f, .05f, col * .7f, Right | Left); }
         else if (kind == 1) {
-            k.pipe(k[S::Metal], Vec3(x, 0, a), Vec3(x, high, a), .028f, kZinc, 3);
-            k.sheet(k[S::Metal], Vec3(1, 0, 0), Vec3(x, .05f, a), Vec3(x, .08f, a), Vec3(x, high, b), Vec3(x, high - .03f, b), kZinc, true);
-            k.sheet(k[S::Metal], Vec3(1, 0, 0), Vec3(x, .05f, b), Vec3(x, .08f, b), Vec3(x, high, a), Vec3(x, high - .03f, a), kZinc, true);
+            k.pipe(k[S::ZincSheet], Vec3(x, 0, a), Vec3(x, high, a), .028f, kZinc, 3);
+            k.sheet(k[S::ZincSheet], Vec3(1, 0, 0), Vec3(x, .05f, a), Vec3(x, .08f, a), Vec3(x, high, b), Vec3(x, high - .03f, b), kZinc, true);
+            k.sheet(k[S::ZincSheet], Vec3(1, 0, 0), Vec3(x, .05f, b), Vec3(x, .08f, b), Vec3(x, high, a), Vec3(x, high - .03f, a), kZinc, true);
         } else if (kind == 2) { sheet(k[S::Plaster], a, b, .06f, high, 0, kVinyl * shade * 1.05f); sheet(k[S::Plaster], a, b, high, high + .10f,
             .012f, kVinyl * 1.05f); }
         else slab(k, k[S::Grass], x - .17f, x + .17f, 0, high * (.92f + .05f * (float)(i % 3)), a, b, kHedge * shade * 1.05f);
     }
-    if (kind == 1) k.pipe(k[S::Metal], Vec3(x, high, z0), Vec3(x, high, z1), .024f, kZinc, 3);
+    if (kind == 1) k.pipe(k[S::ZincSheet], Vec3(x, high, z0), Vec3(x, high, z1), .024f, kZinc, 3);
 }
 }}} // namespace pm::queenspart::qhomes

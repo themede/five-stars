@@ -16,10 +16,11 @@ struct File {
     template <class T> bool read(T* dst, size_t n) { return fread(dst, sizeof(T), n, f) == n; }
 };
 
-bool loadMaps(Renderer& gfx, const std::string& dir, SurfaceTexture& out, std::string& error) {
+bool loadMaps(Renderer& gfx, const std::string& dir, SurfaceTexture& out, std::string& error, bool packed) {
     SurfaceMaps maps;
     if (!findSurfaceMaps(dir, maps, error)) return false;
     maps.tilesPerMetre = -1.0f;          // own unwrap, see applyUniqueSurface
+    maps.packed = packed;
     return out.load(gfx.device(), gfx.context(), maps, error);
 }
 
@@ -104,9 +105,9 @@ bool Soldier::load(Renderer& gfx, const std::string& dir, std::string& error, co
         }
     }
 
-    if (!loadMaps(gfx, dir + "\\" + look.bodyMaps, m_bodyMaps, error) ||
+    if ((!look.bodyMaps.empty() && !loadMaps(gfx, dir + "\\" + look.bodyMaps, m_bodyMaps, error, look.packed)) ||
         (look.parts > 1 && !loadMaps(gfx, dir + "\\" + (look.headMaps.empty() ? look.rifleMaps : look.headMaps),
-                                     look.headMaps.empty() ? m_rifleMaps : m_headMaps, error))) {
+                                     look.headMaps.empty() ? m_rifleMaps : m_headMaps, error, look.packed))) {
         release();
         return false;
     }

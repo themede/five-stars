@@ -79,6 +79,16 @@ void facing(SimpleMeshData& m, const Vec3& out, const Vec3& a, const Vec3& b, co
     else quad(m, d, c, b, a, col);
 }
 
+void boards(SimpleMeshData& m, const Vec3& out, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Vec3& col, int count) {
+    constexpr float kBoard = .14f;
+    const bool same = dot(cross(d - a, b - a), out) >= 0.0f;                // a, d, c, b or b, c, d, a: along the boards first
+    if (same) quad(m, a, d, c, b, col); else quad(m, b, c, d, a, col);
+    SimpleVertex* v = &m.verts[m.verts.size() - 4];
+    const int first = std::abs((int)std::lround((a.x + b.x) * 3.1f + (a.z + b.z) * 5.3f)) % 15;
+    v[0].uv[1] = v[1].uv[1] = kBoard * (float)first;
+    v[2].uv[1] = v[3].uv[1] = kBoard * (float)(first + count);
+}
+
 void tri(SimpleMeshData& m, const Vec3& out, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& col) {
     const bool ok = dot(cross(b - a, c - a), out) >= 0.0f;
     const Vec3& p = ok ? b : c;
@@ -171,13 +181,13 @@ static void face(SimpleMeshData& m, const Vec3& p, const Vec3& x, const Vec3& y,
     quad(m, p - x - y, p + x - y, p + x + y, p - x + y, col);
 }
 
-void box(SimpleMeshData& m, const Vec3& c, const Vec3& h, const Vec3& col, const Vec3* roof) {
+void box(SimpleMeshData& m, const Vec3& c, const Vec3& h, const Vec3& col, const Vec3* roof, SimpleMeshData* lid) {
     const Vec3 x(h.x, 0, 0), y(0, h.y, 0), z(0, 0, h.z);
     face(m, c + z, x, y, col);
     face(m, c - z, -x, y, col);
     face(m, c + x, -z, y, col);
     face(m, c - x, z, y, col);
-    face(m, c + y, x, -z, roof ? *roof : col);
+    face(lid ? *lid : m, c + y, x, -z, roof ? *roof : col);
     if (c.y - h.y > 0.05f) face(m, c - y, x, z, col);
 }
 

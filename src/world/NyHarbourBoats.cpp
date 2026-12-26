@@ -10,7 +10,7 @@ const Vec3 kWhite(.68f, .68f, .65f), kIron(.06f, .07f, .075f), kPane(.045f, .06f
 // A light a ship carries: a small lens in a hood.
 void lantern(NyPart& p, const Vec3& at, const Vec3& col, float r = 0.11f) {
     lathe(p.glow, at, { { r * .8f, 0 }, { r, r * 2 } }, col, 6);
-    lathe(p.of(NySkin::Metal), at + kUp * (r * 2), { { r * 1.3f, 0 }, { 0, r } }, kIron, 6);
+    lathe(p.of(NySkin::Ironwork), at + kUp * (r * 2), { { r * 1.3f, 0 }, { 0, r } }, kIron, 6);
 }
 void tyres(SimpleMeshData& m, const Hull& h, float from, float to, int n, float y) {
     for (int i = 0; i < n; ++i)
@@ -145,7 +145,7 @@ NyPart containerStack(int wide, int high, int deep, uint32_t seed) {
                                    { .40f, .40f, .38f }, { .22f, .09f, .05f }, { .10f, .28f, .30f } };
     // Forty foot boxes along z, middle of the stack at the origin.
     NyPart p;
-    SimpleMeshData& m = p.of(NySkin::Metal);
+    SimpleMeshData& m = p.of(NySkin::Enamel);
     const float W = 2.44f, H = 2.6f, L = 12.2f;
     for (int k = 0; k < deep; ++k)
         for (int i = 0; i < wide; ++i) {
@@ -153,13 +153,14 @@ NyPart containerStack(int wide, int high, int deep, uint32_t seed) {
             for (int j = 0; j < n; ++j) {
                 const Vec3 col = paint[dice(seed, 7)] * pick(seed, .8f, 1.15f);
                 const Vec3 c(((float)i - .5f * (float)(wide - 1)) * (W + .12f), H * ((float)j + .5f), ((float)k - .5f * (float)(deep - 1)) * (L + .5f));
-                box(m, c, Vec3(.5f * W, .5f * H - .02f, .5f * L), col);
-                // Ribs only where they can be seen: the outer walls and the doors.
+                box(p.of(NySkin::Corrugated), c, Vec3(.5f * W, .5f * H - .02f, .5f * L), col);
+                // The frame only where it can be seen, on the outer walls, and the rods of the doors.
                 for (float s : { -1.0f, 1.0f }) {
                     if ((s < 0 && i == 0) || (s > 0 && i == wide - 1))
-                        for (int r = 0; r < 12; ++r) {
-                            const float z = c.z - 5.6f + 1.02f * (float)r, x = c.x + s * (.5f * W + .03f);
-                            facing(m, Vec3(s, 0, 0), Vec3(x, c.y - 1.12f, z - .24f), Vec3(x, c.y - 1.12f, z + .24f), Vec3(x, c.y + 1.12f, z + .24f), Vec3(x, c.y + 1.12f, z - .24f), col * .72f);
+                        for (float e : { -1.0f, 1.0f }) {
+                            const float x = c.x + s * .5f * W, y = c.y + e * (.5f * H - .08f), z = c.z + e * (.5f * L - .06f);
+                            beam(m, Vec3(x, y, c.z - .5f * L), Vec3(x, y, c.z + .5f * L), .05f, col * .85f);
+                            beam(m, Vec3(x, c.y - .5f * H + .13f, z), Vec3(x, c.y + .5f * H - .13f, z), .06f, col * .85f);
                         }
                     if ((s < 0 && k == 0) || (s > 0 && k == deep - 1))
                         for (float x : { -.75f, -.35f, .35f, .75f }) beam(m, c + Vec3(x, -1.2f, s * (.5f * L + .03f)), c + Vec3(x, 1.2f, s * (.5f * L + .03f)), .03f, kWhite * .7f);
@@ -236,7 +237,7 @@ NyPart tugAndBarge(int cargo) {
     for (float y : { 10.9f, 11.6f, 12.3f }) lantern(t, Vec3(0, y, 2.2f), Vec3(.8f, .74f, .6f));
     lathe(m, Vec3(0, .9f, -8.6f), { { .5f, 0 }, { .32f, .3f }, { .32f, .9f }, { .5f, 1.1f }, { 0, 1.12f } }, kIron, 10);   // towing bitt
     append(p, t, pose(Vec3(0, 0, -29.4f), 0));
-    for (float x : { -1.0f, 1.0f }) beam(p.of(NySkin::Metal), Vec3(x * 3.4f, 1.9f, -24.0f), Vec3(x * 6.2f, 1.9f, -13.5f), .05f, kIron);
+    for (float x : { -1.0f, 1.0f }) beam(p.of(NySkin::Ironwork), Vec3(x * 3.4f, 1.9f, -24.0f), Vec3(x * 6.2f, 1.9f, -13.5f), .05f, kIron);
     return p;
 }
 
@@ -314,7 +315,7 @@ NyPart mainSail(const SailPlan& s, int look) {
     NyPart p;
     SimpleMeshData& m = p.of(NySkin::Plaster);
     const float y = 1.75f, foot = .40f * s.len, top = s.mast - .3f;
-    beam(p.of(NySkin::Metal), Vec3(0, y - .06f, 0), Vec3(0, y - .06f, -foot), .05f, kWhite * .85f);
+    beam(p.of(NySkin::Enamel), Vec3(0, y - .06f, 0), Vec3(0, y - .06f, -foot), .05f, kWhite * .85f);
     // Panels, narrowing up the mast with a round leech; every other one a shade darker for the seams.
     const Vec3 cloth = look % 4 == 2 ? Vec3(.42f, .12f, .07f) : Vec3(.70f, .69f, .64f);
     const int n = 7;

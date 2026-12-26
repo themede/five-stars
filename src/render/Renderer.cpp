@@ -17,12 +17,12 @@
 namespace pm {
 
 void GpuMesh::release() {
-    if (vb) { vb->release(); vb = nullptr; }
-    if (ib) { ib->release(); ib = nullptr; }
-    indexCount = 0; vbBytes = ibBytes = 0;
-    first = 0; gaps.clear();
+    if (vb && !piece) vb->release();
+    if (ib && !piece) ib->release();
+    vb = ib = nullptr; piece = false;
+    indexCount = first = 0; vbBytes = ibBytes = 0;
+    gaps.clear();
 }
-
 
 template <class T> static void releaseObj(T*& p) { if (p) { p->release(); p = nullptr; } }
 
@@ -301,13 +301,15 @@ bool Renderer::reloadShaders() {
     if (!m_ssao.reloadShaders())   { m_lastError = m_ssao.lastError();   return false; }
     if (!m_rtfx.reloadShaders())   { m_lastError = m_rtfx.lastError();   return false; }
 
-    Program skin, ground, shSkin, shStatic, line, sky, particle, preSkin, preStatic, water;
+    Program skin, ground, grime, shSkin, shStatic, line, sky, particle, preSkin, preStatic, water, lampAir;
     if (!compileProgram(L"skinned.hlsl", "VSMain", "PSMain", skinLayout, 8, skin))       return false;
     if (!compileProgram(L"ground.hlsl",  "VSMain", "PSMain", simpleLayout, 5, ground))   return false;
+    if (!compileProgram(L"grime.hlsl",   "VSMain", "PSMain", simpleLayout, 5, grime))    return false;
     if (!compileProgram(L"shadow.hlsl",  "VSSkin", "PSMain", skinLayout, 8, shSkin))     return false;
     if (!compileProgram(L"shadow.hlsl",  "VSStatic","PSMain", simpleLayout, 5, shStatic))return false;
     if (!compileProgram(L"line.hlsl",    "VSMain", "PSMain", lineLayout, 2, line))       return false;
     if (!compileProgram(L"sky.hlsl",     "VSMain", "PSMain", nullptr, 0, sky))           return false;
+    if (!compileProgram(L"lamphaze.hlsl", "VSMain", "PSMain", nullptr, 0, lampAir))      return false;
     if (!compileProgram(L"weather.hlsl", "VSMain", "PSMain", particleLayout, 3, particle))return false;
     if (!compileProgram(L"prepass.hlsl", "VSSkin",  "PSMain", skinLayout, 8, preSkin))   return false;
     if (!compileProgram(L"prepass.hlsl", "VSStatic","PSMain", simpleLayout, 5, preStatic))return false;
@@ -316,10 +318,12 @@ bool Renderer::reloadShaders() {
     m_progParticle.release();     m_progParticle = particle;
     m_progSkin.release();         m_progSkin = skin;
     m_progGround.release();       m_progGround = ground;
+    m_progGrime.release();        m_progGrime = grime;
     m_progShadowSkin.release();   m_progShadowSkin = shSkin;
     m_progShadowStatic.release(); m_progShadowStatic = shStatic;
     m_progLine.release();         m_progLine = line;
     m_progSky.release();          m_progSky = sky;
+    m_progLampHaze.release();     m_progLampHaze = lampAir;
     m_progPrepassSkin.release();   m_progPrepassSkin = preSkin;
     m_progPrepassStatic.release(); m_progPrepassStatic = preStatic;
     m_progWater.release();         m_progWater = water;
@@ -456,8 +460,8 @@ void Renderer::shutdown() {
     m_rtfx.shutdown();
     for (ModuleProgram& m : m_modules) { m.scene.release(); m.prepass.release(); m.shadow.release(); }
     m_modules.clear();
-    m_progSkin.release(); m_progGround.release(); m_progShadowSkin.release();
-    m_progShadowStatic.release(); m_progLine.release(); m_progSky.release();
+    m_progSkin.release(); m_progGround.release(); m_progGrime.release(); m_progShadowSkin.release();
+    m_progShadowStatic.release(); m_progLine.release(); m_progSky.release(); m_progLampHaze.release();
     m_progPrepassSkin.release(); m_progPrepassStatic.release();
     m_progParticle.release(); m_progWater.release();
     releaseObj(m_cbFrame); releaseObj(m_cbObject); releaseObj(m_cbBones);
@@ -543,7 +547,6 @@ void Renderer::fillSurfaceConstants(float out[4]) const {
     if (m_surface->fitsBox()) maps |= 8;
     if (m_surface->weathering()) maps |= 16;
     if (m_surface->foliage())    maps |= 32;
-    if (m_surface->worn() && !m_clean)      maps |= 64;
     if (m_surface->deep() > 0)   maps |= 256;
     out[3] = (float)maps;
 }
@@ -812,7 +815,7 @@ static void rayMatrix(const Mat4& m, float out[12]) {
 void Renderer::addStaticRay(const GpuMesh& mesh, const Mat4& world, const Vec3& tint) {
     // Where it is, from the matrix alone: meshes do not know their size.
     gpu::RayDraw d;
-    d.vb = mesh.vb; d.ib = mesh.ib; d.stride = mesh.stride; d.count = mesh.indexCount;
+    d.vb = mesh.vb; d.ib = mesh.ib; d.stride = mesh.stride; d.count = mesh.indexCount; d.first = mesh.first;
     rayMatrix(world, d.world);
     gpu::RayRecord& r = d.rec;
     r.format = (uint32_t)gpu::RayFormat::Simple;
@@ -826,6 +829,7 @@ void Renderer::addStaticRay(const GpuMesh& mesh, const Mat4& world, const Vec3& 
     if (m_surface && m_surface->valid()) { r.tex[0] = rayTexture(m_surface->albedo()); r.tex[1] = rayTexture(m_surface->orm()); }
     if ((int)maps & 8) r.emissive = m_night;             // a tower's windows light up by themselves
     if ((int)maps & 32) r.flags |= gpu::RayLeaf;
+    if (r.emissive > 1.5f && !(m_surface && m_surface->valid())) r.flags |= gpu::RayLamp;
     mesh.runs([&](uint32_t first, uint32_t count) { d.first = first; d.count = count; m_rayScene.add(d); });
 }
 
@@ -1103,6 +1107,21 @@ void Renderer::drawSky() {
     setSolid();
 }
 
+void Renderer::drawLampHaze() {
+    if (!lampHaze || !m_lightCount || !m_progLampHaze.prog) return;
+    m_gpu.setDepth(kDepthOff);
+    m_gpu.setBlend(gpu::Blend::Additive);
+    setNoCull();
+    m_gpu.setTexture(11, m_ssao.geometrySRV());
+    m_gpu.setProgram(m_progLampHaze.prog);
+    m_gpu.setTopology(gpu::Topology::Triangles);
+    m_gpu.draw(3);
+    m_gpu.setTexture(11, nullptr);
+    m_gpu.setBlend(gpu::Blend::Opaque);
+    m_gpu.setDepth(kDepthDefault);
+    setSolid();
+}
+
 void Renderer::presentOverlay(bool vsync) {
     gpu::View* bb = m_gpu.backbuffer()->target();
     const float black[4] = { 0, 0, 0, 1 };
@@ -1176,6 +1195,34 @@ GpuMesh Renderer::createSimpleMesh(const std::vector<SimpleVertex>& v, const std
     return m;
 }
 
+GpuMesh Renderer::createSimplePieces(const std::vector<SimplePiece>& pieces) {
+    GpuMesh all;
+    std::vector<PackedVertex> v;
+    std::vector<uint32_t> idx;
+    size_t nv = 0, ni = 0;
+    for (const SimplePiece& p : pieces) if (!p.verts->empty() && !p.idx->empty()) { nv += p.verts->size(); ni += p.idx->size(); }
+    if (!ni) return all;
+    v.reserve(nv); idx.reserve(ni);
+    all.stride = sizeof(PackedVertex);
+    for (const SimplePiece& p : pieces) {
+        *p.to = GpuMesh();
+        if (p.verts->empty() || p.idx->empty()) continue;
+        const uint32_t base = (uint32_t)v.size(), first = (uint32_t)idx.size();
+        idx.insert(idx.end(), p.idx->begin(), p.idx->end());
+        m_orient.add(orientToNormals(p.verts->data(), p.verts->size(), idx.data() + first, p.idx->size()));
+        for (size_t i = first; i < idx.size(); ++i) idx[i] += base;
+        const std::vector<PackedVertex> own = packed(*p.verts);
+        v.insert(v.end(), own.begin(), own.end());
+        p.to->first = first; p.to->indexCount = (uint32_t)p.idx->size(); p.to->stride = all.stride; p.to->piece = true;
+    }
+    all.vb = m_gpu.createBuffer(v.size() * sizeof(PackedVertex), gpu::BufVertex, v.data());
+    all.ib = m_gpu.createBuffer(idx.size() * sizeof(uint32_t), gpu::BufIndex, idx.data());
+    if (!all.vb || !all.ib) { all.release(); for (const SimplePiece& p : pieces) *p.to = GpuMesh(); return all; }
+    all.indexCount = (uint32_t)idx.size();
+    for (const SimplePiece& p : pieces) if (p.to->piece) { p.to->vb = all.vb; p.to->ib = all.ib; }
+    return all;
+}
+
 void Renderer::updateDynamicMesh(GpuMesh& m, const std::vector<SimpleVertex>& v,
                                  const std::vector<uint32_t>& idx) {
     if (v.empty() || idx.empty()) { m.indexCount = 0; return; }
@@ -1225,6 +1272,16 @@ void Renderer::setBones(const Mat4* bones, int count, const HairPose* hair, cons
     if (n > 16 && n <= kFingerFirst) placeFingers(bones[11], bones[16], hands, c.bones);
     if (n > 25 && n <= kFingerFirst) placeHelpers(c.bones);
     if (m_pass == RenderPass::Rays) { m_rayPose = m_rayScene.addPose(&c, sizeof(c)); return; }
+    m_lastBones.assign((const uint8_t*)&c, (const uint8_t*)&c + sizeof(c));
+    m_cbBones->update(&c, sizeof(c));
+    m_gpu.setCB(2, m_cbBones);
+}
+
+void Renderer::amendBones(int bone, const Mat4& first, const FacePose* face) {
+    if (m_lastBones.size() != sizeof(CBBonesGPU) || m_pass == RenderPass::Rays || bone < 0 || bone >= kMaxBones) return;
+    CBBonesGPU& c = *(CBBonesGPU*)m_lastBones.data();
+    c.bones[bone] = first * c.bones[bone];
+    if (face) c.face = *face;
     m_cbBones->update(&c, sizeof(c));
     m_gpu.setCB(2, m_cbBones);
 }
@@ -1252,7 +1309,8 @@ void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPas
     m_gpu.setCB(1, m_cbObject);
 
     const Program& p = m_prepassActive ? m_progPrepassSkin
-                                      : (shadowPass ? m_progShadowSkin : m_progSkin);
+                                      : (shadowPass ? m_progShadowSkin
+                                      : m_skinProgram >= 0 && m_skinProgram < (int)m_modules.size() ? m_modules[(size_t)m_skinProgram].scene : m_progSkin);
     const bool open = mesh.twoSided && (m_prepassActive || !shadowPass) && !m_wireframe;
     if (open) setNoCull();
     drawMesh(mesh, p);
@@ -1286,6 +1344,22 @@ void Renderer::drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& ti
     const Program& p = m_prepassActive ? m_progPrepassStatic
                                       : (shadowPass ? m_progShadowStatic : m_progGround);
     drawMesh(mesh, p);
+}
+
+void Renderer::drawGrime(const std::vector<const GpuMesh*>& sheets, float amount) {
+    if (sheets.empty() || amount <= 0.0f || m_prepassActive || m_pass == RenderPass::Rays) return;
+    CBObjectGPU o{};
+    o.world = Mat4::identity();
+    o.detail[3] = amount;
+    m_cbObject->update(&o, sizeof(o));
+    m_gpu.setCB(1, m_cbObject);
+    m_gpu.setBlend(gpu::Blend::Multiply);
+    m_gpu.setDepth(kDepthNoWrite);
+    setDecal(true);
+    for (const GpuMesh* m : sheets) if (m->vb) drawMesh(*m, m_progGrime);
+    setDecal(false);
+    m_gpu.setDepth(kDepthDefault);
+    m_gpu.setBlend(gpu::Blend::Opaque);
 }
 
 void Renderer::queueGlass(const GpuMesh& mesh, const Mat4& world) {

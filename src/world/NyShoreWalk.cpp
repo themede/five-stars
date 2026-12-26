@@ -44,14 +44,14 @@ void pavilion(Sheets& s, float x, int k) {
     for (float a : { -3.4f, 3.4f }) h.globe(a, 2.85f, 1.3f, .13f, hue::warm, 150, 11);
 }
 void glasses(Hand& h, float x, float z) {    // a coin telescope, on a step
-    h.box(S::Metal, x, .08f, z, .3f, .08f, .3f, hue::steel);
+    h.box(S::Brushed, x, .08f, z, .3f, .08f, .3f, hue::steel);
     h.turned(S::Metal, x, .16f, z, { { .13f, 0 }, { .07f, .1f }, { .06f, 1.0f }, { .1f, 1.08f } }, hue::teal, 8);
-    h.orb(S::Metal, x, 1.42f, z, .2f, .19f, .24f, hue::steel, 6, 10);
+    h.orb(S::Brushed, x, 1.42f, z, .2f, .19f, .24f, hue::steel, 6, 10);
     for (float d : { -.09f, .09f }) {
-        h.pole(S::Metal, Vec3(x + d, 1.46f, z - .2f), Vec3(x + d, 1.42f, z - .42f), .06f, hue::iron, 8);
-        h.pole(S::Metal, Vec3(x + d, 1.46f, z + .2f), Vec3(x + d, 1.47f, z + .29f), .04f, hue::iron, 6);
+        h.pole(S::Ironwork, Vec3(x + d, 1.46f, z - .2f), Vec3(x + d, 1.42f, z - .42f), .06f, hue::iron, 8);
+        h.pole(S::Ironwork, Vec3(x + d, 1.46f, z + .2f), Vec3(x + d, 1.47f, z + .29f), .04f, hue::iron, 6);
     }
-    h.box(S::Metal, x, 1.2f, z + .12f, .05f, .07f, .05f, hue::gold);
+    h.box(S::GoldLeaf, x, 1.2f, z + .12f, .05f, .07f, .05f, hue::gold);
     h.solid(x, .8f, z, .2f, .8f, .2f, Surface::Metal);
     h.place(NyUse::Look, x, 0, z + .75f, 1.0f, PI, "Sail, gulls, and the far shore: 25 cents");
 }
@@ -59,10 +59,10 @@ void shower(Hand& h, float x, float z) {
     h.floor(S::Stone, x - 1.1f, z - 1.1f, x + 1.1f, z + 1.1f, .03f, hue::tile);
     h.wall(S::Stone, x, 1.05f, z, .2f, 1.05f, .2f, hue::teal, Surface::Stone);
     for (float d : { -1.0f, 1.0f }) {
-        h.bar(S::Metal, Vec3(x + d * .2f, 1.95f, z), Vec3(x + d * .6f, 2.1f, z), .02f, hue::steel);
-        h.turned(S::Metal, x + d * .6f, 1.98f, z, { { .09f, 0 }, { .09f, .02f }, { .02f, .11f }, { 0, .11f } }, hue::steel, 8);
+        h.bar(S::Brushed, Vec3(x + d * .2f, 1.95f, z), Vec3(x + d * .6f, 2.1f, z), .02f, hue::steel);
+        h.turned(S::Brushed, x + d * .6f, 1.98f, z, { { .09f, 0 }, { .09f, .02f }, { .02f, .11f }, { 0, .11f } }, hue::steel, 8);
     }
-    h.box(S::Metal, x, .55f, z + .22f, .05f, .05f, .03f, hue::gold);
+    h.box(S::GoldLeaf, x, .55f, z + .22f, .05f, .05f, .03f, hue::gold);
 }
 }
 
@@ -76,12 +76,12 @@ void boardwalk(Sheets& s) {
     }
     // Boards laid slanting both ways off a middle strip, as they are further west; every twentieth is new wood.
     for (float x = x0; x < x1 - .1f; x += .62f) {
-        SimpleMeshData& w = s.wide.at(Vec3(x, 0, z0)).of(S::Wood);
+        SimpleMeshData& w = s.wide.at(Vec3(x, 0, z0)).of(S::Planks);
         auto plank = [&](float za, float zb, float slant) {
             auto c = [&](float v) { return clampf(v, x0, x1); };
             if (std::min(c(x + .6f + slant) - c(x + slant), c(x + .6f) - c(x)) < .05f) return;
             const Vec3 tint = hue::plank * (dice(rng, 20) ? pick(rng, .84f, 1.12f) : 1.45f);
-            facing(w, kUp, Vec3(c(x + slant), y + .012f, za), Vec3(c(x + .6f + slant), y + .012f, za), Vec3(c(x + .6f), y + .012f, zb),
+            boards(w, kUp, Vec3(c(x + slant), y + .012f, za), Vec3(c(x + .6f + slant), y + .012f, za), Vec3(c(x + .6f), y + .012f, zb),
                 Vec3(c(x), y + .012f, zb), tint);
         };
         plank(z0 + .1f, z0 + 9, 5);
@@ -124,7 +124,7 @@ void boardwalk(Sheets& s) {
             a = g.x + g.half;
             if (!g.stair) continue;
             NyPart& q = s.fine.at(Vec3(g.x, 0, z));
-            stairs(out, s.wide.at(Vec3(g.x, 0, z)).of(S::Wood), Vec3(g.x, 0, z - dir * 2.1f), Vec3(0, 0, dir), 2 * g.half, y, 2.1f, 7, hue::plank, 0,
+            stairs(out, s.wide.at(Vec3(g.x, 0, z)).of(S::Planks), Vec3(g.x, 0, z - dir * 2.1f), Vec3(0, 0, dir), 2 * g.half, y, 2.1f, 7, hue::plank, 0,
                 Surface::Wood);
             for (float k : { -1.0f, 1.0f }) {
                 const Vec3 lo(g.x + k * g.half, 0, z - dir * 2.1f), hi(g.x + k * g.half, y, z);
@@ -194,7 +194,7 @@ void bandShell(Sheets& s) {
     const int rings = 7, sides = 18;
     const float R0 = 9.5f;
     h.wall(S::Stone, 0, .5f, -5.6f, 10.4f, .5f, 6.2f, hue::stone);    // the stage
-    h.floor(S::Wood, -10.2f, -11.7f, 10.2f, .5f, 1.012f, hue::plank * 1.2f);
+    h.floor(S::Planks, -10.2f, -11.7f, 10.2f, .5f, 1.012f, hue::plank * 1.2f);
     for (float x : { -8.6f, 8.6f }) { stairs(s.out, h.of(S::Stone), h.f.p(x, 0, 1.95f), -h.f.f, 2.4f, 1.0f, 1.35f, 5, hue::stone, 0); }
     auto at = [&](int k, int i) {
         const float r = R0 - .98f * (float)k, a = PI * (float)i / (float)sides, y = 1.0f + std::sin(a) * r * 1.06f;
@@ -234,23 +234,23 @@ void bandShell(Sheets& s) {
     for (int i = 0; i < 9; ++i) {
         const float a = lerpf(-1.0f, 1.0f, (float)i / 8), x = 5.2f * std::sin(a), z = -1.4f - 3.4f * std::cos(a) + (float)(i % 2) * .5f;
         b.stool(x, z, hue::black * 3, 1);
-        b.bar(S::Metal, Vec3(x * .88f, 1, z + .62f), Vec3(x * .88f, 2.0f, z + .62f), .014f, hue::iron);
-        b.box(S::Metal, x * .88f, 2.1f, z + .60f, .24f, .16f, .012f, hue::iron);
-        b.box(S::Plaster, x * .88f, 2.12f, z + .575f, .17f, .12f, .006f, hue::white);
+        b.bar(S::Ironwork, Vec3(x * .88f, 1, z + .62f), Vec3(x * .88f, 2.0f, z + .62f), .014f, hue::iron);
+        b.box(S::Ironwork, x * .88f, 2.1f, z + .60f, .24f, .16f, .012f, hue::iron);
+        b.box(S::Moulded, x * .88f, 2.12f, z + .575f, .17f, .12f, .006f, hue::white);
     }
     for (const Vec3& d : { Vec3(0, .32f, .30f), Vec3(-.45f, .62f, .16f), Vec3(.42f, .58f, .16f), Vec3(.75f, .40f, .24f) })
         b.turned(S::Metal, 3.2f + d.x, 1.0f + d.y - .2f, -7.2f, { { d.z, 0 }, { d.z, .3f }, { 0, .31f } }, hue::red, 14);
     for (float x : { 2.4f, 4.3f }) {
-        b.bar(S::Metal, Vec3(x, 1, -7.3f), Vec3(x, 2.15f, -7.3f), .012f, hue::steel);
-        b.turned(S::Metal, x, 2.15f, -7.3f, { { .26f, 0 }, { .04f, .05f }, { 0, .05f } }, hue::gold, 14);
+        b.bar(S::Brushed, Vec3(x, 1, -7.3f), Vec3(x, 2.15f, -7.3f), .012f, hue::steel);
+        b.turned(S::GoldLeaf, x, 2.15f, -7.3f, { { .26f, 0 }, { .04f, .05f }, { 0, .05f } }, hue::gold, 14);
     }
     b.wall(S::Wood, -4.4f, 1.6f, -7.3f, .75f, .6f, .32f, hue::black * 2);
     b.box(S::Wood, -4.4f, 1.75f, -6.88f, .72f, .04f, .14f, hue::black * 2);
     for (int i = 0; i < 26; ++i)
-        b.box(S::Plaster, -5.05f + .052f * (float)i, 1.80f, -6.88f, .024f, .012f, .12f, i % 7 == 1 || i % 7 == 4 ? hue::black : hue::white);
+        b.box(S::Moulded, -5.05f + .052f * (float)i, 1.80f, -6.88f, .024f, .012f, .12f, i % 7 == 1 || i % 7 == 4 ? hue::black : hue::white);
     for (float x : { -9.2f, 9.2f }) {
         b.wall(S::Wood, x, 1.9f, .0f, .45f, .9f, .4f, hue::black * 2);
-        for (float y : { 1.5f, 2.3f }) b.pole(S::Metal, Vec3(x, y, .4f), Vec3(x, y, .43f), .3f, hue::iron * 2, 12);
+        for (float y : { 1.5f, 2.3f }) b.pole(S::Ironwork, Vec3(x, y, .4f), Vec3(x, y, .43f), .3f, hue::iron * 2, 12);
     }
     h.board("SEASIDE SERENADES", 0, 11.9f, .05f, 5.6f, .75f, hue::navy, bulbOf(0), 1);
     b.place(NyUse::Look, 0, 1.0f, .1f, 1.6f, 0, "The Shell: concerts at eight, dancing after");
@@ -283,14 +283,14 @@ void bandShell(Sheets& s) {
         }
     for (float z = -16; z < 30; z += 15)
         for (float x : { -22.5f, 22.5f }) {    // poles, and strings of lamps from side to side
-            g.pole(S::Wood, Vec3(x, 0, z), Vec3(x, 5.6f, z), .08f, hue::white, 6);
+            g.pole(S::SignBoard, Vec3(x, 0, z), Vec3(x, 5.6f, z), .08f, hue::white, 6);
             g.solid(x, 2.8f, z, .1f, 2.8f, .1f);
             if (x > 0) continue;
             Vec3 last(x, 5.5f, z);
             for (int i = 1; i <= 30; ++i) {
                 const float t = (float)i / 30;
                 const Vec3 q(lerpf(-22.5f, 22.5f, t), 5.5f - 5.2f * t * (1 - t), z);
-                g.bar(S::Metal, last, q, .012f, hue::iron);
+                g.bar(S::Ironwork, last, q, .012f, hue::iron);
                 g.bulb(q.x, q.y - .1f, q.z, i, i % 5);
                 last = q;
             }
@@ -329,25 +329,25 @@ void playground(Sheets& s) {
                      e = rib(i, .42f * (float)(k + 1));
                 for (Vec3* v : { &a, &b, &c, &e }) v->x *= d;
                 if (length(a - b) > .05f && length(b - c) > .05f)
-                    h.cloth(S::Wood, a, b, c, e, k == 4 ? hue::yellow : k == 3 ? hue::white : hue::rust * (k & 1 ? 1.25f : 1.1f));
+                    h.cloth(S::SignBoard, a, b, c, e, k == 4 ? hue::yellow : k == 3 ? hue::white : hue::rust * (k & 1 ? 1.25f : 1.1f));
             }
-    h.wall(S::Wood, 0, .5f, zs, 2.1f, .1f, 5.6f, hue::plank);
-    h.box(S::Wood, 0, .2f, zs, 1.6f, .2f, 5.4f, hue::timber);
+    h.wall(S::Planks, 0, .5f, zs, 2.1f, .1f, 5.6f, hue::plank);
+    h.box(S::Planks, 0, .2f, zs, 1.6f, .2f, 5.4f, hue::timber);
     for (float d : { -1.0f, 1.0f }) {
         h.solid(d * 2.5f, .9f, zs + 4.6f, .15f, .9f, 3.4f);
         h.solid(d * 2.5f, .9f, zs - 4.6f, .15f, .9f, 3.4f);
     }
     h.solid(2.5f, .9f, zs, .15f, .9f, 1.3f);
     for (int i = 0; i < 3; ++i)
-        h.wall(S::Wood, -2.75f - .32f * (float)i, .25f - .08f * (float)i, zs, .17f, .25f - .08f * (float)i, .9f, hue::plank);    // steps to the gap
+        h.wall(S::Planks, -2.75f - .32f * (float)i, .25f - .08f * (float)i, zs, .17f, .25f - .08f * (float)i, .9f, hue::plank);    // steps to the gap
     h.wall(S::Wood, 0, 1.15f, zs + 4.9f, 2.0f, .55f, 1.5f, hue::rust);
-    h.box(S::Wood, 0, 1.75f, zs + 4.9f, 2.1f, .05f, 1.6f, hue::plank);
+    h.box(S::Planks, 0, 1.75f, zs + 4.9f, 2.1f, .05f, 1.6f, hue::plank);
     for (int i = 0; i < 4; ++i)
-        h.wall(S::Wood, 1.2f, .7f + .13f * (float)i, zs + 2.4f + .3f * (float)i, .7f, .13f + .13f * (float)i, .16f, hue::plank);
+        h.wall(S::Planks, 1.2f, .7f + .13f * (float)i, zs + 2.4f + .3f * (float)i, .7f, .13f + .13f * (float)i, .16f, hue::plank);
     for (float z : { zs - 1.5f, zs + 4.9f }) {
         const float high = z < zs ? 8.4f : 6.4f;
-        h.pole(S::Wood, Vec3(0, .5f, z), Vec3(0, high, z), .12f, hue::timber * 1.4f, 7);
-        h.pole(S::Wood, Vec3(-2.6f, high - 1.6f, z), Vec3(2.6f, high - 1.6f, z), .07f, hue::timber * 1.4f, 6);
+        h.pole(S::Planks, Vec3(0, .5f, z), Vec3(0, high, z), .12f, hue::timber * 1.4f, 7);
+        h.pole(S::Planks, Vec3(-2.6f, high - 1.6f, z), Vec3(2.6f, high - 1.6f, z), .07f, hue::timber * 1.4f, 6);
         for (int i = 0; i < 5; ++i)
             h.cloth(S::Plaster, Vec3(-2.4f + .96f * (float)i, high - 1.7f, z), Vec3(-1.44f + .96f * (float)i, high - 1.7f, z),
                 Vec3(-1.36f + .92f * (float)i, high - 4.1f, z + .5f), Vec3(-2.28f + .92f * (float)i, high - 4.1f, z + .5f),
@@ -383,11 +383,11 @@ void playground(Sheets& s) {
         }
         for (float d : { -r, r }) h.solid(x, .8f, zw + d, .07f, .8f, .07f, Surface::Metal);
     }
-    h.orb(S::Plaster, 3.6f, .75f, zw, 1.9f, .85f, 1.1f, hue::blue * 1.5f, 8, 14);
-    h.orb(S::Plaster, 3.3f, .52f, zw, 1.75f, .56f, 1.06f, hue::white, 6, 14);
+    h.orb(S::Moulded, 3.6f, .75f, zw, 1.9f, .85f, 1.1f, hue::blue * 1.5f, 8, 14);
+    h.orb(S::Moulded, 3.3f, .52f, zw, 1.75f, .56f, 1.06f, hue::white, 6, 14);
     for (float d : { -1.0f, 1.0f }) {
-        h.orb(S::Plaster, 5.7f, 1.25f, zw + d * .5f, .4f, .08f, .5f, hue::blue * 1.5f, 4, 8);
-        h.orb(S::Plaster, 2.2f, .95f, zw + d * .86f, .09f, .11f, .06f, hue::black, 4, 6);
+        h.orb(S::Moulded, 5.7f, 1.25f, zw + d * .5f, .4f, .08f, .5f, hue::blue * 1.5f, 4, 8);
+        h.orb(S::Moulded, 2.2f, .95f, zw + d * .86f, .09f, .11f, .06f, hue::black, 4, 6);
     }
     h.solid(3.6f, .7f, zw, 1.5f, .7f, .8f, Surface::Stone);
     Hand q(s, s.fine, h.f);
@@ -400,7 +400,7 @@ void playground(Sheets& s) {
         }
         q.orb(S::Plaster, x, .68f, z, .17f, .2f, .42f, paintOf(i * 2 + 1), 6, 9);
         q.orb(S::Plaster, x, .98f, z + .42f, .13f, .16f, .2f, paintOf(i * 2 + 1), 5, 8);
-        q.bar(S::Metal, Vec3(x - .24f, .9f, z + .22f), Vec3(x + .24f, .9f, z + .22f), .018f, hue::steel);
+        q.bar(S::Brushed, Vec3(x - .24f, .9f, z + .22f), Vec3(x + .24f, .9f, z + .22f), .018f, hue::steel);
         q.solid(x, .45f, z, .18f, .45f, .4f);
     }
     for (float d : { -1.0f, 1.0f }) {
@@ -434,7 +434,7 @@ void playgroundMoves(Moves& m) {
     }
     const int wet = m.add(std::move(spray), 70);
     NyPart sw;
-    for (float x : { -.24f, .24f }) beam(sw.of(S::Metal), Vec3(0, -2.1f, x), Vec3(0, 0, x), .010f, hue::iron);
+    for (float x : { -.24f, .24f }) beam(sw.of(S::Ironwork), Vec3(0, -2.1f, x), Vec3(0, 0, x), .010f, hue::iron);
     box(sw.of(S::Wood), Vec3(0, -2.12f, 0), Vec3(.12f, .02f, .27f), hue::blue);
     const int seat = m.add(std::move(sw), 80);
     const Vec3 mid = kPlayground.mid();

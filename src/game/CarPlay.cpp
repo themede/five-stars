@@ -649,7 +649,7 @@ int CarPlay::collectLights(PunctualLight* out, int maxOut) const {
         p.color = lg.color;
         p.intensity = lg.intensity * lit;
         p.range = lg.range;
-        p.innerDeg = lg.outerDeg * 0.45f;
+        p.innerDeg = lg.outerDeg * (lg.head ? 0.15f : 0.45f);      // a bright middle, or the ground at the bumper burns
         p.outerDeg = lg.outerDeg;
         p.castsShadow = lg.head;
         out[n++] = p;

@@ -61,7 +61,7 @@ void shroud(NyPart& p, float r, float high, const Vec3& c) {    // a sheet with 
         }
     ball(p.of(S::Plaster), Vec3(0, high, 0), Vec3(r * .34f, r * .36f, r * .34f), c, 6, 10);
     for (float x : { -.13f, .13f })
-        ball(p.of(S::Plaster), Vec3(r * x, high + r * .05f, r * .31f), Vec3(r * .06f, r * .10f, r * .05f), hue::black, 4, 6);
+        ball(p.of(S::Moulded), Vec3(r * x, high + r * .05f, r * .31f), Vec3(r * .06f, r * .10f, r * .05f), hue::black, 4, 6);
 }
 }
 
@@ -104,7 +104,7 @@ void ghostHotel(Sheets& s) {
             const float u = (float)(i + 1) / 12, y1 = y + 3.4f * u, mid = lerpf(lean, next, u);
             g.box(S::Wood, mid, y1, z + .03f, half * lerpf(1, .96f, u), .025f, .03f, tone * .55f);
         }    // clapboards
-        g.box(S::Wood, next, y + 3.4f, z - 3.5f, half + .5f, .12f, 4.0f, kOldWood);
+        g.box(S::Planks, next, y + 3.4f, z - 3.5f, half + .5f, .12f, 4.0f, kOldWood);
         const int n = 5 - k;
         for (int i = 0; i < n; ++i) {    // windows, none straight, some boarded, some with a light that should not be there
             const float x = lerpf(-half + 1.5f, half - 1.5f, n > 1 ? (float)i / (float)(n - 1) : .5f) + .5f * (lean + next),
@@ -125,8 +125,8 @@ void ghostHotel(Sheets& s) {
                     block(q.of(S::Wood), q.f.o + u * (.4f - .7f * (float)j) + q.f.f * .10f, r * .75f + u * (j ? .22f : -.2f), u * .11f, q.f.f * .02f,
                         kOldWood * 1.6f);
             else if ((i + k) % 3 == 0) {
-                q.orb(S::Plaster, 0, -.15f, .04f, .18f, .23f, .03f, hue::black, 5, 8);
-                q.orb(S::Plaster, 0, -.62f, .04f, .36f, .28f, .03f, hue::black, 5, 8);
+                q.orb(S::Moulded, 0, -.15f, .04f, .18f, .23f, .03f, hue::black, 5, 8);
+                q.orb(S::Moulded, 0, -.62f, .04f, .36f, .28f, .03f, hue::black, 5, 8);
             }    // somebody looking down
             for (float e1 : { -1.0f, 1.0f })
                 if ((i + k + (int)e1) % 3)
@@ -152,7 +152,7 @@ void ghostHotel(Sheets& s) {
         hue::black * 1.8f, 10);
     g.flag(cap.x, cap.y + 6.3f, cap.z, 1.8f, hue::black * 2, 0);
     // The veranda over the cars, on bones for posts; the name hangs from one chain.
-    g.box(S::Wood, 0, 3.25f, 2.6f, w, .10f, 2.6f, kOldWood);
+    g.box(S::Planks, 0, 3.25f, 2.6f, w, .10f, 2.6f, kOldWood);
     g.box(S::Metal, 0, 3.40f, 2.6f, w + .2f, .05f, 2.8f, hue::black * 1.6f);
     for (int i = 0; i < 7; ++i) {
         const float x = lerpf(-w + .5f, w - .5f, (float)i / 6);
@@ -170,7 +170,7 @@ void ghostHotel(Sheets& s) {
     // The rail in the floor, all the way round, and the floor boards of the porch.
     for (float q = 0; q < t.length(); q += 1.2f) {
         const Pose a = t.at(q), b = t.at(std::min(q + 1.2f, t.length()));
-        beam(s.mid.at(a.pos).of(S::Metal), a.pos + kUp * .015f, b.pos + kUp * .015f, .03f, hue::iron);
+        beam(s.mid.at(a.pos).of(S::Ironwork), a.pos + kUp * .015f, b.pos + kUp * .015f, .03f, hue::iron);
     }
     // Inside: the walls between the corridors, papered, with a dado, and lamps that hardly try.
     auto z = [&](int i) { return -4.6f - 4.7f * (float)i; };
@@ -179,18 +179,18 @@ void ghostHotel(Sheets& s) {
         for (float a = x0; a < x1 - .1f; a += 7) {
             const float b = std::min(a + 7, x1), m = .5f * (a + b), hx = .5f * (b - a);
             Hand q(s, s.fine, h.f.to(m, 0, zz));
-            q.wall(S::Plaster, 0, .5f * kInside, 0, hx, .5f * kInside, .09f, kPaper);
+            q.wall(S::Paper, 0, .5f * kInside, 0, hx, .5f * kInside, .09f, kPaper);
             for (float k : { -1.0f, 1.0f }) {
-                q.box(S::Wood, 0, .5f, k * .11f, hx, .5f, .02f, kOldWood);
-                q.box(S::Wood, 0, 1.03f, k * .132f, hx, .035f, .04f, kOldWood * 1.5f);
-                for (float x = -hx + .5f; x < hx; x += .7f) q.box(S::Plaster, x, 2.7f, k * .095f, .10f, 1.5f, .006f, kPaper * 1.6f);
+                q.box(S::Planks, 0, .5f, k * .11f, hx, .5f, .02f, kOldWood);
+                q.box(S::Planks, 0, 1.03f, k * .132f, hx, .035f, .04f, kOldWood * 1.5f);
+                for (float x = -hx + .5f; x < hx; x += .7f) q.box(S::Paper, x, 2.7f, k * .095f, .10f, 1.5f, .006f, kPaper * 1.6f);
             }
         }
     };
     for (int i = 0; i < 4; ++i) partition(i & 1 ? west + 2.4f : west + 7.6f, i & 1 ? east - 2.3f : w - .3f, z(i) - 2.35f);
     {
         Hand q(s, s.fine, h.f.to(west + 2.35f, 0, 0));
-        q.wall(S::Plaster, 0, .5f * kInside, -10.6f, .09f, .5f * kInside, 10.2f, kPaper);
+        q.wall(S::Paper, 0, .5f * kInside, -10.6f, .09f, .5f * kInside, 10.2f, kPaper);
     }
     for (int i = 0; i < 5; ++i)
         for (float x : { -6.0f, 5.0f })
@@ -199,14 +199,14 @@ void ghostHotel(Sheets& s) {
     auto at = [&](int k) { return Hand(s, s.fine, beside(kWhere[k], kSide[k])); };
     {
         Hand q = at(Clerk);
-        q.box(S::Wood, 0, .55f, .35f, 1.6f, .55f, .30f, kOldWood * 1.5f);
-        q.box(S::Wood, 0, 1.13f, .35f, 1.7f, .04f, .36f, kOldWood * 2.2f);
+        q.box(S::Planks, 0, .55f, .35f, 1.6f, .55f, .30f, kOldWood * 1.5f);
+        q.box(S::Planks, 0, 1.13f, .35f, 1.7f, .04f, .36f, kOldWood * 2.2f);
         for (int i = 0; i < 24; ++i) {
             const float x = -1.1f + .31f * (float)(i % 8), y = 1.55f + .36f * (float)(i / 8);
-            q.box(S::Wood, x, y, -.45f, .14f, .16f, .05f, kOldWood);
-            if (i % 5) q.box(S::Metal, x, y - .02f, -.38f, .025f, .07f, .01f, hue::gold);
+            q.box(S::Planks, x, y, -.45f, .14f, .16f, .05f, kOldWood);
+            if (i % 5) q.box(S::GoldLeaf, x, y - .02f, -.38f, .025f, .07f, .01f, hue::gold);
         }
-        q.turned(S::Metal, .9f, 1.17f, .4f, { { .09f, 0 }, { .08f, .05f }, { .02f, .09f }, { 0, .1f } }, hue::gold, 10);
+        q.turned(S::GoldLeaf, .9f, 1.17f, .4f, { { .09f, 0 }, { .08f, .05f }, { .02f, .09f }, { 0, .1f } }, hue::gold, 10);
         q.words("CHECK OUT NEVER", 0, 2.75f, -.35f, .22f, kBone);
     }
     {
@@ -221,13 +221,13 @@ void ghostHotel(Sheets& s) {
     }
     {
         Hand q = at(Dinner);
-        q.box(S::Wood, 0, .74f, 0, 2.1f, .04f, .55f, kOldWood * 1.8f);
-        for (float x : { -1.8f, 1.8f }) q.box(S::Wood, x, .36f, 0, .08f, .36f, .4f, kOldWood);
+        q.box(S::Planks, 0, .74f, 0, 2.1f, .04f, .55f, kOldWood * 1.8f);
+        for (float x : { -1.8f, 1.8f }) q.box(S::Planks, x, .36f, 0, .08f, .36f, .4f, kOldWood);
         q.box(S::Plaster, 0, .785f, 0, 2.0f, .008f, .5f, kBone * .8f);
         for (int i = 0; i < 4; ++i) {
             const float x = -1.4f + .93f * (float)i;
-            q.turned(S::Plaster, x, .79f, .25f, { { .15f, 0 }, { .17f, .02f }, { 0, .012f } }, hue::white, 10);
-            q.box(S::Wood, x, .75f, -.75f, .22f, .75f, .04f, kOldWood * 1.4f);
+            q.turned(S::Moulded, x, .79f, .25f, { { .15f, 0 }, { .17f, .02f }, { 0, .012f } }, hue::white, 10);
+            q.box(S::Planks, x, .75f, -.75f, .22f, .75f, .04f, kOldWood * 1.4f);
         }
     }
     {
@@ -237,51 +237,51 @@ void ghostHotel(Sheets& s) {
         for (int i = 0; i < 40; ++i)
             q.box(S::Stone, -1.9f + .42f * (float)(i % 10), .5f + .42f * (float)(i / 10), -.45f, .195f, .195f, .02f,
                 (i % 7) ? hue::tile * .7f : Vec3(.30f, .04f, .03f));
-        q.bar(S::Metal, Vec3(-.9f, 2.4f, .5f), Vec3(.9f, 2.4f, .5f), .02f, hue::steel);
+        q.bar(S::Brushed, Vec3(-.9f, 2.4f, .5f), Vec3(.9f, 2.4f, .5f), .02f, hue::steel);
     }
     {
         Hand q = at(Piano);
         q.box(S::Wood, 0, .55f, 0, .85f, .55f, .30f, hue::black * 2);
-        q.box(S::Wood, 0, 1.18f, -.12f, .85f, .10f, .18f, hue::black * 2);
+        q.box(S::Wood, 0, 1.19f, -.12f, .85f, .09f, .18f, hue::black * 2);
         q.box(S::Wood, 0, .74f, .40f, .8f, .03f, .14f, hue::black * 2);
         for (int i = 0; i < 30; ++i)
-            q.box(S::Plaster, -.75f + .0517f * (float)i, .785f, .41f, .023f, .014f, .12f, i % 7 == 2 || i % 7 == 5 ? hue::black : kBone);
+            q.box(S::Moulded, -.75f + .0517f * (float)i, .785f, .41f, .023f, .014f, .12f, i % 7 == 2 || i % 7 == 5 ? hue::black : kBone);
         for (float x : { -.6f, .6f })
-            q.turned(S::Metal, x, 1.28f, -.1f, { { .07f, 0 }, { .02f, .04f }, { .02f, .2f }, { .05f, .24f } }, hue::gold, 7);
+            q.turned(S::GoldLeaf, x, 1.28f, -.1f, { { .07f, 0 }, { .02f, .04f }, { .02f, .2f }, { .05f, .24f } }, hue::gold, 7);
     }
     {
         Hand q = at(Spider);
         for (int i = 0; i < 9; ++i) {
             const float a = PI * (float)i / 8;
             const Vec3 e(-1.7f * std::cos(a), 1.4f + 1.9f * std::sin(a), -.1f);
-            q.bar(S::Plaster, Vec3(0, 1.9f, -.1f), e, .006f, hue::white);
+            q.bar(S::Moulded, Vec3(0, 1.9f, -.1f), e, .006f, hue::white);
             if (i < 8)
                 for (int k = 1; k < 5; ++k) {
                     const float b = PI * (float)(i + 1) / 8, u = .2f * (float)k;
                     const Vec3 f(-1.7f * std::cos(b), 1.4f + 1.9f * std::sin(b), -.1f), c(0, 1.9f, -.1f);
-                    q.bar(S::Plaster, lerp(c, e, u), lerp(c, f, u), .005f, hue::white);
+                    q.bar(S::Moulded, lerp(c, e, u), lerp(c, f, u), .005f, hue::white);
                 }
         }
     }
     {
         Hand q = at(Kitchen);
-        q.box(S::Metal, 0, .45f, 0, 1.2f, .45f, .4f, hue::steel * .5f);
-        q.turned(S::Metal, -.5f, .9f, 0, { { .30f, 0 }, { .32f, .38f }, { .28f, .38f }, { .27f, .28f }, { 0, .28f } }, hue::iron, 12);
+        q.box(S::Brushed, 0, .45f, 0, 1.2f, .45f, .4f, hue::steel * .5f);
+        q.turned(S::Ironwork, -.5f, .9f, 0, { { .30f, 0 }, { .32f, .38f }, { .28f, .38f }, { .27f, .28f }, { 0, .28f } }, hue::iron, 12);
         q.turned(S::Metal, -.5f, 1.18f, 0, { { .26f, 0 }, { 0, .01f } }, Vec3(.14f, .40f, .06f), 12);
-        q.box(S::Wood, .55f, .94f, .05f, .38f, .04f, .26f, hue::plank);
+        q.box(S::Planks, .55f, .94f, .05f, .38f, .04f, .26f, hue::plank);
         for (int i = 0; i < 6; ++i) {
-            q.bar(S::Metal, Vec3(-1.1f + .4f * (float)i, 2.6f, -.2f), Vec3(-1.1f + .4f * (float)i, 2.1f, -.2f), .012f, hue::steel);
+            q.bar(S::Brushed, Vec3(-1.1f + .4f * (float)i, 2.6f, -.2f), Vec3(-1.1f + .4f * (float)i, 2.1f, -.2f), .012f, hue::steel);
             q.turned(S::Metal, -1.1f + .4f * (float)i, 1.95f, -.2f, { { .05f, 0 }, { .12f, .05f }, { .13f, .15f } }, hue::rust, 8);
         }
     }
     {
         Hand q = at(Coffin);
-        q.box(S::Wood, 0, .30f, 0, 1.15f, .06f, .42f, kOldWood * 1.6f);
-        for (float x : { -1.1f, 1.1f }) q.box(S::Wood, x, .55f, 0, .05f, .30f, .42f, kOldWood * 1.6f);
-        for (float zz : { -.4f, .4f }) q.box(S::Wood, 0, .55f, zz, 1.15f, .30f, .04f, kOldWood * 1.6f);
+        q.box(S::Planks, 0, .30f, 0, 1.15f, .06f, .42f, kOldWood * 1.6f);
+        for (float x : { -1.1f, 1.1f }) q.box(S::Planks, x, .55f, 0, .05f, .30f, .42f, kOldWood * 1.6f);
+        for (float zz : { -.4f, .4f }) q.box(S::Planks, 0, .55f, zz, 1.15f, .30f, .04f, kOldWood * 1.6f);
         q.box(S::Plaster, 0, .40f, 0, 1.05f, .05f, .34f, hue::plum);
         for (float x : { -1.5f, 1.5f }) {
-            q.pole(S::Metal, Vec3(x, 0, .1f), Vec3(x, 1.3f, .1f), .025f, hue::iron, 6);
+            q.pole(S::Ironwork, Vec3(x, 0, .1f), Vec3(x, 1.3f, .1f), .025f, hue::iron, 6);
             q.turned(S::Plaster, x, 1.3f, .1f, { { .04f, 0 }, { .035f, .3f }, { 0, .31f } }, kBone, 7);
             q.orb(S::Plaster, x, 1.0f, .1f, .02f, .02f, .02f, kBone, 3, 4);
             block(q.glow(), q.f.p(x, 1.66f, .1f), q.f.r * .015f, kUp * .04f, q.f.f * .015f, Vec3(1, .6f, .2f));
@@ -299,8 +299,8 @@ void ghostHotel(Sheets& s) {
     {
         Hand q = at(Lift);
         q.box(S::Metal, 0, 1.35f, -.35f, .85f, 1.35f, .04f, hue::black);
-        for (float x : { -.95f, .95f }) q.box(S::Metal, x, 1.4f, .0f, .10f, 1.4f, .32f, hue::gold * .5f);
-        q.box(S::Metal, 0, 2.95f, 0, 1.05f, .18f, .32f, hue::gold * .5f);
+        for (float x : { -.95f, .95f }) q.box(S::GoldLeaf, x, 1.4f, .0f, .10f, 1.4f, .32f, hue::gold * .5f);
+        q.box(S::GoldLeaf, 0, 2.95f, 0, 1.05f, .18f, .32f, hue::gold * .5f);
         q.words("13", 0, 2.84f, .34f, .22f, hue::red);
     }
     {
@@ -308,7 +308,7 @@ void ghostHotel(Sheets& s) {
         for (int i = 0; i < 6; ++i)
             q.box(S::Wood, 0, .09f + .18f * (float)i, -.3f - .0f + .28f * (float)(3 - i) * .6f, .95f, .09f, .20f,
                 kOldWood * (1.4f + .15f * (float)(i & 1)));
-        for (float x : { -.95f, .95f }) q.bar(S::Wood, Vec3(x, .9f, .5f), Vec3(x, 2.0f, -.7f), .05f, kOldWood * 2);
+        for (float x : { -.95f, .95f }) q.bar(S::Planks, Vec3(x, .9f, .5f), Vec3(x, 2.0f, -.7f), .05f, kOldWood * 2);
     }
 }
 
@@ -339,25 +339,25 @@ void ghostMoves(Moves& m) {
     shroud(g, .55f, 1.5f, hue::white * 1.05f);
     const int ghost = m.add(std::move(g), 45);
     NyPart sp;    // a spider with a lady's shoes
-    ball(sp.of(S::Plaster), Vec3(0, 0, -.25f), Vec3(.34f, .30f, .42f), hue::black * 1.6f, 7, 11);
-    ball(sp.of(S::Plaster), Vec3(0, -.02f, .24f), Vec3(.20f, .18f, .20f), hue::black * 1.6f, 6, 9);
+    ball(sp.of(S::Moulded), Vec3(0, 0, -.25f), Vec3(.34f, .30f, .42f), hue::black * 1.6f, 7, 11);
+    ball(sp.of(S::Moulded), Vec3(0, -.02f, .24f), Vec3(.20f, .18f, .20f), hue::black * 1.6f, 6, 9);
     for (int i = 0; i < 8; ++i) {
         const float s = i & 1 ? 1.0f : -1.0f, a = .5f + .45f * (float)(i / 2);
         const Vec3 k(s * std::sin(a) * .62f, .38f, .55f * std::cos(a)), e(s * std::sin(a) * 1.05f, -.42f, .95f * std::cos(a));
-        beam(sp.of(S::Plaster), Vec3(0, 0, .1f), k, .028f, hue::black * 1.6f);
-        beam(sp.of(S::Plaster), k, e, .02f, hue::black * 1.6f);
-        ball(sp.of(S::Plaster), e, Vec3(.05f, .03f, .08f), hue::red, 3, 5);
+        beam(sp.of(S::Moulded), Vec3(0, 0, .1f), k, .028f, hue::black * 1.6f);
+        beam(sp.of(S::Moulded), k, e, .02f, hue::black * 1.6f);
+        ball(sp.of(S::Moulded), e, Vec3(.05f, .03f, .08f), hue::red, 3, 5);
     }
     for (float x : { -.08f, 0.0f, .08f }) ball(sp.glow, Vec3(x, .06f, .41f), Vec3(.028f, .028f, .02f), Vec3(.9f, .1f, .04f), 3, 5);
     const int spider = m.add(std::move(sp), 45);
     NyPart ck;
-    block(ck.of(S::Metal), Vec3(0, .32f, 0), Vec3(.02f, 0, 0), Vec3(0, .11f, 0), Vec3(0, 0, .17f), hue::steel * 1.3f);
-    beam(ck.of(S::Wood), Vec3(0, 0, -.12f), Vec3(0, .26f, -.12f), .022f, kOldWood * 2);
+    block(ck.of(S::Brushed), Vec3(0, .32f, 0), Vec3(.02f, 0, 0), Vec3(0, .11f, 0), Vec3(0, 0, .17f), hue::steel * 1.3f);
+    beam(ck.of(S::Planks), Vec3(0, 0, -.12f), Vec3(0, .26f, -.12f), .022f, kOldWood * 2);
     const int cleaver = m.add(std::move(ck), 40);
     NyPart ld;
-    block(ld.of(S::Wood), Vec3(0, 0, .42f), Vec3(1.18f, 0, 0), Vec3(0, .04f, 0), Vec3(0, 0, .46f), kOldWood * 1.9f);
-    block(ld.of(S::Metal), Vec3(0, .05f, .42f), Vec3(.07f, 0, 0), Vec3(0, .012f, 0), Vec3(0, 0, .28f), hue::gold);
-    block(ld.of(S::Metal), Vec3(.2f, .05f, .42f), Vec3(.22f, 0, 0), Vec3(0, .012f, 0), Vec3(0, 0, .06f), hue::gold);
+    block(ld.of(S::Planks), Vec3(0, 0, .42f), Vec3(1.18f, 0, 0), Vec3(0, .04f, 0), Vec3(0, 0, .46f), kOldWood * 1.9f);
+    block(ld.of(S::GoldLeaf), Vec3(0, .05f, .42f), Vec3(.07f, 0, 0), Vec3(0, .012f, 0), Vec3(0, 0, .28f), hue::gold);
+    block(ld.of(S::GoldLeaf), Vec3(.2f, .05f, .42f), Vec3(.22f, 0, 0), Vec3(0, .012f, 0), Vec3(0, 0, .06f), hue::gold);
     const int lid = m.add(std::move(ld), 45);
     NyPart ca;
     rod(ca.of(S::Plaster), Vec3(0, 0, 0), Vec3(0, .22f, 0), .022f, .02f, kBone, 6);
@@ -369,20 +369,20 @@ void ghostMoves(Moves& m) {
             Vec3(-.76f + .14f * (float)i, .5f, i & 1 ? -.05f : .05f), Vec3(-.9f + .14f * (float)i, .5f, i & 1 ? .05f : -.05f), hue::mint * .8f);
     const int curtain = m.add(std::move(cu), 45);
     NyPart dr;
-    block(dr.of(S::Metal), Vec3(0, 1.3f, 0), Vec3(.42f, 0, 0), Vec3(0, 1.28f, 0), Vec3(0, 0, .02f), hue::gold * .35f);
+    block(dr.of(S::GoldLeaf), Vec3(0, 1.3f, 0), Vec3(.42f, 0, 0), Vec3(0, 1.28f, 0), Vec3(0, 0, .02f), hue::gold * .35f);
     for (int i = 0; i < 5; ++i)
-        block(dr.of(S::Metal), Vec3(-.3f + .15f * (float)i, 1.3f, .03f), Vec3(.012f, 0, 0), Vec3(0, 1.2f, 0), Vec3(0, 0, .012f), hue::gold);
+        block(dr.of(S::GoldLeaf), Vec3(-.3f + .15f * (float)i, 1.3f, .03f), Vec3(.012f, 0, 0), Vec3(0, 1.2f, 0), Vec3(0, 0, .012f), hue::gold);
     const int door = m.add(std::move(dr), 45);
     NyPart ey;
-    ball(ey.of(S::Plaster), Vec3(), Vec3(.03f, .022f, .02f), hue::white, 4, 6);
-    ball(ey.of(S::Plaster), Vec3(0, 0, .017f), Vec3(.013f, .013f, .008f), hue::black, 3, 5);
+    ball(ey.of(S::Moulded), Vec3(), Vec3(.03f, .022f, .02f), hue::white, 4, 6);
+    ball(ey.of(S::Moulded), Vec3(0, 0, .017f), Vec3(.013f, .013f, .008f), hue::black, 3, 5);
     const int eye = m.add(std::move(ey), 30);
     NyPart bat;
     for (float f : { 1.0f, -1.0f })
         for (float x : { -1.0f, 1.0f }) {
-            tri(bat.of(S::Plaster), Vec3(0, f, 0), Vec3(0, 0, .12f), Vec3(x * .5f, .1f, .06f), Vec3(x * .22f, 0, -.16f), hue::black * 1.5f);
+            tri(bat.of(S::Moulded), Vec3(0, f, 0), Vec3(0, 0, .12f), Vec3(x * .5f, .1f, .06f), Vec3(x * .22f, 0, -.16f), hue::black * 1.5f);
         }
-    ball(bat.of(S::Plaster), Vec3(), Vec3(.05f, .06f, .12f), hue::black * 1.5f, 4, 6);
+    ball(bat.of(S::Moulded), Vec3(), Vec3(.05f, .06f, .12f), hue::black * 1.5f, 4, 6);
     const int wing = m.add(std::move(bat), 160);
 
     m.piece(kGhost.mid(), 170, [=](const Now& n) {

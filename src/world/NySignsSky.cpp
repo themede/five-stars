@@ -55,7 +55,7 @@ void postBanner(const Inks& k, const Wall& w, const Hood& h) {
     // Two arms and a cloth between them, a hand clear of the post.
     const float x0 = .16f, hx = .33f, hy = .80f, xm = x0 + hx;
     SimpleMeshData& paint = skin(k.mid, S::Plaster);
-    for (float y : { -hy - .02f, hy + .02f }) box(skin(k.mid, S::Metal), w, .5f * (x0 + 2 * hx), y, 0, .5f * (x0 + 2 * hx), .016f, .016f, hue::iron,
+    for (float y : { -hy - .02f, hy + .02f }) box(skin(k.mid, S::Ironwork), w, .5f * (x0 + 2 * hx), y, 0, .5f * (x0 + 2 * hx), .016f, .016f, hue::iron,
         Free);
     for (float e : { 1.0f, -1.0f }) {
         const Wall f = e > 0 ? w.to(xm, 0, 0) : w.to(xm, 0, 0).back();

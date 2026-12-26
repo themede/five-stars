@@ -80,7 +80,7 @@ NyPart oar() {
     rod(w, Vec3(-.62f, .143f, 0), Vec3(-.44f, .10f, 0), .017f, .017f, kWood, 6);
     block(w, Vec3(1.49f, -.357f, 0), Vec3(.26f, -.0612f, 0), Vec3(.0153f, .065f, 0), Vec3(0, 0, .010f), kWood * 1.5f);
     block(w, Vec3(1.68f, -.402f, 0), Vec3(.05f, -.0118f, 0), Vec3(.0155f, .066f, 0), Vec3(0, 0, .011f), Vec3(.52f, .10f, .07f));
-    rod(p.of(NySkin::Metal), Vec3(-.03f, .008f, 0), Vec3(.03f, -.007f, 0), .030f, .030f, kChrome * .7f, 8);
+    rod(p.of(NySkin::Chrome), Vec3(-.03f, .008f, 0), Vec3(.03f, -.007f, 0), .030f, .030f, kChrome * .7f, 8);
     return p;
 }
 
@@ -188,7 +188,7 @@ NyPart poolBall(int n) {
         lathe(m, Vec3(0, r * .93f, 0), { { r * .42f, 0 }, { r * .40f, r * .085f }, { 0, r * .10f } }, paint[0], 10);
         const char label[3] = { n > 9 ? '1' : (char)('0' + n), n > 9 ? (char)('0' + n - 10) : 0, 0 };
         NyPart flat;
-        text(flat.of(NySkin::Metal), Vec3(0, -.0045f, 0), Vec3(0, 0, 1), .009f, label, kBlack);
+        text(flat.of(NySkin::Enamel), Vec3(0, -.0045f, 0), Vec3(0, 0, 1), .009f, label, kBlack);
         Mat4 lie;                                                                      // face up
         lie.m[1][1] = 0; lie.m[1][2] = 1; lie.m[2][2] = 0; lie.m[2][1] = 1; lie.m[0][0] = -1; lie.m[3][1] = r * 1.035f;
         append(p, flat, lie);
@@ -202,7 +202,7 @@ NyPart cue() {
     rod(p.of(NySkin::Plaster), Vec3(0, 0, -.008f), Vec3(0, 0, -.030f), .0065f, .0065f, Vec3(.68f, .66f, .58f), 8);
     rod(w, Vec3(0, 0, -.030f), Vec3(0, 0, -.76f), .0065f, .0105f, kWood * 1.6f, 8);
     rod(w, Vec3(0, 0, -.76f), Vec3(0, 0, -1.40f), .0105f, .0150f, Vec3(.16f, .06f, .03f), 8);
-    rod(p.of(NySkin::Metal), Vec3(0, 0, -.752f), Vec3(0, 0, -.770f), .0112f, .0112f, kChrome, 8);
+    rod(p.of(NySkin::Chrome), Vec3(0, 0, -.752f), Vec3(0, 0, -.770f), .0112f, .0112f, kChrome, 8);
     return p;
 }
 NyPart dart() {

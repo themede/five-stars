@@ -121,7 +121,7 @@ void bladeSign(const Inks& k, const Wall& w, Blade b, const Trade& t, const std:
                 const Vec3 out = flat.u * (.5f * (r[i].x + r[i + 1].x) / hx) + kUpward * (.5f * (r[i].y + r[i + 1].y) / hx);
                 nymesh::facing(metal, normalize(out), flat.at(r[i].x, r[i].y, -hz), flat.at(r[i + 1].x, r[i + 1].y, -hz),
                 flat.at(r[i + 1].x, r[i + 1].y, hz), flat.at(r[i].x, r[i].y, hz), ink); } }
-            round(glow, f, 0, 0, hz, hx, hx, board * .55f, 20);
+            round(glow, f, 0, 0, hz, hx, hx, board * (bright(board) > .25f ? .14f : .45f), 20);
             stroke(skin(k.mid, S::Plaster), f, arc(0, 0, .93f * hx, .93f * hx, 0, TWO_PI, 20), 0, 0, hz + .012f, 1, .03f, ink);
             Letters l;
             l.look = Look::Heavy; l.high = .13f; l.room = 1.35f * hx;
@@ -168,7 +168,7 @@ void marquee(const Inks& k, const Wall& w, const Playing& p, float half, float d
     int side = 0;
     for (const Wall* f : { &front, &left, &right }) {
         const float hx = side ? hz : half;
-        sheet(glow, *f, 0, 0, .012f, hx - .16f, hy - .16f, hue::white * .42f);
+        sheet(glow, *f, 0, 0, .012f, hx - .16f, hy - .16f, hue::cream * .14f);
         frame(metal, *f, 0, 0, .008f, hx, hy, .15f, hue::gold);
         for (int i = 0; i < 2; ++i) { const float in = .035f + .075f * (float)i;
             if (i == 1 || side == 0) chain(glow, *f, 0, 0, .03f, hx - in, hy - in, .17f, .021f, i ? tube::red : tube::yellow); }
@@ -208,7 +208,7 @@ void clockCase(const Inks& k, const Wall& w, const std::string& maker) {
         hue::gold, 8);
     for (float e : { 1.0f, -1.0f }) {
         const Wall f = w.to(0, 0, kClockOut).side(e);
-        round(k.mid->glow, f, 0, 0, kClockThick - .02f, kClockRadius, kClockRadius, hue::cream * .30f, 24);
+        round(k.mid->glow, f, 0, 0, kClockThick - .02f, kClockRadius, kClockRadius, hue::cream * .14f, 24);
         stroke(m, f, r, 0, 0, kClockThick, 1, .07f, hue::gold);
         SimpleMeshData& ink = skin(k.fine, S::Plaster);
         for (int i = 0; i < 12; ++i) { const float a = TWO_PI * (float)i / 12, in = i % 3 ? .355f : .32f;

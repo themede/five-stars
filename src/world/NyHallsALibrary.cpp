@@ -33,7 +33,7 @@ void entrance(Inside& h) {
     const float mid = .5f * (b.u0 + b.u1);
     NyPart& q = h.shell(mid, 31);
     SimpleMeshData& stone = q.of(NySkin::Stone);
-    tiles(h, stone, b, kPorch + .02f, 1.04f, {}, [](int i, int k, int nu, int nv) {
+    tiles(h, q.of(NySkin::Terrazzo), b, kPorch + .02f, 1.04f, {}, [](int i, int k, int nu, int nv) {
         const int e = std::min(std::min(i, nu - 1 - i), std::min(k, nv - 1 - k));
         return e == 1 ? Vec3(.22f, .10f, .07f) : (i + k) % 2 ? kMarble * .92f : (i % 4 == 0 && k % 4 == 0) ? Vec3(.10f, .16f, .13f) : kMarble * .74f; });
     // The wall to the porch: doors, and half-round lights over them.
@@ -50,7 +50,7 @@ void entrance(Inside& h) {
         const Arch a{ .5f * (g.x0 + g.x1), 1.7f, 7.4f, 8.2f, 1.7f };
         archWall(stone, f, x0, x1, b.y1, a, 0, .5f, kMarble * .95f, 14);
         archRing(stone, f, a, .30f, 0, .12f, kWarmStone, 14);
-        archBars(h.thing(mid, 25).of(NySkin::Metal), f, a, 6, .8f, .035f, -.4f, -.3f, kBronze);
+        archBars(h.thing(mid, 25).of(NySkin::Bronze), f, a, 6, .8f, .035f, -.4f, -.3f, kBronze);
         flat(h, stone, mid + 8.2f * (float)(i - 1) - 1.7f, mid + 8.2f * (float)(i - 1) + 1.7f, 23.4f, b.v0, kPorch + .02f, true, kGranite * 1.3f);
     }
     // The other three: tall blind arches, a doorway below and one above on the far side.
@@ -67,8 +67,8 @@ void entrance(Inside& h) {
                 painting(h, g, c + e * 8.6f, kMain + 1.5f, 5.4f, 3.0f, e < 0 ? Picture::Hills : Picture::Harbour, kGold);
             }
             casing(stone, g, { c - 1.6f, c + 1.6f, b.y0, kToTreasure.y1 }, .26f, .10f, kWarmStone);
-            print(h.thing(mid, 38).of(NySkin::Metal), g, c - .5f * textWidth("CATALOGUE", .42f), 12.4f, .42f, "CATALOGUE", .05f, kBronze);
-            print(h.thing(mid, 38).of(NySkin::Metal), g, c - .5f * textWidth("TREASURES", .30f), 6.68f, .30f, "TREASURES", .05f, kBronze);
+            print(h.thing(mid, 38).of(NySkin::Bronze), g, c - .5f * textWidth("CATALOGUE", .42f), 12.4f, .42f, "CATALOGUE", .05f, kBronze);
+            print(h.thing(mid, 38).of(NySkin::Bronze), g, c - .5f * textWidth("TREASURES", .30f), 6.68f, .30f, "TREASURES", .05f, kBronze);
             continue;
         }
         panel(stone, g, 0, g.len, b.y0, kMain + 1.2f, 0, kMarble * .95f);
@@ -86,18 +86,18 @@ void entrance(Inside& h) {
     // Stairs and the landing they meet on.
     for (float e : { -1.0f, 1.0f }) {
         const float u = e < 0 ? b.u0 + .5f * kFlightW : b.u1 - .5f * kFlightW, foot = kLand - 30 * .32f, in = u - e * (.5f * kFlightW - .20f);
-        flight(h, h.form(u, 31).of(NySkin::Stone), h.stand(u, kPorch, foot, kToBack), kFlightW, kMain - kPorch, 30, .32f, 0, kMarble, kMarble * .8f);
+        flight(h, h.form(u, 31).of(NySkin::Marble), h.stand(u, kPorch, foot, kToBack), kFlightW, kMain - kPorch, 30, .32f, 0, kMarble, kMarble * .8f);
         railing(h, h.at(in, kPorch + .1f, foot + .3f), h.at(in, kMain, kLand), 1.0f, Rail::Marble);
         SimpleMeshData& post = h.thing(in, foot).of(NySkin::Stone);
         const float px = in, pv = foot;
         h.s.box(post, px - .3f, px + .3f, kPorch, kPorch + 1.3f, pv - .3f, pv + .3f, kMarble);
         h.s.solid(px - .3f, px + .3f, kPorch, kPorch + 1.3f, pv - .3f, pv + .3f);
-        lathe(h.thing(in, foot).of(NySkin::Metal), h.at(px, kPorch + 1.3f, pv), { { .26f, 0 }, { .22f, .1f }, { .07f, .25f }, { .10f, .7f }, { .05f, 1.0f }, { .05f, 1.9f }, { .12f, 2.0f } }, kBronze, 9);
-        for (int i = 0; i < 5; ++i) { const float a = TWO_PI * (float)i / 5.0f; const Vec3 o = h.at(px, kPorch + 3.0f, pv), d(std::sin(a), 0, std::cos(a)); beam(h.thing(o).of(NySkin::Metal), o, o + d * .36f + kUp * .15f, .02f, kBronze); ball(h.thing(o).glow, o + d * .38f + kUp * .32f, Vec3(.13f, .15f, .13f), kWarm * .8f, 4, 7); }
+        lathe(h.thing(in, foot).of(NySkin::Bronze), h.at(px, kPorch + 1.3f, pv), { { .26f, 0 }, { .22f, .1f }, { .07f, .25f }, { .10f, .7f }, { .05f, 1.0f }, { .05f, 1.9f }, { .12f, 2.0f } }, kBronze, 9);
+        for (int i = 0; i < 5; ++i) { const float a = TWO_PI * (float)i / 5.0f; const Vec3 o = h.at(px, kPorch + 3.0f, pv), d(std::sin(a), 0, std::cos(a)); beam(h.thing(o).of(NySkin::Bronze), o, o + d * .36f + kUp * .15f, .02f, kBronze); ball(h.thing(o).glow, o + d * .38f + kUp * .32f, Vec3(.13f, .15f, .13f), kWarm * .8f, 4, 7); }
     }
     h.s.solid(b.u0, b.u1, kMain - .5f, kMain, kLand, b.v1);
     const Box3 land{ b.u0, b.u1, 0, 0, kLand, b.v1 + .8f };
-    tiles(h, stone, { b.u0, b.u1, 0, 0, kLand, b.v1 }, kMain + .02f, 1.2f, {}, [](int i, int k, int, int) { return (i + k) & 1 ? kMarble * .92f : kMarble * .74f; });
+    tiles(h, q.of(NySkin::Terrazzo), { b.u0, b.u1, 0, 0, kLand, b.v1 }, kMain + .02f, 1.2f, {}, [](int i, int k, int, int) { return (i + k) & 1 ? kMarble * .92f : kMarble * .74f; });
     flat(h, stone, b.u0, b.u1, kLand, b.v1, kMain - .5f, false, kWarmStone);
     const Face edge = h.p.front(b.u0 + kFlightW, b.u1 - kFlightW, kLand);
     bar(stone, edge, 0, edge.len, kMain - .5f, kMain + .02f, 0, .10f, kWarmStone);
@@ -105,12 +105,12 @@ void entrance(Inside& h) {
     for (float e : { -1.0f, 1.0f }) for (float d : { 3.6f, 8.6f }) { column(h.form(mid, 36).of(NySkin::Stone), h.at(mid + e * d, kPorch, kLand + .5f), kMain - .5f - kPorch, .30f, Capital::Ionic, Vec3(.36f, .20f, .15f), 10); h.s.solid(mid + e * d - .32f, mid + e * d + .32f, kPorch, kMain - .5f, kLand + .18f, kLand + .82f); }
     // Between the stairs: the porter's desk, ropes, and Learning herself in bronze.
     const Face desk = h.stand(mid, kPorch, 31.6f, kToFront);
-    counter(h, desk, -1.9f, 1.9f, 1.08f, .7f, NySkin::Wood, kWalnut * 1.6f, kMarble, 4);
+    counter(h, desk, -1.9f, 1.9f, 1.08f, .7f, NySkin::Varnished, kWalnut * 1.6f, kMarble, 4);
     for (float x : { -1.1f, 1.1f }) deskLamp(h.thing(desk.o), desk.at(x, 1.08f, -.3f), desk.r, kGreenGlass);
-    for (int i = 0; i < 4; ++i) block(h.thing(desk.o).of(NySkin::Plaster), desk.at(-.45f + .3f * (float)i, 1.11f, -.15f), desk.r * .10f, kUp * .03f, desk.n * .14f, i & 1 ? Vec3(.30f, .08f, .06f) : kLinen);
+    for (int i = 0; i < 4; ++i) block(h.thing(desk.o).of(NySkin::Linen), desk.at(-.45f + .3f * (float)i, 1.11f, -.15f), desk.r * .10f, kUp * .03f, desk.n * .14f, i & 1 ? Vec3(.30f, .08f, .06f) : kLinen);
     h.s.box(h.thing(mid, 34).of(NySkin::Stone), mid - .8f, mid + .8f, kPorch, kPorch + 1.1f, 34.0f, 35.4f, Vec3(.16f, .22f, .19f));
     h.s.solid(mid - .8f, mid + .8f, kPorch, kPorch + 3.6f, 34.0f, 35.4f);
-    figure(h.thing(mid, 34).of(NySkin::Metal), h.at(mid, kPorch + 1.1f, 34.7f), 2.4f, -h.p.in, kBronze * 1.8f, .6f);
+    figure(h.thing(mid, 34).of(NySkin::Bronze), h.at(mid, kPorch + 1.1f, 34.7f), 2.4f, -h.p.in, kBronze * 1.8f, .6f);
     h.place(NyUse::Work, mid, kPorch, 30.5f, kToBack, "Porter's desk", kFinds);
     for (int i = 0; i < 3; ++i) pendant(h, h.at(mid + 9.2f * (float)(i - 1), 14.3f, 30.4f), 4.2f, 1.1f, Light::Rings, 230);
     h.room({ b.u0, b.u1, kPorch, b.y1, 23.4f, b.v1 + .4f }, .32f, .35f, "Aldersey Library");
@@ -189,12 +189,12 @@ void catalogue(Inside& h) {
     Dress d; d.wall = Vec3(.50f, .44f, .33f); d.dado = 3.4f; d.dadoCol = kOak * .8f; d.trim = kOak * 1.2f; d.crown = .8f; d.crownOut = .6f;
     walls(h, q, b, { { 0, kToCards.u0, kToCards.u1, b.y0, kToCards.y1 }, { 2, kToRead.u0, kToRead.u1, b.y0, kToRead.y1 } }, d);
     coffers(h, q, b, b.y1 - .02f, 8, 3, .8f, .7f, kOak * 1.1f, Vec3(.13f, .22f, .20f), true);
-    tiles(h, q.of(NySkin::Stone), b, b.y0 + .02f, .72f, {}, [](int i, int k, int, int) { return i % 4 == 0 || k % 4 == 0 ? Vec3(.26f, .13f, .09f) : Vec3(.50f, .44f, .35f) * ((i + k) & 1 ? 1.0f : .88f); });
+    tiles(h, q.of(NySkin::Terrazzo), b, b.y0 + .02f, .72f, {}, [](int i, int k, int, int) { return i % 4 == 0 || k % 4 == 0 ? Vec3(.26f, .13f, .09f) : Vec3(.50f, .44f, .35f) * ((i + k) & 1 ? 1.0f : .88f); });
     for (float e : { -1.0f, 1.0f }) for (int i = 0; i < 4; ++i) cabinet(h, h.stand(mid + e * (4.6f + 2.75f * (float)i), b.y0, 45.1f, kToRight), 5.6f, 1.36f);
     // Pictures over the panelling: the city as each century had it.
     const Face far_ = inner(h.p, b, 2), back = inner(h.p, b, 0);
     for (int i = 0; i < 2; ++i) for (float e : { -1.0f, 1.0f }) painting(h, i ? back : far_, .5f * far_.len + e * 8.6f, b.y0 + 3.7f, 8.4f, 2.7f, !i ? (e > 0 ? Picture::Harbour : Picture::Hills) : (e > 0 ? Picture::Hills : Picture::Harbour), kGold * .9f);
-    print(q.of(NySkin::Metal), far_, .5f * far_.len - .5f * textWidth("ASK AND IT IS BROUGHT", .30f), b.y0 + 3.75f, .30f, "ASK AND IT IS BROUGHT", .05f, kGold);
+    print(q.of(NySkin::GoldLeaf), far_, .5f * far_.len - .5f * textWidth("ASK AND IT IS BROUGHT", .30f), b.y0 + 3.75f, .30f, "ASK AND IT IS BROUGHT", .05f, kGold);
     casing(q.of(NySkin::Wood), far_, { .5f * far_.len - 1.8f, .5f * far_.len + 1.8f, b.y0, kToRead.y1 }, .35f, .16f, kOak * 1.2f);
     between(h, q, kToRead, true, kWarmStone);
     between(h, h.form(mid, 36), kToCards, true, kWarmStone);
@@ -204,9 +204,9 @@ void catalogue(Inside& h) {
         const Face g = h.stand(mid + e * 9.0f, b.y0, b.v1 - 1.5f, kToFront);
         counter(h, g, -3.0f, 3.0f, 1.1f, .6f, NySkin::Wood, kOak * .9f, kMarble, 6);
         NyPart& c = h.thing(g.o);
-        for (int i = 0; i <= 6; ++i) beam(c.of(NySkin::Metal), g.at(-3.0f + (float)i, 1.1f, -.3f), g.at(-3.0f + (float)i, 2.0f, -.3f), .018f, kBrass);
-        beam(c.of(NySkin::Metal), g.at(-3.0f, 2.0f, -.3f), g.at(3.0f, 2.0f, -.3f), .025f, kBrass);
-        for (int i = 0; i < 40; ++i) if (i / 7 % 2 == 0) beam(c.of(NySkin::Metal), g.at(-2.93f + .15f * (float)i, 1.1f, -.3f), g.at(-2.93f + .15f * (float)i, 2.0f, -.3f), .006f, kBrass);
+        for (int i = 0; i <= 6; ++i) beam(c.of(NySkin::Bronze), g.at(-3.0f + (float)i, 1.1f, -.3f), g.at(-3.0f + (float)i, 2.0f, -.3f), .018f, kBrass);
+        beam(c.of(NySkin::Bronze), g.at(-3.0f, 2.0f, -.3f), g.at(3.0f, 2.0f, -.3f), .025f, kBrass);
+        for (int i = 0; i < 40; ++i) if (i / 7 % 2 == 0) beam(c.of(NySkin::Bronze), g.at(-2.93f + .15f * (float)i, 1.1f, -.3f), g.at(-2.93f + .15f * (float)i, 2.0f, -.3f), .006f, kBrass);
         for (float x : { -1.5f, 1.5f }) deskLamp(c, g.at(x, 1.1f, -.15f), g.r, kGreenGlass);
         h.place(NyUse::Look, mid + e * 9.0f, b.y0, b.v1 - 2.5f, kToBack, e < 0 ? "Requests" : "Returns");
     }
@@ -234,12 +234,12 @@ void table(Inside& h, float u, float v, float len, bool chairs) {
     crate(w, f, -a, a, .70f, .77f, -.62f, .62f, kOak * 1.25f, 0);
     crate(w, f, -a + .1f, a - .1f, .60f, .70f, -.52f, .52f, kOak * .85f);
     for (int i = 0; i < 3; ++i) { const float x = lerpf(-a + .5f, a - .5f, .5f * (float)i); crate(w, f, x - .10f, x + .10f, 0, .60f, -.45f, .45f, kOak * .85f, kNoFoot | kNoTop); crate(w, f, x - .14f, x + .14f, 0, .09f, -.55f, .55f, kOak * .9f); }
-    crate(q.of(NySkin::Metal), f, -a + .4f, a - .4f, .77f, .80f, -.05f, .05f, kBronze);
+    crate(q.of(NySkin::Bronze), f, -a + .4f, a - .4f, .77f, .80f, -.05f, .05f, kBronze);
     const int n = (int)(len / 1.95f);
     for (int i = 0; i < n; ++i) {
         const float x = -a + len * ((float)i + .5f) / (float)n;
         deskLamp(q, f.at(x, .80f, 0), f.r, kGreenGlass);
-        if (h.s.rnd() < .55f) { const float z = h.s.rnd() < .5f ? .36f : -.36f; for (float e : { -1.0f, 1.0f }) block(q.of(NySkin::Plaster), f.at(x + .5f + e * .11f, .795f, z), f.r * .105f + kUp * (e * .012f), kUp * .012f, f.n * .15f, kLinen); }
+        if (h.s.rnd() < .55f) { const float z = h.s.rnd() < .5f ? .36f : -.36f; for (float e : { -1.0f, 1.0f }) block(q.of(NySkin::Linen), f.at(x + .5f + e * .11f, .795f, z), f.r * .105f + kUp * (e * .012f), kUp * .012f, f.n * .15f, kLinen); }
         if (h.s.rnd() < .4f) for (int k = 0; k < 3; ++k) block(q.of(NySkin::Plaster), f.at(x - .55f, .795f + .045f * (float)k, .30f), f.r * (.14f - .01f * (float)k), kUp * .02f, f.n * .10f, k == 0 ? Vec3(.06f, .10f, .07f) : k == 1 ? Vec3(.26f, .05f, .04f) : Vec3(.07f, .08f, .17f));
     }
     solidOn(h.s, f, -a, a, 0, .77f, -.60f, .60f);
@@ -289,7 +289,7 @@ void readingRoom(Inside& h, Inside& far_) {
             panel(s.of(NySkin::Plaster), f, x0, x1, 17.4f, a.foot, 0, kCream * .92f);
             archWall(s.of(NySkin::Plaster), f, x0, x1, b.y1, a, 0, .2f, kCream * .92f, 12);
             archRing(s.of(NySkin::Plaster), f, a, .26f, 0, .10f, kGold * .75f, 12);
-            archBars(s.of(NySkin::Metal), f, a, 6, .8f, .03f, -.2f, -.12f, kBronze);
+            archBars(s.of(NySkin::Bronze), f, a, 6, .8f, .03f, -.2f, -.12f, kBronze);
         }
         moulding(s.of(NySkin::Plaster), f, 0, f.len, b.y1 - .8f, cornice(.8f, .7f), kGold * .75f, -1, -1);
     }
@@ -309,7 +309,7 @@ void readingRoom(Inside& h, Inside& far_) {
     for (int half = 0; half < 2; ++half) {
         Box3 c = b;
         (half ? c.v0 : c.v1) = 79.6f;
-        tiles(h, (half ? p : q).of(NySkin::Stone), c, b.y0 + .02f, 1.12f, {}, [](int i, int k, int nu, int) { return i == 15 || i == nu - 16 ? Vec3(.30f, .10f, .07f) : (i + k) & 1 ? Vec3(.40f, .27f, .18f) : Vec3(.46f, .33f, .23f); });
+        tiles(h, (half ? p : q).of(NySkin::Terrazzo), c, b.y0 + .02f, 1.12f, {}, [](int i, int k, int nu, int) { return i == 15 || i == nu - 16 ? Vec3(.30f, .10f, .07f) : (i + k) & 1 ? Vec3(.40f, .27f, .18f) : Vec3(.46f, .33f, .23f); });
     }
     // The gallery of iron: a slab on brackets round the room, and two stairs up to it.
     struct G { Box3 b; };
@@ -326,7 +326,7 @@ void readingRoom(Inside& h, Inside& far_) {
         SimpleMeshData& m = (w == 2 ? p : q).of(NySkin::Metal);
         panel(m, f, 0, f.len, hole.y0, hole.y1, 0, kGold * .6f);
         const int n = (int)(f.len / 2.9f);
-        for (int i = 0; i <= n; ++i) { const Vec3 o = f.at(f.len * (float)i / (float)n, 0, 0); beam(h.thing(o).of(NySkin::Metal), o + kUp * (kLoft - 1.1f) - f.n * (wide - .37f), o + kUp * (kLoft - .2f) - f.n * .05f, .04f, kIron); }
+        for (int i = 0; i <= n; ++i) { const Vec3 o = f.at(f.len * (float)i / (float)n, 0, 0); beam(h.thing(o).of(NySkin::Ironwork), o + kUp * (kLoft - 1.1f) - f.n * (wide - .37f), o + kUp * (kLoft - .2f) - f.n * .05f, .04f, kIron); }
         // Rails; each long side leaves out the head of its stair.
         const float gap = w == 3 ? along(hole, 3, 92.0f) : along(hole, 1, 64.0f);
         const float g0 = w & 1 ? gap - .5f * sw : f.len, g1 = w & 1 ? gap + .5f * sw : f.len;
@@ -339,11 +339,11 @@ void readingRoom(Inside& h, Inside& far_) {
     }
     for (float e : { -1.0f, 1.0f }) {
         const float u = e < 0 ? hole.u0 + .5f * sw : hole.u1 - .5f * sw, top = e < 0 ? 92.0f : 64.0f, dir = e < 0 ? 1.0f : -1.0f, foot = top - dir * (.5f * sw + run);
-        flight(h, h.thing(u, foot).of(NySkin::Metal), h.stand(u, b.y0, foot, dir > 0 ? kToBack : kToFront), sw, kLoft - b.y0, 19, .27f, 0, Vec3(.22f, .21f, .18f), kIron * 1.5f);
+        flight(h, h.thing(u, foot).of(NySkin::Ironwork), h.stand(u, b.y0, foot, dir > 0 ? kToBack : kToFront), sw, kLoft - b.y0, 19, .27f, 0, Vec3(.22f, .21f, .18f), kIron * 1.5f);
         const float v0 = top - .5f * sw, v1 = top + .5f * sw;
         h.s.solid(u - .5f * sw, u + .5f * sw, kLoft - .15f, kLoft, v0, v1, Surface::Metal);
         h.s.box(h.thing(u, foot).of(NySkin::Metal), u - .5f * sw, u + .5f * sw, kLoft - .15f, kLoft + .01f, v0, v1, Vec3(.22f, .21f, .18f));
-        flat(h, h.thing(u, foot).of(NySkin::Metal), u - .5f * sw, u + .5f * sw, v0, v1, kLoft - .15f, false, kIron);
+        flat(h, h.thing(u, foot).of(NySkin::Ironwork), u - .5f * sw, u + .5f * sw, v0, v1, kLoft - .15f, false, kIron);
         const float x = u - e * (.5f * sw - .05f);
         railing(h, h.at(x, b.y0 + .1f, foot + dir * .2f), h.at(x, kLoft, top - dir * .5f * sw), 1.0f, Rail::Iron);
         railing(h, h.at(x, kLoft, v0), h.at(x, kLoft, v1), 1.0f, Rail::Iron);
@@ -394,7 +394,7 @@ void mapRoom(Inside& h) {
         panel(q.of(NySkin::Plaster), f, x0, x1, b.y0, a.foot, 0, kOak);
         archWall(q.of(NySkin::Plaster), f, x0, x1, b.y1, a, 0, .15f, d.wall, 12);
         archRing(q.of(NySkin::Wood), f, a, .22f, 0, .08f, kOak * 1.2f, 12);
-        archBars(q.of(NySkin::Metal), f, a, 4, .95f, .03f, -.15f, -.08f, kBronze);
+        archBars(q.of(NySkin::Bronze), f, a, 4, .95f, .03f, -.15f, -.08f, kBronze);
         if (k + 1 < at_.size()) sconce(h, f, x1, b.y0 + 2.6f, 1.0f, Light::Globe);
     }
     // Plan chests with the top sheet out, a globe as tall as a man at each end.
@@ -402,9 +402,9 @@ void mapRoom(Inside& h) {
         const Face c = h.stand(mid - .3f, b.y0, b.v0 + 5.6f + 3.75f * (float)i, kToFront);
         NyPart& t = h.thing(c.o);
         crate(t.of(NySkin::Wood), c, -1.7f, 1.7f, 0, .98f, -.7f, .7f, kOak * .9f, kNoFoot);
-        for (float e : { -1.0f, 1.0f }) { const Face g{ c.at(0, 0, e * .7f), c.r * e, c.n * e, 0 }; for (int k = 0; k < 7; ++k) for (float x : { -.84f, .84f }) { bar(t.of(NySkin::Wood), g, x - .80f, x + .80f, .10f + .122f * (float)k, .21f + .122f * (float)k, 0, .015f, kOak * 1.2f, 0); for (float z : { -.45f, .45f }) bar(t.of(NySkin::Metal), g, x + z - .05f, x + z + .05f, .14f + .122f * (float)k, .16f + .122f * (float)k, .015f, .03f, kBrass, 0); } }
+        for (float e : { -1.0f, 1.0f }) { const Face g{ c.at(0, 0, e * .7f), c.r * e, c.n * e, 0 }; for (int k = 0; k < 7; ++k) for (float x : { -.84f, .84f }) { bar(t.of(NySkin::Wood), g, x - .80f, x + .80f, .10f + .122f * (float)k, .21f + .122f * (float)k, 0, .015f, kOak * 1.2f, 0); for (float z : { -.45f, .45f }) bar(t.of(NySkin::Bronze), g, x + z - .05f, x + z + .05f, .14f + .122f * (float)k, .16f + .122f * (float)k, .015f, .03f, kBrass, 0); } }
         const Vec3 land(.44f, .37f, .22f), sea(.16f, .28f, .33f);
-        block(t.of(NySkin::Plaster), c.at(.1f, .99f, 0), c.r * 1.2f, kUp * .006f, c.n * .5f, i & 1 ? sea : kLinen);
+        block(t.of(NySkin::Linen), c.at(.1f, .99f, 0), c.r * 1.2f, kUp * .006f, c.n * .5f, i & 1 ? sea : kLinen);
         for (int k = 0; k < 7; ++k) blob(t.of(NySkin::Plaster), c.at(-.9f + .3f * (float)k, .995f, -.25f + .5f * h.s.rnd()), c.r * (.14f + .1f * h.s.rnd()), kUp * .006f, c.n * (.08f + .1f * h.s.rnd()), i & 1 ? land : k % 3 ? land : sea, 2, 8);
         solidOn(h.s, c, -1.7f, 1.7f, 0, .98f, -.7f, .7f);
         pendant(h, h.at(mid - .3f, b.y1, b.v0 + 5.6f + 3.75f * (float)i), 3.6f, .45f, Light::Dish, i & 1 ? 0.0f : 160.0f);
@@ -422,8 +422,8 @@ void mapRoom(Inside& h) {
         }
         smooth(m, from);
         lathe(br, c - kUp * .03f, { { .76f, 0 }, { .86f, 0 }, { .86f, .06f }, { .76f, .06f }, { .76f, 0 } }, kBrass, 24);
-        for (int i = 0; i < 4; ++i) { const float a = .5f * PI * (float)i + .785f; const Vec3 e(std::sin(a), 0, std::cos(a)); beam(h.thing(o).of(NySkin::Wood), o + e * .7f, c + e * .82f, .035f, kWalnut * 1.5f); }
-        lathe(h.thing(o).of(NySkin::Wood), o, { { .5f, .18f }, { .5f, .24f }, { 0, .24f } }, kWalnut * 1.5f, 16);
+        for (int i = 0; i < 4; ++i) { const float a = .5f * PI * (float)i + .785f; const Vec3 e(std::sin(a), 0, std::cos(a)); beam(h.thing(o).of(NySkin::Varnished), o + e * .7f, c + e * .82f, .035f, kWalnut * 1.5f); }
+        lathe(h.thing(o).of(NySkin::Varnished), o, { { .5f, .18f }, { .5f, .24f }, { 0, .24f } }, kWalnut * 1.5f, 16);
         h.s.solid(mid - .62f, mid + .62f, b.y0, b.y0 + 2, v - .62f, v + .62f, Surface::Wood);
     }
     const Face w = inner(h.p, b, 1);

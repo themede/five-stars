@@ -8,11 +8,11 @@ void gable(NyPart& p, const Vec3& c, const Vec3& r, float halfRun, float halfDee
     const float slope = rise / halfDeep, t = .12f;
     for (float s : { -1.0f, 1.0f }) {
         const Vec3 e = c + d * (s * (halfDeep + over)) - kUp * (slope * over), a = r * (halfRun + over);
-        facing(p.of(NySkin::Metal), kUp + d * (s * .3f), e - a + kUp * t, e + a + kUp * t, top + a + kUp * t, top - a + kUp * t, tiles);
-        facing(p.of(NySkin::Wood), d * s, e - a, e + a, e + a + kUp * t, e - a + kUp * t, kWhite * .8f);       // the gutter board
-        facing(p.of(NySkin::Wood), -kUp - d * (s * .3f), e - a, e + a, top + a, top - a, kWhite * .6f);
+        facing(p.of(NySkin::RoofShingle), kUp + d * (s * .3f), e - a + kUp * t, e + a + kUp * t, top + a + kUp * t, top - a + kUp * t, tiles);
+        facing(p.of(NySkin::SignBoard), d * s, e - a, e + a, e + a + kUp * t, e - a + kUp * t, kWhite * .8f);       // the gutter board
+        facing(p.of(NySkin::SignBoard), -kUp - d * (s * .3f), e - a, e + a, top + a, top - a, kWhite * .6f);
         for (float q : { -1.0f, 1.0f })
-            facing(p.of(NySkin::Wood), r * q, e + a * q, top + a * q, top + a * q + kUp * t, e + a * q + kUp * t, kWhite * .8f);
+            facing(p.of(NySkin::SignBoard), r * q, e + a * q, top + a * q, top + a * q + kUp * t, e + a * q + kUp * t, kWhite * .8f);
         tri(p.of(wall), r * s, c + r * (s * halfRun) - d * halfDeep, c + r * (s * halfRun) + d * halfDeep, top + r * (s * halfRun), tint);
     }
 }

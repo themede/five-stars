@@ -108,7 +108,7 @@ struct ParticleVertex {
 // The nearest few of them cast shadows too - spots through an atlas tile,
 // points through a cube map; the rest cast only light, which at night is still
 // most of what they are there for.
-constexpr int kMaxLights = 32;
+constexpr int kMaxLights = 64;      // PM_MAX_LIGHTS in pbr.hlsli
 // Spot lights that get a shadow map, and the tile grid of the atlas they share.
 // Point lights are deliberately left unshadowed: they need a cube map each,
 // which is six more passes per light for a source that is usually small and low.
@@ -181,14 +181,15 @@ struct GpuMesh {
     gpu::DeviceBuffer* vb = nullptr;
     gpu::DeviceBuffer* ib = nullptr;
     uint32_t indexCount = 0;
+    uint32_t first = 0;                     // where its indices begin: a piece of a mesh of many, see createSimplePieces
     uint32_t stride = 0;
+    bool piece = false;                     // the buffers are the whole's, who frees them
     // Bytes the buffers can hold. Only meshes made by updateDynamicMesh grow;
     // an immutable mesh is exactly its own size.
     uint32_t vbBytes = 0, ibBytes = 0;
     bool twoSided = false;                  // open sheets (hair cards): drawSkinned does not cull them
     // Indices left out, sorted: something that was baked in here has gone elsewhere
     // (game/StreetHit.h). Drawn round, not copied.
-    uint32_t first = 0;                     // where in the buffer this one begins
     std::vector<std::pair<uint32_t, uint32_t>> gaps;      // from the start of the buffer: first, count
     void gap(uint32_t from, uint32_t count, bool on) {
         const std::pair<uint32_t, uint32_t> g(from, count);
@@ -202,7 +203,11 @@ struct GpuMesh {
     template <class F> void runs(F f) const {
         uint32_t at = first;
         const uint32_t end = first + indexCount;
-        for (const auto& g : gaps) { if (g.first > at) f(at, g.first - at); at = g.first + g.second; }
+        for (const auto& g : gaps) {
+            if (g.first >= end) break;
+            if (g.first > at) f(at, g.first - at);
+            at = std::max(at, g.first + g.second);
+        }
         if (at < end) f(at, end - at);
     }
     void release();
@@ -311,6 +316,9 @@ public:
 
     void beginScenePass();
     void drawSky();
+    // The light of the lamps in the haze between them and the eye. After everything solid, before the rain.
+    void drawLampHaze();
+    bool lampHaze = true;
 
     // ---- ray traced light (RtEffects.h, gpu/RayScene.h) ----
     // False on a card without ray queries. The switches below then do nothing.
@@ -356,6 +364,9 @@ public:
     // deck) and is pulled a few steps of depth nearer, so distance cannot make
     // the two fight.
     void setDecal(bool on);
+    // Dirt lying over what is already drawn (world/NyGrime.h): multiplies the picture, writes
+    // no depth. `amount` 0 leaves everything clean, 1 is as it was laid.
+    void drawGrime(const std::vector<const GpuMesh*>& sheets, float amount);
 
     // Where the .hlsl files were found, for a pass that compiles its own.
     const std::wstring& shaderDir() const { return m_shaderDir; }
@@ -385,6 +396,10 @@ public:
     // ---- geometry ----
     GpuMesh createSkinMesh(const std::vector<SkinVertex>& verts, const std::vector<uint32_t>& idx);
     GpuMesh createSimpleMesh(const std::vector<SimpleVertex>& verts, const std::vector<uint32_t>& idx);
+    // Several meshes in one pair of buffers: each can be drawn on its own, and in a pass that asks for no
+    // material all of them at once as the mesh returned. The empty ones stay empty.
+    struct SimplePiece { const std::vector<SimpleVertex>* verts; const std::vector<uint32_t>* idx; GpuMesh* to; };
+    GpuMesh createSimplePieces(const std::vector<SimplePiece>& pieces);
     // What the two above had to turn round so far (MeshOrient.h): triangles
     // whose generator wound them against their own normals.
     // A mesh the CPU rewrites - a dented car body, a physics viewer's beams.
@@ -403,8 +418,6 @@ public:
     // that has no scan of its own still uses.
     void setSurface(const SurfaceTexture* s) { m_surface = s; }
     const SurfaceTexture* surface() const { return m_surface; }
-    // Indoors: a worn surface without the soot runs and splash the street leaves on it.
-    void setClean(bool on) { m_clean = on; }
     // The per-slice scans for the skinned character. One draw call, one
     // array index per vertex - the same shape the detail maps already had.
     void setSurfaceArray(const SurfaceArray* a) { m_surfaceArray = a; }
@@ -436,6 +449,11 @@ public:
                   const HandPalette* hands = nullptr, const FacePose* face = nullptr,
                   const float* bodyWet = nullptr,      // 8 numbers, game/WetBody.h; null = as wet as the street
                   const FleshPose* flesh = nullptr, const SkinLook* skin = nullptr, const MusclePose* muscle = nullptr);
+    // For who draws other people's poses (StreetPeople): one bone of the palette set last is
+    // changed by `first` in the bind pose, and the face is put on. Then the palette is sent again.
+    void amendBones(int bone, const Mat4& first, const FacePose* face);
+    // drawSkinned colours with a registered program until this is called with -1; depth stays as it is.
+    void useSkinProgram(int program) { m_skinProgram = program; }
     // The same constants with nothing but a face in them, for a compute pass that moves what stands on it (StrandHair).
     bool facePose(const FacePose* face, gpu::Device::Transient& at, uint32_t& bytes);
     void drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass,
@@ -540,7 +558,6 @@ private:
     struct GlassPane { const GpuMesh* mesh; Mat4 world; };
     std::vector<GlassPane> m_glass;
     const SurfaceTexture* m_surface = nullptr;
-    bool m_clean = false;
     const SurfaceArray*   m_surfaceArray = nullptr;
     Mat4       m_prevViewProj = Mat4::identity();
     PunctualLight m_lights[kMaxLights];
@@ -567,7 +584,7 @@ private:
     gpu::Texture* m_streetWater = nullptr;               // world/StreetWater owns it
     std::vector<uint8_t> m_frameBytes, m_weatherBytes;   // b0 and b3, for the compute passes
 
-    Program m_progSkin, m_progGround, m_progShadowSkin, m_progShadowStatic, m_progLine, m_progSky;
+    Program m_progSkin, m_progGround, m_progGrime, m_progShadowSkin, m_progShadowStatic, m_progLine, m_progSky, m_progLampHaze;
     Program m_progWater;
     Program m_progPrepassSkin, m_progPrepassStatic;
     Program m_progParticle;
@@ -619,6 +636,8 @@ private:
     gpu::ConstantBuffer* m_cbFrame = nullptr;
     gpu::ConstantBuffer* m_cbObject = nullptr;
     gpu::ConstantBuffer* m_cbBones = nullptr;
+    std::vector<uint8_t> m_lastBones;            // what m_cbBones holds, for amendBones
+    int m_skinProgram = -1;
     gpu::ConstantBuffer* m_cbWeather = nullptr;
     gpu::ConstantBuffer* m_cbWater = nullptr;
     gpu::ConstantBuffer* m_cbShadowPass = nullptr;

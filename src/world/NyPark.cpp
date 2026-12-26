@@ -51,14 +51,14 @@ void Lawn::paving(const Vec3& at, float hx, float hz, const Vec3& col, float y) 
     const int nx = std::max(1, (int)(hx / 4)), nz = std::max(1, (int)(hz / 4));
     for (int i = 0; i < nx; ++i) for (int k = 0; k < nz; ++k) {
         const float x0 = lerpf(-hx, hx, (float)i / (float)nx), x1 = lerpf(-hx, hx, (float)(i + 1) / (float)nx), z0 = lerpf(-hz, hz, (float)k / (float)nz), z1 = lerpf(-hz, hz, (float)(k + 1) / (float)nz);
-        facing(of(at, NySkin::Pavement), kUp, at + Vec3(x0, y, z0), at + Vec3(x1, y, z0), at + Vec3(x1, y, z1), at + Vec3(x0, y, z1), col);
+        facing(of(at, NySkin::Hexes), kUp, at + Vec3(x0, y, z0), at + Vec3(x1, y, z0), at + Vec3(x1, y, z1), at + Vec3(x0, y, z1), col);
     }
 }
 void Lawn::disc(const Vec3& at, float r, const Vec3& col, float y) {
     plan.disc(at, r, y);
     const int n = std::max(12, (int)(r * 4));
     for (int i = 0; i < n; ++i)
-        tri(of(at, NySkin::Pavement), kUp, at + heading(TWO_PI * (float)i / (float)n) * r + kUp * y, at + heading(TWO_PI * (float)(i + 1) / (float)n) * r + kUp * y, at + kUp * y, col);
+        tri(of(at, NySkin::Hexes), kUp, at + heading(TWO_PI * (float)i / (float)n) * r + kUp * y, at + heading(TWO_PI * (float)(i + 1) / (float)n) * r + kUp * y, at + kUp * y, col);
 }
 
 namespace {
@@ -156,7 +156,7 @@ void layWalks(Lawn& l) {
             return w[i] + cross(kUp, u) * (s * kHalfPath) + kUp * y;
         };
         for (size_t i = 0; i + 1 < w.size(); ++i) {
-            SimpleMeshData& m = l.of(w[i], NySkin::Pavement);
+            SimpleMeshData& m = l.of(w[i], NySkin::Hexes);
             facing(m, kUp, side(i, -1), side(i, 1), side(i + 1, 1), side(i + 1, -1), col);
         }
         l.plan.walk(w, kHalfPath, y);              // with its edging of setts, stone by stone (NyGreen)
@@ -387,7 +387,7 @@ void buildSigns(Lawn& l) {
         l.d.solid(p + kUp * .95f, Vec3(std::fabs(out.x) * .8f + .06f, .95f, std::fabs(out.z) * .8f + .06f), Surface::Metal);
         const Vec3 q = l.settle(at - r * 5.0f, .8f);
         lathe(l.small(q, NySkin::Stone), q, { { .34f, 0 }, { .34f, .1f }, { .18f, .2f }, { .16f, .7f }, { .36f, .86f }, { .38f, .95f }, { .30f, .95f }, { 0, .88f } }, kStone, 14);
-        rod(l.small(q, NySkin::Metal), q + Vec3(.2f, .9f, 0), q + Vec3(.12f, 1.05f, 0), .018f, .014f, kGilt, 6);
+        rod(l.small(q, NySkin::GoldLeaf), q + Vec3(.2f, .9f, 0), q + Vec3(.12f, 1.05f, 0), .018f, .014f, kGilt, 6);
         l.d.solid(q + kUp * .47f, Vec3(.3f, .47f, .3f));
     }
 }

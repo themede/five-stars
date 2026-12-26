@@ -42,7 +42,7 @@ void kiosk(NyPart& p) {
     words(m, Vec3(.88f, kKtop - .22f, kKz + .065f), .11f, "SWEETS", kCream, .6f);
     for (int i = 0; i < 9; ++i) rod(s, Vec3(-1.2f + .3f * (float)i, kKtop + .06f, kKz + .34f), Vec3(-1.2f + .3f * (float)i, kKtop + .15f, kKz + .30f), .012f, .004f, kGold, 5);
     // Inside: shelves up the back, a stool, a tin.
-    for (int i = 0; i < 3; ++i) box(p.of(NySkin::Wood), Vec3(0, 1.15f + .36f * (float)i, -kKz + .17f), Vec3(kKx - .08f, .012f, .11f), kPine);
+    for (int i = 0; i < 3; ++i) box(p.of(NySkin::Softwood), Vec3(0, 1.15f + .36f * (float)i, -kKz + .17f), Vec3(kKx - .08f, .012f, .11f), kPine);
     lathe(p.of(NySkin::Wood), Vec3(.75f, .10f, -.12f), { { .15f, 0 }, { .03f, .05f }, { .03f, .48f }, { .16f, .50f }, { .16f, .54f }, { 0, .545f } }, kWood, 9);
     box(p.glow, Vec3(0, kKtop - .015f, .05f), Vec3(.55f, .012f, .035f), Vec3(1.0f, .88f, .66f));
 }

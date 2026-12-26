@@ -313,6 +313,8 @@
 #include "world/NyHarbourMove.h"
 #include "world/NyPlay.h"
 #include "world/NyWagonRender.h"
+#include "game/WagonRiders.h"
+#include "game/FolkSpeech.h"
 #include "world/CityRender.h"
 #include "world/StreetProps.h"
 #include "world/RoadsVisual.h"
@@ -910,6 +912,34 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const Lang given = language();
     const auto ownLanguage = [&settings, given] { const int l = settings.pick(Opt::Language); language() = l == 1 ? Lang::English : l == 2 ? Lang::Russian : given; };
     ownLanguage();
+    // What a setting changes about the window and the words on it: at once, on the
+    // start screen as in the city. The launcher's own size holds until another is picked here.
+    int windowOpt = settings.pick(Opt::WindowSize);
+    const auto applyWindow = [&] {
+        win.setKeyMap(settings.keyMap());
+        keyMap().follow(settings.keyMap());      // the prompts name the keys as they are now
+        ownLanguage();
+        devui.setRecolor(&settingsColor, settings.pick(Opt::Palette), settings.on(Opt::HighContrast));
+        int w = 0, h = 0;
+        settings.windowSize(w, h);
+        const bool launcherSize = hasFlag(L"-res") && settings.pick(Opt::WindowSize) == windowOpt;
+        if (!launcherSize) windowOpt = -1;
+        if (!ultra && !hasFlag(L"-fullscreen") && !launcherSize && (w != win.width() || h != win.height())) {
+            RECT r{ 0, 0, w, h };
+            AdjustWindowRect(&r, (DWORD)GetWindowLongPtrW(win.hwnd(), GWL_STYLE), FALSE);
+            SetWindowPos(win.hwnd(), nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+    };
+    // Between frames: letters of another size are another atlas.
+    const auto applyLetters = [&] {
+        const float want = uiScale();
+        if (!byHand || std::fabs(want - uiScaleNow) <= 0.01f) return;
+        uiScaleNow = want;
+        devui.shutdown();
+        devui.style() = DevUIStyle();
+        if (!devui.init(gfx.device(), gfx.context(), gfx.shaderDir(), want))
+            MessageBoxA(win.hwnd(), devui.lastError().c_str(), "Dev UI", MB_ICONWARNING);
+    };
     // ---- content -----------------------------------------------------------
     HumanRig rig;
     rig.build();
@@ -947,85 +977,62 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     float startHour = -1.0f;
     const bool hosting = hasFlag(L"-host"), visiting = !hosting && (hasFlag(L"-join") || hasFlag(L"-lan"));
     if (__argc <= 1 || hasFlag(L"-menu")) {
-        const int latest = slots.newest();
-        const bool any = latest >= 0;
-        const WorldSave found = any ? slots.slot(latest).world : WorldSave();
         StartMenu menu;
-        wchar_t when[96] = L"No saved game yet";
-        if (any) {
-            const int m = (int)(found.clockHours * 60.0f) % 1440;
-            swprintf_s(when, L"%ls, %02d:%02d", found.newYork ? L"New York" : found.timesSquare ? L"Times Square" : L"Washington Square", m / 60, m % 60);
-        }
-        menu.items = {
-            { L"New York", L"The big district: avenues, highways, the river and the bridge", L"M opens the map", true },
-            { L"Times Square", L"Eight bright blocks around the square", L"", true },
-            { L"Washington Square", L"The park, brownstones and the beach", L"", true },
-            { L"Continue", when, L"", any } };
-        if (any) menu.selected = 3;
-        menu.fromSave = 3;
-        std::string kept, ignored;
-        const bool wasWoman = readTextFile("start.txt", kept, ignored) && kept.find("woman 1") != std::string::npos;
-        menu.options.push_back({ L"Character", { L"Man", L"Woman" }, hasFlag(L"-woman") || (wasWoman && !hasFlag(L"-man")) ? 1 : 0 });
+        menu.settings = &settings;
+        menu.slots = &slots;
         // Over the network the launcher has chosen the district: the host's own, or
         // the one the host is in. The hour and the weather are the host's to say.
-        if (hosting || visiting) {
-            const int d = hasFlag(L"-village") || hasFlag(L"-town") ? 2 : hasFlag(L"-times") ? 1 : 0;
-            menu.heading = hosting ? L"Your server on the local network" : L"Joining a server";
-            menu.items = { menu.items[(size_t)d] };
-            menu.items[0].hint = L"";
-            menu.fromSave = -1;
-            menu.selected = 0;
-        }
-        const float hours[] = { 15.0f, 8.0f, 19.0f, 21.5f };
-        if (!visiting) {
-            menu.options.push_back({ L"Time", { L"Day", L"Morning", L"Evening", L"Night" }, hasFlag(L"-night") ? 3 : 0 });
-            menu.options.push_back({ L"Weather", { L"As it comes", L"Clear", L"Cloudy", L"Overcast", L"Fog", L"Rain", L"Storm", L"Snow", L"Blizzard" }, 0 });
-        }
-        const float menuShot = flagValue(L"-menu", 0.0f);     // `-menu 1`: a picture of it, and out
+        menu.mode = hosting ? StartMode::Host : visiting ? StartMode::Visit : StartMode::Alone;
+        menu.district = hasFlag(L"-village") || hasFlag(L"-town") ? 2 : hasFlag(L"-times") ? 1 : 0;
+        std::string kept, ignored;
+        const bool wasWoman = readTextFile("start.txt", kept, ignored) && kept.find("woman 1") != std::string::npos;
+        menu.who = hasFlag(L"-woman") || (wasWoman && !hasFlag(L"-man")) ? 1 : 0;
+        menu.hour = hasFlag(L"-night") ? 3 : 0;
+        applyWindow();
+        menu.open();
+        // `-menu 1`: a picture of it, and out. With -page 1..4 a page is open: a new game, the saves, the settings, the loading.
+        const float menuShot = flagValue(L"-menu", 0.0f);
+        const int menuPage = (int)flagValue(L"-page", 0.0f);
+        if (menuShot > 0.0f && menuPage >= 1 && menuPage <= 3) menu.show(menuPage == 1 ? StartItem::New : menuPage == 2 ? StartItem::Load : StartItem::Settings);
         LARGE_INTEGER f0, t0, t1;
         QueryPerformanceFrequency(&f0);
         QueryPerformanceCounter(&t0);
+        float before = 0.0f;
         while (pick == PickNone) {
             win.beginFrame();
-            if (!win.pumpMessages() || win.keyPressed(VK_ESCAPE)) return 0;
+            if (!win.pumpMessages()) return 0;
             if (win.resized()) gfx.resize(win.width(), win.height());
+            applyLetters();
             QueryPerformanceCounter(&t1);
             const float t = (float)((double)(t1.QuadPart - t0.QuadPart) / (double)f0.QuadPart);
-            DevUIInput in;
-            in.mouseX = win.mouseX(); in.mouseY = win.mouseY();
-            in.mouseDown = win.keyDown(VK_LBUTTON);
-            in.mouseClicked = win.keyPressed(VK_LBUTTON);
-            in.navUp = win.keyPressed(VK_UP) || win.keyPressed('W');
-            in.navDown = win.keyPressed(VK_DOWN) || win.keyPressed('S');
-            in.navLeft = win.keyPressed(VK_LEFT) || win.keyPressed('A');
-            in.navRight = win.keyPressed(VK_RIGHT) || win.keyPressed('D');
-            in.navActivate = win.keyPressed(VK_RETURN) || win.keyPressed(VK_SPACE);
-            const float w = (float)win.width(), h = (float)win.height();
-            int got = menu.update(in, w, h, devui);
-            if (got == 0 && (hosting || visiting)) got = hasFlag(L"-village") || hasFlag(L"-town") ? 2 : hasFlag(L"-times") ? 1 : 0;
-            if (got == 3) slotAsked = latest;
-            else if (got >= 0) {
-                startWoman = menu.options[0].picked;
+            const StartDo got = menu.update(pauseInput(win, settings, t - before), devui);
+            before = t;
+            if (got == StartDo::Quit) return 0;
+            if (got == StartDo::Settings) applyWindow();
+            if (got == StartDo::Load) { slotAsked = menu.slot; pick = PickSaved; }
+            if (got == StartDo::New) {
+                startWoman = menu.who;
                 if (!visiting) {
-                    startHour = hours[menu.options[1].picked];
-                    startWeather = menu.options[2].picked - 1;         // the kinds in their own order
+                    startHour = StartMenu::hourOf(menu.hour);
+                    startWeather = menu.sky - 1;         // the kinds in their own order
                 }
                 writeTextFile("start.txt", startWoman ? "woman 1\n" : "woman 0\n", ignored);
+                pick = menu.district == 0 ? PickNewYork : menu.district == 1 ? PickTimes : PickVillage;
             }
-            if (got >= 0) pick = got == 0 ? PickNewYork : got == 1 ? PickTimes : got == 2 ? PickVillage : PickSaved;
-            devui.begin(win.width(), win.height(), in);
-            menu.draw(devui, w, h, t);
+            devui.begin(win.width(), win.height(), DevUIInput());
+            if (menuShot > 0.0f && menuPage == 4) drawLoading(devui, (float)win.width(), (float)win.height(), settings, menu.district, L"Raising the blocks", 0.52f, 2);
+            else menu.draw(devui, (float)win.width(), (float)win.height());
             devui.end();
             gfx.presentOverlay(true);
             if (menuShot > 0.0f && t > menuShot) { gfx.saveScreenshot(L"shot000.bmp"); return 0; }
         }
     }
-    const wchar_t* loadingPlace = L"";
+    int loadingDistrict = 0;
+    const int loadingTip = byHand ? (int)(GetTickCount64() / 1000 % 997) : -1;
     auto progress = [&](const wchar_t* what, float done) {
         win.pumpMessages();
-        DevUIInput none;
-        devui.begin(win.width(), win.height(), none);
-        drawLoading(devui, (float)win.width(), (float)win.height(), loadingPlace, what, done);
+        devui.begin(win.width(), win.height(), DevUIInput());
+        drawLoading(devui, (float)win.width(), (float)win.height(), settings, loadingDistrict, what, done, loadingTip);
         devui.end();
         gfx.presentOverlay(false);
     };
@@ -1038,7 +1045,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                          (hasFlag(L"-newyork") || pick == PickNewYork || !loaded || savedGame.newYork);
     const bool timesSquare = !newYork && !villageDemo && !wantVillage &&
                              (wantTimes || !loaded || savedGame.timesSquare);
-    loadingPlace = newYork ? L"New York" : timesSquare ? L"Times Square" : L"Washington Square";
+    loadingDistrict = newYork ? 0 : timesSquare ? 1 : 2;
     progress(L"Laying out the streets", 0.04f);
     // Both big districts are streets from edge to edge: no yard, no beach.
     const bool bigCity = timesSquare || newYork;
@@ -2590,10 +2597,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // reeds, where the plants above stand. Without assets/city/trees they keep
     // the look they have.
     CityTrees trees;
-    if (!bigCity && !hasFlag(L"-oldtrees") && !hasFlag(L"-noveg")) {
+    if ((!bigCity || newYork) && !hasFlag(L"-oldtrees") && !hasFlag(L"-noveg")) {
         std::string err;
         trees.setWater(&water);
-        for (const Prop& p : props) if (p.mass <= 0.0f) trees.addWall(p.center, p.half);
+        trees.setTrueSize(newYork);
+        if (!newYork) for (const Prop& p : props) if (p.mass <= 0.0f) trees.addWall(p.center, p.half);   // New York plants with room
         for (const RoadTreePit& pit : streetFloor.layout().pits) trees.addPit(pit.pos);
         if (!trees.load(gfx, assetRoot + "\\city\\trees", err)) OutputDebugStringA((err + "\n").c_str());
     }
@@ -2796,6 +2804,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
     }
     const bool rtCycle = hasFlag(L"-rtcycle");
+    bool signLightOff = hasFlag(L"-nosignlight");      // for pictures: signs that light nothing, as before
     int rtCycleFrame = 0;
     int shotFrame = 0;
     const int sequenceEvery = std::max(1, (int)flagValue(L"-sequence", 2.0f));
@@ -2812,6 +2821,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const bool greenCost = hasFlag(L"-greencost");
     const int greenParts[4] = { 0, NyGreen::Ground, NyGreen::Ground | NyGreen::Grass, NyGreen::All };
     std::vector<float> greenMs[4][2];                  // card, frame
+    // `-bench <n> -lightcost`: five kinds of light in turn within one run, 40 frames each, the first
+    // 16 of them left out: other programs on the card weigh on all of them alike.
+    const bool lightCost = benchFrames > 0 && hasFlag(L"-lightcost");
+    std::vector<float> lightMs[5][2];                  // before, signs alone, now, rays low, rays high; card, frame
     uint64_t peakDriverUsage = 0;
     LARGE_INTEGER benchPrev = {};
     std::vector<float> benchMs;
@@ -2912,6 +2925,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // keep the ones baked into their mesh. `-wear cap:1,tee_crew` dresses the
     // player, `-nowardrobe` leaves the baked ones, `-wardrobe <dir>` is another export.
     Wardrobe wardrobes[2];
+    Soldier streetBodies[2]; Wardrobe streetWardrobes[2];          // of the pedestrians, when the player is not on the same bodies
     Outfit outfits[2] = { defaultOutfit(false), defaultOutfit(true) };
     std::string wardrobeDir = flagText(L"-wardrobe");
     if (wardrobeDir.empty()) wardrobeDir = assetRoot + (newPeople ? "\\character\\wardrobe_new" : "\\character\\wardrobe");
@@ -3035,6 +3049,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // What else a street is built of. No fallback: without the tile the wall
     // stays brick, as it was.
     SurfaceTexture brownstoneSurface, paintedSurface, castSurface, terracottaSurface;
+    // New York's own, see NySkin; without the tile an older one stands in.
+    SurfaceTexture terrazzoSurface, carpetSurface, linoSurface, roofingSurface, facebrickSurface, hexSurface, sandSurface, bedSurface;
+    SurfaceTexture wallSurface[(int)NySkin::Count - (int)NySkin::BrickBurnt];      // the kinds of brick, stone, pavement, boards, metal and the rest, in the order of NySkin
     SurfaceTexture barkSurface, stoneSurface, windowSurface, doorSurface;
     SurfaceTexture shopSigns, wayfinding, awningSurface;
     {
@@ -3042,7 +3059,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         auto warn = [&](const std::string& e) {
             if (!e.empty()) MessageBoxA(win.hwnd(), e.c_str(), "Surface", MB_ICONWARNING);
         };
-        auto loadTile = [&](SurfaceTexture& tex, tiles::Tile spec, bool modulate, bool panel = false) {
+        auto loadTile = [&](SurfaceTexture& tex, tiles::Tile spec, bool modulate, bool panel = false, bool pale = false, bool soft = false) {
             if (!useTiles) return false;
             const std::string dir = tileLibrary + spec.name;
             if (!isDir(dir)) return false;
@@ -3052,6 +3069,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 m.modulate = modulate;
                 m.fitBox = panel;
                 m.weathering = !panel;
+                m.pale = pale;
+                m.soft = soft;
+                m.packed = !hasFlag(L"-rawtiles");
                 m.deep = spec.deep; m.across = spec.across; m.rows = spec.rows;
                 if (tex.load(gfx.device(), gfx.context(), m, serr)) return true;
             }
@@ -3084,10 +3104,63 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!loadTile(woodSurface, tiles::wood, true)) fallback(woodSurface, "wood048", .55f);
         if (!loadTile(metalSurface, tiles::iron, true)) fallback(metalSurface, "metal032", 2.f);
         if (bigCity) {
-            loadTile(brownstoneSurface, tiles::brownstone, true);
+            loadTile(brownstoneSurface, tiles::brownstone, true, false, newYork);
             loadTile(paintedSurface, tiles::brickpaint, true);
             loadTile(castSurface, tiles::concrete, true);
-            loadTile(terracottaSurface, tiles::glazedtile, true);
+            loadTile(terracottaSurface, tiles::glazedtile, true, false, newYork);
+        }
+        if (newYork) {
+            loadTile(terrazzoSurface, tiles::terrazzo, true, false, true);
+            loadTile(carpetSurface, tiles::carpet, true, false, true);
+            loadTile(linoSurface, tiles::linoleum, true, false, true);
+            loadTile(roofingSurface, tiles::roofing, true);
+            loadTile(facebrickSurface, tiles::facebrick, true);
+            loadTile(hexSurface, tiles::hexes, true);
+            loadTile(sandSurface, tiles::sand, true, false, true);
+            loadTile(bedSurface, tiles::soil, true, false, true);        // dug over: as dark as the bed says
+            const tiles::Tile kinds[] = { tiles::brickburnt, tiles::brickorange, tiles::brickwhite, tiles::brickiron, tiles::brickroman,
+                                          tiles::flamed, tiles::redgranite, tiles::rockface, tiles::marble, tiles::travertine,
+                                          tiles::terracotta, tiles::boardmarked, tiles::pebbled,
+                                          tiles::walkold, tiles::walkdark, tiles::bluestone,
+                                          tiles::clapboard, tiles::shingles, tiles::vinyl, tiles::planks, tiles::staves,
+                                          tiles::ironwork, tiles::patina, tiles::bronze, tiles::spangled, tiles::zincsheet, tiles::treadplate,
+                                          tiles::kerbstone, tiles::silverroof, tiles::ballast, tiles::stucco, tiles::cinderblock, tiles::hoarding,
+                                          tiles::awningcloth, tiles::enamel, tiles::signboard, tiles::sheetlino, tiles::herringbone,
+                                          tiles::pressedtin, tiles::dropceiling, tiles::hexmosaic,
+                                          tiles::varnished, tiles::softwood, tiles::brushedsteel, tiles::chrome, tiles::goldleaf, tiles::paper, tiles::linen, tiles::hide,
+                                          tiles::roofshingle, tiles::brickpave, tiles::moulded,
+                                          tiles::steelpaint, tiles::wallpaint, tiles::stripepaper, tiles::damask, tiles::rustplate, tiles::velvet,
+                                          tiles::slateroof, tiles::piertimber, tiles::roadslab, tiles::wetsand,
+                                          tiles::setts, tiles::rollgate,
+                                          tiles::screed, tiles::blackmarble, tiles::greenmarble, tiles::quarrytile, tiles::figurecarpet,
+                                          tiles::brightcopper, tiles::blackrubber, tiles::wicker, tiles::wainscot, tiles::dressedstone, tiles::brushpaint,
+                                          tiles::floorstrip, tiles::rugfield, tiles::baize, tiles::slateboard, tiles::burlap,
+                                          tiles::sienamarble, tiles::rosemarble, tiles::plysheet, tiles::tarpaulin,
+                                          tiles::woods, tiles::rivetplate, tiles::quiltsteel, tiles::blackbag, tiles::plaza, tiles::gravel, tiles::corrugated };
+            static_assert(sizeof(kinds) / sizeof(kinds[0]) == sizeof(wallSurface) / sizeof(wallSurface[0]), "one tile for each kind from BrickBurnt on");
+            // A tile is divided by its brightness, not by its hue: brown boards under brown paint come out orange.
+            // These are painted in their own colour by the city, so the tile keeps the hue of pale stone only.
+            auto paintedTrue = [](NySkin s) {
+                switch (s) {
+                case NySkin::Varnished: case NySkin::Softwood: case NySkin::Herringbone: case NySkin::FloorStrip: case NySkin::PlySheet:
+                case NySkin::Burlap: case NySkin::Wicker: case NySkin::GoldLeaf: case NySkin::BrightCopper: case NySkin::Rust: case NySkin::QuarryTile:
+                case NySkin::GreenMarble: case NySkin::SienaMarble: case NySkin::RoseMarble: case NySkin::Woods: case NySkin::Bronze:
+                case NySkin::WallPaint: return true;           // a white wall in a room is a warm white
+                default: return false;
+                }
+            };
+            // What has no fine detail to lose.
+            auto smooth = [](NySkin s) {
+                switch (s) {
+                case NySkin::WallPaint: case NySkin::Screed: case NySkin::RoadSlab: case NySkin::WetSand: case NySkin::SilverRoof: case NySkin::Marble:
+                case NySkin::BlackMarble: case NySkin::GreenMarble: case NySkin::SienaMarble: case NySkin::RoseMarble: case NySkin::BoardConcrete: return true;
+                default: return false;
+                }
+            };
+            for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); ++i) {
+                const NySkin s = (NySkin)((size_t)NySkin::BrickBurnt + i);
+                loadTile(wallSurface[i], kinds[i], true, false, paintedTrue(s), smooth(s));
+            }
         }
         if (!loadTile(plasterSurface, tiles::plaster, true)) fallback(plasterSurface, "plaster001", .18f);
         if (!loadTile(pavingSurface, tiles::plaza, false)) fallback(pavingSurface, "pavingstones070", .85f);
@@ -3108,7 +3181,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             loadSigns(wayfinding, "wayfinding.png");
         }
         loadTile(doorSurface, tiles::door, false, true);
-        loadTile(awningSurface, tiles::awning, true);
+        loadTile(awningSurface, newYork ? tiles::awningcloth : tiles::awning, true);
         fallback(paintSurface, "paintedmetal012", .70f, false, true);
         fallback(rubberSurface, "rubber004", 2.2f);
         if (paintSurface.valid()) paintSurface.setNormalStrength(1.80f);
@@ -3122,11 +3195,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     roads.setAsphaltSurface(asphaltSurface.valid() ? &asphaltSurface : nullptr);
     roads.setSidewalkSurface(concreteSurface.valid() ? &concreteSurface : nullptr);
     leafSurface.setFoliage(true);
-    for (SurfaceTexture* t : { &brickSurface, &plasterSurface, &stoneSurface,
-                               &concreteSurface, &pavingSurface, &asphaltSurface,
-                               &brownstoneSurface, &paintedSurface, &castSurface,
-                               &terracottaSurface })
-        t->setWorn(true);
     plants.setLeafSurface(leafSurface.valid() ? &leafSurface : nullptr);
     plants.setBarkSurface(barkSurface.valid() ? &barkSurface : nullptr);
 
@@ -3206,6 +3274,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::vector<MindBid>   mindBidList;
     CityPolice       police;
     CityPoliceDraw   policeDraw;
+    WagonRiders      wagonRiders;          // people on motorcycles, bicycles, carriages
+    std::vector<FolkFace>  mouths;         // whose mouth moves: FolkSpeech.h
+    std::vector<FolkVoice> voices;
     Incidents        incidents;
     IncidentsThings* incidentThings = nullptr;
     std::vector<int> shutNow;
@@ -3286,6 +3357,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         t.skin[(int)NySkin::Pavement] = use(concreteSurface);
         t.skin[(int)NySkin::Asphalt]  = use(asphaltSurface);
         t.skin[(int)NySkin::Grass]    = use(grassSurface);
+        t.skin[(int)NySkin::Terrazzo]   = use(terrazzoSurface);
+        t.skin[(int)NySkin::Carpet]     = use(carpetSurface);
+        t.skin[(int)NySkin::Lino]       = use(linoSurface);
+        t.skin[(int)NySkin::WallTile]   = use(terracottaSurface);
+        t.skin[(int)NySkin::Roofing]    = use(roofingSurface);
+        t.skin[(int)NySkin::Brownstone] = use(brownstoneSurface);
+        t.skin[(int)NySkin::FaceBrick]  = facebrickSurface.valid() ? &facebrickSurface : use(paintedSurface);
+        t.skin[(int)NySkin::Hexes]      = use(hexSurface);
+        t.skin[(int)NySkin::Sand]       = use(sandSurface);
+        t.skin[(int)NySkin::Soil]       = use(bedSurface);
+        for (int s = (int)NySkin::BrickBurnt; s < (int)NySkin::Count; ++s) t.skin[s] = use(wallSurface[s - (int)NySkin::BrickBurnt]);
+        for (int s = 0; s < (int)NySkin::Count; ++s) if (!t.skin[s]) t.skin[s] = t.skin[(int)nyBase((NySkin)s)];
+        t.skin[(int)NySkin::Metal] = t.skin[(int)NySkin::SteelPaint];      // plain metal in New York is steel under paint
         t.city = CityTiles{ &stoneSurface, &windowSurface, &doorSurface, &woodSurface,
                             &metalSurface, &shopSigns, &wayfinding };
         folk.survey(nyc, nycDetail, nycTops);              // while the parts still have their geometry
@@ -3313,6 +3397,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         folk.noSubway = true;                              // under: its riders are people now
         underRender.setTiles(t);                           // under:
         underRender.take(nycDetail);                       // under: the subway draws itself
+        if (hasFlag(L"-nodirt")) nycRender.dirt = 0.0f;
+        else if (hasFlag(L"-dirt")) nycRender.dirt = flagValue(L"-dirt", 1.0f);
         if (!nycDetail.greens.empty() && !hasFlag(L"-oldground")) {      // the park's ground, grown
             std::string why;
             if (green.create(gfx, nyc, nycDetail.greens[0], nycDetail.hedges, assetRoot + "\\city\\ground", !hasFlag(L"-noveg"), why)) nyc.hideLawn(green.lawn());
@@ -3366,7 +3452,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // Everybody but the player and the old crowd is dressed from here.
         if (!hasFlag(L"-plainfolk")) {
             town.build(rig);
-            if (town.init(gfx)) folk.town = street.town = standIns.town = eventsDraw.town = scenesDraw.town = &town;
+            if (town.init(gfx)) folk.town = street.town = standIns.town = eventsDraw.town = scenesDraw.town = seasonsDraw.town = policeDraw.town = wagonRiders.town = &town;
+            // `-oldfolk`: the tailor's figures, as they were before there were people (docs/forge/STREET_PEOPLE.md).
+            if (!hasFlag(L"-oldfolk")) {
+                StreetPeople::Lent lent; std::string err;
+                // The street stands on the anatomical bodies whatever the player wears; their own copy only when the player has not got them on.
+                lent.wardrobeDir = newPeople ? wardrobeDir : assetRoot + "\\character\\wardrobe_new";
+                for (int i = 0; i < 2; ++i) {
+                    lent.resident[i] = newPeople ? residentDir[i] : peopleDir + (i ? "\\new_woman" : "\\new_man");
+                    if (!newPeople) {
+                        ForgeLook look; look.bodyMaps.clear(); look.packed = true;      // the skin of the body comes with the wardrobe
+                        if (!streetBodies[i].load(gfx, lent.resident[i], err, look) || !streetWardrobes[i].load(gfx, lent.wardrobeDir, i ? "woman" : "man", lent.resident[i], err, i ? &streetWardrobes[0] : wardrobes[0].valid() ? &wardrobes[0] : nullptr, true)) OutputDebugStringA((err + "\n").c_str());
+                    }
+                    lent.head[i] = newPeople ? &residents[i] : &streetBodies[i]; lent.wardrobe[i] = newPeople ? &wardrobes[i] : &streetWardrobes[i];
+                }
+                if (!town.dress(gfx, rig, lent, err)) OutputDebugStringA((err + "\n").c_str());
+            }
         }
         standIns.init(rig);
         folk.init(rig);
@@ -3383,12 +3484,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         nycMovers.push_back(pages->makeFurniture());
         eventsDraw.init(rig);
         eventsDraw.makeMovers(nycMovers);
-        seasonsDraw.town = &town;
         seasonsDraw.init(rig);
         seasonsDraw.makeMovers(nycMovers);
         scenesDraw.init(rig);
         scenesDraw.makeMovers(nycMovers);
         policeDraw.init(rig);
+        wagonRiders.init(rig);
+        eventsDraw.someone = wagonRiders.someone();
         policeDraw.makeMovers(nycMovers);
         nycMovers.push_back(std::make_unique<IncidentsThings>());
         incidentThings = static_cast<IncidentsThings*>(nycMovers.back().get());
@@ -3644,6 +3746,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // single -shot run: loading is most of what a photograph costs. A view may
     // end in @H for its own hour, which holds until the next one says otherwise.
     const bool serviceCam = hasFlag(L"-servicecam");
+    // `-folkcam`: a view is "ahead,aside,eye,look,which,0[,fov]" metres before a walker on the pavement, the
+    // which-th from the player, and goes along with them.
+    const bool folkCam = hasFlag(L"-folkcam");
+    size_t folkCamView = (size_t)-1; uint32_t folkCamKey = 0;
     std::vector<std::string> camViews;
     {
         std::string all = flagText(L"-cam");
@@ -3660,6 +3766,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     auto applyCamView = [&](std::string camText) {
         const bool heroView = !camText.empty() && camText[0] == '~';
         if (heroView) camText.erase(0, 1);
+        // "...#high": this view with that ray tracing preset, so one run shows them side by side.
+        if (const size_t h = camText.find('#'); h != std::string::npos) {
+            const std::string name = camText.substr(h + 1);
+            const int p = rtPresetFromName(std::wstring(name.begin(), name.end()).c_str());
+            if (p >= 0) applyRtPreset((RtPreset)p, gfx.rays());
+            camText.erase(h);
+        }
         if (const size_t h = camText.find('@'); h != std::string::npos)
             viewHour = clampf((float)std::atof(camText.c_str() + h + 1), 0.0f, 23.99f);
         float c[7] = { 0, 0, 0, 0, 0, 0, 0 };
@@ -3749,6 +3862,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             printf("ray tracing: this graphics card has no ray queries, drawing without\n");
     }
     if (hasFlag(L"-nodof")) gfx.post().dof = false;
+    if (hasFlag(L"-nolamphaze")) gfx.lampHaze = false;
     // Keep the next block in focus during play. Leave close-up modes alone.
     if (!villageDemo && !showPortrait && !faceCam && !inspect) {
         gfx.post().focusRange = 54.f;
@@ -3833,6 +3947,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // panel writes through them, so a value changed on screen and the same
     // value changed with its old hotkey are the same value.
     DevBindings devBind;
+    devBind.dirt = newYork ? &nycRender.dirt : nullptr;
     devBind.weather      = &weather;
     devBind.water        = &water;
     devBind.gfx          = &gfx;
@@ -4023,31 +4138,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::wstring startAgain;
     uint32_t settingsSeen = settings.revision();
     float quarrel = 0.0f, healthWas = heroHealth;         // seconds since blows or shots, counting down
-    int windowOpt = settings.pick(Opt::WindowSize);
+    int raysOpt = hasFlag(L"-rt") || hasFlag(L"-rtfx") ? settings.pick(Opt::Rays) : (int)RtPreset::Off;
     const auto applySettings = [&] {
         settingsSeen = settings.revision();
         settings.applyImage(gfx.post(), gfx.ao());
         gfx.setPointShadows(settings.on(Opt::LampShadows));
+        gfx.lampHaze = settings.on(Opt::LampHaze) && !hasFlag(L"-nolamphaze");
+        // The launcher or the command line may have chosen the rays: that holds until the player does.
+        if (settings.pick(Opt::Rays) != raysOpt) {
+            if (settings.pick(Opt::Rays) > 0 && !gfx.raysAvailable()) {      // the switch goes back by itself, with a word why
+                settings.set(Opt::Rays, 0);
+                settingsSeen = settings.revision();
+                journal.say(ToastKind::Info, L"", L"This graphics card cannot trace rays");
+            }
+            raysOpt = settings.pick(Opt::Rays);
+            applyRtPreset((RtPreset)raysOpt, gfx.rays());
+        }
         settings.applyDifficulty(wanted.cfg, fate.cfg);
         settings.applyMinimap(minimap.settings);
         traffic.cfg.maxCars = settings.share(Opt::Traffic, kTrafficCars);
         runClock = settings.on(Opt::ClockRuns);
         clockSpeed = settings.clockSpeed();
         vsync = settings.on(Opt::VSync) && !hasFlag(L"-novsync");
-        win.setKeyMap(settings.keyMap());
-        keyMap().follow(settings.keyMap());      // the prompts name the keys as they are now
-        ownLanguage();
-        devui.setRecolor(&settingsColor, settings.pick(Opt::Palette), settings.on(Opt::HighContrast));
-        // The launcher's own size holds until the player picks another one here.
-        int w = 0, h = 0;
-        settings.windowSize(w, h);
-        const bool launcherSize = hasFlag(L"-res") && settings.pick(Opt::WindowSize) == windowOpt;
-        if (!launcherSize) windowOpt = -1;
-        if (!ultra && !hasFlag(L"-fullscreen") && !launcherSize && (w != win.width() || h != win.height())) {
-            RECT r{ 0, 0, w, h };
-            AdjustWindowRect(&r, (DWORD)GetWindowLongPtrW(win.hwnd(), GWL_STYLE), FALSE);
-            SetWindowPos(win.hwnd(), nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
-        }
+        applyWindow();
         auto word = [&](int vk) {
             const wchar_t* n = keyName(settings.physical(vk));
             std::string s;
@@ -4057,6 +4170,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         board.keyUse = word('E'); board.keyNext = word('Q'); board.keyBoard = word('9');
         storyPage.keyUse = word('E'); storyPage.keySkip = word('Q'); storyPage.keyGiveUp = word('X'); storyPage.keyBook = word(VK_OEM_2);
     };
+    devui.dropPictures();                 // the city is built: the photographs have done their work
     if (byHand) applySettings();
     else { board.keyUse = "E"; board.keyNext = "Q"; board.keyBoard = "9"; }
     // The board and the menu take the mouse the way the map does.
@@ -8462,7 +8576,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             nycRender.update(gfx, cam.position(), fixedStep > 0.0f || nycFirst);
             { NyUnderCost cost; underRender.update(gfx, cam.position(), fixedStep > 0.0f || nycFirst); }        // under:
             fleetRender.update(dt, nycRender, fleet);
-            wagonRender.update(nycRender, service, cam.position());
+            {
+                const Vec3 f = cam.forward(), r = normalizeSafe(cross(Vec3(0, 1, 0), f), Vec3(1, 0, 0));
+                wagonRiders.moment = standIns.moment;
+                wagonRiders.begin(nycSeconds, FolkFrustum{ cam.position(), f, r, cross(f, r), std::tan(0.5f * cam.fov()), (float)win.width() / (float)std::max(1, win.height()) });
+                wagonRender.update(nycRender, service, cam.position(), wagonRiders.someone());
+            }
             nycSeconds += dt;
             jobProps->show(jobs.state());
             storyProps->show(story.state());
@@ -8479,10 +8598,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 ff.degrees = weather.temperature();
                 town.tend(gfx);
                 standIns.moment.degrees = ff.degrees; standIns.moment.rain = ff.rain; standIns.moment.hour = timeOfDay;
-                eventsDraw.moment = scenesDraw.moment = seasonsDraw.moment = standIns.moment;
+                eventsDraw.moment = scenesDraw.moment = seasonsDraw.moment = policeDraw.moment = standIns.moment;
                 folk.closed.clear();
                 if (games.playing() != CityGame::None) folk.closed.push_back({ hero.state().pos, 1.6f });
                 folk.update(ff, dt);
+                if (folkCam && camViewAt < camViews.size()) {
+                    float c[7] = {};
+                    const int got = sscanf_s(camViews[camViewAt].c_str(), "%f,%f,%f,%f,%f,%f,%f", &c[0], &c[1], &c[2], &c[3], &c[4], &c[5], &c[6]);
+                    const Folk::Person* who = nullptr;
+                    if (folkCamView == camViewAt) for (const auto& q : street.people()) if (q->key == folkCamKey) who = q.get();
+                    if (!who) {
+                        std::vector<const Folk::Person*> near_;
+                        for (const auto& q : street.people()) if (q->walks && q->town >= 0 && q->speed > 0.3f) near_.push_back(q.get());
+                        const Vec3 me = hero.state().pos;
+                        std::sort(near_.begin(), near_.end(), [&](const Folk::Person* a, const Folk::Person* b) { return lengthSq(a->pos - me) < lengthSq(b->pos - me); });
+                        if (!near_.empty()) { who = near_[(size_t)c[4] % near_.size()]; folkCamKey = who->key; folkCamView = camViewAt; }
+                    }
+                    if (who && got >= 6) {
+                        const Vec3 f(std::sin(who->yaw), 0, std::cos(who->yaw)), r(f.z, 0, -f.x);
+                        cam.setFixedView(who->pos + f * c[0] + r * c[1] + Vec3(0, c[2], 0), who->pos + Vec3(0, c[3], 0), got >= 7 ? c[6] * PI / 180.0f : 0.0f);
+                    }
+                }
                 street.cap = settings.share(Opt::People, nyc.cfg.streetFolk);
                 street.closed.clear();
                 for (const EventPerson& p : events.scene().people) street.closed.push_back({ p.pos, 0.6f });
@@ -8758,7 +8894,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (hasFlag(L"-incident")) { if (!incidents.scene().people.empty()) { at = incidents.scene().people[0].pos; have = true; } }
                     else for (const PoliceFigure& p : police.figures())
                         if (!have || lengthXZ(p.body.pos - lf.player) < lengthXZ(at - lf.player)) { at = p.body.pos; have = true; }
-                    if (have) {
+                    // `-policenear 2.2`: from so near before the face of the first, the second.. of them, one for every view.
+                    if (const float close = flagValue(L"-policenear", 0.0f); close > 0.0f && !police.figures().empty()) {
+                        const auto& men = police.figures();
+                        std::vector<const PoliceFigure*> near_;
+                        for (const PoliceFigure& p : men) near_.push_back(&p);
+                        std::sort(near_.begin(), near_.end(), [&](const PoliceFigure* a, const PoliceFigure* b) { return lengthXZ(a->body.pos - lf.player) < lengthXZ(b->body.pos - lf.player); });
+                        const PoliceFigure& p = *near_[camViewAt % near_.size()];
+                        const float a = p.body.yaw + .35f;
+                        const Vec3 up(0, p.mounted ? 2.1f : 1.15f, 0);
+                        cam.setFixedView(p.body.pos + up + Vec3(std::sin(a), .12f, std::cos(a)) * (close * (p.mounted ? 1.8f : 1.0f)), p.body.pos + up, 0.0f);
+                    } else if (have) {
                         const Vec3 off = normalizeSafe(Vec3(lf.player.x - at.x, 0, lf.player.z - at.z), Vec3(0, 0, -1));
                         cam.setFixedView(at + off * 5.0f + Vec3(0, 2.1f, 0), at + Vec3(0, 1.0f, 0), 0.0f);
                     }
@@ -8796,6 +8942,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     for (const SeasonTree& k : seasonTrees) {
                         const SeasonCrown c = seasonCrown(day, k.seed);
                         plants.at(k.at).color = c.full < 0.12f ? Vec3(-1, 0, 0) : k.own * c.tint;
+                        trees.setSeason(k.at, c.tint, c.full);
                     }
                 }
                 // ---- the cars at the kerbs
@@ -8967,6 +9114,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 for (const SeasonSpeech& l : seasonsLife.speech()) say(l.text, l.pos, l.left);
                 for (const TowerWord& l : towersIn.words(ef.player)) say(l.text, l.head, l.left);  // towers:
                 for (const TradeLine& l : trade->scene.lines()) say(l.text, l.pos, l.left);          // trade:
+                // Mouths: whoever has the floor, and whoever has one of these lines over the head.
+                if (folkReal(&town)) {
+                    mouths.clear(); voices.clear();
+                    for (const Folk* some : { &folk, &street }) for (const auto& p : some->people()) if (p->seen && p->town >= 0 && p->away < 14.0f)
+                        mouths.push_back({ p->pos + Vec3(0, (folkSits(p->act) ? 1.2f : 1.6f) * p->who.scale, 0), p->town, p->walks ? 0.0f : folkSays(p->act, (float)std::fmod(nycSeconds, 36000.0), p->who) });
+                    eventsDraw.faces(mouths); scenesDraw.faces(mouths); seasonsDraw.faces(mouths); policeDraw.faces(mouths);
+                    for (const std::vector<ChatSpeech>* all : { &chat.speech(), (const std::vector<ChatSpeech>*)&chatScreen.also }) for (const ChatSpeech& t : *all)
+                        if (t.age < t.lasts && t.away < 14.0f) voices.push_back({ t.head, t.tone == ChatTone::Loud || t.tone == ChatTone::Cry ? 1.0f : t.tone == ChatTone::Quiet ? .45f : .7f });
+                    folkMouths(&town, mouths, voices);
+                }
                 streetHud.task = police.stance() >= PoliceStance::Word ? "" : incidents.objective();
                 streetHud.left = incidents.timeLeft(); streetHud.share = incidents.share(); streetHud.grab = police.grab(); streetHud.fade = police.fade();
                 streetHud.choices = police.choices().empty() ? incidents.choices() : police.choices();
@@ -9020,7 +9177,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 for (size_t k = 0; k < nycMoverIds[i].size(); ++k) nycRender.place(nycMoverIds[i][k], nycMovers[i]->models[k].at);
             }
             nycFirst = false;
-            nycRender.addShopLight(gfx, cam.position(), lampDim);
+            // The signs come last (below, after the traffic): they take what room is left.
+            if (signLightOff) nycRender.addShopLight(gfx, cam.position(), lampDim);
             roads.setSignalView(cam.position(), 260.0f);
         }
 
@@ -9070,6 +9228,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 gfx.addLight(p);
             }
         }
+
+        if (newYork && !signLightOff && !interiors.indoors())
+            nycRender.addSignLights(gfx, cam.position(), cam.forward(), lampDim, std::min(28, kMaxLights - gfx.lightCount()));
 
         // ---- render --------------------------------------------------------
         gfx.setSurfaceArray(wear.any() ? &wear : nullptr);
@@ -9177,6 +9338,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 seasonsDraw.draw(gfx, pedestrians, shadowPass, shadow);
                 scenesDraw.draw(gfx, pedestrians, shadowPass, shadow);
                 policeDraw.draw(gfx, pedestrians, shadowPass, shadow);
+                wagonRiders.draw(gfx, shadowPass, shadow);
             }
             for (int i = 0; i < remotes.count(); ++i) {
                 const RemoteBody* r = remotes.at(i);
@@ -9187,6 +9349,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 const SkinLook seen = l ? l->seen(length(r->ctrl.state().pos - cam.position())) : SkinLook();
                 gfx.setBones(r->bones.data(), (int)r->bones.size(), nullptr, nullptr, nullptr, nullptr,
                              l ? &l->flesh.pose() : nullptr, l ? &seen : nullptr, l ? &l->work.pose() : nullptr);
+                if (newYork && folkReal(&town)) {           // somebody else at another machine: always the same one, whatever the weather
+                    TownsfolkMoment fine;
+                    town.draw(gfx, town.grown((uint32_t)i * 2654435761u + 0x9E7u, fine, 0), length(r->ctrl.state().pos - cp), shadowPass);
+                    continue;
+                }
                 const Vec3 tint(0.75f, 0.92f, 1.15f);      // whose side, never how hurt
                 const int var = r->meshVariant < kBodyVariants ? r->meshVariant : 1;
                 gfx.drawSkinned(bodyMesh[var], tint, shadowPass);
@@ -9574,6 +9741,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
         water.renderSurface(gfx, cam.position());
         water.render(gfx);
+        gfx.drawLampHaze();
 
         // Rain / snow / hail / dust / splashes, simulated around the camera.
         weather.render(gfx, cam.position());
@@ -10309,13 +10477,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             gfx.saveScreenshot(std::wstring(name.begin(), name.end()).c_str());
             pagesOut.picture.clear();
         }
-        if (const float want = uiScale(); byHand && std::fabs(want - uiScaleNow) > 0.01f) {     // other letters
-            uiScaleNow = want;
-            devui.shutdown();
-            devui.style() = DevUIStyle();
-            if (!devui.init(gfx.device(), gfx.context(), gfx.shaderDir(), want))
-                MessageBoxA(win.hwnd(), devui.lastError().c_str(), "Dev UI", MB_ICONWARNING);
-        }
+        applyLetters();
 
         // -rtcycle: every mixture of the ray effects in turn, switched while
         // the game runs, as a player at the graphics page does. For -vkvalidate.
@@ -10393,6 +10555,43 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 streetDrawn = knocks.empty() || (benchSeen + 1) / 12 % 2 == 1;
             }
             ownBefore = own;
+            static std::vector<float> folkMs[2][2];
+            if (lightCost) {
+                if (benchSeen >= 120 && benchSeen % 40 >= 16) {
+                    std::vector<float> (&g)[2] = lightMs[(benchSeen / 40) % 5];
+                    g[0].push_back((float)gfx.device()->lastGpuMs());
+                    g[1].push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) / (float)freq.QuadPart);
+                }
+                const int next = ((benchSeen + 1) / 40) % 5;
+                signLightOff = next == 0; gfx.lampHaze = next > 1;
+                if ((benchSeen + 1) % 40 == 0) applyRtPreset(next == 3 ? RtPreset::Low : next == 4 ? RtPreset::High : RtPreset::Off, gfx.rays());
+            }
+            // `-dirtcost` with PM_GFX_PROFILE=1: the dirt of New York off and on by turns, on the card.
+            static const bool dirtCost = hasFlag(L"-dirtcost");
+            static std::vector<float> dirtMs[2];
+            if (dirtCost) {
+                if (benchSeen >= 120 && benchSeen % 12 >= 5) dirtMs[(benchSeen / 12) % 2].push_back((float)gfx.device()->lastGpuMs());
+                nycRender.dirt = (float)(((benchSeen + 1) / 12) % 2);
+            }
+            // `-folkcost` with PM_GFX_PROFILE=1: the old figures and the people of the street by turns; whatever else runs on the machine slows both.
+            static const bool folkCost = hasFlag(L"-folkcost");
+            if (folkCost) {
+                if (benchSeen >= 480 && benchSeen % 12 >= 5) {          // by then everybody has been cooked
+                    std::vector<float> (&g)[2] = folkMs[(benchSeen / 12) % 2];
+                    g[0].push_back((float)gfx.device()->lastGpuMs());
+                    g[1].push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) / (float)freq.QuadPart);
+                }
+                town.oldLook = ((benchSeen + 1) / 12) % 2 == 0;
+            }
+            static std::vector<float> cityMs;
+            if (benchSeen >= 120) cityMs.push_back((float)nycRender.stats().cpuMs);
+            // `-tilecost`: every kind of surface in its own tile, and all in the first eight, by turns.
+            static const bool tileCost = hasFlag(L"-tilecost");
+            static std::vector<float> tileMs[2];
+            if (tileCost) {
+                if (benchSeen >= 120 && benchSeen % 12 >= 5) tileMs[(benchSeen / 12) % 2].push_back((float)gfx.device()->lastGpuMs());
+                nycRender.plainTiles = ((benchSeen + 1) / 12) % 2 == 0;
+            }
             if (++benchSeen > 120)
                 benchMs.push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) /
                                   (float)freq.QuadPart);
@@ -10411,13 +10610,44 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     fprintf(bf, "gpu %s\nresolution %dx%d\nmsaa %d\ntaa %d\nssr %d\n",
                             gfx.device()->vk().props().deviceName, win.width(), win.height(),
                             gfx.postfx().sampleCount(), gfx.post().taa, gfx.post().ssr);
+                    if (dirtMs[0].size() > 8 && dirtMs[1].size() > 8) {
+                        for (auto& v : dirtMs) std::sort(v.begin(), v.end());
+                        auto at = [&](int on, float q) { return dirtMs[on][(size_t)(q * (float)(dirtMs[on].size() - 1))]; };
+                        fprintf(bf, "dirt_card_ms without %.3f, dirt +%.3f; lower quarter %.3f, +%.3f\n", at(0, .5f), at(1, .5f) - at(0, .5f), at(0, .25f), at(1, .25f) - at(0, .25f));
+                    }
+                    if (folkMs[0][0].size() > 8 && folkMs[1][0].size() > 8) for (int k = 0; k < 2; ++k) {
+                        for (auto& v : folkMs) std::sort(v[k].begin(), v[k].end());
+                        auto at = [&](int now, float q) { return folkMs[now][k][(size_t)(q * (float)(folkMs[now][k].size() - 1))]; };
+                        fprintf(bf, "folk_%s_ms old %.3f, new %+.3f; lower quarter %.3f, %+.3f; least tenth %.3f, %+.3f\n", k ? "frame" : "card", at(0, .5f), at(1, .5f) - at(0, .5f),
+                                at(0, .25f), at(1, .25f) - at(0, .25f), at(0, .1f), at(1, .1f) - at(0, .1f));
+                    }
+                    if (tileMs[0].size() > 8 && tileMs[1].size() > 8) {
+                        for (auto& v : tileMs) std::sort(v.begin(), v.end());
+                        auto at = [&](int own, float q) { return tileMs[own][(size_t)(q * (float)(tileMs[own].size() - 1))]; };
+                        fprintf(bf, "tile_card_ms plain %.3f, own tiles +%.3f; lower quarter %.3f, +%.3f; calmest tenth %.3f, +%.3f\n", at(0, .5f), at(1, .5f) - at(0, .5f), at(0, .25f), at(1, .25f) - at(0, .25f), at(0, .1f), at(1, .1f) - at(0, .1f));
+                    }
+                    std::sort(cityMs.begin(), cityMs.end());
+                    fprintf(bf, "city_draws %d, of them for having many kinds %d; all passes %d, on the processor %.3f ms, lower quarter %.3f\n", nycRender.stats().draws, nycRender.stats().asBases,
+                            nycRender.stats().passDraws, cityMs.empty() ? 0.0f : cityMs[cityMs.size() / 2], cityMs.empty() ? 0.0f : cityMs[cityMs.size() / 4]);
                     if (green.ready()) fprintf(bf, "%s\n", green.report().c_str());
+                    for (int i = 0; lightCost && i < 5; ++i) for (int k = 0; k < 2; ++k) {
+                        std::vector<float>& v = lightMs[i][k];
+                        if (v.empty()) continue;
+                        std::sort(v.begin(), v.end());
+                        static const char* const kinds[5] = { "before", "signs", "now", "rays_low", "rays_high" };
+                        fprintf(bf, "light_%s_%s_ms %.3f (quarter %.3f, tenth %.3f, %d frames)\n", kinds[i], k ? "frame" : "card", v[v.size() / 2], v[v.size() / 4], v[v.size() / 10], (int)v.size());
+                    }
                     if (greenCost && !greenMs[0][0].empty() && !greenMs[3][0].empty()) {
                         auto mid = [](std::vector<float>& v) { std::sort(v.begin(), v.end()); return v[v.size() / 2]; };
                         for (int k = 0; k < 2; ++k) {
                             const float m[4] = { mid(greenMs[0][k]), mid(greenMs[1][k]), mid(greenMs[2][k]), mid(greenMs[3][k]) };
                             fprintf(bf, "green_%s_ms without %.3f, ground +%.3f, grass +%.3f, hedges +%.3f, all +%.3f (x%.3f)\n", k ? "frame" : "card",
                                     m[0], m[1] - m[0], m[2] - m[1], m[3] - m[2], m[3] - m[0], m[3] / m[0]);
+                            // The calm frames: what else runs on the card is in the middle, hardly in the quickest tenth.
+                            auto calm = [](const std::vector<float>& v) { return v[v.size() / 10]; };
+                            const float q[4] = { calm(greenMs[0][k]), calm(greenMs[1][k]), calm(greenMs[2][k]), calm(greenMs[3][k]) };
+                            fprintf(bf, "green_%s_calm_ms without %.3f, ground +%.3f, grass +%.3f, hedges +%.3f, all +%.3f\n", k ? "frame" : "card",
+                                    q[0], q[1] - q[0], q[2] - q[1], q[3] - q[2], q[3] - q[0]);
                         }
                     }
                     auto middle = [](std::vector<float>& v) { std::sort(v.begin(), v.end()); return v[v.size() / 2]; };
@@ -10614,9 +10844,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     groundSurface.release();
     grassSurface.release();
     asphaltSurface.release();
+    for (SurfaceTexture& s : wallSurface) s.release();
     brickSurface.release();
     brownstoneSurface.release(); paintedSurface.release(); awningSurface.release();
     castSurface.release(); terracottaSurface.release();
+    for (SurfaceTexture* t : { &terrazzoSurface, &carpetSurface, &linoSurface, &roofingSurface, &facebrickSurface, &hexSurface, &sandSurface, &bedSurface }) t->release();
     screens.release();
     cityRender.release();
     houses.releaseGpu();
@@ -10647,6 +10879,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     trees.release();
     boxMesh.release();
     for (Soldier& person : pedestrians) person.release();
+    town.release();                         // first: its threads still cut clothes from these
+    for (Wardrobe& w : streetWardrobes) w.release();
+    for (Soldier& s : streetBodies) s.release();
     for (Wardrobe& w : wardrobes) w.release();
     for (Soldier& resident : residents) resident.release();
     for (HeadHair& h : heroHair) h.release();
@@ -10664,7 +10899,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     gfx.setOverlay(nullptr, nullptr);
     overlay.view.release();
     devui.shutdown();
-    town.release();
     nyScreens.release();
     curbRender.release();
     carStock.release();

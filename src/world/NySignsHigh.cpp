@@ -80,7 +80,7 @@ void walls(SignSite& c) {
             for (float d : { -14.0f, 14.0f }) { const Vec3 p = w.at(d + (d < 0 ? -s.half : s.half), 0, 1.0f);
                 seen = seen || nyhouse::Town::roadway(p.x, p.z); }
             if (!seen) continue;
-            const bool brick = t.skin == NySkin::Brick;
+            const bool brick = nyBase(t.skin) == NySkin::Brick;
             const float share = s.half * s.high > 60 ? .75f : .5f;
             float x = 0, y = 0;
             const bool paint = h.kind != Kind::Brownstone && h.kind != Kind::Tower;

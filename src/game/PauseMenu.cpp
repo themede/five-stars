@@ -18,7 +18,11 @@ const struct { const wchar_t* what; const wchar_t* key; } kFixed[] = {
     { L"Nearer, further", L"Wheel" }, { L"This menu", L"Esc" }, { L"Take a picture", L"F12" } };
 
 std::wstring number(double v) { return std::to_wstring((long long)std::llround(v)); }
-std::wstring money(double v) { return (v < 0 ? L"-$" : L"$") + number(std::fabs(v)); }
+std::wstring money(double v) {
+    std::wstring t = number(std::fabs(v));
+    for (int i = (int)t.size() - 3; i > 0; i -= 3) t.insert((size_t)i, 1, L',');
+    return (v < 0 ? L"-$" : L"$") + t;
+}
 std::wstring hourText(float hour) {
     const int m = ((int)(hour * 60.0f) % 1440 + 1440) % 1440;
     wchar_t b[16];
@@ -279,6 +283,7 @@ PauseLayout PauseMenu::layout(const DevUI& ui, float w, float h) const {
     float widest = 0.0f;
     for (int i = 0; i < (int)PauseItem::Count; ++i) widest = std::max(widest, wide(UiFont::Head, pauseItemName((PauseItem)i)));
     L.column = { mx, top, widest + sign + wide(UiFont::Caption, L"99") + 58.0f * s, bottom - top };
+    if (pagesOnly) L.column.w = columnWidth;
     // The largest letters on the smallest screen: the items close up rather than run off it.
     float y = top + P.line(UiFont::Caption) + 20.0f * s;
     const float all = bottom - y - 10.0f * s, gap = 3.0f * s;
@@ -286,6 +291,7 @@ PauseLayout PauseMenu::layout(const DevUI& ui, float w, float h) const {
     const bool asked = m_ask != PauseAsk::None;
     for (int i = 0; i < (int)PauseItem::Count; ++i, y += ih + gap) {
         if (i == (int)PauseItem::Start) y += 10.0f * s;  // what leaves the game stands apart
+        if (pagesOnly) continue;
         L.items[i] = { mx, y, L.column.w, ih };
         L.hits.push_back({ HitKind::Item, i, L.items[i] });
     }
@@ -433,7 +439,8 @@ void PauseMenu::use(const PauseRow& r) {
     case RowKind::Slot:
         if (!r.able) {
             tell(m_page == PausePage::Save && moment.noSave ? moment.noSave : L"This one cannot be loaded.", true);
-        } else if (m_page == PausePage::Load) ask(PauseAsk::Load, r.ref, 0);
+        } else if (m_page == PausePage::Load && pagesOnly) { const int slot = r.ref; close(); say(PauseDo::Load, slot); }      // nothing to lose yet
+        else if (m_page == PausePage::Load) ask(PauseAsk::Load, r.ref, 0);
         else if (slots->slot(r.ref).used) ask(PauseAsk::Overwrite, r.ref, 1);
         else saveTo(r.ref);
         break;
@@ -575,7 +582,7 @@ void PauseMenu::update(const PauseInput& in, const DevUI& ui) {
         // ---- the keys ----
         if (m_open && m_ask == PauseAsk::None && !in.clicked) {
             if (in.back) {
-                if (inPage) go(PausePage::Root, 0);
+                if (inPage && !pagesOnly) go(PausePage::Root, 0);
                 else close();
             } else if (!inPage) {
                 const int n = (int)PauseItem::Count;

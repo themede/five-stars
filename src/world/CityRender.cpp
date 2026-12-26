@@ -9,7 +9,7 @@ namespace pm {
 namespace {
 
 const Vec3 up(0,1,0);
-const Vec3 rail(.055f,.067f,.075f);
+const Vec3 rail(.074f,.062f,.044f);                      // black paint, a warm one: a cold one turns navy under the sky
 const Vec3 limestone(.415f,.382f,.325f);
 const Vec3 granite(.250f,.236f,.217f);
 const Vec3 walnut(.128f,.058f,.030f);
@@ -79,6 +79,13 @@ struct Wall {
     }
 };
 
+// The front doors of a street: every house painted its own, most of them dark.
+Vec3 doorPaint(const Wall& wall) {
+    static const Vec3 coats[] = { walnut, Vec3(.022f,.021f,.020f), Vec3(.026f,.060f,.036f), Vec3(.150f,.022f,.018f), walnut*1.7f, Vec3(.030f,.045f,.085f), walnut*.7f, Vec3(.070f,.095f,.080f), Vec3(.205f,.150f,.085f) };
+    const uint32_t h = (uint32_t)(int)std::lround(wall.origin.x*2.1f)*73856093u ^ (uint32_t)(int)std::lround(wall.origin.z*2.3f)*19349663u;
+    return coats[(h >> 7) % (uint32_t)(sizeof(coats)/sizeof(coats[0]))];
+}
+
 #include "StreetFurniture.inl"
 
 void stoop(CityBatches& m, const Wall& wall, bool detailed) {
@@ -90,7 +97,7 @@ void stoop(CityBatches& m, const Wall& wall, bool detailed) {
         wall.box(m.masonry,0,h*.5f,z,1.15f,h*.5f,d*.5f,granite);
         wall.box(m.masonry,0,h-.025f,z+.5f*d,1.16f,.026f,.041f,limestone);
     }
-    face(m.oak,wall.at(0,1.79f,.055f),wall.right*.595f,up*1.03f,walnut,0);
+    face(m.oak,wall.at(0,1.79f,.055f),wall.right*.595f,up*1.03f,doorPaint(wall),0);
     wall.box(m.masonry,0,2.94f,.115f,.85f,.12f,.19f,limestone);
     wall.box(m.masonry,0,3.075f,.135f,.94f,.032f,.25f,granite);
     for (int s : {-1,1}) {
@@ -452,7 +459,9 @@ void CityRender::draw(Renderer& gfx, bool depthOnly, float lampDim) const {
         gfx.drawStatic(mesh, Mat4::identity(), Vec3(1), depthOnly);
     };
     drawBatch(masonry, Materials::stone(), stoneTile);
-    drawBatch(fabric, Materials::polymer(), awningTile);
+    Material canvas = Materials::polymer();
+    canvas.detail = Detail::Cloth; canvas.roughness = .90f;      // woven, not moulded: awnings looked like hide
+    drawBatch(fabric, canvas, awningTile);
     drawBatch(timber, Materials::wood(), woodTile);
     drawBatch(hardware, Materials::gunmetal(), metalTile);
     // Flat panes cannot cast a useful shadow against a solid wall.

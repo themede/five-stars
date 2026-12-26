@@ -65,7 +65,7 @@ void alcove(VenueHouse& w, const Face& f, float cx, const Vec3& cloth, const Vec
         const Face a{ f.at(cx + s * 1.98f, 0, 1.15f), f.n * s, f.r * -s, 0 };
         bankette(w, a, -.62f, .62f, cloth, 1.25f);
         w.person(a, 0, .34f, Act::Sit, "shouting into an ear");
-        crate(w.thing(a).of(K::Wood), a, -.70f, .70f, 0, 1.5f, -.05f, .02f, kBlack * 1.6f, kNoFoot);
+        crate(w.thing(a).of(K::SignBoard), a, -.70f, .70f, 0, 1.5f, -.05f, .02f, kBlack * 1.6f, kNoFoot);
         solidOn(w.s, a, -.7f, .7f, 0, 1.5f, -.06f, .02f);
     }
     lowTable(w, shifted(f, cx, 1.35f), .42f, light);
@@ -76,7 +76,7 @@ void alcove(VenueHouse& w, const Face& f, float cx, const Vec3& cloth, const Vec
 }
 void coatRoom(VenueHouse& w, int room, int foyer) {
     const Face f = w.wallOf(room, 0), b = w.wallOf(room, 2), o = w.wallOf(foyer, 2);
-    buffet(w, shifted(turnedBack(f), 0, -.05f), -w.x(room, 0, 1.2f), -w.x(room, 0, 5.8f), .92f, .5f, K::Wood, kVelvet, kBlack * 2, 6);
+    buffet(w, shifted(turnedBack(f), 0, -.05f), -w.x(room, 0, 1.2f), -w.x(room, 0, 5.8f), .92f, .5f, K::SignBoard, kVelvet, kBlack * 2, 6);
     for (int k = 0; k < 3; ++k) {
         rail(w, w.stand(3.3f, kFoot, 9.8f + 1.15f * (float)k, kToFront), -2.4f, 2.4f, 26, 31u + (uint32_t)k);
         for (int i = 0; i < 9; ++i)
@@ -85,7 +85,7 @@ void coatRoom(VenueHouse& w, int room, int foyer) {
     }
     for (int i = 0; i < 10; ++i) {
         Pen p = w.pen(shifted(b, w.x(room, 2, 6.2f - .56f * (float)i), .16f));
-        p.slab(K::Wood, -.2f, .2f, 1.95f, 1.98f, -.1f, .16f, kWalnut * 1.4f, 63);
+        p.slab(K::Varnished, -.2f, .2f, 1.95f, 1.98f, -.1f, .16f, kWalnut * 1.4f, 63);
         lathe(p.of(K::Plaster), p.at(Vec3(0, 1.98f, .02f)), { { .17f, 0 }, { .16f, .015f }, { .10f, .02f }, { .09f, .12f }, { 0, .13f } },
               i % 3 ? kBlack * 2.4f : kOak, 10);
     }
@@ -143,10 +143,10 @@ void stage(VenueHouse& w, int hall) {
                 panel(t.glow, c, -1.42f + .12f * (float)i, -1.34f + .12f * (float)i, .14f + .16f * (float)k, .24f + .16f * (float)k, .008f,
                       (i + k) % 3 ? kNeonCyan * .7f : kNeonPink * .8f);
     for (float x : { -.85f, .85f }) {
-        crate(t.of(K::Metal), c, x - .28f, x + .28f, 1.02f, 1.09f, -.62f, -.12f, kBlack * 2, 0);
-        beam(t.of(K::Metal), c.at(x + .22f, 1.13f, -.55f), c.at(x + .08f, 1.125f, -.30f), .008f, kChrome);
+        crate(t.of(K::Enamel), c, x - .28f, x + .28f, 1.02f, 1.09f, -.62f, -.12f, kBlack * 2, 0);
+        beam(t.of(K::Chrome), c.at(x + .22f, 1.13f, -.55f), c.at(x + .08f, 1.125f, -.30f), .008f, kChrome);
     }
-    crate(t.of(K::Metal), c, -.40f, .40f, 1.02f, 1.10f, -.62f, -.12f, kBlack * 2.4f, 0);
+    crate(t.of(K::Enamel), c, -.40f, .40f, 1.02f, 1.10f, -.62f, -.12f, kBlack * 2.4f, 0);
     for (int i = 0; i < 8; ++i)
         for (int k = 0; k < 3; ++k)
             rod(k ? t.of(K::Plaster) : t.glow, c.at(-.33f + .095f * (float)i, 1.10f, -.55f + .15f * (float)k),
@@ -224,7 +224,7 @@ void nightClub(const Plan& plan, NyDetail& out) {
     // ---- the lobby: a desk for the entrance money, pictures of nights gone by
     {
         const Face l = w.wallOf(foyer, 3), d = shifted(l, w.x(foyer, 3, 4.0f), 1.5f);
-        buffet(w, d, -1.1f, 1.1f, 1.08f, .55f, K::Wood, kBlack * 2, kSilver, 3);
+        buffet(w, d, -1.1f, 1.1f, 1.08f, .55f, K::SignBoard, kBlack * 2, kSilver, 3);
         till(w.thing(d), turnedBack(d), .6f, 1.08f, .28f);
         w.person(d, -.3f, -.92f, Act::Work, "stamping wrists");
         serve(w, d, 0, .75f, NyUse::Work, kPhoto, "Pictures of the night for the papers");
@@ -362,7 +362,7 @@ void nightClubMoves(VenueMoves& m) {
     }
     {
         NyPart q;                                                  // a lamp that turns its head, its beam to the floor
-        rod(q.of(K::Metal), Vec3(0, .16f, 0), Vec3(0, -.18f, 0), .11f, .14f, kBlack * 2.4f, 10);
+        rod(q.of(K::Enamel), Vec3(0, .16f, 0), Vec3(0, -.18f, 0), .11f, .14f, kBlack * 2.4f, 10);
         rod(q.glow, Vec3(0, -.18f, 0), Vec3(0, -.19f, 0), .12f, .12f, Vec3(1, .9f, .8f), 10);
         for (int i = 0; i < 3; ++i) {
             const float a = 2.094f * (float)i;
@@ -373,9 +373,9 @@ void nightClubMoves(VenueMoves& m) {
     }
     {
         NyPart q;                                                  // a record, its label off centre enough to show it turns
-        rod(q.of(K::Plaster), Vec3(0, 0, 0), Vec3(0, .008f, 0), .17f, .17f, kBlack * 1.2f, 18);
-        rod(q.of(K::Plaster), Vec3(0, .008f, 0), Vec3(0, .011f, 0), .055f, .055f, kRed, 12);
-        facing(q.of(K::Plaster), kUp, Vec3(-.05f, .013f, .01f), Vec3(.0f, .013f, .01f), Vec3(.0f, .013f, .03f), Vec3(-.05f, .013f, .03f), kPaper);
+        rod(q.of(K::Moulded), Vec3(0, 0, 0), Vec3(0, .008f, 0), .17f, .17f, kBlack * 1.2f, 18);
+        rod(q.of(K::Moulded), Vec3(0, .008f, 0), Vec3(0, .011f, 0), .055f, .055f, kRed, 12);
+        facing(q.of(K::Paper), kUp, Vec3(-.05f, .013f, .01f), Vec3(.0f, .013f, .01f), Vec3(.0f, .013f, .03f), Vec3(-.05f, .013f, .03f), kPaper);
         for (float r : { .08f, .12f })
             facing(q.of(K::Metal), kUp, Vec3(r, .0095f, -.012f), Vec3(r + .03f, .0095f, -.02f), Vec3(r + .03f, .0095f, .02f), Vec3(r, .0095f, .012f),
                    kSilver * .6f);

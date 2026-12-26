@@ -218,7 +218,8 @@ void foodTruck(Maker& m) {
         f.foot[0] = Vec3(.8f, .7f, .05f); f.foot[1] = Vec3(.8f, .7f, .25f); f.legs = false;
         f.hand[0] = Vec3(1.34f, 1.46f, -.05f); f.hand[1] = Vec3(1.34f, 1.46f, .32f);
         f.coat = ink::white * .95f; f.hat = ink::red; f.hatKind = 4; f.skin = ink::skinDark * 1.3f;
-        figure(k, f);
+        WagonSitter who; who.stands = true; who.part = 1;
+        m.person(k, f, who, WagonMove::Aside);
     }, 90.0f);
     m.lamps(WagonMove::Aside, [&](NyPart& p) {
         for (int i = 0; i < 9; ++i) lensBox(p, Vec3(x + .42f, y1 + .06f, z0 - .15f - .31f * (float)i), Vec3(.03f, .03f, .03f), Vec3(1.0f, .72f, .32f));

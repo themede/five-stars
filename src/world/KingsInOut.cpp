@@ -141,7 +141,7 @@ void fence(House& w, float u0, float v0, float u1, float v1, float high, Fence k
             crate(o, l, x.first, x.second, y, y + .08f, .021f, .045f, col * .7f, 0);
         }
         const auto x = X(wide - .10f, wide - .06f);
-        crate(q.of(K::Metal), l, x.first, x.second, 1.0f, 1.14f, .021f, .05f, kIron, 0);
+        crate(q.of(K::Ironwork), l, x.first, x.second, 1.0f, 1.14f, .021f, .05f, kIron, 0);
     }
 }
 
@@ -216,7 +216,7 @@ void bedOf(House& w, float u0, float u1, float v0, float v1, float high, Crop cr
         w.s.box(o, u1 - t, u1, 0, high, v0 + t, v1 - t, timber * .9f);
         if (high >= .25f) w.s.solid(u0, u1, 0, high, v0, v1, Surface::Dirt);
     }
-    flat(w.h, q.of(K::Plaster), u0 + (high > 0 ? t : 0), u1 - (high > 0 ? t : 0), v0 + (high > 0 ? t : 0), v1 - (high > 0 ? t : 0), y, true, kSoil);
+    flat(w.h, q.of(K::Soil), u0 + (high > 0 ? t : 0), u1 - (high > 0 ? t : 0), v0 + (high > 0 ? t : 0), v1 - (high > 0 ? t : 0), y, true, kSoil);
     const bool alongU = u1 - u0 > v1 - v0;
     const float len = alongU ? u1 - u0 : v1 - v0, across = alongU ? v1 - v0 : u1 - u0;
     auto at = [&](float a, float b, float up) { return alongU ? w.h.at(u0 + a, y + up, v0 + b) : w.h.at(u0 + b, y + up, v0 + a); };
@@ -353,10 +353,10 @@ void stringLights(House& w, const Vec3& pa, const Vec3& pb, float sag, int n, co
     NyPart& q = w.h.forms.at((a + b) * .5f);
     auto at = [&](float t) { return lerp(a, b, t) - kUp * (4 * sag * t * (1 - t)); };
     const int k = std::max(4, n / 2);
-    for (int i = 0; i < k; ++i) beam(q.of(K::Metal), at((float)i / (float)k), at((float)(i + 1) / (float)k), .006f, kBlack);
+    for (int i = 0; i < k; ++i) beam(q.of(K::Enamel), at((float)i / (float)k), at((float)(i + 1) / (float)k), .006f, kBlack);
     for (int i = 0; i < n; ++i) {
         const Vec3 c = at(((float)i + .5f) / (float)n);
-        rod(q.of(K::Metal), c - kUp * .07f, c, .014f, .014f, kBlack, 4);
+        rod(q.of(K::Enamel), c - kUp * .07f, c, .014f, .014f, kBlack, 4);
         ball(q.glow, c - kUp * .11f, Vec3(.034f, .046f, .034f), light * .9f, 3, 5);
     }
     w.s.out.lamps.push_back({ at(.5f) - kUp * .3f, light, 40, 8, 76, 30 });
@@ -364,7 +364,7 @@ void stringLights(House& w, const Vec3& pa, const Vec3& pb, float sag, int n, co
 void bulkhead(House& w, const Face& f, float x, float y, float power, const Vec3& light) {
     NyPart& q = w.h.forms.at(f.at(x, 0, 0));
     lathe(q.of(K::Metal), f.at(x, y + .04f, .10f), { { .16f, 0 }, { .04f, .09f }, { 0, .10f } }, kSage * .5f, 9);
-    rod(q.of(K::Metal), f.at(x, y + .09f, 0), f.at(x, y + .09f, .10f), .015f, .015f, kIron, 5);
+    rod(q.of(K::Ironwork), f.at(x, y + .09f, 0), f.at(x, y + .09f, .10f), .015f, .015f, kIron, 5);
     ball(q.glow, f.at(x, y, .10f), Vec3(.05f, .06f, .05f), light * .9f, 4, 7);
     w.s.out.lamps.push_back({ f.at(x, y - .16f, .22f), light, power, clampf(6.0f + .06f * power, 6.0f, 14.0f), 72, 30 });
 }
@@ -422,8 +422,8 @@ void lounger(House& w, const Face& f, const Vec3& cloth_) {
 void parasol(House& w, float u, float y, float v, float r, const Vec3& a, const Vec3& b) {
     const Vec3 o = w.h.at(u, y, v);
     NyPart& q = w.h.things.at(o);
-    rod(q.of(K::Wood), o, o + kUp * 2.45f, .022f, .022f, kPine, 6);
-    lathe(q.of(K::Stone), o, { { .24f, 0 }, { .24f, .07f }, { .05f, .10f } }, kConcrete, 10);
+    rod(q.of(K::Softwood), o, o + kUp * 2.45f, .022f, .022f, kPine, 6);
+    lathe(q.of(K::BoardConcrete), o, { { .24f, 0 }, { .24f, .07f }, { .05f, .10f } }, kConcrete, 10);
     for (int i = 0; i < 8; ++i) {
         auto rim = [&](int k, float t, float h) {
             const float g2 = TWO_PI * (float)k / 8.0f;
@@ -435,7 +435,7 @@ void parasol(House& w, float u, float y, float v, float r, const Vec3& a, const 
         const Vec3 lip = kUp * .16f, n = normalize(Vec3(out.x, 0, out.z));
         facing(q.of(K::Plaster), n, p - lip, e - lip, e, p, c * .92f);
         facing(q.of(K::Plaster), -n, p - lip - n * .006f, e - lip - n * .006f, e - n * .006f, p - n * .006f, c * .55f);
-        beam(q.of(K::Wood), o + kUp * 2.42f, p - kUp * .03f, .008f, kPine);
+        beam(q.of(K::Softwood), o + kUp * 2.42f, p - kUp * .03f, .008f, kPine);
     }
 }
 void grill(House& w, const Face& f, bool lit) {
@@ -463,7 +463,7 @@ void grill(House& w, const Face& f, bool lit) {
         }
         w.moves(Mv::Steam, shifted(f, 0, 0, .92f), .22f, .9f);
     }
-    crate(q.of(K::Wood), f, .32f, .62f, .74f, .765f, -.20f, .20f, kPine, 0);
+    crate(q.of(K::Softwood), f, .32f, .62f, .74f, .765f, -.20f, .20f, kPine, 0);
     solidOn(w.s, f, -.27f, .60f, 0, .86f, -.25f, .25f, Surface::Metal);
 }
 void shed(House& w, const Face& f, float wide, float deep, const Vec3& wall_, const Vec3& roof_) {
@@ -505,7 +505,7 @@ void compost(House& w, const Face& f) {
             crate(q.of(K::Wood), f, s * .55f - .012f, s * .55f + .012f, .10f + .17f * (float)i, .19f + .17f * (float)i, -.5f, .5f,
                 kOldWood * w.g.in(.85f, 1.15f), 0);
         }
-    ball(q.of(K::Plaster), f.at(0, .42f, 0), Vec3(.50f, .34f, .45f), kSoil * 1.4f, 5, 10);
+    ball(q.of(K::Soil), f.at(0, .42f, 0), Vec3(.50f, .34f, .45f), kSoil * 1.4f, 5, 10);
     for (int i = 0; i < 16; ++i) {
         const float a = 2.4f * (float)i, r = .09f * std::sqrt((float)i);
         leafAt(q.of(i % 3 ? K::Grass : K::Plaster), f.at(r * std::sin(a), .78f - .5f * r * r, r * std::cos(a)),
@@ -514,7 +514,7 @@ void compost(House& w, const Face& f) {
             : i % 2 ? kMustard
                     : kRust * 1.6f);
     }
-    rod(q.of(K::Wood), f.at(.2f, .6f, .1f), f.at(.42f, 1.5f, .3f), .016f, .016f, kPine, 6);
+    rod(q.of(K::Softwood), f.at(.2f, .6f, .1f), f.at(.42f, 1.5f, .3f), .016f, .016f, kPine, 6);
     solidOn(w.s, f, -.56f, .56f, 0, .85f, -.51f, .51f);
 }
 void barrow(House& w, const Face& f, const Vec3& col) {
@@ -528,13 +528,13 @@ void barrow(House& w, const Face& f, const Vec3& col) {
         facing(m, n, b[i], b[k], a[k], a[i], col);
         facing(m, -n, b[i], b[k], a[k], a[i], col * .6f);
     }
-    ball(q.of(K::Plaster), f.at(0, .44f, 0), Vec3(.24f, .14f, .32f), kSoil * 1.2f, 4, 8);
+    ball(q.of(K::Soil), f.at(0, .44f, 0), Vec3(.24f, .14f, .32f), kSoil * 1.2f, 4, 8);
     for (float s : { -.20f, .20f }) {
-        rod(q.of(K::Wood), f.at(.5f * s, .20f, .60f), f.at(1.3f * s, .58f, -.98f), .018f, .018f, kPine, 6);
+        rod(q.of(K::Softwood), f.at(.5f * s, .20f, .60f), f.at(1.3f * s, .58f, -.98f), .018f, .018f, kPine, 6);
         rod(m, f.at(s, .34f, -.28f), f.at(s, 0, -.34f), .012f, .012f, kIron, 5);
     }
     const Vec3 c = f.at(0, .17f, .60f);
-    rod(q.of(K::Plaster), c - f.r * .04f, c + f.r * .04f, .17f, .17f, kRubber, 12);
+    rod(q.of(K::Moulded), c - f.r * .04f, c + f.r * .04f, .17f, .17f, kRubber, 12);
     solidOn(w.s, f, -.28f, .28f, 0, .56f, -.45f, .70f, Surface::ThinMetal);
 }
 void tools(House& w, const Face& f, float x0, int n) {
@@ -542,17 +542,17 @@ void tools(House& w, const Face& f, float x0, int n) {
     for (int i = 0; i < n; ++i) {
         const float x = x0 + .20f * (float)i, l = 1.35f + .1f * (float)(i % 3);
         const Vec3 a = f.at(x, .02f, .22f), b = f.at(x + .03f, l, .03f), d = normalize(b - a);
-        rod(q.of(K::Wood), a + d * .25f, b, .014f, .014f, kPine * w.g.in(.8f, 1.1f), 5);
+        rod(q.of(K::Softwood), a + d * .25f, b, .014f, .014f, kPine * w.g.in(.8f, 1.1f), 5);
         const Vec3 n2 = normalize(f.n + kUp * .15f);
-        if (i % 3 == 0) block(q.of(K::Metal), a + d * .14f, f.r * .10f, d * .15f, n2 * .008f, kSteel * .7f);
+        if (i % 3 == 0) block(q.of(K::Brushed), a + d * .14f, f.r * .10f, d * .15f, n2 * .008f, kSteel * .7f);
         else if (i % 3 == 1) {
             beam(q.of(K::Metal), a + d * .24f - f.r * .18f, a + d * .24f + f.r * .18f, .010f, kRust);
             for (int k = -3; k <= 3; ++k)
                 beam(q.of(K::Metal), a + d * .24f + f.r * (.055f * (float)k), a + d * .15f + f.r * (.055f * (float)k) + n2 * .03f, .005f, kRust);
         } else
             for (int k = -1; k <= 1; ++k) {
-                beam(q.of(K::Metal), a + d * .27f + f.r * (.06f * (float)k), a + f.r * (.06f * (float)k), .008f, kSteel * .7f);
-                if (!k) beam(q.of(K::Metal), a + d * .27f - f.r * .07f, a + d * .27f + f.r * .07f, .009f, kSteel * .7f);
+                beam(q.of(K::Brushed), a + d * .27f + f.r * (.06f * (float)k), a + f.r * (.06f * (float)k), .008f, kSteel * .7f);
+                if (!k) beam(q.of(K::Brushed), a + d * .27f - f.r * .07f, a + d * .27f + f.r * .07f, .009f, kSteel * .7f);
             }
     }
 }
@@ -562,7 +562,7 @@ void steppingStones(House& w, float u0, float v0, float u1, float v1) {
     for (int i = 0; i < n; ++i) {
         const float t = ((float)i + .5f) / (float)n, k = i & 1 ? .07f : -.07f;
         const Vec3 c = w.h.at(lerpf(u0, u1, t) + k * (v1 - v0) / len, 0, lerpf(v0, v1, t) - k * (u1 - u0) / len);
-        lathe(w.h.thing(u0, v0).of(K::Stone), c, { { w.g.in(.22f, .28f), .0f }, { .24f, .055f }, { 0, .06f } }, kGranite * w.g.in(1.0f, 1.4f), 7);
+        lathe(w.h.thing(u0, v0).of(K::Granite), c, { { w.g.in(.22f, .28f), .0f }, { .24f, .055f }, { 0, .06f } }, kGranite * w.g.in(1.0f, 1.4f), 7);
     }
 }
 void dustbins(House& w, const Face& f, int n) {
@@ -606,7 +606,7 @@ void doorOn(House& w, const Face& f, float x, float y, const Vec3& leaf) {
     crate(m, f, x - .50f, x + .50f, y, y + 2.12f, .0f, .05f, leaf * .7f, kNoFoot);
     bar(m, f, x - .42f, x + .42f, y + .02f, y + 2.04f, .05f, .065f, leaf, kNoFoot);
     for (int i = 0; i < 2; ++i) bar(m, f, x - .31f, x + .31f, y + .18f + .95f * (float)i, y + .98f + .95f * (float)i, .065f, .08f, leaf * 1.2f, 0);
-    ball(q.of(K::Metal), f.at(x + .35f, y + 1.02f, .10f), Vec3(.03f, .03f, .03f), kBrass, 4, 6);
+    ball(q.of(K::Bronze), f.at(x + .35f, y + 1.02f, .10f), Vec3(.03f, .03f, .03f), kBrass, 4, 6);
 }
 void bikeAt(House& w, const Face& f, const Vec3& paint) { nyshop::bicycle(w.pen(f), paint); }
 
@@ -628,12 +628,12 @@ void stoop(House& w, const Face& f, float x, float wide, float high, const Vec3&
         const Vec3 foot = f.at(x + s * (a - .06f), .19f, reach - .12f), head = f.at(x + s * (a - .06f), high, land),
                    wall_ = f.at(x + s * (a - .06f), high, .06f);
         for (const auto& e : { std::pair<Vec3, Vec3>(foot, head), std::pair<Vec3, Vec3>(head, wall_) }) {
-            beam(q.of(K::Metal), e.first + kUp * .92f, e.second + kUp * .92f, .026f, kIron);
-            beam(q.of(K::Metal), e.first + kUp * .12f, e.second + kUp * .12f, .016f, kIron);
+            beam(q.of(K::Ironwork), e.first + kUp * .92f, e.second + kUp * .92f, .026f, kIron);
+            beam(q.of(K::Ironwork), e.first + kUp * .12f, e.second + kUp * .12f, .016f, kIron);
             const int k = std::max(2, (int)(length(e.second - e.first) / .17f));
             for (int i = 0; i < k; ++i) {
                 const Vec3 p = lerp(e.first, e.second, ((float)i + .5f) / (float)k);
-                beam(q.of(K::Metal), p + kUp * .12f, p + kUp * .92f, .010f, kIron);
+                beam(q.of(K::Ironwork), p + kUp * .12f, p + kUp * .92f, .010f, kIron);
             }
         }
         lathe(q.of(K::Metal), f.at(x + s * (a - .06f), 0, reach - .06f),

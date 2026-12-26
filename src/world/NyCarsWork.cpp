@@ -331,7 +331,7 @@ Shape fareway() {                                        // the cab everybody dr
         b.both = false;
         b.box(b.m.gloss, at, Vec3(.30f, .085f, .085f), Vec3(.62f, .56f, .42f), 0);
         if (b.lod == 2) { b.both = true; return; }
-        b.box(b.m.lit[(int)NyCarLamp::Head], at, Vec3(.304f, .078f, .089f), ink::body);
+        b.box(b.m.lit[(int)NyCarLamp::Head], at, Vec3(.304f, .078f, .089f), Vec3(.15f, .13f, .09f));      // opal over a small bulb: its number is read
         if (!b.lod) for (float e : { 1.0f, -1.0f }) b.letters("4C71", at + Vec3(0, 0, e * .092f), Vec3(-e, 0, 0), Vec3(0, 1, 0), .11f, ink::plastic);
         b.both = true;
         const Loop& l = b.tub();                         // two rows of squares below the windows

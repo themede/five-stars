@@ -86,7 +86,7 @@ private:
     void shell() {
         const float bed = t.rail - 0.30f, top = y + kSpring + (vaulted() ? 0.0f : 0.45f);
         for (int e : { 0, 1 }) {
-            Wall q{ true, e ? box.a1 : box.a0 - 0.3f, 0.3f, box.s0, box.s1, bed, top, l.tile, l.tile, e ? 1 : 2, c.motif == Motif::Kiln ? S::Brick : S::Plaster, {} };
+            Wall q{ true, e ? box.a1 : box.a0 - 0.3f, 0.3f, box.s0, box.s1, bed, top, l.tile, l.tile, e ? 1 : 2, c.motif == Motif::Kiln ? S::Brick : S::WallTile, {} };
             k.wall(w, q);
         }
         k.deck(w, box, bed - 0.3f, bed, {}, ink::soot * 0.9f, ink::soot, Top, S::Stone, false);
@@ -95,7 +95,7 @@ private:
         for (int e : { -1, 1 }) {
             const float s = e > 0 ? box.s1 : box.s0;
             const bool closed = id == (e < 0 ? on.front() : on.back()), stair = e == t.end;
-            Wall q{ false, e > 0 ? s : s - 0.3f, 0.3f, box.a0, box.a1, bed, top, l.tile * 0.8f, l.tile * 0.8f, 3, S::Plaster, {} };
+            Wall q{ false, e > 0 ? s : s - 0.3f, 0.3f, box.a0, box.a1, bed, top, l.tile * 0.8f, l.tile * 0.8f, 3, S::WallTile, {} };
             if (!closed) {                               // a mouth for both tubes, or one each side of the stair
                 const float high = t.rail + kClear;
                 if (stair) { q.gaps.push_back({ box.a0, m - 2.0f, bed, high }); q.gaps.push_back({ m + 2.0f, box.a1, bed, high }); }
@@ -108,9 +108,9 @@ private:
             if (vaulted()) for (int i = 0; i < 16; ++i) {
                 const float u = (float)i / 16.0f, v = (float)(i + 1) / 16.0f;
                 const Vec3 a = roofAt(u, f), b = roofAt(v, f), a0(a.x, y + kSpring - 0.01f, a.z), b0(b.x, y + kSpring - 0.01f, b.z);
-                if (a.y - a0.y < 0.02f) tri(k.mesh(Shell, S::Plaster, a), w.along() * (float)-e, a0, b0, b, l.tile * 0.8f);
-                else if (b.y - b0.y < 0.02f) tri(k.mesh(Shell, S::Plaster, a), w.along() * (float)-e, a0, b0, a, l.tile * 0.8f);
-                else facing(k.mesh(Shell, S::Plaster, a), w.along() * (float)-e, a0, b0, b, a, l.tile * 0.8f);
+                if (a.y - a0.y < 0.02f) tri(k.mesh(Shell, S::WallTile, a), w.along() * (float)-e, a0, b0, b, l.tile * 0.8f);
+                else if (b.y - b0.y < 0.02f) tri(k.mesh(Shell, S::WallTile, a), w.along() * (float)-e, a0, b0, a, l.tile * 0.8f);
+                else facing(k.mesh(Shell, S::WallTile, a), w.along() * (float)-e, a0, b0, b, a, l.tile * 0.8f);
             }
         }
     }
@@ -122,11 +122,11 @@ private:
             k.box(Shell, S::Pavement, w, isle.a0, y - 0.2f, s0, isle.a1, y, s1, l.floor, Top);
             for (int e : { 0, 1 }) {
                 const float a = e ? isle.a1 : isle.a0, in = e ? -1.0f : 1.0f;
-                k.box(Shell, S::Stone, w, a, y - 0.22f, s0, a + in * 0.35f, y, s1, ink::concrete, (e ? A1 : A0) | Low);
+                k.box(Shell, S::BoardConcrete, w, a, y - 0.22f, s0, a + in * 0.35f, y, s1, ink::concrete, (e ? A1 : A0) | Low);
                 k.box(Shell, S::Stone, w, a + in * 0.35f, t.rail - 0.3f, s0, a + in * 0.40f, y - 0.22f, s1, ink::soot, e ? A1 : A0);
-                k.box(Base, S::Plaster, w, a + in * 0.03f, y, s0, a + in * 0.50f, y + 0.012f, s1, ink::yellow, Top);
+                k.box(Base, S::Moulded, w, a + in * 0.03f, y, s0, a + in * 0.50f, y + 0.012f, s1, ink::yellow, Top);
                 k.box(Fine, S::Pavement, w, a + in * 0.50f, y, s0, a + in * 0.62f, y + 0.010f, s1, l.band, Top);
-                for (float s = s0 + 0.15f; s < s1; s += 0.31f) for (float d : { 0.16f, 0.34f }) k.box(Close, S::Plaster, w, a + in * (d - 0.045f), y, s, a + in * (d + 0.045f), y + 0.022f, s + 0.09f, ink::yellow * 1.15f, Top);
+                for (float s = s0 + 0.15f; s < s1; s += 0.31f) for (float d : { 0.16f, 0.34f }) k.box(Close, S::Moulded, w, a + in * (d - 0.045f), y, s, a + in * (d + 0.045f), y + 0.022f, s + 0.09f, ink::yellow * 1.15f, Top);
             }
             for (int j = -1; j <= 1; ++j) k.box(Close, S::Pavement, w, m + 1.1f * (float)j - 0.02f, y, s0, m + 1.1f * (float)j + 0.02f, y + 0.007f, s1, l.floor * 0.6f, Top);
             k.box(Close, S::Pavement, w, isle.a0 + 0.65f, y, s0 - 0.02f, isle.a1 - 0.65f, y + 0.006f, s0 + 0.02f, l.floor * 0.6f, Top);
@@ -135,15 +135,15 @@ private:
         // The end away from the stairs: a gate, and seven steps to the track.
         const int e = -t.end;
         const float f = (float)e, s = e > 0 ? isle.s1 : isle.s0;
-        k.box(Base, S::Stone, w, isle.a0, t.rail - 0.3f, s, isle.a1, y, s, ink::concrete * 0.8f, e > 0 ? S1 : S0);
+        k.box(Base, S::BoardConcrete, w, isle.a0, t.rail - 0.3f, s, isle.a1, y, s, ink::concrete * 0.8f, e > 0 ? S1 : S0);
         const Flight down{ m - 0.6f, m + 0.6f, s, y, t.rail - kBed, kTread, 0, e, 7 };
-        stepsDown(k, w, down, { ink::concrete, ink::concrete * 0.7f, ink::yellow * 0.8f, S::Stone, false }, t.rail - 0.6f);
+        stepsDown(k, w, down, { ink::concrete, ink::concrete * 0.7f, ink::yellow * 0.8f, S::BoardConcrete, false }, t.rail - 0.6f);
         for (float a : { m - 0.6f, m + 0.6f }) handrail(k, w, down, a, ink::steel);
         railing(k, w.p(isle.a0 + 0.12f, y, s - f * 0.12f), w.p(m - 0.65f, y, s - f * 0.12f), 1.1f, 0.16f, ink::yellow * 0.8f, true);
         railing(k, w.p(m + 0.65f, y, s - f * 0.12f), w.p(isle.a1 - 0.12f, y, s - f * 0.12f), 1.1f, 0.16f, ink::yellow * 0.8f, true);
         const Panel q = panelOn(w, false, s - f * 0.17f, -e, m + 1.8f, y + 0.72f);
-        board(k.mesh(Fine, S::Metal, q.o), q, -0.42f, -0.17f, 0.42f, 0.17f, 0, 0.015f, ink::red);
-        paintWord(k.mesh(Close, S::Metal, q.o), q, "STAFF ONLY", 0, 0, 0.10f, 0.02f, ink::white);
+        board(k.mesh(Fine, S::Enamel, q.o), q, -0.42f, -0.17f, 0.42f, 0.17f, 0, 0.015f, ink::red);
+        paintWord(k.mesh(Close, S::Enamel, q.o), q, "STAFF ONLY", 0, 0, 0.10f, 0.02f, ink::white);
         const Panel g = panelOn(w, false, e > 0 ? box.s1 : box.s0, -e, m, y);
         k.place(NyUse::Look, w.p(m + 1.6f, y, s - f * 1.4f), std::atan2(-g.n.x, -g.n.z), c.mural, 1.3f);
     }
@@ -184,7 +184,7 @@ private:
         case Roof::Vault:   band(Base, S::Plaster, 0.22f, 0.12f, l.band); band(Fine, S::Plaster, 0.12f, 0.14f, l.accent); break;
         case Roof::Timber:  band(Base, S::Wood, 0.13f, 0.34f, Vec3(.30f, .19f, .10f)); if (bay & 1) band(Fine, S::Metal, 0.16f, 0.10f, ink::black); break;
         case Roof::Stripes: {
-            band(Base, S::Metal, 0.05f, 0.09f, ink::brass);
+            band(Base, S::Bronze, 0.05f, 0.09f, ink::brass);
             const Vec3 o = (p + q) * 0.5f + in * 0.14f;
             ball(k.glow(Fine, o), o, Vec3(0.055f, 0.055f, 0.055f), Vec3(1.0f, .80f, .50f), 4, 6);
             break;
@@ -231,8 +231,8 @@ private:
             const float h = vaulted() ? y + 3.15f : y + kSpring - 0.05f, top = roofAt(0.5f, s).y;
             if (c.motif == Motif::Fan || c.roof == Roof::Timber) {       // globes on a yoke
                 const Vec3 p = w.p(m, h + 0.1f, s);
-                bar(k.mesh(Fine, S::Metal, p), p, Vec3(p.x, top, p.z), 0.018f, ink::brass * 0.7f);
-                bar(k.mesh(Fine, S::Metal, p), p - w.across() * 0.7f, p + w.across() * 0.7f, 0.022f, ink::brass * 0.8f);
+                bar(k.mesh(Fine, S::Bronze, p), p, Vec3(p.x, top, p.z), 0.018f, ink::brass * 0.7f);
+                bar(k.mesh(Fine, S::Bronze, p), p - w.across() * 0.7f, p + w.across() * 0.7f, 0.022f, ink::brass * 0.8f);
                 for (float e : { -0.7f, 0.0f, 0.7f }) ball(k.glow(Base, p), p + w.across() * e - Vec3(0, 0.14f, 0), Vec3(0.13f, 0.13f, 0.13f), Vec3(1.0f, .86f, .60f), 6, 10);
             } else for (float a : { -0.9f, 0.9f }) {
                 const Vec3 p = w.p(m + a, h, s);
@@ -251,7 +251,6 @@ private:
         plate(k.mesh(Base, S::Stone, p.o), p, -half, -1.35f, half, -0.15f, 0.02f, ink::soot);
         SimpleMeshData& near_ = k.mesh(Close, S::Plaster, p.o);
         for (float h : { 2.58f, 2.98f }) plate(near_, p, -half, h, half, h + 0.035f, 0.016f, l.accent);
-        for (float h = 0.2f; h < 2.5f; h += 0.38f) plate(near_, p, -half, h, half, h + 0.007f, 0.004f, l.tile * 0.72f);
         if (i % 4 == 1) { nameTablet(k, p.moved(0, 1.35f), t.name, l); return; }
         if (i % 4 == 3) { for (float x : { -1.25f, 1.25f }) poster(k, p.moved(x, 0.45f), i * 3 + side + id + (x > 0)); return; }
         motif(p, half, i + (side > 0 ? 100 : 0));
@@ -266,7 +265,7 @@ private:
             for (int j = 0; j < 3; ++j) {
                 const float x = -1.5f + 1.5f * (float)j, d = 0.02f * (float)((n + j) % 3);
                 board(k.mesh(Base, S::Metal, p.o), p, x - 0.70f, 0.30f + d, x + 0.70f, 2.40f + d, 0.0f, 0.045f, j == n % 3 ? l.band : l.tile * 0.9f);
-                for (float e : { -0.62f, 0.62f }) for (float h : { 0.38f, 2.30f }) disc(k.mesh(Close, S::Metal, p.o), p, x + e, h + d, 0.018f, 0.048f, ink::steel, 6);
+                for (float e : { -0.62f, 0.62f }) for (float h : { 0.38f, 2.30f }) disc(k.mesh(Close, S::Brushed, p.o), p, x + e, h + d, 0.018f, 0.048f, ink::steel, 6);
             }
             break;
         case Motif::Star:
@@ -277,9 +276,9 @@ private:
             break;
         case Motif::Porthole:
             for (float x : { -1.3f, 1.3f }) {
-                disc(k.mesh(Base, S::Metal, p.o), p, x, 1.35f, 0.62f, 0.020f, ink::brass * 0.9f, 20);
+                disc(k.mesh(Base, S::Bronze, p.o), p, x, 1.35f, 0.62f, 0.020f, ink::brass * 0.9f, 20);
                 disc(k.glow(Base, p.o), p, x, 1.35f, 0.50f, 0.026f, Vec3(.05f, .24f, .36f), 20);
-                for (int j = 0; j < 8; ++j) { const float q = TWO_PI * (float)j / 8.0f; disc(k.mesh(Close, S::Metal, p.o), p, x + 0.56f * std::cos(q), 1.35f + 0.56f * std::sin(q), 0.03f, 0.03f, ink::steel, 6); }
+                for (int j = 0; j < 8; ++j) { const float q = TWO_PI * (float)j / 8.0f; disc(k.mesh(Close, S::Brushed, p.o), p, x + 0.56f * std::cos(q), 1.35f + 0.56f * std::sin(q), 0.03f, 0.03f, ink::steel, 6); }
                 const float f = x + 0.3f * (hash01((uint32_t)n) - 0.5f), h = 1.25f + 0.2f * hash01((uint32_t)n + 3u);        // something swims by, and has for years
                 tri(k.mesh(Fine, S::Plaster, p.o), p.n, p.at(f - 0.16f, h, 0.032f), p.at(f + 0.10f, h + 0.07f, 0.032f), p.at(f + 0.10f, h - 0.07f, 0.032f), Vec3(.02f, .05f, .07f));
                 tri(k.mesh(Fine, S::Plaster, p.o), p.n, p.at(f + 0.08f, h, 0.032f), p.at(f + 0.20f, h + 0.08f, 0.032f), p.at(f + 0.20f, h - 0.08f, 0.032f), Vec3(.02f, .05f, .07f));
@@ -308,7 +307,7 @@ private:
             for (int j = 0; j < 8; ++j) { const float q = PI * (float)j / 8.0f, r = PI * (float)(j + 1) / 8.0f; tri(a, p.n, p.at(0, 0.5f, z), p.at(-1.6f * std::cos(q), 0.5f + 1.65f * std::sin(q), z), p.at(-1.6f * std::cos(r), 0.5f + 1.65f * std::sin(r), z), j & 1 ? Vec3(.50f, .06f, .05f) : Vec3(.64f, .58f, .46f)); }
             break;
         case Motif::Steel:
-            for (int j = 0; j < 6; ++j) board(k.mesh(Base, S::Metal, p.o), p, -half + 0.06f, 0.30f + 0.36f * (float)j, half - 0.06f, 0.58f + 0.36f * (float)j, 0, 0.03f + 0.012f * (float)(j & 1), ink::steel * (1.1f + 0.12f * (float)((j + n) % 3)));
+            for (int j = 0; j < 6; ++j) board(k.mesh(Base, S::Brushed, p.o), p, -half + 0.06f, 0.30f + 0.36f * (float)j, half - 0.06f, 0.58f + 0.36f * (float)j, 0, 0.03f + 0.012f * (float)(j & 1), ink::steel * (1.1f + 0.12f * (float)((j + n) % 3)));
             break;
         case Motif::Fan:
             for (int j = 0; j < 9; ++j) { const float q = PI * (float)j / 9.0f, r = PI * (float)(j + 1) / 9.0f; tri(a, p.n, p.at(0, 0.45f, z), p.at(1.55f * std::cos(q), 0.45f + 1.85f * std::sin(q), z), p.at(1.55f * std::cos(r), 0.45f + 1.85f * std::sin(r), z), j & 1 ? l.band : l.accent); }
@@ -319,7 +318,7 @@ private:
                 plate(k.glow(Base, p.o), p, x - 0.42f, 0.45f, x + 0.42f, 1.35f, 0.012f, Vec3(.85f, .28f, .05f));
                 disc(k.glow(Base, p.o), p, x, 1.35f, 0.42f, 0.011f, Vec3(.85f, .28f, .05f), 16);
                 for (int j = 0; j < 9; ++j) { const float q = PI * ((float)j + 0.5f) / 9.0f; block(k.mesh(Fine, S::Brick, p.o), p.at(x + 0.55f * std::cos(q), 1.35f + 0.55f * std::sin(q), 0.05f), (p.r * std::cos(q) + Vec3(0, 1, 0) * std::sin(q)) * 0.12f, (Vec3(0, 1, 0) * std::cos(q) - p.r * std::sin(q)) * 0.08f, p.n * 0.05f, Vec3(.40f, .16f, .09f)); }
-                for (int j = 0; j < 6; ++j) line(k.mesh(Fine, S::Metal, p.o), p, x - 0.36f + 0.145f * (float)j, 0.45f, x - 0.36f + 0.145f * (float)j, 1.68f, 0.014f, 0.03f, ink::black);
+                for (int j = 0; j < 6; ++j) line(k.mesh(Fine, S::Enamel, p.o), p, x - 0.36f + 0.145f * (float)j, 0.45f, x - 0.36f + 0.145f * (float)j, 1.68f, 0.014f, 0.03f, ink::black);
             }
             break;
         case Motif::Moon: {                              // a phase to each bay
@@ -366,10 +365,10 @@ private:
             if (q < isle.s0 + 1.0f || q > isle.s1 - 1.0f) continue;
             const Vec3 at = w.p(a, y, q);
             if (c.motif == Motif::Globe || c.motif == Motif::Steel) {
-                rod(k.mesh(Base, S::Metal, at), at, at + Vec3(0, h - y - 0.35f, 0), 0.17f, 0.17f, ink::steel * 1.4f, 12);
+                rod(k.mesh(Base, S::Brushed, at), at, at + Vec3(0, h - y - 0.35f, 0), 0.17f, 0.17f, ink::steel * 1.4f, 12);
                 for (float r : { 0.0f, 1.5f }) rod(k.mesh(Fine, S::Metal, at), at + Vec3(0, r, 0), at + Vec3(0, r + 0.14f, 0), 0.20f, 0.20f, l.band, 12);
             } else {
-                k.box(Base, S::Plaster, w, a - 0.22f, y, q - 0.22f, a + 0.22f, h - 0.35f, q + 0.22f, l.tile, Round);
+                k.box(Base, S::WallTile, w, a - 0.22f, y, q - 0.22f, a + 0.22f, h - 0.35f, q + 0.22f, l.tile, Round);
                 for (float r : { 0.0f, 1.55f }) k.box(Fine, S::Plaster, w, a - 0.232f, y + r, q - 0.232f, a + 0.232f, y + r + 0.2f, q + 0.232f, r > 0 ? l.band : l.base, Whole);
             }
             k.solid(w, a - 0.2f, y, q - 0.2f, a + 0.2f, h - 0.35f, q + 0.2f, Surface::Stone);
@@ -407,8 +406,8 @@ private:
         hangingSign(k, panelOn(w, false, s, -t.end, m, h), t.host >= 0 ? "EXIT AND TRANSFER" : "EXIT TO STREET", 1, t.host >= 0 ? marksOf(stationAt(t.host)) : 0, roofAt(0.5f, s).y);
         // Where the line goes from here, on the end wall.
         const Panel p = panelOn(w, false, t.end > 0 ? box.s1 : box.s0, -t.end, m, y + 3.05f);
-        board(k.mesh(Fine, S::Metal, p.o), p, -2.0f, -0.16f, 2.0f, 0.24f, 0, 0.04f, ink::black);
-        paintWord(k.mesh(Fine, S::Metal, p.o), p, t.name, 0, 0.04f, std::min(0.26f, 0.26f * 3.4f / wordWide(t.name, 0.26f)), 0.046f, ink::white);
+        board(k.mesh(Fine, S::Enamel, p.o), p, -2.0f, -0.16f, 2.0f, 0.24f, 0, 0.04f, ink::black);
+        paintWord(k.mesh(Fine, S::Enamel, p.o), p, t.name, 0, 0.04f, std::min(0.26f, 0.26f * 3.4f / wordWide(t.name, 0.26f)), 0.046f, ink::white);
     }
 
     // ---- the long way up -------------------------------------------------------------------
@@ -429,12 +428,12 @@ private:
             facing(g, w.along() * d, w.p(m - kLane0, h, s), w.p(m + kLane0, h, s), w.p(m + kLane0, h + rise, s), w.p(m - kLane0, h + rise, s), riser);
             if (i == q.rises) break;
             facing(g, Vec3(0, 1, 0), w.p(m - kLane0, h, s), w.p(m + kLane0, h, s), w.p(m + kLane0, h, e), w.p(m - kLane0, h, e), tread * (0.93f + 0.07f * hash01((uint32_t)i * 7919u)));
-            k.box(Close, S::Plaster, w, m - kLane0, h, e - d * 0.045f, m + kLane0, h + 0.004f, e, ink::yellow, Top);
+            k.box(Close, S::Moulded, w, m - kLane0, h, e - d * 0.045f, m + kLane0, h + 0.004f, e, ink::yellow, Top);
             k.solid(w, a0, h - 0.55f, s - d * 0.01f, a1, h, e, Surface::Concrete);
         }
         // Walls: seen from inside, and low down also from the tubes on either side.
         for (int e : { 0, 1 }) {
-            Wall v{ true, e ? a1 : a0 - 0.3f, 0.3f, s0, s1, q.yBot - 0.8f, high, l.tile, ink::soot * 1.4f, 3, S::Plaster, {} };
+            Wall v{ true, e ? a1 : a0 - 0.3f, 0.3f, s0, s1, q.yBot - 0.8f, high, l.tile, ink::soot * 1.4f, 3, S::WallTile, {} };
             if (!e) std::swap(v.low, v.high);
             k.wall(w, v);
         }
@@ -455,7 +454,7 @@ private:
                 static const char* const word[5] = { "GALE PIANOS", "DORSEY RYE", "THE COMET", "PINE SOAP", "STAND RIGHT" };
                 const int v = (i * 2 + side + id) % 5;
                 board(k.mesh(Fine, S::Plaster, p.o), p, -0.30f, 0.0f, 0.30f, 0.74f, 0, 0.02f, ground[v]);
-                paintWord(k.mesh(Close, S::Plaster, p.o), p, word[v], 0, 0.55f, 0.52f / wordWide(word[v], 1.0f), 0.024f, v == 4 ? ink::black : ink::white);
+                paintWord(k.mesh(Close, S::Moulded, p.o), p, word[v], 0, 0.55f, 0.52f / wordWide(word[v], 1.0f), 0.024f, v == 4 ? ink::black : ink::white);
                 disc(k.mesh(Close, S::Plaster, p.o), p, 0, 0.27f, 0.15f, 0.023f, ground[(v + 2) % 5], 14);
             }
             if (i % 2 == 0) {
@@ -484,15 +483,15 @@ private:
         // A comb where the steps come out of the floor, and one where they go in.
         for (float e : { -1.0f, 1.0f }) for (int j = 0; j < 2; ++j) {
             const float s = j ? q.foot : q.top, h = (j ? q.yBot : q.yTop) + 0.012f, f = j ? d : -d;
-            k.box(Fine, S::Metal, w, m + e * (kLane0 + 0.18f), h - 0.01f, s - f * 0.04f, m + e * 1.54f, h, s + f * 0.75f, ink::steel * 1.1f, Whole);
-            k.box(Close, S::Metal, w, m + e * (kLane0 + 0.18f), h, s - f * 0.04f, m + e * 1.54f, h + 0.004f, s + f * 0.05f, ink::yellow, Top);
+            k.box(Fine, S::Brushed, w, m + e * (kLane0 + 0.18f), h - 0.01f, s - f * 0.04f, m + e * 1.54f, h, s + f * 0.75f, ink::steel * 1.1f, Whole);
+            k.box(Close, S::Enamel, w, m + e * (kLane0 + 0.18f), h, s - f * 0.04f, m + e * 1.54f, h + 0.004f, s + f * 0.05f, ink::yellow, Top);
         }
         const Rect2 all{ a0, s0, a1, s1 };
         k.room(w, all, q.yBot, high, 0.18f, 0.85f, t.host >= 0 ? "Moving stairs to the transfer" : "Moving stairs");
         // Through the hall's wall, and in the free part of it a word of warning.
         const Panel p = Panel::facing(w.p(m, high - 0.32f, gate - (float)t.end * 0.32f), w.along() * (float)-t.end);
-        plate(k.mesh(Fine, S::Metal, p.o), p, -1.5f, -0.02f, 1.5f, 0.24f, 0.01f, ink::black);
-        paintWord(k.mesh(Fine, S::Metal, p.o), p, t.host >= 0 ? "TRANSFER" : "STREET", 0, 0.11f, 0.16f, 0.016f, ink::white);
+        plate(k.mesh(Fine, S::Enamel, p.o), p, -1.5f, -0.02f, 1.5f, 0.24f, 0.01f, ink::black);
+        paintWord(k.mesh(Fine, S::Enamel, p.o), p, t.host >= 0 ? "TRANSFER" : "STREET", 0, 0.11f, 0.16f, 0.016f, ink::white);
     }
 
     Kit& k;

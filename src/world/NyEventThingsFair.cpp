@@ -14,8 +14,8 @@ const Vec3 kWood(.40f, .28f, .16f), kDark(.20f, .14f, .08f), kWhite(.68f, .68f, 
 void booth(NyPart& p, const Vec3& a, const Vec3& b) {
     SimpleMeshData& m = p.of(NySkin::Plaster);
     for (float x : { -1.45f, 1.45f }) {
-        beam(p.of(NySkin::Metal), Vec3(x, 0, .55f), Vec3(x, 2.25f, .55f), .025f, kSteel);
-        beam(p.of(NySkin::Metal), Vec3(x, 0, -1.25f), Vec3(x, 2.65f, -1.25f), .025f, kSteel);
+        beam(p.of(NySkin::Brushed), Vec3(x, 0, .55f), Vec3(x, 2.25f, .55f), .025f, kSteel);
+        beam(p.of(NySkin::Brushed), Vec3(x, 0, -1.25f), Vec3(x, 2.65f, -1.25f), .025f, kSteel);
     }
     const int n = 10;
     for (int i = 0; i < n; ++i) {
@@ -76,7 +76,7 @@ void stallCloth(NyPart& p) {
     booth(p, kGay[5], kGay[1]);
     SimpleMeshData& m = p.of(NySkin::Plaster);
     // Scarves over a rail, hats on the counter.
-    beam(p.of(NySkin::Metal), Vec3(-1.4f, 1.95f, -.6f), Vec3(1.4f, 1.95f, -.6f), .015f, kSteel);
+    beam(p.of(NySkin::Brushed), Vec3(-1.4f, 1.95f, -.6f), Vec3(1.4f, 1.95f, -.6f), .015f, kSteel);
     for (int i = 0; i < 11; ++i) {
         const float x = -1.3f + .26f * (float)i, l = .55f + .18f * (float)((i * 7) % 4);
         cloth(m, Vec3(x - .09f, 1.96f, -.575f), Vec3(x + .09f, 1.96f, -.575f), Vec3(x + .10f, 1.96f - l, -.54f), Vec3(x - .08f, 1.96f - l, -.54f), kGay[(i * 3) % 8]);
@@ -149,14 +149,14 @@ void arch(NyPart& p) {
 void waterTable(NyPart& p) {
     SimpleMeshData& m = p.of(NySkin::Plaster);
     block(m, Vec3(0, .74f, 0), Vec3(1.2f, 0, 0), Vec3(0, .02f, 0), Vec3(0, 0, .38f), kWhite);
-    for (float x : { -1.05f, 1.05f }) for (float z : { -.30f, .30f }) rod(p.of(NySkin::Metal), Vec3(x, 0, z), Vec3(x * .95f, .72f, z), .015f, .015f, kSteel, 6);
+    for (float x : { -1.05f, 1.05f }) for (float z : { -.30f, .30f }) rod(p.of(NySkin::Brushed), Vec3(x, 0, z), Vec3(x * .95f, .72f, z), .015f, .015f, kSteel, 6);
     for (int i = 0; i < 9; ++i) for (int k = 0; k < 4; ++k) lathe(m, Vec3(-1.05f + .20f * (float)i, .76f, -.24f + .14f * (float)k), { { .028f, 0 }, { .038f, .095f }, { .034f, .095f }, { .033f, .080f }, { 0, .080f } }, Vec3(.10f, .36f, .56f), 7);
     lathe(m, Vec3(.95f, .76f, 0), { { .17f, 0 }, { .19f, .32f }, { .19f, .42f }, { .06f, .46f }, { 0, .46f } }, kGay[4], 14);
 }
 
 void mileSign(NyPart& p) {
     SimpleMeshData& m = p.of(NySkin::Plaster);
-    rod(p.of(NySkin::Metal), Vec3(0, 0, 0), Vec3(0, 2.6f, 0), .025f, .025f, kSteel, 7);
+    rod(p.of(NySkin::Brushed), Vec3(0, 0, 0), Vec3(0, 2.6f, 0), .025f, .025f, kSteel, 7);
     lathe(m, Vec3(), { { .26f, 0 }, { .26f, .08f }, { .05f, .14f } }, kBlack, 12);
     block(m, Vec3(0, 2.3f, 0), Vec3(.42f, 0, 0), Vec3(0, .42f, 0), Vec3(0, 0, .03f), kGay[1]);
     for (float s : { -1.0f, 1.0f }) { text(m, Vec3(0, 2.28f, .035f * s), Vec3(0, 0, s), .30f, "20", kBlack); text(m, Vec3(0, 2.03f, .035f * s), Vec3(0, 0, s), .16f, "MILE", kBlack); }
@@ -214,7 +214,7 @@ void buildFair(std::vector<NyModel>& all) {
     stallCloth(slot(all, EventThing::StallCloth, 190));
     stallGames(slot(all, EventThing::StallGames, 190));
     striker(slot(all, EventThing::Striker, 220));
-    lathe(slot(all, EventThing::StrikerPuck, 120).of(NySkin::Metal), Vec3(), { { .06f, -.05f }, { .06f, .05f }, { 0, .06f } }, kBlack * 2.0f, 10);
+    lathe(slot(all, EventThing::StrikerPuck, 120).of(NySkin::Enamel), Vec3(), { { .06f, -.05f }, { .06f, .05f }, { 0, .06f } }, kBlack * 2.0f, 10);
     NyPart& mallet = slot(all, EventThing::Mallet, 60);
     rod(mallet.of(NySkin::Wood), Vec3(0, -.15f, 0), Vec3(0, .82f, 0), .017f, .015f, kWood, 7);
     rod(mallet.of(NySkin::Wood), Vec3(0, .86f, -.16f), Vec3(0, .86f, .16f), .085f, .085f, kDark, 12);

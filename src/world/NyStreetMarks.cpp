@@ -230,17 +230,17 @@ void buildMarks(const NewYork& city, const RoadNet& net, Plan& plan, Sheets& she
             const Vec3 at = mid + side * (L.halfWidth() + .55f);
             if (plan.clear(Rect::of(at, at).grown(.12f), 0, 3, Plan::Old | Plan::Own | Plan::Keep, .2f)) {
                 Kit k(sheets.middle.at(at), out, Frame::facing(at, side));
-                k.pipe(k[S::Metal], Vec3(), Vec3(0, 2.75f, 0), .03f, ink::steel);
+                k.pipe(k[S::Brushed], Vec3(), Vec3(0, 2.75f, 0), .03f, ink::steel);
                 k.solid(0, 1.35f, 0, .06f, 1.35f, .06f);
-                k.box(k[S::Plaster], 0, 2.5f, 0, .46f, .16f, .012f, ink::black, Whole);
+                k.box(k[S::Moulded], 0, 2.5f, 0, .46f, .16f, .012f, ink::black, Whole);
                 plan.add(Rect::of(at, at).grown(.12f), 0, 3, Plan::Own);
                 for (int b = 0; b < 2; ++b) {
                     k.sign("ONE WAY", 0, 2.53f, b ? -.018f : .018f, .10f, ink::white, b == 1);
                     // This frame has its x against the traffic, so the arrow points down it.
                     const float z = b ? -.018f : .018f;
                     const Vec3 to(0, 0, b ? -1.0f : 1.0f);
-                    k.sheet(k[S::Plaster], to, Vec3(-.30f, 2.385f, z), Vec3(.40f, 2.385f, z), Vec3(.40f, 2.405f, z), Vec3(-.30f, 2.405f, z), ink::white);
-                    k.tri(k[S::Plaster], to, Vec3(-.41f, 2.395f, z), Vec3(-.30f, 2.355f, z), Vec3(-.30f, 2.435f, z), ink::white);
+                    k.sheet(k[S::Moulded], to, Vec3(-.30f, 2.385f, z), Vec3(.40f, 2.385f, z), Vec3(.40f, 2.405f, z), Vec3(-.30f, 2.405f, z), ink::white);
+                    k.tri(k[S::Moulded], to, Vec3(-.41f, 2.395f, z), Vec3(-.30f, 2.355f, z), Vec3(-.30f, 2.435f, z), ink::white);
                 }
             }
         }
@@ -295,7 +295,7 @@ void buildMarks(const NewYork& city, const RoadNet& net, Plan& plan, Sheets& she
                 const char* const say[3] = { "NO TURN ON RED", "BUSES RIGHT LANE", "STAY IN LANE" };
                 const int w = city.site(NySite::SpireTower).x0 > N.pos.x ? 0 : (std::fabs(N.pos.x + 60.0f) < 1 || std::fabs(N.pos.x - 200.0f) < 1) ? 1 : 2;
                 const float x = -sx * 3.9f, half = .95f;
-                k.box(k[S::Plaster], x, 5.92f, 0, half, .17f, .014f, ink::white, Whole);
+                k.box(k[S::Moulded], x, 5.92f, 0, half, .17f, .014f, ink::white, Whole);
                 k.sign(say[w], x, 5.92f, sz * .021f, .125f, ink::black, sz < 0);    // to those still coming
                 k.box(m, -sx * 5.9f, 6.42f, 0, .07f, .11f, .10f, ink::zinc, Whole);     // a camera, watching
             }

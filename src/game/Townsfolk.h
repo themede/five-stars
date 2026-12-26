@@ -27,6 +27,7 @@
 #include <vector>
 #include "FolkGait.h"
 #include "FolkPlan.h"
+#include "StreetPeople.h"
 #include "TownsfolkBody.h"
 
 namespace pm {
@@ -95,6 +96,12 @@ public:
     static constexpr float kNear = 6.5f, kMid = 20.0f;        // metres to which the finer two are drawn
     static int levelFor(float away, bool shadow) { return shadow || away >= kMid ? 2 : away >= kNear ? 1 : 0; }
     bool init(Renderer& gfx);
+    // Everybody made of what the player is made of (StreetPeople.h). Without it, or until somebody is
+    // cooked, the tailor's meshes are drawn.
+    bool dress(Renderer& gfx, const HumanRig& rig, const StreetPeople::Lent& lent, std::string& error);
+    StreetPeople* people() { return m_street.get(); }
+    bool oldLook = false;           // draws the old figures although the new ones are there: to weigh one against the other in one run
+    street::Who whoIs(int look) const;
     void release();
     // Once a frame, before any pass: brings up the finest meshes of whoever came close, a few
     // at a time, and drops those nobody has seen for longest.
@@ -103,7 +110,8 @@ public:
     void draw(Renderer& gfx, int look, float away, bool depthOnly) const;
 
     // ---- for tests and pictures -----------------------------------------------------------------
-    static constexpr int kTints = 16;
+    static constexpr int kTints = 16, kFaces = 24;      // look = face << 16 | model * kTints + tint: the same clothes, somebody else
+    static int faceOf(int look) { return look < 0 ? 0 : look >> 16; }
     struct Model {
         int  member = 0, dress = 0;
         bool bagged = false;
@@ -111,7 +119,7 @@ public:
     };
     const std::vector<Model>& models() const { return m_models; }
     const std::vector<Member>& members() const { return m_cast; }
-    int  modelOf(int look) const { return look < 0 ? 0 : std::min(look / kTints, (int)m_models.size() - 1); }
+    int  modelOf(int look) const { return look < 0 ? 0 : std::min((look & 0xFFFF) / kTints, (int)m_models.size() - 1); }
     int  looksOf(int model) const;             // how many colours it comes in
     size_t bytesUp() const { return m_bytes; }
 
@@ -120,6 +128,7 @@ private:
     std::vector<Member> m_cast;
     std::vector<Model>  m_models;
     std::vector<Up>     m_up;
+    std::unique_ptr<StreetPeople> m_street;
     mutable std::unordered_map<uint32_t, int> m_grown;
     mutable std::vector<int> m_wanted;         // models drawn coarser than they should have been
     uint32_t m_frame = 1;

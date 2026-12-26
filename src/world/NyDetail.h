@@ -141,11 +141,13 @@ std::vector<NyRect> nyWithout(const NyRect& r, const std::vector<NyRect>& holes)
 namespace nymesh {
 // Corners in order round the face, either way round; `out` says which side is seen.
 void facing(SimpleMeshData& m, const Vec3& out, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Vec3& col);
+// A sheet of `count` boards of the tile Planks. They run from a to d; a-b and d-c are their ends.
+void boards(SimpleMeshData& m, const Vec3& out, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Vec3& col, int count = 4);
 // Corners anticlockwise seen from outside.
 void quad(SimpleMeshData& m, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Vec3& col);
 void tri(SimpleMeshData& m, const Vec3& out, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& col);
 // Axis aligned. No underside when it stands on the ground.
-void box(SimpleMeshData& m, const Vec3& c, const Vec3& h, const Vec3& col, const Vec3* roof = nullptr);
+void box(SimpleMeshData& m, const Vec3& c, const Vec3& h, const Vec3& col, const Vec3* roof = nullptr, SimpleMeshData* lid = nullptr);   // `lid`: where the top goes
 // Any orientation: three half extents, at right angles.
 void block(SimpleMeshData& m, const Vec3& c, const Vec3& x, const Vec3& y, const Vec3& z, const Vec3& col);
 // A square bar from a to b, open ended.
