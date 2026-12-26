@@ -116,10 +116,14 @@ int main(int argc, char** argv) {
     PostSettings& ps = gfx.post(); ps.motionBlur = false; ps.dof = false; ps.grain = 0;
     HumanRig rig; rig.build(); std::vector<Mat4> stand, walk; pose(rig, false, stand); pose(rig, true, walk);
     SimpleMeshData md; MeshBuilder::buildBox(Vec3(.5f), Vec3(1,1,1), md); GpuMesh box = gfx.createSimpleMesh(md.verts, md.idx);
-    static const char* kWho[4] = { "man", "woman", "ped_man", "ped_woman" };
-    Soldier heads[4]; Wardrobe shelf[2]; std::string err; StreetPeople::Lent lent; lent.peopleDir = "assets\\character"; lent.wardrobeDir = "assets\\character\\wardrobe";
-    for (int h = 0; h < 4; ++h) { if (!heads[h].load(gfx, lent.peopleDir + "\\" + kWho[h], err)) { std::printf("%s\n", err.c_str()); return 1; } lent.head[h] = &heads[h]; }
-    for (int w = 0; w < 2; ++w) { if (!shelf[w].load(gfx, lent.wardrobeDir, kWho[w], lent.peopleDir + "\\" + kWho[w], err)) { std::printf("%s\n", err.c_str()); return 1; } lent.wardrobe[w] = &shelf[w]; }
+    // PEOPLE: a folder with new_man, new_woman and wardrobe_new, when it is not assets/character.
+    static const char* kWho[2] = { "man", "woman" }; const char* env = std::getenv("PEOPLE"); const std::string from = env ? env : "assets\\character";
+    Soldier heads[2]; Wardrobe shelf[2]; std::string err; StreetPeople::Lent lent; lent.wardrobeDir = from + "\\wardrobe_new";
+    for (int w = 0; w < 2; ++w) {
+        lent.resident[w] = from + "\\new_" + kWho[w];
+        if (!heads[w].load(gfx, lent.resident[w], err) || !shelf[w].load(gfx, lent.wardrobeDir, kWho[w], lent.resident[w], err)) { std::printf("%s\n", err.c_str()); return 1; }
+        lent.head[w] = &heads[w]; lent.wardrobe[w] = &shelf[w];
+    }
     Townsfolk town; town.build(rig); if (!town.init(gfx) || (!old && !town.dress(gfx, rig, lent, err))) { std::printf("town: %s\n", err.c_str()); return 1; }
 
     std::vector<int> looks; bool all = false; const std::vector<Townsfolk::Member>& cast = town.members();

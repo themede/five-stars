@@ -97,6 +97,7 @@ VSOut VSMain(VSIn i)
 // (a wet cornea). Without it a forge face lit as painted plastic.
 #define SLICE_UNIQUE_SKIN 101
 #define SLICE_UNIQUE_EYE  103
+#define SLICE_BODY 115          // the anatomical body: its maps hold the finished skin
 // Cloth on the same maps: GGX alone makes wool and denim read as matte
 // plastic. Fibres standing off the surface scatter light back at grazing
 // angles - the soft bright edge every garment has - which is a sheen lobe.
@@ -210,10 +211,14 @@ float3 irisColour(float2 p, bool woman, float side) {
 }
 
 // The lids' edges over the ball, millimetres from its centre: x outwards.
-float2 lidEdges(float x, bool woman, float2 shut) {
+float2 lidEdges(float x, bool woman, float2 shut, bool anat) {
     float up = woman ? 2.7-(x > 0 ? .034:.050)*x*x : 3.4-(x > 0 ? .046:.036)*x*x;
     float lo = woman ? -5.2+(x > 0 ? .027:.017)*x*x : -4.3+(x > 0 ? .019:.012)*x*x;
-    float meet = lerp(lo,up,.14);
+    if (anat) {
+        up = woman ? 4.15-(x > 0 ? .0181:.0267)*x*x : 3.35-(x > 0 ? .0160:.0206)*x*x;
+        lo = woman ? -5.26+(x > 0 ? .0390:.0185)*x*x : -5.26+(x > 0 ? .0363:.0207)*x*x;
+    }
+    float meet = lerp(lo,up,anat ? .06 : .14);
     return float2(lerp(up,meet,shut.x), lerp(lo,meet,shut.y));
 }
 
@@ -222,7 +227,7 @@ EyeSurface eyeball(float3 rest, int tag, float3 V) {
     EyeSurface e;
     bool woman = faceIsWoman(tag);
     float side = rest.x < 0 ? -1.0 : 1.0, R = woman ? 5.45 : 5.65;
-    float3 q = (rest-float3(0,1.678,0))*1000.0 - faceBall(tag,side);          // the ball as modelled: it looks along +z
+    float3 q = (rest-faceBallAt(tag,side))*1000.0;          // the ball as modelled: it looks along +z
     float3 hx = normalize(gBones[6][0].xyz), hy = normalize(gBones[6][1].xyz), hz = normalize(gBones[6][2].xyz);
     float3 v = gazeUnturn(float3(dot(V,hx),dot(V,hy),dot(V,hz)),side);
     float3 h = gazeTurn(q,side);
@@ -250,7 +255,7 @@ EyeSurface eyeball(float3 rest, int tag, float3 V) {
     e.rough = lerp(.20,.055,glass);
 
     // The lids shade the ball: most of the look of an eye that sits in a head.
-    float2 lid = lidEdges(out_, woman, lidClosure(side));
+    float2 lid = lidEdges(out_, woman, lidClosure(side), faceIsAnat(tag));
     float above = saturate((lid.x-h.y+.15)/3.6), below = saturate((h.y-lid.y+.2)/1.5);
     e.ao = lerp(.30,1,pow(above,.62))*lerp(.62,1,below)*lerp(1,.62,smoothstep(8.5,13,abs(h.x)));
     float3 hn = gazeTurn(n,side);
@@ -359,7 +364,8 @@ float4 PSMain(VSOut i) : SV_Target
     float3 headPoint = portraitLocal(i.rest.xyz,raw);
     bool newHead = lvNewHead(raw,i.rest.xyz,i.rest.w);
     float3 faceAt = newHead ? lvHeadOf(i.rest.xyz) : headPoint;
-    bool unique = (portrait || raw==106 || raw == SLICE_UNIQUE || raw == SLICE_UNIQUE_SKIN || raw == SLICE_UNIQUE_EYE || raw == SLICE_UNIQUE_CLOTH) && !ball;
+    bool anat = faceIsAnat(raw) || raw == SLICE_BODY;     // forge/lib/anatomy, head and body
+    bool unique = (portrait || raw == SLICE_BODY || raw==106 || raw == SLICE_UNIQUE || raw == SLICE_UNIQUE_SKIN || raw == SLICE_UNIQUE_EYE || raw == SLICE_UNIQUE_CLOTH) && !ball;
     bool nail = (raw == SLICE_NAIL || (raw >= 50 && raw <= 54));
     if (raw >= 40 && raw <= 44) slice = 0;
     if (raw == 32 || raw == 33) slice = 1;
@@ -381,7 +387,7 @@ float4 PSMain(VSOut i) : SV_Target
             N = applyUniqueSurface(N, i.tan.xyz, i.tan.w, i.uv,
                                    baseColor, roughness, metallic, ao);
 #ifdef STREET_SKIN
-            streetSkin(raw, headPoint, portrait, baseColor, roughness, ao);
+            streetSkin(raw, headPoint, portrait, normalize(i.nrm), normalize(gBones[6][0].xyz), normalize(gBones[6][1].xyz), N, baseColor, roughness, ao);
 #else
             if (raw==SLICE_UNIQUE_CLOTH && any(gTint.rgb!=float3(1,1,1))) {
                 // Tint a dyed fabric by its luminance without losing the yarn.
@@ -391,7 +397,7 @@ float4 PSMain(VSOut i) : SV_Target
                 jacket=lerp(jacket,baseColor,.85*smoothstep(.30,.52,yarn));
                 float3 jeans=baseColor*lerp(float3(.77,.82,.95),gTint.rgb,.28);
                 baseColor=lerp(jeans,jacket,smoothstep(.922,.934,i.rest.y));
-            } else if (raw==SLICE_UNIQUE_SKIN) {
+            } else if (raw==SLICE_UNIQUE_SKIN || raw==SLICE_BODY) {
                 baseColor *= gDetailParams.rgb;     // bare hands go with the face, not with the jacket
             } else {
                 baseColor *= portrait ? lerp(gTint.rgb, pow(max(gTint.rgb,.1),3), smoothstep(.60,.72,roughness)) : gTint.rgb;
@@ -429,9 +435,9 @@ float4 PSMain(VSOut i) : SV_Target
     // sky. No snow build-up here - the body keeps moving, so nothing settles.
     // Somebody with a wetness of their own (gBodyWetLow.w) goes by that: the
     // street says nothing about a man who has just come out of a door.
-    bool scalp = portrait && roughness > .69;
+    bool scalp = portrait && !anat && roughness > .69;
     bool own = gBodyWetLow.w > .5, hairy = scalp || raw == 106 || slice == SLICE_HAIR;
-    bool bareSkin = !hairy && (portrait || raw == 0 || raw == SLICE_UNIQUE_SKIN || raw == SLICE_LOWERLIP || (raw >= 40 && raw <= 44));
+    bool bareSkin = !hairy && (portrait || raw == SLICE_BODY || raw == 0 || raw == SLICE_UNIQUE_SKIN || raw == SLICE_LOWERLIP || (raw >= 40 && raw <= 44));
     float soak = 0, film = 0, wet = 0;                 // wet: rain on the skin, for livingSkin()
     if (!own) {                                        // cloth and hair drink the water and turn dark, skin shines
         wet = ball ? 0 : saturate(gWet.x) * lerp(0.45, 1.0, saturate(N.y * 0.5 + 0.5));
@@ -463,9 +469,9 @@ float4 PSMain(VSOut i) : SV_Target
     // cloth is cloth. The slice the vertex carries already says which.
     bool skin = ((portrait && !scalp) || raw == 0 || raw == SLICE_LOWERLIP || raw == SLICE_LIDUP || raw == SLICE_LIDLO ||
                  raw == SLICE_GUM || raw == SLICE_LOWERGUM || (raw >= 40 && raw <= 44) ||
-                 raw == SLICE_UNIQUE_SKIN);
+                 raw == SLICE_UNIQUE_SKIN || raw == SLICE_BODY);
     bool hair = (raw == SLICE_HAIR || raw == SLICE_HAIRCARD || raw == SLICE_LASHUP || raw == SLICE_LASHLO);
-    float sss = skin ? (portrait || raw == SLICE_UNIQUE_SKIN ? 2.0 : 1.0) : 0.0;
+    float sss = skin ? (portrait || raw == SLICE_UNIQUE_SKIN || raw == SLICE_BODY ? 2.0 : 1.0) : 0.0;
 
     // Hair's GGX lobe is the dull body of the strand. The glint is added
     // below as Kajiya-Kay; leaving the cap at 0.36 roughness is what made
@@ -510,9 +516,10 @@ float4 PSMain(VSOut i) : SV_Target
         baseColor = max(lerp(dot(baseColor,float3(.2126,.7152,.0722)).xxx, baseColor, .66), 0) * float3(1.0,1.03,1.08);
         ao = lerp(1.0, ao, .55);
     }
+    if (raw == SLICE_BODY) ao = lerp(1.0, ao, .62);
     if (portrait && skin) {
         // The portraits were lit warm; under the game's own sun that is orange.
-        baseColor = max(lerp(dot(baseColor,float3(.2126,.7152,.0722)).xxx, baseColor, .84), 0) * float3(.985,1.0,1.03);
+        if (!anat) baseColor = max(lerp(dot(baseColor,float3(.2126,.7152,.0722)).xxx, baseColor, .84), 0) * float3(.985,1.0,1.03);
         ao = lerp(1.0, ao, .62);                       // the plates hold a part of that shade already
         // Shine where a face has it: brow, nose, lips; and pores that break it up.
         float ax = abs(headPoint.x), front = smoothstep(20,60,headPoint.z);
@@ -524,7 +531,7 @@ float4 PSMain(VSOut i) : SV_Target
             float eyes = exp(-pow((ax-32)/17,2)-pow(headPoint.y/9,2))*front;
             float cheek = exp(-pow((ax-24)/22,2)-pow((headPoint.y+30)/20,2))*front;
             float4 s = portraitPores(headPoint,.82) + .55*portraitPores(headPoint+37,.47);
-            float k = near*(.45+.55*max(cheek,zone))*(1-lips)*(1-.85*eyes);
+            float k = near*(anat ? .35 : 1.0)*(.45+.55*max(cheek,zone))*(1-lips)*(1-.85*eyes);
             float3 slope = s.x*normalize(gBones[6][0].xyz) + s.y*normalize(gBones[6][1].xyz) + s.z*normalize(gBones[6][2].xyz);
             N = normalize(N + (slope - N*dot(slope,N))*k*.085);
             baseColor *= 1 - .10*k*saturate(s.w);
@@ -557,7 +564,7 @@ float4 PSMain(VSOut i) : SV_Target
     if (portrait || newHead) {
         // The edge of the lower lid is a shelf that looks straight up, under the brow and the upper lid. No shadow map is
         // fine enough to say so, and every street lamp drew an orange line along it.
-        float3 at = i.rest.xyz*1000.0 - (newHead ? float3(sign(i.rest.x)*31.5,1690,85.5) : float3(0,1678,0) + faceBall(raw,i.rest.x < 0 ? -1.0 : 1.0));
+        float3 at = i.rest.xyz*1000.0 - (newHead ? float3(sign(i.rest.x)*31.5,1690,85.5) : 1000.0*faceBallAt(raw,i.rest.x < 0 ? -1.0 : 1.0));
         float3 up = normalize(gBones[6][1].xyz);
         gHood = float4(up, (1-smoothstep(15,18,abs(at.x)))*smoothstep(-9,-7,at.y)*(1-smoothstep(2,5,at.y))*smoothstep(-6,-2,at.z)*smoothstep(.12,.40,dot(gFleshN,up)));
     }
@@ -572,7 +579,7 @@ float4 PSMain(VSOut i) : SV_Target
     if (skin)
     {
         // A hand is lit by the same rules as the face it is held up to.
-        bool living = portrait || raw == SLICE_UNIQUE_SKIN;
+        bool living = portrait || raw == SLICE_UNIQUE_SKIN || raw == SLICE_BODY;
         // Blood in the shadow. The scatter table softens the terminator;
         // this tints what is left so a cheek in shade goes red, not grey.
         float blood = saturate(-NoL) * (living ? .41 : 1.0);

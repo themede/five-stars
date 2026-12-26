@@ -2,6 +2,7 @@
 #include "CityEventsDraw.h"
 #include "CityEventsStage.h"
 #include "Folk.h"
+#include "FolkSpeech.h"
 #include "Soldier.h"
 #include "../render/Renderer.h"
 #include <algorithm>
@@ -27,13 +28,22 @@ EventWagons::EventWagons() {
         m_sets.push_back(std::move(s));
     }
 }
-void EventWagons::show(const std::vector<EventWagon>& all) {
+void EventWagons::show(const std::vector<EventWagon>& all, const Vec3& eye, const WagonSomeone& someone) {
     for (NyModel& m : models) m.at.clear();
     for (const EventWagon& w : all)
         for (const Set& s : m_sets)
-            if (s.kind == w.kind && s.look == w.look) for (size_t i = 0; i < s.pieces.size(); ++i) poseWagon(s.pieces[i], w.state, models[s.first + i].at);
+            if (s.kind == w.kind && s.look == w.look) {
+                std::vector<const WagonPiece*> of;
+                for (const WagonPiece& p : s.pieces) of.push_back(&p);
+                const uint32_t seed = folk::mix((uint32_t)(int)std::floor(w.state.pos.x) * 31u + (uint32_t)(int)std::floor(w.state.pos.z), (uint32_t)w.kind);
+                poseWagonWith(of, w.state, w.kind, w.look, w.state.spin == 0.0f ? seed : (uint32_t)w.kind * 77u + (uint32_t)w.look, length(w.state.pos - eye), someone,
+                              [&](size_t i, const std::vector<Mat4>& at) { std::vector<Mat4>& to = models[s.first + i].at; to.insert(to.end(), at.begin(), at.end()); });
+            }
 }
 
+void CityEventsDraw::faces(std::vector<FolkFace>& out) const {
+    for (size_t i = 0; i < m_count; ++i) if (const Shown& b = m_shown[i]; b.town >= 0 && b.away < 14.0f) out.push_back({ transformPoint(b.place, Vec3(0, 1.6f, 0)), b.town, b.says });
+}
 void CityEventsDraw::init(const HumanRig& mesh) { m_mesh = mesh; }
 
 void CityEventsDraw::makeMovers(std::vector<std::unique_ptr<NyMover>>& out) {
@@ -50,7 +60,7 @@ void CityEventsDraw::update(const EventScene& s, double seconds, const FolkFrust
     m_count = 0;
     if (!m_things) return;
     m_things->show(s.things);
-    m_wagons->show(s.wagons);
+    m_wagons->show(s.wagons, v.eye, someone);
     m_props->clear();
     const float sideX = std::sqrt(1.0f + sq(v.tanHalf * v.aspect)), sideY = std::sqrt(1.0f + sq(v.tanHalf));
     m_order.clear();
@@ -75,6 +85,7 @@ void CityEventsDraw::update(const EventScene& s, double seconds, const FolkFrust
         b.town = !town ? -1 : p.member ? town->named(p.member, p.seed) : town->grown(p.seed, moment);
         b.place = matFromQuatPos(Quat::rotY(p.yaw), p.pos);
         eventPose(p, seconds, m_pose, m_held);
+        b.says = eventSays(p, seconds);
         b.bones.resize((size_t)m_mesh.skel.skinCount());      // no sockets: with them the fingers are not placed
         folkBones(m_pose, m_mesh, b.place, b.bones.data());
         if (o.first > 45.0f) continue;                                         // a cup is nothing at that distance

@@ -1,10 +1,12 @@
 // The one file of the services that knows there is a graphics card. See CityPoliceDraw.h.
 #include "CityPoliceDraw.h"
 #include "Folk.h"
+#include "FolkSpeech.h"
 #include "Soldier.h"
 #include "../render/Renderer.h"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace pm {
 
@@ -17,9 +19,74 @@ void CityPoliceDraw::makeMovers(std::vector<std::unique_ptr<NyMover>>& out) {
     add(std::make_unique<FolkProps>(), m_props);
 }
 
+const char* CityPoliceDraw::memberOf(PoliceWear wear, bool woman, uint32_t seed) {
+    const uint32_t k = folk::mix(seed, 0xC09u) >> 7;
+    switch (wear) {
+    case PoliceWear::Officer: case PoliceWear::OfficerVest: {
+        static const char* const men[] = { "an officer", "a heavy officer", "an officer from the Heights", "an officer of few words" };
+        static const char* const women[] = { "an officer with a bun", "a tall officer", "an officer on her first day" };
+        return woman ? women[k % 3u] : men[k % 4u];
+    }
+    case PoliceWear::Sergeant:  return woman ? "a sergeant of long standing" : "a sergeant";
+    case PoliceWear::Rider:     return woman ? "a mounted officer too" : "a mounted officer";
+    case PoliceWear::Warden:    return woman ? "a warden with a book of tickets" : "a warden";
+    case PoliceWear::Tow:       return "of the tow crew";
+    case PoliceWear::Medic:     return woman ? "a medic on nights" : "a medic";
+    case PoliceWear::Fireman: case PoliceWear::FireChief: return woman ? "a firefighter with a braid" : k & 1u ? "a firefighter" : "a firefighter of the second truck";
+    default: return nullptr;
+    }
+}
+
+bool CityPoliceDraw::hangs(PoliceThing what, const char* member, Mat4& fit) {
+    // PoliceWear is cut for the old bodies. How much wider than that everybody of the cast is in their
+    // clothes, measured on the cooked cloth; the badge and the microphone go forward or back, in metres.
+    struct Fit { const char* who; float belt, vest, up, low, leg, badge, radio; };
+    static const Fit kFits[] = {
+        { "a heavy officer", 1.21f, 1.14f, 1.00f, 1.00f, 1.00f, 0.019f, 0.012f },
+        { "an officer from the Heights", 1.05f, 1.09f, 1.00f, 1.00f, 1.00f, -0.008f, -0.010f },
+        { "an officer", 1.22f, 1.18f, 1.00f, 1.00f, 1.00f, 0.014f, 0.006f },
+        { "an officer of few words", 1.16f, 1.16f, 1.00f, 1.00f, 1.00f, 0.005f, 0.001f },
+        { "a tall officer", 1.08f, 1.06f, 1.00f, 1.00f, 1.00f, -0.015f, 0.012f },
+        { "an officer on her first day", 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, -0.027f, -0.002f },
+        { "an officer with a bun", 1.08f, 1.07f, 1.00f, 1.00f, 1.00f, -0.017f, -0.000f },
+        { "a sergeant", 1.18f, 1.10f, 1.22f, 1.00f, 1.00f, 0.013f, 0.007f },
+        { "a sergeant of long standing", 1.08f, 1.05f, 1.05f, 1.00f, 1.00f, -0.016f, 0.011f },
+        { "a mounted officer", 1.04f, 1.00f, 1.00f, 1.00f, 0.95f, -0.008f, -0.009f },
+        { "a mounted officer too", 1.01f, 1.00f, 1.00f, 1.00f, 0.95f, -0.029f, -0.004f },
+        { "a warden", 1.18f, 1.10f, 1.00f, 1.00f, 1.00f, 0.000f, 0.000f },
+        { "a warden with a book of tickets", 1.06f, 1.03f, 1.00f, 1.00f, 1.00f, 0.000f, 0.000f },
+        { "of the tow crew", 1.00f, 1.24f, 1.00f, 1.00f, 1.00f, 0.000f, 0.000f },
+        { "a medic", 1.00f, 1.12f, 1.00f, 0.00f, 1.12f, 0.000f, 0.000f },
+        { "a medic on nights", 1.00f, 1.11f, 1.00f, 0.00f, 1.10f, 0.000f, 0.000f },
+        { "a firefighter", 1.05f, 1.20f, 1.19f, 1.26f, 1.00f, 0.000f, 0.000f },
+        { "a firefighter of the second truck", 1.06f, 1.20f, 1.20f, 1.30f, 1.00f, 0.000f, 0.000f },
+        { "a firefighter with a braid", 1.05f, 1.17f, 1.15f, 1.02f, 0.95f, 0.000f, 0.000f },
+    };
+    fit = Mat4::identity();
+    const Fit* f = nullptr;
+    if (member) for (const Fit& k : kFits) if (!std::strcmp(k.who, member)) f = &k;
+    auto wider = [&](float k) { fit = matScale(Vec3(k, 1.0f, k)); };
+    if (f) switch (what) {
+    case PoliceThing::Belt: case PoliceThing::CoatSkirt: wider(f->belt); break;
+    case PoliceThing::VestHi: case PoliceThing::VestBlue: case PoliceThing::VestMedic: case PoliceThing::CoatFront: wider(f->vest); break;
+    case PoliceThing::StripeUp: case PoliceThing::Chevron: wider(f->up); break;
+    case PoliceThing::StripeLow: if (f->low <= 0.0f) return false; wider(f->low); break;      // none on a bare arm
+    case PoliceThing::LegStripe: wider(f->leg); break;
+    case PoliceThing::Badge:    fit = matTranslate(Vec3(0, 0, f->badge)); break;
+    case PoliceThing::RadioMic: fit = matTranslate(Vec3(0, 0, f->radio)); break;
+    default: break;
+    }
+    switch (what) {
+    // Sewn or shod: TfHat::Peaked, TfHat::Beanie, their boots; the coat is a jacket with sleeves.
+    case PoliceThing::Cap: case PoliceThing::CapWhite: case PoliceThing::WardenCap: case PoliceThing::KnitCap: case PoliceThing::Boot: case PoliceThing::Toecap: return false;
+    default: return true;
+    }
+}
+
 void CityPoliceDraw::update(const CityPolice& police, double seconds, const FolkFrustum& v) {
     m_count = 0;
     if (!m_things) return;
+    const bool real = folkReal(town) != nullptr;
     m_things->clear(); m_stable->clear(); m_events->clear(); m_props->clear();
     for (const PolicePieceAt& p : police.pieces()) m_things->add(p.what, p.at);
     for (const PoliceMount& h : police.mounts()) if (lengthXZ(h.pos - v.eye) < 170.0f) m_stable->add(h, seconds);
@@ -43,14 +110,24 @@ void CityPoliceDraw::update(const CityPolice& police, double seconds, const Folk
         const PoliceFigure& f = all[(size_t)o.second];
         Shown& b = m_shown[m_count++];
         b.away = o.first; b.woman = f.woman; b.outfit = f.outfit; b.skin = f.skin; b.flinch = f.flinch;
+        b.town = -1; b.says = 0.0f;
+        if (real) {
+            const char* name = memberOf(f.wear, f.woman != 0, f.body.seed);
+            if (!name) name = f.body.member;
+            b.town = name ? town->named(name, f.body.seed) : town->grown(f.body.seed, moment, f.woman & 1);
+            b.says = f.does == PoliceDo::Radio ? .5f : f.does == PoliceDo::Halt || f.does == PoliceDo::Stunner ? .8f : f.does == PoliceDo::Nothing ? eventSays(f.body, seconds) : 0.0f;
+        }
         const Mat4 place = matFromQuatPos(Quat::rotY(f.body.yaw), f.body.pos);
         policePose(f, seconds, m_pose, m_held, m_dress);
         b.bones.resize((size_t)m_mesh.skel.skinCount());      // no sockets: with them the fingers are not placed
         folkBones(m_pose, m_mesh, place, b.bones.data());
+        b.head = transformPoint(place, m_pose.joint(folkRig().head));
+        Mat4 fit;
         for (const PolicePieceAt& p : m_dress) {
+            if (real && !hangs(p.what, b.town >= 0 ? town->memberOf(b.town).name : nullptr, fit)) continue;
             // A button is nothing at thirty metres; a helmet, a vest and a stretcher are.
             if (o.first > m_things->models[(size_t)p.what].part.range) continue;
-            m_things->add(p.what, p.at * place);
+            m_things->add(p.what, real ? fit * p.at * place : p.at * place);
         }
         if (o.first > 45.0f) continue;
         for (int i = 0; i < m_pose.items; ++i) m_props->add(m_pose.item[i].prop, matFromQuatPos(m_pose.item[i].rot, m_pose.item[i].pos) * place);
@@ -58,10 +135,15 @@ void CityPoliceDraw::update(const CityPolice& police, double seconds, const Folk
     }
 }
 
+void CityPoliceDraw::faces(std::vector<FolkFace>& out) const {
+    for (size_t i = 0; i < m_count; ++i) if (const Shown& b = m_shown[i]; b.town >= 0 && b.away < 14.0f) out.push_back({ b.head, b.town, b.says });
+}
+
 void CityPoliceDraw::draw(Renderer& gfx, const Soldier* people, bool shadowPass, bool shadowMap) const {
     for (size_t i = 0; i < m_count; ++i) {
         const Shown& b = m_shown[i];
         if (shadowMap && b.away > 13.0f) continue;
+        if (b.town >= 0) { gfx.setBones(b.bones.data(), (int)b.bones.size()); town->draw(gfx, b.town, b.away, shadowPass); continue; }
         const Soldier& body = people[b.woman & 1];
         if (!body.valid()) continue;
         gfx.setBones(b.bones.data(), (int)b.bones.size());

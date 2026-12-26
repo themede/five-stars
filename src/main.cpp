@@ -307,6 +307,8 @@
 #include "world/NyHarbourMove.h"
 #include "world/NyPlay.h"
 #include "world/NyWagonRender.h"
+#include "game/WagonRiders.h"
+#include "game/FolkSpeech.h"
 #include "world/CityRender.h"
 #include "world/StreetProps.h"
 #include "world/RoadsVisual.h"
@@ -2837,6 +2839,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             OutputDebugStringA((err + "\n").c_str());
     }
 
+    // What the street's people are made of (docs/forge/STREET_PEOPLE.md): the anatomical bodies and the clothes cut for them.
+    Soldier streetHeads[2];
+    Wardrobe streetShelf[2];
+    StreetPeople::Lent streetLent;
+    streetLent.wardrobeDir = assetRoot + "\\character\\wardrobe_new";
+    for (int i = 0; i < 2 && !hasFlag(L"-oldfolk") && !hasFlag(L"-plainfolk"); ++i) {
+        streetLent.resident[i] = peopleDir + (i ? "\\new_woman" : "\\new_man");
+        std::string err;
+        if (streetHeads[i].load(gfx, streetLent.resident[i], err) && streetShelf[i].load(gfx, streetLent.wardrobeDir, i ? "woman" : "man", streetLent.resident[i], err)) {
+            streetLent.head[i] = &streetHeads[i];
+            streetLent.wardrobe[i] = &streetShelf[i];
+        } else
+            OutputDebugStringA((err + "\n").c_str());
+    }
+
     carplay.setFingers(residents[0].hasFingers());
     crowd.fingers = pedestrians[0].hasFingers() && pedestrians[1].hasFingers();
 
@@ -3080,6 +3097,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::vector<MindBid>   mindBidList;
     CityPolice       police;
     CityPoliceDraw   policeDraw;
+    WagonRiders      wagonRiders;          // people on motorcycles, bicycles, carriages
+    std::vector<FolkFace>  mouths;         // whose mouth moves: FolkSpeech.h
+    std::vector<FolkVoice> voices;
     Incidents        incidents;
     IncidentsThings* incidentThings = nullptr;
     std::vector<int> shutNow;
@@ -3231,12 +3251,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // Everybody but the player and the old crowd is dressed from here.
         if (!hasFlag(L"-plainfolk")) {
             town.build(rig);
-            if (town.init(gfx)) folk.town = street.town = standIns.town = eventsDraw.town = scenesDraw.town = &town;
+            if (town.init(gfx)) folk.town = street.town = standIns.town = eventsDraw.town = scenesDraw.town = seasonsDraw.town = policeDraw.town = wagonRiders.town = &town;
             // `-oldfolk`: the tailor's figures, as they were before there were people (docs/forge/STREET_PEOPLE.md).
             if (!hasFlag(L"-oldfolk")) {
-                StreetPeople::Lent lent; lent.peopleDir = peopleDir; lent.wardrobeDir = wardrobeDir; std::string err;
-                for (int i = 0; i < 2; ++i) { lent.wardrobe[i] = &wardrobes[i]; lent.head[i] = &residents[i]; lent.head[i + 2] = &pedestrians[i]; }
-                if (!town.dress(gfx, rig, lent, err)) OutputDebugStringA((err + "\n").c_str());
+                std::string err;
+                if (!town.dress(gfx, rig, streetLent, err)) OutputDebugStringA((err + "\n").c_str());
             }
         }
         standIns.init(rig);
@@ -3254,12 +3273,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         nycMovers.push_back(pages->makeFurniture());
         eventsDraw.init(rig);
         eventsDraw.makeMovers(nycMovers);
-        seasonsDraw.town = &town;
         seasonsDraw.init(rig);
         seasonsDraw.makeMovers(nycMovers);
         scenesDraw.init(rig);
         scenesDraw.makeMovers(nycMovers);
         policeDraw.init(rig);
+        wagonRiders.init(rig);
+        eventsDraw.someone = wagonRiders.someone();
         policeDraw.makeMovers(nycMovers);
         nycMovers.push_back(std::make_unique<IncidentsThings>());
         incidentThings = static_cast<IncidentsThings*>(nycMovers.back().get());
@@ -8166,7 +8186,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             nycRender.update(gfx, cam.position(), fixedStep > 0.0f || nycFirst);
             { NyUnderCost cost; underRender.update(gfx, cam.position(), fixedStep > 0.0f || nycFirst); }        // under:
             fleetRender.update(dt, nycRender, fleet);
-            wagonRender.update(nycRender, service, cam.position());
+            {
+                const Vec3 f = cam.forward(), r = normalizeSafe(cross(Vec3(0, 1, 0), f), Vec3(1, 0, 0));
+                wagonRiders.moment = standIns.moment;
+                wagonRiders.begin(nycSeconds, FolkFrustum{ cam.position(), f, r, cross(f, r), std::tan(0.5f * cam.fov()), (float)win.width() / (float)std::max(1, win.height()) });
+                wagonRender.update(nycRender, service, cam.position(), wagonRiders.someone());
+            }
             nycSeconds += dt;
             jobProps->show(jobs.state());
             storyProps->show(story.state());
@@ -8183,7 +8208,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 ff.degrees = weather.temperature();
                 town.tend(gfx);
                 standIns.moment.degrees = ff.degrees; standIns.moment.rain = ff.rain; standIns.moment.hour = timeOfDay;
-                eventsDraw.moment = scenesDraw.moment = seasonsDraw.moment = standIns.moment;
+                eventsDraw.moment = scenesDraw.moment = seasonsDraw.moment = policeDraw.moment = standIns.moment;
                 folk.closed.clear();
                 if (games.playing() != CityGame::None) folk.closed.push_back({ hero.state().pos, 1.6f });
                 folk.update(ff, dt);
@@ -8669,6 +8694,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 for (const SeasonSpeech& l : seasonsLife.speech()) say(l.text, l.pos, l.left);
                 for (const TowerWord& l : towersIn.words(ef.player)) say(l.text, l.head, l.left);  // towers:
                 for (const TradeLine& l : trade->scene.lines()) say(l.text, l.pos, l.left);          // trade:
+                // Mouths: whoever has the floor, and whoever has one of these lines over the head.
+                if (folkReal(&town)) {
+                    mouths.clear(); voices.clear();
+                    for (const Folk* some : { &folk, &street }) for (const auto& p : some->people()) if (p->seen && p->town >= 0 && p->away < 14.0f)
+                        mouths.push_back({ p->pos + Vec3(0, (folkSits(p->act) ? 1.2f : 1.6f) * p->who.scale, 0), p->town, p->walks ? 0.0f : folkSays(p->act, (float)std::fmod(nycSeconds, 36000.0), p->who) });
+                    eventsDraw.faces(mouths); scenesDraw.faces(mouths); seasonsDraw.faces(mouths); policeDraw.faces(mouths);
+                    for (const std::vector<ChatSpeech>* all : { &chat.speech(), (const std::vector<ChatSpeech>*)&chatScreen.also }) for (const ChatSpeech& t : *all)
+                        if (t.age < t.lasts && t.away < 14.0f) voices.push_back({ t.head, t.tone == ChatTone::Loud || t.tone == ChatTone::Cry ? 1.0f : t.tone == ChatTone::Quiet ? .45f : .7f });
+                    folkMouths(&town, mouths, voices);
+                }
                 streetHud.task = police.stance() >= PoliceStance::Word ? "" : incidents.objective();
                 streetHud.left = incidents.timeLeft(); streetHud.share = incidents.share(); streetHud.grab = police.grab(); streetHud.fade = police.fade();
                 streetHud.choices = police.choices().empty() ? incidents.choices() : police.choices();
@@ -8871,6 +8906,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 seasonsDraw.draw(gfx, pedestrians, shadowPass, shadow);
                 scenesDraw.draw(gfx, pedestrians, shadowPass, shadow);
                 policeDraw.draw(gfx, pedestrians, shadowPass, shadow);
+                wagonRiders.draw(gfx, shadowPass, shadow);
             }
             for (int i = 0; i < remotes.count(); ++i) {
                 const RemoteBody* r = remotes.at(i);
@@ -8881,6 +8917,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 const SkinLook seen = l ? l->seen(length(r->ctrl.state().pos - cam.position())) : SkinLook();
                 gfx.setBones(r->bones.data(), (int)r->bones.size(), nullptr, nullptr, nullptr, nullptr,
                              l ? &l->flesh.pose() : nullptr, l ? &seen : nullptr, l ? &l->work.pose() : nullptr);
+                if (newYork && folkReal(&town)) {           // somebody else at another machine: always the same one, whatever the weather
+                    TownsfolkMoment fine;
+                    town.draw(gfx, town.grown((uint32_t)i * 2654435761u + 0x9E7u, fine, 0), length(r->ctrl.state().pos - cp), shadowPass);
+                    continue;
+                }
                 const Vec3 tint(0.75f, 0.92f, 1.15f);      // whose side, never how hurt
                 const int var = r->meshVariant < kBodyVariants ? r->meshVariant : 1;
                 gfx.drawSkinned(bodyMesh[var], tint, shadowPass);
@@ -10292,6 +10333,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     trees.release();
     boxMesh.release();
     for (Soldier& person : pedestrians) person.release();
+    for (Wardrobe& w : streetShelf) w.release();
+    for (Soldier& h : streetHeads) h.release();
     for (Wardrobe& w : wardrobes) w.release();
     for (Soldier& resident : residents) resident.release();
     gunBodyMesh.release();

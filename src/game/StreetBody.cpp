@@ -58,8 +58,12 @@ Vec3 Build::round(int bone, const Vec3& p) const {
         return Vec3((p.x - j.x) * k + side * .008f * up, 0, (p.z - j.z) * k);
     }
     case Foot: return Vec3(side * .008f * up, 0, 0);
-    case Neck: { const float k = .14f * up + .12f * m * (1 - m_woman) - .16f * kid - .05f * std::max(-g, 0.f); return Vec3(p.x * k, 0, (p.z + .008f) * k) + bent(p.y); }
-    default: return Vec3(0, 0, 0);                       // the head is moved by its bone: see StreetPeople::show
+    // Neck and head meet in two meshes with weights of their own: what makes a neck thick goes by the place, not by the bone.
+    case Neck: case Head: {
+        const float k = (.14f * up + .12f * m * (1 - m_woman) - .16f * kid - .05f * std::max(-g, 0.f)) * (1 - rise(1.525f, 1.585f, p.y));
+        return Vec3(p.x * k, 0, (p.z + .008f) * k) + (m_kind[bone] == Neck ? bent(p.y) : Vec3(0, 0, 0));      // the stoop of the head is its bone's: StreetPeople::show
+    }
+    default: return Vec3(0, 0, 0);
     }
 }
 
@@ -68,6 +72,13 @@ Vec3 Build::operator()(const Vec3& p, const uint8_t bone[4], const uint8_t weigh
     for (int k = 0; k < 4; ++k) if (weight[k]) { const int b = rigBone(bone[k]); if (b >= 0 && b < 32) d = d + round(b, p) * (weight[k] / 255.f); }
     return p + d;
 }
+
+namespace {
+struct Marks { Vec3 at, k, to; };
+const Marks kMarks[2] = { { Vec3(0, 1690, 83.1f), Vec3(.952f, .899f, .92f), Vec3(0, .6f, 72.6f) }, { Vec3(0, 1690, 82.1f), Vec3(.970f, .942f, .94f), Vec3(0, 1, 70.2f) } };
+}
+Vec3 headIn(bool w, const Vec3& p) { const Marks& m = kMarks[w]; const Vec3 d = p * 1000.f - m.at; return Vec3(d.x * m.k.x, d.y * m.k.y, d.z * m.k.z) + m.to; }
+Vec3 headOut(bool w, const Vec3& q) { const Marks& m = kMarks[w]; const Vec3 d = q - m.to; return (Vec3(d.x / m.k.x, d.y / m.k.y, d.z / m.k.z) + m.at) * .001f; }
 
 void shapeFace(const Who& w, std::vector<SkinVertex>& head) {
     TfFace f = w.person.face; const TfFigure& g = w.person.fig; const uint32_t s = (uint32_t)w.look * 31u + w.salt;
@@ -78,9 +89,9 @@ void shapeFace(const Who& w, std::vector<SkinVertex>& head) {
     if (kid > 0) { f.nose = -.9f; f.jaw -= .9f; f.chin -= .7f; f.cheeks += .8f; f.longFace -= 1.1f; f.brow = -.8f; }
     const float eyeX = w.woman() ? 29.f : 30.f;
     for (SkinVertex& v : head) {
-        const int tag = v.mat[3]; if (tag == 109 || tag == 110) continue;
-        Vec3 q = (v.pos - Vec3(0, 1.678f, 0)) * 1000.f; const Vec3 was = q; if (q.y < -150) continue;
-        const float ax = std::fabs(q.x), side = q.x < 0 ? -1.f : 1.f, y = q.y, ahead = rise(10, 60, q.z), root = rise(-150, -118, y);
+        const int tag = v.mat[3]; if (tag == 113 || tag == 114) continue;
+        Vec3 q = headIn(w.woman(), v.pos); if (q.y < -150) continue;
+        const float ax = std::fabs(q.x), side = q.x < 0 ? -1.f : 1.f, y = q.y, ahead = rise(10, 60, q.z), root = rise(0, .024f, v.pos.y - (1.541f - .44f * v.pos.z));      // nothing at the seam: the body does not know of this
         const float open_ = 1 - std::exp(-((ax - eyeX) * (ax - eyeX) / 400.f + y * y / 130.f)) * ahead;         // 0 round an eye
         // How long and how broad.
         float dy = y < -10 ? (y + 10) * .075f * f.longFace : 0, dx = 0, dz = 0;
@@ -103,7 +114,7 @@ void shapeFace(const Who& w, std::vector<SkinVertex>& head) {
         // The ridge of the brows, the forehead behind it.
         dz += bell(y - 17, 9) * bell(ax - 22, 24) * rise(50, 72, q.z) * 2.6f * f.brow;
         q = q + Vec3(dx, dy, dz) * (open_ * root);
-        (void)was; v.pos = Vec3(0, 1.678f, 0) + q * .001f;
+        v.pos = headOut(w.woman(), q);
     }
 }
 

@@ -16,6 +16,7 @@ namespace pm {
 class Renderer;
 class Soldier;
 struct FolkFrustum;
+struct FolkFace;
 struct ParticleVertex;
 
 class StreetScenesDraw {
@@ -28,6 +29,7 @@ public:
     // After StreetScenes::update and before the movers' transforms are read.
     void update(const StreetScenes& s, double seconds, const FolkFrustum& view);
     void draw(Renderer& gfx, const Soldier* people, bool shadowPass, bool shadowMap) const;
+    void faces(std::vector<FolkFace>& out) const;      // as CityEventsDraw::faces
     // Smoke, dust and spray, for Renderer::drawParticles.
     void particles(const StreetScenes& s, std::vector<ParticleVertex>& out) const;
 
@@ -35,7 +37,7 @@ public:
     int   cap = 60;                      // bodies at once, the nearest
 
 private:
-    struct Shown { Mat4 place; float away; int look, town = -1; std::vector<Mat4> bones; };
+    struct Shown { Mat4 place; float away; int look, town = -1; float says = 0.0f; std::vector<Mat4> bones; };
     struct Seen { float away; const SceneActor* who; int site; };
     int dressed(const SceneActor& a);
     HumanRig m_mesh;

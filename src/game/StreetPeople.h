@@ -71,6 +71,9 @@ private:
     float m_fat, m_muscle, m_child, m_woman, m_head = 1, m_stoop = 0;
     Vec3  m_joint[32]; Vec3 m_axis[32]; float m_len[32]; int m_kind[32];
 };
+// Millimetres in the head, eyes and lips where the marks of the portraits lie: portraitLocal() in common.hlsli, and back.
+Vec3 headIn(bool woman, const Vec3& p);
+Vec3 headOut(bool woman, const Vec3& q);
 void shapeFace(const Who& w, std::vector<SkinVertex>& head);                        // StreetBody.cpp
 void growHair(const Who& w, int level, std::vector<SkinVertex>& v, std::vector<uint32_t>& i);   // StreetHair.cpp
 // What the wardrobe has not got: a sari, a turban, a peaked cap, an apron. Added to `out` in the bind pose
@@ -85,7 +88,7 @@ class StreetPeople {
 public:
     static constexpr float kNear = 4.5f, kMid = 14.0f, kFar = 32.0f;
     // The bodies and heads are borrowed and have to outlive this: men first.
-    struct Lent { const Wardrobe* wardrobe[2] = {}; const Soldier* head[4] = {}; std::string wardrobeDir, peopleDir; };   // man, woman, ped_man, ped_woman
+    struct Lent { const Wardrobe* wardrobe[2] = {}; const Soldier* head[2] = {}; std::string wardrobeDir, resident[2]; };   // resident: the folder of the body and head
     bool load(Renderer& gfx, const HumanRig& rig, const Lent& lent, std::string& error);
     void release();
     bool valid() const { return m_ready; }
@@ -134,7 +137,7 @@ private:
     bool m_ready = false;
     HumanRig m_rig;
     Lent m_lent;
-    std::vector<SkinVertex> m_headV[4][3]; std::vector<uint32_t> m_headI[4][3];        // by who and level, the face and the eyes only
+    std::vector<SkinVertex> m_headV[2][3]; std::vector<uint32_t> m_headI[2][3];        // by who and level, the face and the eyes only
     int m_cloth = -1, m_skin = -1;
     std::unordered_map<int, std::unique_ptr<Slot>> m_slots;
     std::unordered_map<int, uint32_t> m_asked;                                        // when, by look

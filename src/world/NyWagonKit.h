@@ -125,7 +125,9 @@ struct Figure {
     int  hatKind = 0;                    // 0 hair, 1 crash helmet, 2 cycling helmet, 3 top hat, 4 hard hat
     float girth = 1.0f;
 };
-void figure(Kit& k, const Figure& f);
+void figure(Kit& k, const Figure& f);         // all of it; or without what is on the head, and that alone
+void figureBody(Kit& k, const Figure& f);
+void figureHat(Kit& k, const Figure& f);
 void limb(Kit& k, const Vec3& a, const Vec3& b, float ra, float rb, const Vec3& col);
 // The two halves of a leg that something else moves, hung from the origin down -y.
 void legPieces(WagonModel& m, const Vec3& hip, float apart, const Vec3& foot, float rise, float reach, float b1, float b2,
@@ -136,6 +138,15 @@ struct Maker {
     WagonModel& m;
     WagonSize   size;
     int         look;
+    struct Sitting { Figure as; WagonSitter who; WagonMove move = WagonMove::Fixed; bool absent = false; };
+    std::vector<Sitting> people;         // made into pieces of their own when the rest is done: makeWagon()
+    // Somebody on it. In the far mesh a figure like everything else; near by one that can make room.
+    void person(Kit& k, const Figure& f, WagonSitter who = WagonSitter(), WagonMove move = WagonMove::Fixed, bool absent = false) {
+        if (!k.fine) { figure(k, f); return; }
+        who.hip = f.hip; who.chest = f.chest; who.head = f.head; who.hat = f.hatKind;
+        for (int i = 0; i < 2; ++i) { who.hand[i] = f.hand[i]; who.foot[i] = f.foot[i]; }
+        people.push_back({ f, who, move, absent });
+    }
     // `draw` is called twice: for the near body, and for the far mesh.
     template <class F> void body(F draw, bool behind = false) {
         WagonPiece p;

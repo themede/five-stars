@@ -278,12 +278,17 @@ void applyBlink(inout float3 pos, inout float3 nrm, float sliceByte)
 // 107, 108 - the parts of it that open: lids, lashes, lips, teeth; 109, 110 the
 // eyeballs. Shapes and vertex data: forge/lib/portrait/live.inl. Weights:
 // src/anim/FaceMotion.h. Distances are millimetres in the bind pose.
-bool faceIsWoman(int tag) { return tag == 105 || tag == 108 || tag == 110; }
-bool faceIsLive(int tag)  { return tag == 107 || tag == 108; }
-bool faceIsBall(int tag)  { return tag == 109 || tag == 110; }
+// 111, 112 heads and 113, 114 eyeballs of forge/lib/anatomy, man and woman; 115 the skin below them. Every point of
+// such a head carries its own data (forge/recipes/person/anatomy_skin.cpp, motionOf), nothing is painted on.
+bool faceIsAnat(int tag)  { return tag >= 111 && tag <= 114; }
+bool faceIsWoman(int tag) { return tag == 105 || tag == 108 || tag == 110 || tag == 112 || tag == 114; }
+bool faceIsLive(int tag)  { return tag == 107 || tag == 108 || tag == 111 || tag == 112; }
+bool faceIsBall(int tag)  { return tag == 109 || tag == 110 || tag == 113 || tag == 114; }
 bool faceIsHead(int tag)  { return tag == 104 || tag == 105 || faceIsLive(tag); }
 
 float3 portraitLocal(float3 p, int tag) {
+    // the marks of the anatomical head laid on those of the portraits: eyes, lips
+    if (faceIsAnat(tag)) return faceIsWoman(tag) ? (p*1000.0 - float3(0,1690,82.1))*float3(.970,.942,.94) + float3(0,1,70.2) : (p*1000.0 - float3(0,1690,83.1))*float3(.952,.899,.92) + float3(0,.6,72.6);
     // forge/lib/portrait/head.h stretch(): the proportions of the two portraits
     return (p - float3(0,1.678,0)) * 1000.0 / (faceIsWoman(tag) ? float3(.900,1.030,1.030) : float3(.950,1.085,1.085));
 }
@@ -301,6 +306,11 @@ float4 portraitPores(float3 p, float cell) {
 }
 // live.inl ballAt() and cornea()
 float3 faceBall(int tag, float side) { return faceIsWoman(tag) ? float3(29.0*side,1.0,70.2) : float3(30.0*side,.6,72.6); }
+// the same in the bind pose, metres
+float3 faceBallAt(int tag, float side) {
+    if (faceIsAnat(tag)) return faceIsWoman(tag) ? float3(.0303*side,1.690,.0821) : float3(.0315*side,1.690,.0831);
+    return float3(0,1.678,0) + faceBall(tag,side)*.001;
+}
 float corneaRise(float3 n, float3 gaze) { return 1.04*saturate(1.0 - 2.0*(1.0 - dot(n,gaze))/.24); }
 
 // The eye's own frame to the head's: pitch, then yaw. Column vectors.
@@ -333,7 +343,7 @@ void moveFace(inout float3 pos, inout float3 nrm, int tag, float3 data) {
     float3 p = portraitLocal(pos,tag);
     float side = p.x < 0 ? -1.0 : 1.0;
     if (faceIsBall(tag)) {
-        float3 ball = float3(0,1.678,0) + faceBall(tag,side)*.001;
+        float3 ball = faceBallAt(tag,side);
         pos = ball + gazeTurn(pos-ball,side);
         nrm = gazeTurn(nrm,side);
         return;
@@ -349,11 +359,11 @@ void moveFace(inout float3 pos, inout float3 nrm, int tag, float3 data) {
         held = saturate(far*.5 - .3);
         if (far > .001) {
             // Over the ball, not through it: directions and distances are mixed apart.
-            float3 ball = faceBall(tag,side), a = (pos-float3(0,1.678,0))*1000.0 - ball, b = a + data;
+            float3 ball = faceBallAt(tag,side), a = (pos-ball)*1000.0, b = a + data;
             float3 dir = normalize(lerp(normalize(a),normalize(b),t));
             float3 gaze = gazeTurn(float3(0,0,1),side);
             float away = lerp(length(a),length(b),t) + saturate(far*.6)*(corneaRise(dir,gaze) - corneaRise(dir,float3(0,0,1)));
-            pos = float3(0,1.678,0) + (ball + dir*away)*.001;
+            pos = ball + dir*away*.001;
             nrm = normalize(lerp(nrm, dir, saturate(t*1.4)*saturate(far*.35-.25)));
         }
     }
@@ -367,7 +377,7 @@ void moveFace(inout float3 pos, inout float3 nrm, int tag, float3 data) {
     share *= lerp(smoothstep(-137,-103,p.y)*smoothstep(-8,46,p.z), 1.0, saturate(inside*1.25));
     float a = .30*gFaceMouth.x*share, sn, cs;
     sincos(a,sn,cs);
-    float3 pivot = float3(0,1.655,.012), d = pos-pivot;
+    float3 pivot = faceIsAnat(tag) ? float3(0,1.664,.008) : float3(0,1.655,.012), d = pos-pivot;
     pos = pivot + float3(d.x, d.y*cs-d.z*sn, d.y*sn+d.z*cs);
     nrm = float3(nrm.x, nrm.y*cs-nrm.z*sn, nrm.y*sn+nrm.z*cs);
 
@@ -388,7 +398,7 @@ void moveFace(inout float3 pos, inout float3 nrm, int tag, float3 data) {
     move.y += faceBell(float2((x-14.0)/12.0, (p.y+50.0)/8.0))*gFaceMore.y*1.6;
 
     // Brows: the ridge they lie on goes with them, the forehead gives way above.
-    float dy = p.y - (woman ? 14.5 : 9.5), tall = dy > 0 ? dy/26.0 : dy/(woman ? 7.5 : 5.5);
+    float dy = p.y - (woman || faceIsAnat(tag) ? 14.5 : 9.5), tall = dy > 0 ? dy/26.0 : dy/(woman ? 7.5 : 5.5);
     float inner = faceBell(float2((x-13.0)/13.0, tall)), tail = faceBell(float2((x-42.0)/17.0, tall));
     move.y += (inner*gFaceBrow.x*5.2 + tail*gFaceBrow.y*5.0)*(1.0-held);
     move += inner*gFaceBrow.z*float3(-side*2.6*smoothstep(0,9,x), -3.2, 1.2)*(1.0-held);

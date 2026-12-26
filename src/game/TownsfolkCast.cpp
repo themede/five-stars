@@ -2,6 +2,7 @@
 // how they are made, what they own. Their colours go together because somebody chose
 // them; the last list of a line is what else the tinted piece is sold in.
 #include "Townsfolk.h"
+#include <limits>
 
 namespace pm {
 using namespace tfolk;
@@ -686,12 +687,60 @@ void workers(TfCastList& c) {
         about(m, kGym, 1.6f, 5.5f, 23.0f);
     }
 }
+// Who is sent for: by name only, never met by chance (no place, no share). Police, medics, firemen: what
+// hangs on them - badge, belt, vest, helmet - is CityPoliceDraw's. Whoever rides has the helmet of the
+// machine: WagonRiders. They stay the last of the list, so that nobody else's lot changes.
+// Not a number: with no share at all they would still come where nobody is due (a kitchen at one in the
+// morning), for lookFor takes anybody then; a lot that is no number never wins.
+constexpr float kNeverMet = std::numeric_limits<float>::quiet_NaN();
+void services(TfCastList& c) {
+    const Vec3 blue(.018f, .025f, .055f), night(.014f, .018f, .036f), turnout(.34f, .24f, .12f), maroon(.20f, .030f, .045f), green(.030f, .130f, .105f);
+    auto put = [](Townsfolk::Member& m, const TfWear& w) { dress(m, Mild, w); about(m, 0, kNeverMet); };
+    const TfWear shirt = TfWear(T::Shirt, blue, L::Trousers, night, S::WorkBoots, cBlack).tuck().hatted(H::Peaked, blue).trim(cBlack);
+    const TfWear jacket = shirt.on(O::Guard, blue);
+    put(c.man("an officer", 34, 1.02f, kFair, D::Short, kChestnut, Br::None, 0.15f, 0.6f), jacket);
+    put(c.man("a heavy officer", 49, 1.00f, kPale, D::Buzz, kGrey, Br::Moustache, 0.55f, 0.5f), shirt);
+    put(c.man("an officer from the Heights", 29, 1.00f, kBrown, D::Buzz, kBlack, Br::None, 0.0f, 0.6f), shirt);
+    put(c.man("an officer of few words", 41, 1.03f, kDark, D::Buzz, kBlack, Br::Goatee, 0.25f, 0.7f), jacket);
+    put(c.woman("an officer with a bun", 31, 0.96f, kOlive, D::Bun, kEspresso, 0.05f), jacket);
+    put(c.woman("a tall officer", 38, 0.99f, kDeep, D::Bun, kBlack, 0.2f), shirt);
+    put(c.woman("an officer on her first day", 25, 0.95f, kEast, D::Bun, kBlack, -0.05f), shirt);
+    put(c.man("a sergeant", 52, 1.01f, kFair, D::Short, kSilver, Br::Moustache, 0.4f, 0.5f), shirt.hatted(H::Peaked, cWhite));
+    put(c.woman("a sergeant of long standing", 47, 0.97f, kTan, D::Bun, kGrey, 0.25f), shirt.hatted(H::Peaked, cWhite));
+    const TfWear saddle = TfWear(T::Shirt, blue, L::Slim, night, S::TallBoots, cBlack).tuck().trim(cBlack);
+    put(c.man("a mounted officer", 36, 1.00f, kTan, D::Buzz, kEspresso, Br::None, 0.0f, 0.5f), saddle);
+    put(c.woman("a mounted officer too", 33, 0.97f, kFair, D::Bun, kLightBrown), saddle);
+    const TfWear warden = TfWear(T::Shirt, cStone, L::Trousers, cCoal, S::WorkBoots, cBlack).tuck().hatted(H::Peaked, maroon).trim(cWhite);
+    put(c.man("a warden", 55, 0.98f, kDeep, D::Short, kGrey, Br::None, 0.3f, 0.3f), warden);
+    put(c.woman("a warden with a book of tickets", 44, 0.94f, kPale, D::Bun, kRed, 0.2f), warden);
+    put(c.man("of the tow crew", 38, 1.01f, kOlive, D::Short, kBlack, Br::Full, 0.45f, 0.6f), TfWear(T::Hoodie, cCoal, L::Cargo, cOlive, S::WorkBoots, cBrown).hatted(H::Beanie, cCoal));
+    const TfWear medic = TfWear(T::Polo, green, L::Cargo, green * .7f, S::WorkBoots, cBlack).trim(cWhite);
+    put(c.man("a medic", 32, 1.00f, kEast, D::Short, kBlack, Br::None, 0.0f, 0.4f), medic);
+    put(c.woman("a medic on nights", 36, 0.95f, kBrown, D::Bun, kBlack, 0.1f), medic);
+    const TfWear fire = TfWear(T::LongTee, cInk, L::Cargo, turnout, S::RainBoots, cBlack).on(O::Guard, turnout);
+    put(c.man("a firefighter", 33, 1.03f, kFair, D::Short, kLightBrown, Br::Moustache, 0.1f, 0.8f), fire);
+    put(c.man("a firefighter of the second truck", 44, 1.02f, kDeep, D::Buzz, kBlack, Br::None, 0.3f, 0.8f), fire);
+    put(c.woman("a firefighter with a braid", 30, 0.99f, kTan, D::Bun, kEspresso, 0.0f), fire);
+    // ---- on wheels, and behind them ----
+    put(c.man("on a motorcycle", 37, 1.00f, kFair, D::Buzz, kChestnut, Br::Short, 0.1f, 0.4f), TfWear(T::Tee, cBlack, L::Jeans, cRaw, S::Boots, cBlack).on(O::Biker, cBlack).gloved());
+    put(c.woman("on her motorcycle", 34, 0.97f, kOlive, D::Bun, kBlack), TfWear(T::Tee, cGrey, L::Slim, cBlack, S::Boots, cBlack).on(O::Biker, cWine));
+    put(c.man("with dinner on a scooter", 27, 0.98f, kTan, D::Short, kBlack, Br::None, -0.1f, 0.2f), TfWear(T::Tee, cGrey, L::Jeans, cDenim, S::Sneakers, cWhite).on(O::Bomber, cRed));
+    put(c.woman("with dinner on her scooter", 24, 0.95f, kEast, D::Bun, kBlack), TfWear(T::Tee, cWhite, L::Slim, cBlack, S::Sneakers, cWhite).on(O::Shell, cTeal));
+    put(c.man("a courier in the saddle", 26, 0.99f, kBrown, D::Buzz, kBlack, Br::Short, -0.3f, 0.3f), TfWear(T::LongTee, cYellow, L::Joggers, cBlack, S::Sneakers, cBlack));
+    put(c.woman("in the saddle all day", 29, 0.97f, kFair, D::Bun, kRed, -0.3f), TfWear(T::LongTee, cSky, L::Leggings, cBlack, S::Sneakers, cGrey));
+    put(c.man("pulling a pedicab", 31, 1.00f, kDeep, D::Buzz, kBlack, Br::Goatee, -0.2f, 0.5f), TfWear(T::Tee, cCream, L::Shorts, cKhaki, S::Sneakers, cGrey));
+    put(c.man("the coachman", 58, 0.99f, kPale, D::Short, kSilver, Br::Full, 0.3f, 0.3f), TfWear(T::Shirt, cWhite, L::Trousers, cBlack, S::Boots, cBlack).on(O::Overcoat, cNavy).round(N::Scarf, cWine).gloved());
+    put(c.man("a dustman", 45, 1.00f, kDeep, D::Buzz, kBlack, Br::Moustache, 0.4f, 0.6f), TfWear(T::Hoodie, cGrey, L::Cargo, cNavy, S::WorkBoots, cBrown).on(O::HiVis, cOrange).gloved());
+    put(c.man("another dustman", 33, 1.01f, kFair, D::Short, kLightBrown, Br::Short, 0.0f, 0.6f), TfWear(T::Hoodie, cForest, L::Cargo, cNavy, S::WorkBoots, cBrown).on(O::HiVis, cOrange).hatted(H::Beanie, cForest).gloved());
+    put(c.man("at the hatch", 42, 0.98f, kTan, D::Short, kEspresso, Br::Moustache, 0.5f, 0.3f), TfWear(T::Tee, cWhite, L::Trousers, cBlack, S::Sneakers, cBlack).hatted(H::Cap, cRed).aproned(cRed));
+}
 } // namespace
 
 std::vector<Townsfolk::Member> Townsfolk::cast() {
     TfCastList c;
     c.all.reserve(128);
     suits(c); artists(c); neighbours(c); passers(c); world(c); children(c); strangers(c); workers(c);
+    services(c);
     // Past sixty every other one needs glasses.
     for (size_t i = 0; i < c.all.size(); ++i) {
         Member& m = c.all[i];

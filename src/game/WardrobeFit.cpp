@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <unordered_map>
+#include <windows.h>
 
 namespace pm {
 namespace {
@@ -62,7 +63,8 @@ bool WardBody::load(const std::string& dir, const std::string& resident, std::st
         const bool pa = p.part == 1 || p.part == 2, qa = q.part == 1 || q.part == 2; if (pa != qa && p.pos[1] < 1.20f) continue;     // a hand hangs beside the hip
         if (lengthSq(d) < .027f * .027f && p.nrm[0] * q.nrm[0] + p.nrm[1] * q.nrm[1] + p.nrm[2] * q.nrm[2] > .2f) beside[a].push_back((uint16_t)b); } });
     for (int file = 0; file < 2; ++file) {
-        const std::string path = file ? resident + "\\resident.mesh" : dir + "\\body\\bare.mesh";
+        // A resident that is a bare body itself (the anatomical one) needs no second copy under the clothes.
+        const std::string bare = dir + "\\body\\bare.mesh", path = file || GetFileAttributesA(bare.c_str()) == INVALID_FILE_ATTRIBUTES ? resident + "\\resident.mesh" : bare;
         File in(path); uint32_t h[4] = {};
         if (!in.f || !in.get(h, 4) || h[0] != 0x4B534D50u || h[1] != 1u || h[2] != (uint32_t)sizeof(SkinVertex) || h[3] != (uint32_t)kFitLods) { error = "wardrobe: " + path + " is missing or from another build"; return false; }
         for (int l = 0; l < kFitLods; ++l) for (int part = 0; part < 2; ++part) {

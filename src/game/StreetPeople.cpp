@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <unordered_set>
 
 namespace pm {
 using namespace street;
@@ -35,11 +36,8 @@ const gpu::VertexElement kSkinLayout[] = {
 float lot(uint32_t a, uint32_t b) { uint32_t h = a * 2654435761u ^ (b + 0x9E3779B9u) * 2246822519u; h ^= h >> 15; h *= 3266489917u; h ^= h >> 13; return (h & 0xFFFF) / 65535.f; }
 float bell(float x, float w) { x /= w; return std::exp(-x * x); }
 
-// The linear means of the painted skins, measured on the maps (docs/forge/STREET_PEOPLE.md): cheek and
-// forehead of the four heads, their necks, the two bodies.
-const Vec3 kFaceMean[4] = { Vec3(.54f, .245f, .170f), Vec3(.695f, .335f, .235f), Vec3(.74f, .370f, .232f), Vec3(.72f, .377f, .262f) };
-const Vec3 kNeckMean[4] = { Vec3(.553f, .262f, .140f), Vec3(.633f, .302f, .183f), Vec3(.550f, .261f, .140f), Vec3(.633f, .301f, .183f) };
-const Vec3 kBodyMean[2] = { Vec3(.553f, .230f, .098f), Vec3(.618f, .264f, .139f) };
+// The linear mean of the skin of the two bodies, the same for face, neck and trunk, measured on the maps.
+const Vec3 kSkinMean[2] = { Vec3(.545f, .262f, .183f), Vec3(.615f, .318f, .231f) };
 
 // Used vertices only, in the order the triangles ask for them.
 template <class V> void compact(const std::vector<V>& v, const std::vector<uint32_t>& i, std::vector<V>& ov, std::vector<uint32_t>& oi, std::vector<uint32_t>& map) {
@@ -53,10 +51,9 @@ template <class V> void compact(const std::vector<V>& v, const std::vector<uint3
 bool StreetPeople::load(Renderer& gfx, const HumanRig& rig, const Lent& lent, std::string& error) {
     release(); m_rig = rig; m_lent = lent;
     for (int w = 0; w < 2; ++w) if (!lent.wardrobe[w] || !lent.wardrobe[w]->valid()) { error = "street: no wardrobe to dress from"; return false; }
-    for (int h = 0; h < 4; ++h) if (!lent.head[h] || !lent.head[h]->valid()) { error = "street: a head is missing"; return false; }
-    static const char* kHead[4] = { "man", "woman", "ped_man", "ped_woman" };
-    for (int h = 0; h < 4; ++h) {
-        const std::string path = lent.peopleDir + "\\" + kHead[h] + "\\resident.mesh"; FILE* f = nullptr;
+    for (int h = 0; h < 2; ++h) if (!lent.head[h] || !lent.head[h]->valid()) { error = "street: a head is missing"; return false; }
+    for (int h = 0; h < 2; ++h) {
+        const std::string path = lent.resident[h] + "\\resident.mesh"; FILE* f = nullptr;
         if (fopen_s(&f, path.c_str(), "rb") != 0 || !f) { error = "street: " + path + " is missing"; return false; }
         uint32_t top[4] = {}; bool ok = fread(top, 4, 4, f) == 4 && top[0] == 0x4B534D50u && top[2] == (uint32_t)sizeof(SkinVertex);
         for (int l = 0; ok && l < 3; ++l) for (int part = 0; ok && part < 2; ++part) {
@@ -128,7 +125,9 @@ std::unique_ptr<StreetPeople::Cooked> StreetPeople::cook(const Job& j) {
     const auto t0 = std::chrono::steady_clock::now();
     auto c = std::make_unique<Cooked>(); const Who& w = j.who; c->look = w.look; c->who = w; c->near_ = j.near_;
     const bool woman = w.woman(); const int fine = j.near_ ? 1 : 2; const TfPersona& p = w.person;
-    c->map = (woman ? 1 : 0) + (lot((uint32_t)w.look, w.salt + 3) < .5f ? 2 : 0);
+    static const float kBeard[(int)TfBeard::Count] = { 0.f, .55f, .80f, .60f, .90f, 1.f, 1.f };
+    const float beard = woman || p.fig.child ? 0.f : kBeard[(int)p.beard];
+    c->map = woman ? 1 : 0;
 
     // Clothes, layer over layer, on the bare body.
     const WardBody& body = m_lent.wardrobe[woman ? 1 : 0]->body();
@@ -142,35 +141,38 @@ std::unique_ptr<StreetPeople::Cooked> StreetPeople::cook(const Job& j) {
         const size_t from = L.cloth.size(); const std::vector<uint32_t>& ix = fit.idx[k * kFitLods + fine]; std::vector<uint32_t> at; compact(fit.verts[k * kFitLods + fine], ix, L.cloth, at, map);
         for (uint32_t a : at) L.clothIdx.push_back(a);
         for (size_t a = from; a < L.cloth.size(); ++a) {
-            WardVertex& v = L.cloth[a]; const Vec3 q = build(Vec3(v.pos[0], v.pos[1], v.pos[2]), v.bone, v.weight); v.pos[0] = q.x; v.pos[1] = q.y; v.pos[2] = q.z;
+            WardVertex& v = L.cloth[a];
             v.kind[0] = (uint8_t)std::min<size_t>(k * 6 + v.kind[0], kMats - 1);
         }
     }
-    { const size_t from = L.cloth.size(); sewExtras(m_rig, w, fine, L, c->mats, (int)worn.size() * 6);
-      for (size_t a = from; a < L.cloth.size(); ++a) { WardVertex& v = L.cloth[a]; const Vec3 q = build(Vec3(v.pos[0], v.pos[1], v.pos[2]), v.bone, v.weight); v.pos[0] = q.x; v.pos[1] = q.y; v.pos[2] = q.z; } }
-    compact(body.skin[fine].v, fit.skin[fine], L.skin, L.skinIdx, map);
-    for (SkinVertex& v : L.skin) v.pos = build(v.pos, v.bone, v.weight);
+    // The throat is never cut away: the lower edge of the head is not level, and a collar stands off it.
+    std::vector<uint32_t> bare = fit.skin[fine];
+    { std::unordered_set<uint64_t> has; auto key = [](const uint32_t* q) { return (uint64_t)q[0] << 42 ^ (uint64_t)q[1] << 21 ^ q[2]; }; for (size_t t = 0; t + 2 < bare.size(); t += 3) has.insert(key(&bare[t]));
+      const WardPart& b = body.skin[fine]; for (size_t t = 0; t + 2 < b.i.size(); t += 3) { const Vec3& q = b.v[b.i[t]].pos; if (q.y > 1.475f && std::fabs(q.x) < .078f && !has.count(key(&b.i[t]))) bare.insert(bare.end(), &b.i[t], &b.i[t] + 3); } }
+    compact(body.skin[fine].v, bare, L.skin, L.skinIdx, map);
 
-    // The head: the face and the eyes of one of the four, hair of its own.
-    { const std::vector<SkinVertex>& hv = m_headV[c->map][fine]; std::vector<uint32_t> ix; for (size_t t = 0; t + 2 < m_headI[c->map][fine].size(); t += 3) { const uint32_t* q = &m_headI[c->map][fine][t]; if (hv[q[0]].mat[3] == 106) continue; ix.insert(ix.end(), q, q + 3); }
-      compact(hv, ix, L.head, L.headIdx, map); }
-    if (!hidesHair(w)) { std::vector<SkinVertex> hair; std::vector<uint32_t> hi; growHair(w, fine, hair, hi);
-      if (hi.empty() && p.hair != TfHairdo::Bald) {      // not grown yet: what the resident of that head wears
-          const int from = woman ? 3 : 2; const std::vector<SkinVertex>& hv = m_headV[from][fine]; std::vector<uint32_t> ix; for (size_t t = 0; t + 2 < m_headI[from][fine].size(); t += 3) { const uint32_t* q = &m_headI[from][fine][t]; if (hv[q[0]].mat[3] == 106) ix.insert(ix.end(), q, q + 3); }
-          compact(hv, ix, hair, hi, map); }
+    // The head, then what is sewn over all of it, then hair of its own. Everything is still in the bind pose here.
+    compact(m_headV[woman][fine], m_headI[woman][fine], L.head, L.headIdx, map);
+    shapeFace(w, L.head);
+    sewExtras(m_rig, w, fine, L, c->mats, (int)worn.size() * 6);
+    if (!hidesHair(w)) { std::vector<SkinVertex> hair; std::vector<uint32_t> hi; growHair(w, fine, hair, hi); shapeFace(w, hair);
       const uint32_t base = (uint32_t)L.head.size(); L.head.insert(L.head.end(), hair.begin(), hair.end()); for (uint32_t a : hi) L.headIdx.push_back(base + a); }
     if (hat) pressUnderHat(*hat, L.head);
-    shapeFace(w, L.head);
+
+    // The build, on all of it alike.
+    for (WardVertex& v : L.cloth) { const Vec3 q = build(Vec3(v.pos[0], v.pos[1], v.pos[2]), v.bone, v.weight); v.pos[0] = q.x; v.pos[1] = q.y; v.pos[2] = q.z; }
+    for (SkinVertex& v : L.skin) v.pos = build(v.pos, v.bone, v.weight);
     for (SkinVertex& v : L.head) v.pos = build(v.pos, v.bone, v.weight);
 
     // The numbers of street_skin.hlsl.
     const float age = saturate((p.fig.age - 45.f) / 40.f), own = lot((uint32_t)w.look + w.salt, 8) - .5f; Vec3 tone = p.skin * (1 + .16f * own); tone.x *= 1 + .05f * (lot(w.salt, 9) - .5f);
     Vec3 hairC = p.hairCol * (1 + .3f * (lot(w.salt, 10) - .5f)); const Vec3 beardC = lerp(hairC, Vec3(.30f, .29f, .28f), age * .5f);
-    static const float kBeard[(int)TfBeard::Count] = { 0.f, .45f, .75f, .60f, .90f, 1.f, 1.f };
     float* s = c->skin; auto put = [&](int row, const Vec3& v, float a) { s[row * 4] = v.x; s[row * 4 + 1] = v.y; s[row * 4 + 2] = v.z; s[row * 4 + 3] = a; };
     const float dark = saturate((.30f - p.skin.x) / .25f);
-    put(0, tone, 1.f - .25f * dark); put(1, hairC, p.hair == TfHairdo::Bald ? 1.f : 0.f); put(2, beardC, woman || p.fig.child ? 0.f : kBeard[(int)p.beard]); put(3, p.eye, age);
-    put(4, kFaceMean[c->map], woman ? 1.f : 0.f); put(5, kNeckMean[c->map], p.hair == TfHairdo::Fringe ? 1.f : 0.f); put(6, kBodyMean[woman], age);
+    put(0, tone, 1.f - .25f * dark); put(1, hairC, p.hair == TfHairdo::Bald ? 1.f : 0.f); put(2, beardC, beard); put(3, p.eye, age);
+    const bool bald = p.hair == TfHairdo::Bald, brush = p.fig.child || woman;
+    put(4, kSkinMean[woman], woman || p.fig.child ? 1.f : 0.f); put(5, Vec3(brush ? .92f : 1.15f + .30f * lot(w.salt, 13), 1.6f * (lot(w.salt, 14) - .5f) + (woman ? 1.2f : 0.f), 37.f * lot(w.salt, 15)), p.hair == TfHairdo::Fringe ? 1.f : 0.f);
+    put(6, Vec3((float)(int)p.beard, bald ? 0.f : 1.f, 0), age);
     const Vec3 lip = lerp(Vec3(.42f, .055f, .060f), Vec3(.25f, .030f, .045f), lot(w.salt, 11)); put(7, lip, p.makeup ? .75f : 0.f);
 
     // From further off: all of it in one mesh, the colours in its points.
@@ -186,16 +188,16 @@ std::unique_ptr<StreetPeople::Cooked> StreetPeople::cook(const Job& j) {
         add(cl, L.clothIdx);
         std::vector<SkinVertex> sk = L.skin; for (SkinVertex& v : sk) { v.col = tone; v.mat[0] = 140; v.mat[1] = 0; v.mat[3] = 101; } add(sk, L.skinIdx);
         std::vector<SkinVertex> hd = L.head; for (SkinVertex& v : hd) {
-            const Vec3 q = (v.pos - Vec3(0, 1.678f, 0)) * 1000.f; const float ax = std::fabs(q.x);
+            const Vec3 q = headIn(woman, v.pos); const float ax = std::fabs(q.x);
             if (v.mat[3] == 106) { v.col = hairC * .85f; v.mat[0] = 165; v.mat[3] = 4; }
-            else if (v.mat[3] == 109 || v.mat[3] == 110) { v.col = Vec3(.08f, .07f, .06f); v.mat[0] = 80; v.mat[3] = 100; }
+            else if (v.mat[3] == 113 || v.mat[3] == 114) { v.col = Vec3(.08f, .07f, .06f); v.mat[0] = 80; v.mat[3] = 100; }
             else {
                 // The painted hairline, by where it lies: the crown and the back, not the forehead.
-                const float line = q.z > 40 ? 62.f : q.z > 0 ? 30.f : -60.f; const bool scalp = p.hair != TfHairdo::Bald && q.y > line && !(ax > 66 && q.y < 20);
+                const float line = lerpf(-62.f, 60.f, saturate((q.z + 35.f) / 65.f)); const bool scalp = p.hair != TfHairdo::Bald && q.y > line && !(ax > 66 && q.y < 20);
                 Vec3 col = tone; const float front = q.z > 50 ? 1.f : 0.f;
                 col = lerp(col, tone * .55f, front * bell(ax - 30, 13) * bell(q.y, 9) * .8f); col = lerp(col, beardC, front * bell(ax - 30, 17) * bell(q.y - 18, 5) * .75f);
                 col = lerp(col, p.makeup ? lip : Vec3(tone.x * .75f, tone.y * .5f, tone.z * .5f), front * bell(q.y + 62, 6) * bell(ax, 20) * .7f);
-                if (!woman && kBeard[(int)p.beard] > .5f && q.y < -45 && q.y > -112 && q.z > 0) col = lerp(col, beardC, .75f * kBeard[(int)p.beard]);
+                if (beard > .5f && q.y < -45 && q.y > -112 && q.z > 0) col = lerp(col, beardC, .75f * beard);
                 v.col = scalp ? hairC * .7f : col; v.mat[0] = scalp ? 190 : 140; v.mat[3] = scalp ? 4 : 101;
             }
             v.mat[1] = 0;
@@ -266,7 +268,7 @@ bool StreetPeople::show(Renderer& gfx, Slot& s, float away, bool depthOnly) {
         gfx.endProgram();
     }
     if (!depthOnly) { dev->setCB(9, s.skinCB); gfx.useSkinProgram(m_skin); }
-    if (u.skin.indexCount) { gfx.setSurface(depthOnly ? nullptr : m_lent.wardrobe[s.map & 1]->skinMaps()); gfx.drawSkinned(u.skin, Vec3(1, 1, 1), depthOnly); }
+    if (u.skin.indexCount) { gfx.setSurface(depthOnly ? nullptr : m_lent.wardrobe[s.who.woman()]->skinMaps()); gfx.drawSkinned(u.skin, Vec3(1, 1, 1), depthOnly); }
     gfx.setSurface(depthOnly ? nullptr : m_lent.head[s.map]->headMaps()); gfx.drawSkinned(u.head, Vec3(1, 1, 1), depthOnly);
     gfx.setSurface(nullptr); gfx.useSkinProgram(-1);
     return true;

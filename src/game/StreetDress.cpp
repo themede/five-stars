@@ -60,11 +60,15 @@ std::vector<Piece> dressFor(const Who& w) {
     default:                s.take({ "tee_crew", "tee_crew", "tee_vneck" }, o.cTop); break;
     } else switch (o.whole) {
     // A dress is a top and a skirt of one cloth.
-    case TfWhole::Summer:     s.take({ "tank" }, o.cTop); s.take({ "skirt_pleated" }, o.cTop); break;
-    case TfWhole::Midi:       s.take({ "blouse", "tee_vneck" }, o.cTop); s.take({ "skirt_midi" }, o.cTop); break;
-    case TfWhole::ShirtDress: s.take({ "shirt_dress" }, o.cTop); s.take({ "skirt_midi" }, o.cTop); break;
-    case TfWhole::Knit:       s.take({ "jumper_merino", "turtleneck" }, o.cTop); s.take({ "skirt_pencil" }, o.cTop); break;
-    case TfWhole::Evening:    s.take({ "tank" }, o.cTop); s.take({ "skirt_midi" }, o.cTop); break;
+    case TfWhole::Summer:     s.take({ "tank" }, o.cTop); s.take({ "skirt_mini" }, o.cTop); break;
+    case TfWhole::Midi:       s.take({ "blouse", "tee_vneck" }, o.cTop); s.take({ "skirt_mini" }, o.cTop); break;
+    case TfWhole::ShirtDress: s.take({ "shirt_dress" }, o.cTop); s.take({ "skirt_mini" }, o.cTop); break;
+    case TfWhole::Knit:       s.take({ "turtleneck", "tee_long" }, o.cTop); s.take({ "skirt_mini" }, o.cTop); break;
+    case TfWhole::Evening:    s.take({ "tank" }, o.cTop); s.take({ "skirt_mini" }, o.cTop); break;
+    case TfWhole::Sari:       s.take({ "tee_vneck" }, o.cNeck); s.take({ "skirt_mini" }, o.cTop); break;
+    case TfWhole::Abaya:      s.take({ "tee_long" }, o.cTop); s.take({ "leggings" }, o.cTop); break;
+    case TfWhole::Boubou:     s.take({ "tee_crew" }, o.cTop); s.take({ "linen_trousers" }, o.cTop); break;
+    case TfWhole::Wrapper:    s.take({ "tee_vneck" }, o.cTop); s.take({ "skirt_mini" }, o.cTop); break;
     case TfWhole::Kurta:      s.take({ "shirt_linen" }, o.cTop); s.take({ "linen_trousers" }, o.cLow); break;
     case TfWhole::Kameez:     s.take({ "blouse" }, o.cTop); s.take({ "linen_trousers" }, o.cLow); break;
     case TfWhole::Thobe:      s.take({ "shirt_linen" }, o.cTop); s.take({ "linen_trousers" }, o.cTop); break;
@@ -80,7 +84,7 @@ std::vector<Piece> dressFor(const Who& w) {
     case TfLow::Cargo:     s.take({ "cargo" }, o.cLow); break;
     case TfLow::Joggers:   s.take({ "joggers", "track_pants" }, o.cLow); break;
     case TfLow::Shorts:    s.take({ "shorts_chino", "shorts_cargo" }, o.cLow); break;
-    case TfLow::Leggings:  s.take({ "leather_pants" }, o.cLow); break;
+    case TfLow::Leggings:  s.take({ "leggings" }, o.cLow); break;
     case TfLow::Mini:      s.take({ "skirt_mini" }, o.cLow); break;
     case TfLow::Pencil:    s.take({ "skirt_pencil" }, o.cLow); break;
     case TfLow::Pleated:   s.take({ "skirt_pleated" }, o.cLow); break;
@@ -89,6 +93,7 @@ std::vector<Piece> dressFor(const Who& w) {
     default:               s.take({ "jeans_wide" }, o.cLow); break;
     }
 
+    if (o.over == TfOver::Guard || o.over == TfOver::ChefWhites) { s.on.erase(std::remove_if(s.on.begin(), s.on.end(), [](const Piece& p) { return wearItem(p.item).slot == WS_TOP; }), s.on.end()); s.take({ o.over == TfOver::Guard ? "shirt_dress" : "shirt_oxford" }, o.cOver); }
     switch (o.over) {
     case TfOver::None: break;
     case TfOver::Suit:       s.take({ "suit_jacket" }, o.cOver); break;
@@ -106,9 +111,9 @@ std::vector<Piece> dressFor(const Who& w) {
     case TfOver::Bomber:     s.take({ "bomber", "varsity" }, o.cOver); break;
     case TfOver::Parka:      s.take({ "parka", "duffle" }, o.cOver); break;
     case TfOver::Doorman:    s.take({ "overcoat" }, o.cOver); break;
-    case TfOver::Guard:      s.take({ "field_jacket" }, o.cOver); break;
-    case TfOver::LabCoat:    s.take({ "trench" }, o.cOver); break;
-    case TfOver::ChefWhites: s.take({ "peacoat" }, o.cOver); break;
+    case TfOver::Guard: case TfOver::ChefWhites: break;          // a shirt, and what StreetExtras.cpp puts on it
+    case TfOver::LabCoat:    s.take({ "overcoat" }, o.cOver); break;
+
     case TfOver::Shell:      s.take({ "windbreaker" }, o.cOver); break;
     default:                 s.take({ "peacoat" }, o.cOver); break;
     }
@@ -132,13 +137,13 @@ std::vector<Piece> dressFor(const Who& w) {
     case TfHat::Cap:     s.take({ "cap", "trucker" }, o.cHat); break;
     case TfHat::CapBack: s.take({ "snapback" }, o.cHat); break;
     case TfHat::Fedora:  s.take({ "fedora" }, o.cHat); break;
-    case TfHat::Broad:   s.take({ "fedora" }, o.cHat); break;
+
     case TfHat::Flat:    s.take({ "flat_cap" }, o.cHat); break;
     case TfHat::Sun:     s.take({ "straw_hat" }, o.cHat); break;
     case TfHat::Bucket:  s.take({ "bucket" }, o.cHat); break;
     case TfHat::Helmet:  s.take({ "hard_hat" }, o.cHat); break;
     case TfHat::Beret:   s.take({ "beret" }, o.cHat); break;
-    case TfHat::Wrap: case TfHat::Scrub: s.take({ "bandana" }, o.cHat); break;
+    case TfHat::Wrap: s.take({ "bandana" }, o.cHat); break;
     default: break;
     }
 
@@ -146,7 +151,7 @@ std::vector<Piece> dressFor(const Who& w) {
     case TfBag::Rucksack: case TfBag::School: s.take({ "backpack" }, o.cBag); break;
     case TfBag::CourierBox: s.take({ "backpack" }, o.cBag); break;
     case TfBag::Messenger:  s.take({ "messenger" }, o.cBag); break;
-    case TfBag::Shoulder: case TfBag::Tote: case TfBag::Crossbody: s.take({ "crossbody" }, o.cBag); break;
+    case TfBag::Crossbody: s.take({ "crossbody" }, o.cBag); break;
     case TfBag::Bum:        s.take({ "fanny_pack" }, o.cBag); break;
     default: break;
     }
@@ -155,7 +160,7 @@ std::vector<Piece> dressFor(const Who& w) {
     case TfNeck::Tie:       s.take({ "tie" }, o.cNeck); break;
     case TfNeck::BowTie:    s.take({ "bow_tie" }, o.cNeck); break;
     case TfNeck::Scarf: case TfNeck::LongScarf: s.take({ "scarf" }, o.cNeck); break;
-    case TfNeck::Shawl:     s.take({ "snood" }, o.cNeck); break;
+
     case TfNeck::Kerchief:  s.take({ "neckerchief" }, o.cNeck); break;
     case TfNeck::Beads:     s.take({ "chain" }, o.cNeck, false); break;
     default: break;
