@@ -129,7 +129,7 @@ void CarExhaust::run(Engine& g, float dt) {
     const float pedal = saturate(e.throttle), opened = std::max(pedal - g.pedal, 0.0f);
     g.pedal += (pedal - g.pedal) * std::min(dt * 2.6f, 1.0f);                        // a turbo follows the pedal in half a second
     const float lag = kit.diesel ? opened * (1 - .7f * saturate(e.boost)) : 0;
-    g.soot += (std::max(lag, kit.diesel ? .10f * pedal * e.load : 0) - g.soot) * std::min(dt * (lag > g.soot ? 14.0f : 2.2f), 1.0f);
+    g.soot += (std::max(lag, kit.diesel ? (.10f + .22f * kit.old) * pedal * e.load : 0) - g.soot) * std::min(dt * (lag > g.soot ? 14.0f : lerpf(2.2f, .8f, kit.old)), 1.0f);
 
     const float flow = .14f + .86f * saturate(e.revs) * (.30f + .70f * pedal), speed = length(e.vel);
     const float chill = saturate((14.0f - m_air.degrees) / 18.0f), damp = saturate(m_air.rain) * saturate((22.0f - m_air.degrees) / 10.0f);
@@ -139,15 +139,17 @@ void CarExhaust::run(Engine& g, float dt) {
 
     // One mixture: how much of it there is, and the colour of what weighs most in it.
     const float steam = .27f * cold * (1.05f - .35f * flow);
-    const float haze = (kit.diesel ? .045f : .028f + .05f * kit.old) * (1 + 2.6f * flow * pedal) + .05f * e.free * pedal;
+    // Asphalt is nearly as dark as soot: only what is black through and through shows over it.
+    const float dense = kit.diesel ? saturate(g.soot * (1.0f + 2.4f * kit.old)) : 0;
+    const float haze = ((kit.diesel ? .045f : .028f + .05f * kit.old) * (1 + 2.6f * flow * pedal) + .05f * e.free * pedal) * (1 - .92f * dense);
     const float smoke = .95f * saturate(g.soot * (1.1f + .5f * kit.old)) + (kit.old > .5f && !kit.diesel ? .30f * opened * kit.old : 0);
-    const float puffed = .30f * g.start;
+    const float puffed = .30f * g.start * (1 - .8f * dense);
     const float all = steam + haze + smoke + puffed;
-    const Vec3 mist(.90f, .92f, .95f), blue(.56f, .60f, .67f), black(.020f, .018f, .016f), grey(kit.diesel ? .20f : .66f, kit.diesel ? .19f : .67f, kit.diesel ? .18f : .70f);
+    const Vec3 mist(.90f, .92f, .95f), blue(.56f, .60f, .67f), black(.008f, .0075f, .007f), grey(kit.diesel ? .20f : .66f, kit.diesel ? .19f : .67f, kit.diesel ? .18f : .70f);
     const Vec3 col = (mist * steam + blue * haze + (kit.diesel ? black : Vec3(.22f, .22f, .23f)) * smoke + grey * puffed) / all;
 
     const float away = length(e.pos - m_eye), near01 = saturate(1.15f - away / kFar);
-    g.due += dt * near01 * (13.0f + 34.0f * flow + 26.0f * saturate(speed / 20.0f) + 30.0f * g.start + 26.0f * saturate(g.soot));
+    g.due += dt * near01 * (13.0f + 34.0f * flow + 26.0f * saturate(speed / 20.0f) + 30.0f * g.start + (26.0f + 60.0f * kit.old) * saturate(g.soot));
     const Quat q = e.rot;
     const int n = std::min((int)g.due, 12);
     g.due -= (float)(int)g.due;
@@ -159,7 +161,8 @@ void CarExhaust::run(Engine& g, float dt) {
         s.vel = e.vel * (speed > 2 ? .55f : 1.0f) + dir * out + side * (.25f + .12f * out);
         s.pos = e.pos + rotate(q, Vec3(p.at.x, p.at.y - e.cg, p.at.z)) + dir * (p.r * .5f) - e.vel * ago + (dir * out + e.vel) * ago * .5f;
         s.col = col * (.92f + .16f * dice());
-        s.alpha = std::min(all * thin * (.8f + .4f * dice()), .75f);
+        s.dense = dense;                                                             // soot hangs, it does not melt like steam
+        s.alpha = std::min(all * lerpf(thin, 1.0f, .5f * s.dense) * (.8f + .4f * dice()), .75f + .2f * s.dense);
         s.life = (.55f + .9f * cold + 1.1f * saturate(g.soot) + .5f * g.start + .25f * kit.old) * (.75f + .5f * dice());
         s.from = p.r * (1.15f + .3f * dice());
         s.to = (.26f + .34f * flow + .35f * cold + 1.0f * saturate(g.soot)) * (.8f + .4f * dice());
@@ -213,7 +216,7 @@ void CarExhaust::draw(Renderer& gfx) {
         p.pos = s.pos;
         p.vel = s.col;                                                               // these two kinds carry their colour there
         p.size = s.fire ? lerpf(s.from, s.to, t) : lerpf(s.from, s.to, 1 - (1 - t) * (1 - t));
-        p.alpha = s.fire ? s.alpha * (1 - t * t) : s.alpha * (1 - t) * std::sqrt(1 - t) * std::min(1.0f, .35f + t * 9);
+        p.alpha = s.fire ? s.alpha * (1 - t * t) : s.alpha * std::pow(1 - t, 1.5f - .7f * s.dense) * std::min(1.0f, .35f + t * 9);
         p.kind = s.fire ? 13.0f : 12.0f;
         p.rnd = std::floor(t * 63.0f) + std::min(s.rnd, .999f);
         m_out.push_back(p);

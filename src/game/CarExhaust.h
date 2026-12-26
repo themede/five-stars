@@ -67,6 +67,7 @@ public:
         Vec3  pos, vel, col = Vec3(0.8f, 0.8f, 0.82f);
         float life = 1, age = 0, from = 0.1f, to = 0.8f, alpha = 0.3f, rnd = 0;
         float rise = 0.35f, drag = 1.6f, windy = 0.6f;                        // m/s in still air, 1/s, share of the wind it takes on
+        float dense = 0;                                                      // 1: soot, which hangs instead of melting
         bool  fire = false;
     };
     void puff(const Puff& p);

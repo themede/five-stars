@@ -796,7 +796,7 @@ void CarPlay::updateEffects(float dt) {
         // More of them and thinner the faster it goes, each somewhere along the way of
         // this frame: a trail and not a string of balls.
         const float going = length(m_car.velocity()), thin = 1.0f / (1.0f + 0.05f * going);
-        m_smokeTimer[i] += dt * (w.skid - 0.4f) * (46.0f + 5.0f * std::min(going, 20.0f));
+        m_smokeTimer[i] += dt * std::max(w.skid - 0.4f, std::min(0.02f * going, 0.35f)) * (46.0f + 7.0f * std::min(going, 28.0f));
         while (m_smokeTimer[i] >= 1.0f) {
             m_smokeTimer[i] -= 1.0f;
             CarExhaust::Puff puff;
@@ -805,7 +805,7 @@ void CarPlay::updateEffects(float dt) {
             puff.vel = m_car.velocity() * (going > 3.0f ? 0.18f * rnd01() : -0.10f) + Vec3((rnd01() - 0.5f) * 1.1f, 0.25f + rnd01() * 0.5f, (rnd01() - 0.5f) * 1.1f);
             puff.col = Vec3(0.60f, 0.61f, 0.645f) * (0.90f + 0.16f * rnd01());
             puff.life = 1.4f + rnd01() * 1.5f;
-            puff.from = 0.12f; puff.to = 0.75f + 0.75f * rnd01();
+            puff.from = 0.12f + 0.010f * std::min(going, 25.0f); puff.to = 0.80f + 0.80f * rnd01();
             puff.alpha = 0.30f * thin * saturate((w.skid - 0.45f) * 2.2f);
             puff.rise = 0.45f; puff.windy = 0.45f;
             puff.rnd = rnd01();

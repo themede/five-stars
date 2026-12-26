@@ -111,7 +111,10 @@ public:
     void setGeometry(gpu::View* geo) { m_geometry = geo; }
     // The next render() shows the frame before it once more: same jitter, and
     // no motion since, or the history would slide and the blur never end.
-    void holdFrame() { m_prevViewProj = m_curViewProj; --m_frameIndex; }
+    void holdFrame() { m_prevViewProj = m_curViewProj; m_rideWas = m_ride; --m_frameIndex; }
+    // The car the camera goes with, once a frame, by the middle of its box: what lies in
+    // it is not smeared with the street. `who` -1: there is none.
+    void ride(int who, const Vec3& pos = Vec3(0), const Quat& rot = Quat(), const Vec3& half = Vec3(0));
     // Times the stages of the chain, if there is a profiler running.
     void setProfiler(GpuProfiler* p) { m_profiler = p; }
     // Last frame's view-projection, for the reprojection motion blur.
@@ -168,6 +171,8 @@ private:
     int   m_frameIndex = 0;
     Mat4  m_prevViewProj = Mat4::identity();
     Mat4  m_curViewProj  = Mat4::identity();
+    struct Ride { int who = -1; Vec3 pos; Quat rot; Vec3 half; };
+    Ride  m_ride, m_rideWas;
     Vec3  m_camPos, m_camFwd, m_camRight, m_camUp;
     float m_aspect = 1.777f, m_time = 0.0f;
 

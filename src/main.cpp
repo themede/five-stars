@@ -9048,6 +9048,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         // ---- render --------------------------------------------------------
         gfx.setSurfaceArray(wear.any() ? &wear : nullptr);
+        {   // The player's car goes with the eye: the street is smeared by the speed, it is not.
+            const Vehicle& v = carplay.car();
+            const float top = v.spec.bodyHeight - v.spec.cgHeight + 0.20f, foot = 0.05f - v.spec.cgHeight;
+            const bool near = lengthSq(v.position() - cam.position()) < 60.0f * 60.0f;
+            gfx.postfx().ride(near ? (int)carplay.kind() : -1, v.position() + rotate(v.rotation(), Vec3(0, 0.5f * (top + foot), 0)), v.rotation(),
+                              Vec3(0.5f * v.spec.bodyWidth + 0.24f, 0.5f * (top - foot), 0.5f * v.spec.bodyLength + 0.18f));
+        }
         gfx.setFrameConstants(fc);
         {
             WeatherConstants wc = weather.constants();
