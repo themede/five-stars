@@ -8140,6 +8140,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             engineVoice.fit((int)carplay.kind(), eng.spec());
             earMix.setEngine(eng.audio(), carplay.car().position(), &engineVoice, rainHeard.car, 0.0f);
             earMix.setSkid(carplay.car().skid(), carplay.car().position());
+            earMix.setRoad(carplay.car().airborne() ? 0.0f : length(carplay.car().velocity()), carplay.car().position(), rainHeard.car);
             earMix.update(dt);
             const float loud = settings.outputGain(GetForegroundWindow() == win.hwnd()) * (paused ? 0.25f : 1.0f);
             earOut.setGain(loud);

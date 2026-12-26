@@ -23,7 +23,7 @@ struct EngineAudio;
 class EngineVoice;
 
 enum class MixBus : int {
-    Foot = 0, Engine, Wind, Rain, Thunder, Gun, Impact, Skid, Splash, Count
+    Foot = 0, Engine, Wind, Rain, Thunder, Gun, Impact, Skid, Splash, Road, Count
 };
 const char* mixBusName(MixBus b);
 
@@ -102,6 +102,10 @@ public:
     void setRain(float loudness);
     void setRain(float loudness, const RainHeard& on);
     void setSkid(float amount, const Vec3& pos);
+    // The car the ear rides in or stands by, rolling: tyres on asphalt and the air that
+    // the body tears. `speed` in m/s, 0 with no wheel on the ground; `inside` 0..1 as above.
+    // It is all an electric car has to say at speed.
+    void setRoad(float speed, const Vec3& pos, float inside = 0.0f);
 
     // ---- water thrown up (StreetWater::hits) -------------------------------
     // One splash: a shoe, somebody falling, a drip off an awning.
@@ -165,6 +169,7 @@ private:
     EngineVoice* m_engVoice = nullptr;
     float m_engArrive = 0.0f;
     float m_skidPan = 0.0f;
+    float m_roadPan = 0.0f, m_roadIn = 0.0f, m_roadRush = 0.0f;
     RainHeard m_rainOn;
     float m_hissAcc = 0.0f, m_hissPan = 0.0f, m_hissFast = 0.0f;
     float m_hissLevel = 0.0f, m_hissSide = 0.0f, m_hissTone = 0.0f;

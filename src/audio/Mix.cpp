@@ -17,6 +17,7 @@ const char* mixBusName(MixBus b) {
     case MixBus::Gun:     return "gun";
     case MixBus::Impact:  return "impact";
     case MixBus::Skid:    return "skid";
+    case MixBus::Road:    return "road";
     case MixBus::Splash:  return "splash";
     default:              return "mix";
     }
@@ -336,6 +337,18 @@ void AudioMix::setSkid(float amount, const Vec3& pos) {
     m_skidPan = panOf(pos);
 }
 
+void AudioMix::setRoad(float speed, const Vec3& pos, float inside) {
+    float muff = 0.0f;
+    const float v = std::max(speed, 0.0f), a = arrive(pos, 7.0f, 90.0f, &muff);
+    // The tyres go with the speed, the air with its square: at a hundred they are even.
+    const float roll = 0.30f * std::pow(saturate(v / 38.0f), 1.25f), rush = 0.24f * std::min(v * v / (28.0f * 28.0f), 2.6f);
+    m_roadIn = saturate(inside);
+    m_loop[(int)MixBus::Road] = a * (roll + 0.6f * rush) * lerpf(1.0f, 0.62f, m_roadIn);
+    m_loopTone[(int)MixBus::Road] = lerpf(320.0f, 1150.0f, saturate(v / 45.0f)) * (1.0f - 0.4f * muff);
+    m_roadRush = rush / std::max(roll + rush, 1.0e-4f);
+    m_roadPan = panOf(pos) * (1.0f - m_roadIn);
+}
+
 void AudioMix::update(float dt) {
     dt = clampf(dt, 1.0f / 480.0f, 1.0f / 15.0f);
     std::memset(m_bus, 0, sizeof(m_bus));
@@ -381,7 +394,7 @@ int AudioMix::voices(MixVoice* out, int maxOut) const {
         v.amp = m_loop[i] * m_master;
         v.tone = m_loopTone[i];
         v.noise = (i == (int)MixBus::Rain || i == (int)MixBus::Wind ||
-                   i == (int)MixBus::Skid || i == (int)MixBus::Splash) ? 0.92f : 0.35f;
+                   i == (int)MixBus::Skid || i == (int)MixBus::Splash || i == (int)MixBus::Road) ? 0.92f : 0.35f;
         v.bright = (i == (int)MixBus::Rain) ? 0.80f : 0.35f;
         v.loop = true;
         v.life = 1.0f;
@@ -393,6 +406,8 @@ int AudioMix::voices(MixVoice* out, int maxOut) const {
             v.pan = m_skidPan;
         } else if (i == (int)MixBus::Splash) {
             v.pan = m_hissSide;
+        } else if (i == (int)MixBus::Road) {
+            v.pan = m_roadPan; v.drive = m_roadIn; v.air = m_roadRush;
         }
         out[n++] = v;
     }

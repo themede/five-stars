@@ -438,6 +438,25 @@ Stereo skidSample(const MixVoice& v, AudioVoiceDSP& d, float dt) {
     return widen(mono, d.hp * 0.06f, v.pan);
 }
 
+// A car rolling: the tread hums low and broad and wavers with the joints of the road,
+// the air is a hush above it that comes in gusts. Through closed glass only the hum
+// and the bottom of the hush are left.
+Stereo roadSample(const MixVoice& v, AudioVoiceDSP& d, float dt) {
+    const float fs = (float)AudioOut::sampleRate();
+    auto cut = [&](float hz) { return 1.0f - std::exp(-TWO_PI * hz / fs); };
+    (void)dt;
+    const float w = white(d.rng), w2 = white(d.rng), in = v.drive;
+    onePole(d.lp, w, cut(v.tone * lerpf(1.0f, 0.45f, in)));
+    onePole(d.lp2, d.lp, cut(70.0f));
+    d.slow += (white(d.rng) - d.slow) * 0.0012f;
+    const float tread = (d.lp - d.lp2) * (1.0f + 5.0f * d.slow) * lerpf(2.6f, 3.6f, in);
+    onePole(d.lpB, w2, cut(lerpf(2600.0f, 750.0f, in)));
+    onePole(d.hpB, d.lpB, cut(320.0f));
+    d.slow2 += (white(d.rng) - d.slow2) * 0.0003f;
+    const float air = (d.lpB - d.hpB) * (1.0f + 9.0f * d.slow2) * lerpf(1.35f, 2.2f, in);
+    return widen(lerpf(tread, air, v.air), air * 0.22f * v.air, v.pan);
+}
+
 Stereo voiceSample(const MixVoice& v, AudioVoiceDSP& d,
                    const AudioMix& mix, float t, float dt) {
     Stereo s;
@@ -448,6 +467,7 @@ Stereo voiceSample(const MixVoice& v, AudioVoiceDSP& d,
         case MixBus::Rain:   s = rainSample(v, d, mix, dt); break;
         case MixBus::Splash: s = hissLoop(v, d, dt); break;
         case MixBus::Skid:   s = skidSample(v, d, dt); break;
+        case MixBus::Road:   s = roadSample(v, d, dt); break;
         default: break;
         }
     } else {

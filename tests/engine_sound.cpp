@@ -602,6 +602,55 @@ void mixer() {
     check(with == 0 && mix.voiceCount() == 2, "shots are played once", with);
 }
 
+// ---- the road under it: tyres and air ----
+Sound rolling(float kmh, float inside, float metres = 3.0f, float seconds = 2.0f) {
+    AudioMix mix;
+    mix.setEar(Vec3(0, 1.2f, 0), Vec3(0, 0, 1));
+    AudioOut out;
+    out.reset(); out.setGain(1.0f);
+    Sound s;
+    std::vector<short> pcm(735 * 2);
+    for (int f = 0; f < (int)(seconds * 60.0f); ++f) {
+        mix.setRoad(kmh / 3.6f, Vec3(0, 0.5f, inside > 0.5f ? 0.3f : metres), inside);
+        mix.update(1.0f / 60.0f);
+        out.render(pcm.data(), 735, mix);
+        for (int i = 0; i < 735; ++i) { s.l.push_back(pcm[(size_t)i * 2] / 32768.0f); s.r.push_back(pcm[(size_t)i * 2 + 1] / 32768.0f); }
+    }
+    return s;
+}
+void road(bool table) {
+    std::printf("the road\n");
+    const float at[] = { 0.0f, 15.0f, 40.0f, 80.0f, 130.0f, 220.0f };
+    double out[6], in[6], worst = 1e9;
+    for (int i = 0; i < 6; ++i) {
+        const Sound a = rolling(at[i], 0.0f), b = rolling(at[i], 1.0f);
+        out[i] = earDb(spectrum(a, kRate / 4)); in[i] = earDb(spectrum(b, kRate / 4));
+        if (table) std::printf("  %4.0f km/h  outside %6.1f dB %5.0f Hz   inside %6.1f dB %5.0f Hz  peak %.2f\n", at[i], out[i], middleHz(spectrum(a, kRate / 4)), in[i], middleHz(spectrum(b, kRate / 4)), std::max(peakOf(a), peakOf(b)));
+        if (i > 1) worst = std::min(worst, std::min(out[i] - out[i - 1], in[i] - in[i - 1]));
+        if (i > 1) check(in[i] < out[i] - 3.0, "it is quieter behind the glass, dB", in[i] - out[i]);
+        check(peakOf(a) < 0.9f && peakOf(b) < 0.9f, "it does not clip", peakOf(a));
+    }
+    check(rms(rolling(0.0f, 0.0f)) < 1.0e-4, "a car that stands makes none", rms(rolling(0.0f, 0.0f)));
+    check(worst > 0.5, "the faster the louder, dB a step", worst);
+    check(rms(rolling(100.0f, 0.0f, 60.0f)) < 0.4 * rms(rolling(100.0f, 0.0f)), "sixty metres off it is far", 0);
+    // Under the engine: an eight at full gas covers it at eighty, an electric car does not.
+    auto engine = [&](CarKind k, float rpm, float load, float inside) {
+        AudioMix mix; mix.setEar(Vec3(0, 1.2f, 0), Vec3(0, 0, 1));
+        AudioOut o; o.reset(); o.setGain(1.0f);
+        EngineVoice v; const EngineSpec e = carSpec(k).engine; v.fit((int)k, e);
+        Sound s; std::vector<short> pcm(735 * 2);
+        for (int f = 0; f < 120; ++f) {
+            mix.setEngine(steady(e, rpm, load), Vec3(0, 0.5f, inside > 0.5f ? 0.3f : 3.0f), &v, inside); mix.update(1.0f / 60.0f); o.render(pcm.data(), 735, mix);
+            for (int i = 0; i < 735; ++i) { s.l.push_back(pcm[(size_t)i * 2] / 32768.0f); s.r.push_back(pcm[(size_t)i * 2 + 1] / 32768.0f); }
+        }
+        return earDb(spectrum(s, kRate / 4));
+    };
+    const double eight = engine(CarKind::Muscle, 4500.0f, 1.0f, 1.0f), calm = engine(CarKind::Muscle, 1900.0f, 0.2f, 1.0f), ev = engine(CarKind::EV, 6500.0f, 0.2f, 1.0f);
+    if (table) std::printf("  in the seat: eight at full gas %.1f, cruising %.1f, electric cruising %.1f dB\n", eight, calm, ev);
+    check(eight > in[3] + 4.0, "at full gas the engine is over the road, dB", eight - in[3]);
+    check(in[4] > ev, "at a hundred and thirty an electric car is all road, dB", in[4] - ev);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -616,6 +665,7 @@ int main(int argc, char** argv) {
     places();
     seams();
     mixer();
+    road(table);
     if (g_fail) std::printf("\n%d failed\n", g_fail);
     else std::printf("\nall ok\n");
     return g_fail != 0;
