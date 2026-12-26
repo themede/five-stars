@@ -9951,6 +9951,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             journal.updateToasts(dt, readFor, pf.fighting || pf.away || !settings.on(Opt::Notices));
             hints.update(pf, settings.on(Opt::Hints), readFor);
 
+            // The parts of the car: in the village too, where the city's pages below are not.
+            auto tuneFrame = [&] {
+                const float W = (float)win.width(), H = (float)win.height();
+                win.setMuted(false);
+                DevUIInput in = uin;
+                in.mouseX = win.mouseX(); in.mouseY = win.mouseY();
+                in.mouseDown = win.keyDown(VK_LBUTTON); in.mouseClicked = win.keyPressed(VK_LBUTTON);
+                in.navUp = win.keyPressed(VK_UP) || win.keyPressed('W');
+                in.navDown = win.keyPressed(VK_DOWN) || win.keyPressed('S');
+                in.navLeft = win.keyPressed(VK_LEFT) || win.keyPressed('A');
+                in.navRight = win.keyPressed(VK_RIGHT) || win.keyPressed('D');
+                in.navActivate = win.keyPressed(VK_RETURN) || win.keyPressed(VK_SPACE);
+                if (win.keyPressed(VK_ESCAPE) || win.keyPressed('7') || !carplay.driving() || fate.phase() != WastedPhase::Alive) tuneMenu.close();
+                const TuneMenu::Act r = tuneMenu.update(in, dt, carplay.partsHere(), fate.cash(), W, H, devui);
+                if (r.changed) {
+                    carplay.fitParts();
+                    fate.setCash(std::max(0, fate.cash() + r.cash));
+                }
+                if (tuneMenu.isOpen()) tuneMenu.draw(devui, carplay.partsHere(), fate.cash(), W, H);
+                else takeMouse(false);
+                win.setMuted(true);
+            };
+            if (!newYork && tuneMenu.isOpen()) tuneFrame();
             if (newYork) {
                 JobFeed jf;
                 jf.dt = dt;
@@ -10156,24 +10179,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (!tradeDesk.isOpen()) takeMouse(false);
                     win.setMuted(true);
                 } else if (tuneMenu.isOpen()) {
-                    win.setMuted(false);
-                    DevUIInput in = uin;
-                    in.mouseX = win.mouseX(); in.mouseY = win.mouseY();
-                    in.mouseDown = win.keyDown(VK_LBUTTON); in.mouseClicked = win.keyPressed(VK_LBUTTON);
-                    in.navUp = win.keyPressed(VK_UP) || win.keyPressed('W');
-                    in.navDown = win.keyPressed(VK_DOWN) || win.keyPressed('S');
-                    in.navLeft = win.keyPressed(VK_LEFT) || win.keyPressed('A');
-                    in.navRight = win.keyPressed(VK_RIGHT) || win.keyPressed('D');
-                    in.navActivate = win.keyPressed(VK_RETURN) || win.keyPressed(VK_SPACE);
-                    if (win.keyPressed(VK_ESCAPE) || win.keyPressed('7') || !carplay.driving() || fate.phase() != WastedPhase::Alive) tuneMenu.close();
-                    const TuneMenu::Act r = tuneMenu.update(in, dt, carplay.partsHere(), fate.cash(), W, H, devui);
-                    if (r.changed) {
-                        carplay.fitParts();
-                        fate.setCash(std::max(0, fate.cash() + r.cash));
-                    }
-                    if (tuneMenu.isOpen()) tuneMenu.draw(devui, carplay.partsHere(), fate.cash(), W, H);
-                    else takeMouse(false);
-                    win.setMuted(true);
+                    tuneFrame();
                 } else if (shopMenu.isOpen()) {
                     win.setMuted(false);
                     DevUIInput in = uin;
