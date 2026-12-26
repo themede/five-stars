@@ -48,8 +48,27 @@ nav button[aria-current]::after { content: ""; position: absolute; left: 14px; r
 .play { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
 .start { padding: 4px 28px 16px; display: flex; flex-direction: column; justify-content: center; gap: 22px; overflow-y: auto; min-height: 0; }
 h1 { font: 700 clamp(30px, 4.2vw, 50px)/1.08 "Unbounded Variable", sans-serif; max-width: 12em; text-wrap: balance; }
-.options { width: min(560px, 100%); padding: 6px 18px; background: var(--plate); border: 1px solid var(--line); border-radius: 14px; }
-.options .row { padding: 8px 0; min-height: 50px; }
+.lead { color: var(--dim); max-width: 34em; margin-top: -10px; }
+.near { display: flex; align-items: center; gap: 16px; width: min(460px, 100%); padding: 16px 18px; text-align: left; background: var(--plate); border: 1px solid var(--line); border-radius: 14px; transition: background .15s, border-color .15s; }
+.near:hover { background: rgb(34 36 45 / .85); border-color: rgb(255 255 255 / .22); }
+.near > span:nth-child(2) { display: grid; flex: 1; min-width: 0; }
+.near strong { font-weight: 600; }
+.near span span { color: var(--dim); font-size: 14px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: rgb(255 255 255 / .28); flex: none; }
+.dot.live { background: #5fd38a; box-shadow: 0 0 0 4px rgb(95 211 138 / .2); }
+
+.server { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 16px; padding: 12px 0; min-height: 64px; border-top: 1px solid var(--line); }
+.server:first-child { border-top: 0; }
+.server strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.server .warn { color: var(--gold); }
+.places { color: var(--dim); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.server .buttons { display: flex; gap: 8px; justify-content: flex-end; min-width: 92px; }
+.quiet.go { background: var(--gold); color: var(--on-gold); font-weight: 600; justify-content: center; }
+.quiet.go:hover:not(:disabled) { background: #ffd173; }
+.plate { padding: 14px 18px; background: var(--plate); border: 1px solid var(--line); border-radius: 14px; display: flex; align-items: center; gap: 16px; }
+.plate > div { flex: 1; min-width: 0; }
+
+.row { padding: 8px 0; min-height: 50px; }
 
 .row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 13px 0; min-height: 58px; }
 .row + .row { border-top: 1px solid var(--line); }

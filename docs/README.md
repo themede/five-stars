@@ -2889,18 +2889,37 @@ assets tracked by git are packed, without `assets/people` (test fixtures, one of
 
 Everything lives in `%LOCALAPPDATA%\com.fivestars.launcher`; `FIVE_STARS_HOME` moves it.
 
+### Who asks what
+
+The launcher installs, sets up and finds servers. The district, the character, the hour, the
+weather and the save are chosen on the game's own start screen (`src/game/StartMenu`).
+Quality, vertical sync and volume live in one place, the game's `player/settings.txt`: the
+launcher changes only the lines it knows (`src-tauri/src/game_settings.rs`), and not while
+the game runs. Its copy of the quality presets is held against `Settings.cpp` by a test.
+
+### Servers
+
+A server is somebody's running game (`-host`), up to eight players on one local network.
+`src-tauri/src/servers.rs` sends the game's own Discover on UDP 27015 from every adapter;
+a host answers with its name, players, port and a `ServerCard` (`src/net/Wire.h`): district,
+places, version, title. An older host sends no card and an older guest skips it. Before
+joining, the launcher asks the server once more, so the game opens in the host's district and
+a full or silent server is reported without starting anything.
+
 ### Flags it uses
 
-`-fullscreen` (borderless), `-res 1600x900`, `-quality low|medium|high|ultra`, `-msaa`,
-`-volume 0..100`, `-novsync`, `-lang en|ru`, and the existing `-name`, `-man`, `-woman`, `-times`, `-village`,
-`-night`, the weather, `-load`, `-host`, `-lan`, `-join`. Flags are matched as whole words after
+`-launched`, `-menu`, `-fullscreen` (borderless), `-res 1600x900`, `-rt`, `-lang en|ru`, `-name`,
+`-build <version>`, `-server "<title>"`, `-slot`, `-host` or `-join` with the district. With
+`-launched` the game does not start itself again (start screen, loading a save): it leaves the
+words in `restart.txt`, returns 75, and the launcher starts it with the same settings. Flags are matched as whole words after
 the program's own path, so a folder called `my-car` no longer starts the game at the wheel.
 
 ### Test
 
 `cargo test` in `launcher/src-tauri`: install, update, rollback, a dropped download, hostile
 archives, foreign folders, the command line. `node launcher/tests/e2e.mjs` clicks through the
-real launcher and the real game.
+real launcher and the real game; `node launcher/tests/servers.e2e.mjs` does the same for the
+servers, with a script as the player on the other side.
 
 ## Renderer
 

@@ -13,6 +13,41 @@ pub fn free_space(path: &Path) -> Option<u64> {
     (ok != 0).then_some(free)
 }
 
+/// The addresses of the adapters that have a router behind them, the preferred
+/// one first. A VPN or a virtual machine's network usually has none.
+#[cfg(windows)]
+pub fn router_addresses() -> Vec<std::net::Ipv4Addr> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{
+        GetIpAddrTable, GetIpForwardTable, MIB_IPADDRROW_XP, MIB_IPADDRTABLE, MIB_IPFORWARDROW, MIB_IPFORWARDTABLE,
+    };
+    /// Both calls take a buffer, and say how large it should have been. In words
+    /// of four bytes, which is how every field of both tables is aligned.
+    fn table(call: impl Fn(*mut u32, *mut u32) -> u32) -> Option<Vec<u32>> {
+        let mut size = 0u32;
+        call(std::ptr::null_mut(), &mut size);
+        for _ in 0..3 {
+            let mut b = vec![0u32; size as usize / 4 + 1];
+            size = b.len() as u32 * 4;
+            if call(b.as_mut_ptr(), &mut size) == 0 { return Some(b); }
+        }
+        None
+    }
+    // SAFETY: the buffer has the size it is said to have; each table is a count
+    // followed by that many rows, all plain numbers, and lives in `b` as read.
+    let routes = table(|b, n| unsafe { GetIpForwardTable(b as *mut MIB_IPFORWARDTABLE, n, 0) });
+    let addresses = table(|b, n| unsafe { GetIpAddrTable(b as *mut MIB_IPADDRTABLE, n, 0) });
+    let (Some(routes), Some(addresses)) = (routes, addresses) else { return Vec::new() };
+    let routes = unsafe { std::slice::from_raw_parts(routes[1..].as_ptr() as *const MIB_IPFORWARDROW, routes[0] as usize) };
+    let addresses = unsafe { std::slice::from_raw_parts(addresses[1..].as_ptr() as *const MIB_IPADDRROW_XP, addresses[0] as usize) };
+    let mut out: Vec<&MIB_IPFORWARDROW> =
+        routes.iter().filter(|r| r.dwForwardDest == 0 && r.dwForwardMask == 0 && r.dwForwardNextHop != 0).collect();
+    out.sort_by_key(|r| r.dwForwardMetric1);
+    out.iter().flat_map(|r| addresses.iter().filter(move |a| a.dwIndex == r.dwForwardIfIndex))
+        .map(|a| std::net::Ipv4Addr::from(a.dwAddr.to_ne_bytes())).collect()
+}
+#[cfg(not(windows))]
+pub fn router_addresses() -> Vec<std::net::Ipv4Addr> { Vec::new() }
+
 /// Sizes the main monitor supports, largest first.
 #[cfg(windows)]
 pub fn resolutions() -> Vec<(u32, u32)> {
@@ -106,6 +141,13 @@ pub fn resolutions() -> Vec<(u32, u32)> { Vec::new() }
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_router_is_asked_about() {
+        let all = router_addresses();
+        println!("behind a router: {all:?}");
+        assert!(all.iter().all(|a| !a.is_loopback() && !a.is_unspecified()));
+    }
 
     // Whatever the card is, the question must come back, and the same twice.
     #[test]
