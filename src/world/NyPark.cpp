@@ -47,6 +47,7 @@ Vec3 Lawn::settle(const Vec3& p, float r) const {
     return p;
 }
 void Lawn::paving(const Vec3& at, float hx, float hz, const Vec3& col, float y) {
+    plan.rect(at.x - hx, at.z - hz, at.x + hx, at.z + hz, y);
     const int nx = std::max(1, (int)(hx / 4)), nz = std::max(1, (int)(hz / 4));
     for (int i = 0; i < nx; ++i) for (int k = 0; k < nz; ++k) {
         const float x0 = lerpf(-hx, hx, (float)i / (float)nx), x1 = lerpf(-hx, hx, (float)(i + 1) / (float)nx), z0 = lerpf(-hz, hz, (float)k / (float)nz), z1 = lerpf(-hz, hz, (float)(k + 1) / (float)nz);
@@ -54,6 +55,7 @@ void Lawn::paving(const Vec3& at, float hx, float hz, const Vec3& col, float y) 
     }
 }
 void Lawn::disc(const Vec3& at, float r, const Vec3& col, float y) {
+    plan.disc(at, r, y);
     const int n = std::max(12, (int)(r * 4));
     for (int i = 0; i < n; ++i)
         tri(of(at, NySkin::Hexes), kUp, at + heading(TWO_PI * (float)i / (float)n) * r + kUp * y, at + heading(TWO_PI * (float)(i + 1) / (float)n) * r + kUp * y, at + kUp * y, col);
@@ -157,19 +159,9 @@ void layWalks(Lawn& l) {
             SimpleMeshData& m = l.of(w[i], NySkin::Hexes);
             facing(m, kUp, side(i, -1), side(i, 1), side(i + 1, 1), side(i + 1, -1), col);
         }
+        l.plan.walk(w, kHalfPath, y);              // with its edging of setts, stone by stone (NyGreen)
         l.walks.push_back(std::move(w));
     }
-    // An edging of setts, left out where another path or a paved place joins.
-    for (const std::vector<Vec3>& w : l.walks)
-        for (float s : { -1.0f, 1.0f }) {
-            auto edge_ = [&](size_t i) { return w[i] + cross(kUp, normalizeSafe(w[std::min(i + 1, w.size() - 1)] - w[i ? i - 1 : 0], Z)) * (s * (kHalfPath + .07f)); };
-            for (size_t i = 0; i + 1 < w.size(); ++i) {
-                const Vec3 a = edge_(i), b = edge_(i + 1), mid = (a + b) * .5f, o = normalizeSafe(cross(kUp, b - a), X) * .07f;
-                bool open = l.straight(mid, .1f) || l.taken(mid, .1f);
-                for (const Vec3& e : { a, mid, b }) open = open || l.toWalk(e) < kHalfPath - .05f;
-                if (!open) facing(l.small(mid, NySkin::Stone), kUp, a - o + kUp * .052f, b - o + kUp * .052f, b + o + kUp * .052f, a + o + kUp * .052f, kSchist * 1.3f);
-            }
-        }
     // Along them: a lamp, a bench, a bin, turn about.
     for (size_t k = 0; k < l.walks.size(); ++k) {
         const std::vector<Vec3>& w = l.walks[k];
@@ -246,15 +238,23 @@ void buildHedges(Lawn& l) {
             const Vec3 p(c.x + s * 4.1f, 0, z + 1);
             if (std::fabs(p.z - c.z) < 25.5f || l.toWalk(p) < 2.9f || l.taken(p, 1.1f)) continue;
             SimpleMeshData& g = l.small(p, NySkin::Grass);
-            const float hw = .38f, top = .95f;
-            const Vec3 col = kLeaf * pick(l.rng, .42f, .52f);
+            // The leaves are HedgeField's. This is the wood and the shade inside them.
+            const float hw = .38f, top = .95f, in = .15f, foot = .20f;
+            const Vec3 col = kLeaf * pick(l.rng, .16f, .20f);
+            l.plan.hedge(p - Vec3(0, 0, 1), p + Vec3(0, 0, 1), hw, top);
             auto cap = [&](float dz) { return l.toWalk(p + Vec3(0, 0, dz)) < 2.9f || l.taken(p + Vec3(0, 0, dz), 1.1f) || std::fabs(p.z + dz - c.z) < 25.5f || p.z + dz < l.b.z0 + 21 || p.z + dz > l.b.z1 - 22; };
+            const float z0 = cap(-2) ? -.75f : -1.0f, z1 = cap(2) ? .75f : 1.0f, x = hw - in, y = top - in;
             for (float k : { -1.0f, 1.0f }) {
-                facing(g, Vec3(k, 0, 0), p + Vec3(k * hw, 0, -1), p + Vec3(k * hw, 0, 1), p + Vec3(k * hw, top - .1f, 1), p + Vec3(k * hw, top - .1f, -1), col * .8f);
-                facing(g, Vec3(k, 1, 0), p + Vec3(k * hw, top - .1f, -1), p + Vec3(k * hw, top - .1f, 1), p + Vec3(k * (hw - .1f), top, 1), p + Vec3(k * (hw - .1f), top, -1), col);
-                if (cap(2 * k)) facing(g, Vec3(0, 0, k), p + Vec3(-hw, 0, k), p + Vec3(hw, 0, k), p + Vec3(hw - .1f, top, k), p + Vec3(.1f - hw, top, k), col * .85f);
+                facing(g, Vec3(k, 0, 0), p + Vec3(k * x, foot, z0), p + Vec3(k * x, foot, z1), p + Vec3(k * x, y, z1), p + Vec3(k * x, y, z0), col);
+                if (cap(2 * k)) facing(g, Vec3(0, 0, k), p + Vec3(-x, foot, k < 0 ? z0 : z1), p + Vec3(x, foot, k < 0 ? z0 : z1), p + Vec3(x, y, k < 0 ? z0 : z1), p + Vec3(-x, y, k < 0 ? z0 : z1), col);
             }
-            facing(g, kUp, p + Vec3(.1f - hw, top, -1), p + Vec3(hw - .1f, top, -1), p + Vec3(hw - .1f, top, 1), p + Vec3(.1f - hw, top, 1), col * 1.15f);
+            facing(g, kUp, p + Vec3(-x, y, z0), p + Vec3(x, y, z0), p + Vec3(x, y, z1), p + Vec3(-x, y, z1), col);
+            // Stems, where it is thin enough to see them.
+            for (int k = 0; k < 5; ++k) {
+                const Vec3 o = p + Vec3(pick(l.rng, -.12f, .12f), 0, -.9f + .42f * (float)k + pick(l.rng, -.12f, .12f));
+                if (o.z - p.z < z0 || o.z - p.z > z1) continue;
+                beam(l.small(p, NySkin::Wood), o, o + Vec3(pick(l.rng, -.10f, .10f), foot + .10f, pick(l.rng, -.12f, .12f)), pick(l.rng, .008f, .017f), Vec3(.16f, .12f, .09f));
+            }
             // One long box for a run of them.
             if (!l.d.solids.empty() && std::fabs(l.d.solids.back().center.x - p.x) < .01f && std::fabs(l.d.solids.back().center.z + l.d.solids.back().half.z - (p.z - 1)) < .01f) {
                 l.d.solids.back().center.z += 1; l.d.solids.back().half.z += 1;
@@ -426,6 +426,20 @@ void buildNyPark(const NewYork& city, const RoadNet&, NyDetail& out) {
     struct Name { const char* text; Vec3 at; };
     for (const Name& n : { Name{ "Carousel", kCarousel }, { "Menagerie", kZoo }, { "Boathouse", kBoathouse }, { "Glasshouse", kGlasshouse }, { "Bandstand", kBandstand }, { "Ball court", kCourt } })
         out.labels.push_back({ n.text, n.at, 2 });
+    // The ground under all of it, as NewYork::buildPark and the places above lay it.
+    const Vec3 c = l.c;
+    const NyBlock& b = *green;
+    l.plan.lawn = { b.x0, b.z0, b.x1, b.z1 };
+    l.plan.trees = b.trees;
+    for (const NyRect& r : { NyRect{ b.x0, c.z - 3, b.x1, c.z + 3 }, { c.x - 3, b.z0, c.x + 3, b.z1 }, { b.x0 + 16, b.z0 + 16, b.x1 - 16, b.z0 + 20 }, { b.x0 + 16, b.z1 - 20, b.x1 - 16, b.z1 - 16 },
+                             { b.x0 + 16, b.z0 + 16, b.x0 + 20, b.z1 - 16 }, { b.x1 - 20, b.z0 + 16, b.x1 - 16, b.z1 - 16 }, { c.x - 22, c.z - 22, c.x + 22, c.z + 22 } })
+        l.plan.rect(r.x0, r.z0, r.x1, r.z1, .023f);
+    {
+        std::vector<Vec3> bank = l.shore;                             // out to where its ring of gravel ends
+        for (size_t i = 0; i < bank.size(); ++i) bank[i] = bank[i] + heading(TWO_PI * (float)i / (float)bank.size()) * 1.5f;
+        l.plan.shape(bank, .034f);
+    }
+    out.greens.push_back(std::move(l.plan));
     l.big.into(out);
     l.fine.into(out);
 }

@@ -13,6 +13,7 @@
 #include <vector>
 #include "City.h"
 #include "NewYork.h"
+#include "NyGreenPlan.h"
 #include "../render/MeshBuilder.h"
 #include "../render/Renderer.h"
 
@@ -76,6 +77,8 @@ struct NyDetail {
     std::vector<CityLamp>       lamps;     // light sources, on after dark
     std::vector<NyLabel>        labels;    // names for the map
     std::vector<NyTree>         trees;     // drawn by the vegetation system
+    std::vector<NyGreenPlan>    greens;    // lawns that are grown rather than painted (NyGreen)
+    std::vector<NyGreenPlan::Hedge> hedges; // and hedges that stand by themselves
 
     void solid(const Vec3& c, const Vec3& half, Surface s = Surface::Stone) { solids.push_back({ c, half, s, false, false }); }
 };

@@ -253,6 +253,7 @@ public:
     Context& vk() { return m_ctx; }
     const std::string& lastError() const { return m_err; }
     int validationMessages() const { return m_ctx.validationMessages(); }
+    double lastGpuMs() const { return m_prof.lastGpuMs; }    // with PM_GFX_PROFILE=1: the newest frame that has come back
     MemoryStats memoryStats(bool kinds = false) const;     // `kinds`: and what it is spent on
     uint32_t maxSamples(VkFormat color) const;
     bool formatRenders(VkFormat f) const;
@@ -476,7 +477,7 @@ private:
     struct Profile {
         bool on = false;
         uint64_t frames = 0, gpuFrames = 0;
-        double frameMs = 0, waitMs = 0, acquireMs = 0, submitMs = 0, presentMs = 0, gpuMs = 0, last = 0;
+        double frameMs = 0, waitMs = 0, acquireMs = 0, submitMs = 0, presentMs = 0, gpuMs = 0, last = 0, lastGpuMs = 0;
         uint64_t draws = 0, pipes = 0, pushes = 0, barrierCalls = 0, barriers = 0, passes = 0, pipeCreates = 0;
         VkQueryPool pool = VK_NULL_HANDLE;
         bool stamped[kFrames] = {};
