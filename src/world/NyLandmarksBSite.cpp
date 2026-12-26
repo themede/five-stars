@@ -117,7 +117,13 @@ void Site::hedge(float a0, float a1, float w0, float w1, float h) {
     const float run = alongA ? a1 - a0 : w1 - w0;
     const int n = std::max(1, (int)(run / 1.5f));
     const Vec3 mid = at(0.5f * (a0 + a1), 0.5f * (w0 + w1)), along = alongA ? Vec3(0.5f * run, 0, 0) : Vec3(0, 0, 0.5f * run);
-    out.hedges.push_back({ mid - along, mid + along, 0.5f * (alongA ? w1 - w0 : a1 - a0), h });
+    const float wide = alongA ? w1 - w0 : a1 - a0;
+    const int rows = std::max(1, (int)std::ceil(wide / 1.5f));            // a whole bed of it is planted in rows
+    for (int i = 0; i < rows; ++i) {
+        const float half = 0.5f * wide / (float)rows, off = half * (float)(2 * i + 1) - 0.5f * wide;
+        const Vec3 to = alongA ? Vec3(0, 0, off) : Vec3(off, 0, 0);
+        out.hedges.push_back({ mid + to - along, mid + to + along, half, h });
+    }
     constexpr float in = 0.13f;
     for (int i = 0; i < n; ++i) {
         const float s = run / (float)n, c = s * ((float)i + 0.5f), k = 0.9f + 0.2f * rnd();

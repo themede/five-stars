@@ -56,5 +56,8 @@ tools\green\shoot.ps1   -Out build_look\now -Sky dry,rain,snow -Views path,edge,
 tools\green\measure.ps1 -Views path,lawn
 ```
 
+`tests/ny_green.cpp` holds the promises of this page without a graphics card: no gap at any edge, clean paving
+half a metre in, hedges in soil, the same twice running.
+
 `-oldground` turns all of it off (the flat lawn comes back), `-noveg` leaves the ground without plants.
 `-bench` writes the sizes and the counts of the green into `bench.txt`.

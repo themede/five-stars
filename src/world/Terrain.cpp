@@ -359,7 +359,7 @@ void CityTerrain::bake() {
                 const float grown = clampf(0.075f + std::max(0.0f, -creep[o]) + 0.10f * std::max(0.0f, quick + 0.25f), 0.075f, 0.36f);
                 high[o] = settings.base + (high[o] + 0.006f - settings.base) * smooth(0.60f, 0.12f, path[o]);
                 path[o] = clampf(path[o] + grown, -kPathRange, kPathRange);
-                creep[o] += grown;                                                // in the terms of path as it now is
+                creep[o] = std::max(creep[o] + grown, 0.02f);                     // in the terms of path as it now is; and nothing roots in a slab
             }
         });
         for (const Rect& L : m_lawns) {                                           // the outside of a lawn is somebody else's

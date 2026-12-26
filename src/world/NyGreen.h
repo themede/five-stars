@@ -26,6 +26,8 @@ public:
     // town: they want nothing but the noise and the wind that are here already. `dir`
     // is assets/city/ground.
     bool create(Renderer& r, const NewYork& city, const NyGreenPlan& plan, const std::vector<NyGreenPlan::Hedge>& elsewhere, const std::string& dir, bool plants, std::string& error);
+    // Its ground alone, told to `to` and not yet baked: no graphics card needed.
+    static void lay(const NewYork& city, const NyGreenPlan& plan, CityTerrain& to);
     void release();
     bool ready() const { return m_terrain.ready(); }
     const NyRect& lawn() const { return m_lawn; }
