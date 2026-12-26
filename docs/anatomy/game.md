@@ -62,3 +62,15 @@ at upload, for skin of tag 115 and clothes worn on it, so nobody else pays.
 
 `HAIR.md`. The new heads have no painted hair and no lash blades, so the grower finds the edge of the lids by looking from the front, and takes the hair line
 from the curve the skin maps are made with (`anatomicalLine` in `forge/lib/hair/head.h`, a copy of `hairline()` in `maps_skin.inl`: change both).
+
+## Was and now
+
+`proof/game/old_new_man.jpg`, `old_new_woman.jpg`: New York, same lenses, 14:00 and 21:30; rows `before2` are the default look, rows `fin` are `-newpeople`.
+Made with `tools/people_look/game.ps1`, without and with `-More "-newpeople"`.
+
+* **The old faces win.** They are more expressive and better proportioned, and read as a person from ten metres. This is why the new look is behind a flag.
+* Better in the new one: no step or dirt at the neck, one skin from head to toe in any tone, open eyes with real lids, brows and lashes that are hair, a body with muscles.
+* Clothes are on a par. Closed armpits are better than in the old set.
+
+Weak, in the order it matters: the underside of the nose is flat and the man's jaw heavy; the look is empty when nothing moves the face; short stubble reads as
+red specks close by; long skirts and coats puff up when running; nicks the size of a fingertip at the armpits of the thickest coats; palms darken with the tint.
