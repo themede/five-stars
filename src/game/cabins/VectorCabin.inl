@@ -1202,6 +1202,42 @@ void lightBar(Design& d) {
         }
     }
 }
+// The nose. A straight set of bars was laid over the bumper and stuck out past its corners;
+// the narrow intake behind them is the real one. The lower edge of the nose had one point
+// two centimetres too far back, a fold as soon as facets get their own light.
+void nose(Design& d) {
+    Mesh& b=d.m.panel[PanelFrontBumper];
+    Mesh kept;
+    std::vector<int> to(b.verts.size(),-1);
+    for(size_t k=0;k+2<b.idx.size();k+=3) {
+        bool bar=true;
+        for(int i=0;i<3;++i) {
+            const SimpleVertex& v=b.verts[b.idx[k+i]];
+            const float y=v.pos.y-d.g;
+            bar=bar && v.pos.z>2.600f && std::fabs(v.pos.x)<.680f && y>.510f && y<.642f && v.col.x<.02f;
+        }
+        if(!bar) for(int i=0;i<3;++i) {
+            int& n=to[b.idx[k+i]];
+            if(n<0) {n=int(kept.verts.size());kept.verts.push_back(b.verts[b.idx[k+i]]);}
+            kept.idx.push_back(uint32_t(n));
+        }
+    }
+    b.verts.swap(kept.verts);b.idx.swap(kept.idx);
+    auto mend=[&](Mesh& m){for(auto& v:m.verts)
+        if(std::fabs(std::fabs(v.pos.x)-.595f)<.002f && std::fabs(v.pos.y-d.g-.644f)<.0015f && std::fabs(v.pos.z-2.600f)<.002f) v.pos.z=2.6185f;};
+    mend(d.m.shell);
+    for(auto& p:d.m.panel) mend(p);
+    const Skin black{cityCar::carbon,Cover(0)};
+    if(d.close) {
+        std::vector<std::vector<Vec3>> bar;
+        for(float x:{-.516f,0.f,.516f}) bar.push_back({Vec3(x,d.g+.529f,2.470f),Vec3(x,d.g+.531f,2.562f),Vec3(x,d.g+.538f,2.565f),Vec3(x,d.g+.541f,2.470f)});
+        hull(b,black,bar,false,false);
+    } else for(float s:{-1.f,1.f}) {
+        // Thinned out, the slot under each corner lost its back.
+        const Vec3 p[]={{s*.595f,.676f,2.622f},{s*.958f,.674f,2.384f},{s*.954f,.645f,2.378f},{s*.595f,.644f,2.6175f}};
+        sheet(b,1,1,Skin{Vec3(1),Cover(0)},Vec3(s*.55f,-.2f,.8f),[&](int i,int j){const Vec3 q=p[j?3-i:i];return Vec3(q.x,d.g+q.y,q.z);});
+    }
+}
 // The donor's mirrors are eggs. The real ones are dark blocks with a few flat faces, wide
 // and low, drawn in towards the front, on a short arm out of the black triangle.
 void mirrors(Design& d) {
@@ -1294,6 +1330,7 @@ template<> struct OwnCabin<CarKind::Vector> {
     static void body(Design& d) {
         vectorCab::lightBar(d);
         vectorCab::mirrors(d);
+        vectorCab::nose(d);
         if(d.close) return;
         vectorCab::mendDoor(d);
         vectorCab::crisp(d.m.shell);
