@@ -19,10 +19,7 @@ void poster(NyPart& p, const Vec3& ground, const Vec3& ink, int look, const char
     words(m, Vec3(0, -.28f, .012f), .10f, a, ink, .50f);
     words(m, Vec3(0, -.39f, .012f), .06f, b, kWhite, .50f);
 }
-void bag(SimpleMeshData& m, const Vec3& c, float r, float lean, const Vec3& col) {
-    lathe(m, c, { { r * .75f, 0 }, { r, r * .5f }, { r * .92f, r * 1.1f }, { r * .45f, r * 1.75f }, { r * .10f, r * 2.0f }, { r * .22f, r * 2.3f }, { 0, r * 2.2f } }, col, 9);
-    for (int i = 0; i < 3; ++i) { const float a = 2.1f * (float)i + lean; ball(m, c + Vec3(r * .75f * std::sin(a), r * (.5f + .3f * (float)i), r * .75f * std::cos(a)), Vec3(r * .38f, r * .30f, r * .38f), col * 1.4f, 4, 6); }
-}
+void bag(SimpleMeshData& m, const Vec3& c, float r, const Vec3& col) { nymesh::sack(m, c, r, 1.8f * r, col); }
 }
 
 void buildWorks(std::vector<NyModel>& all) {
@@ -69,8 +66,8 @@ void buildWorks(std::vector<NyModel>& all) {
     { SimpleMeshData& m = slot(all, SceneThing::Shutter, 80).of(NySkin::Plaster); for (int i = 0; i < 12; ++i) { const float y = -(float)i / 12, y1 = -(float)(i + 1) / 12, k = i % 2 ? .055f : .070f; facing(m, Vec3(0, .1f, 1), Vec3(-1.21f, y, k), Vec3(1.21f, y, k), Vec3(1.21f, y1, k), Vec3(-1.21f, y1, k), kSteel * (i % 2 ? .72f : 1.0f)); }
       for (int i = 0; i < 5; ++i) { const float x = -.75f + .36f * (float)i; facing(m, Vec3(0, 0, 1), Vec3(x, -.35f, .074f), Vec3(x + .22f, -.30f, .074f), Vec3(x + .26f, -.62f, .074f), Vec3(x + .05f, -.66f, .074f), i % 2 ? Vec3(.10f, .34f, .52f) : Vec3(.56f, .12f, .32f)); } }
     { SimpleMeshData& m = slot(all, SceneThing::ShutterPole, 35).of(NySkin::Plaster); rod(m, Vec3(0, -.75f, 0), Vec3(0, .95f, 0), .013f, .011f, kWood, 6); beam(m, Vec3(0, .95f, 0), Vec3(0, .98f, .06f), .008f, kSteel); }
-    { SimpleMeshData& m = slot(all, SceneThing::TrashBag, 70).of(NySkin::BlackBag); bag(m, Vec3(), .27f, .4f, kBlack * 1.2f); }
-    { SimpleMeshData& m = slot(all, SceneThing::TrashPile, 80).of(NySkin::BlackBag); bag(m, Vec3(-.42f, 0, .02f), .28f, .4f, kBlack * 1.2f); bag(m, Vec3(.10f, 0, -.08f), .30f, 1.7f, kBlack * 1.3f); bag(m, Vec3(.56f, 0, .10f), .26f, 2.6f, Vec3(.10f, .16f, .28f)); bag(m, Vec3(-.12f, .30f, .06f), .25f, 3.4f, kBlack * 1.1f); }
+    { SimpleMeshData& m = slot(all, SceneThing::TrashBag, 70).of(NySkin::BlackBag); bag(m, Vec3(), .27f, kBlack * 1.2f); }
+    { SimpleMeshData& m = slot(all, SceneThing::TrashPile, 80).of(NySkin::BlackBag); bag(m, Vec3(-.42f, 0, .02f), .28f, kBlack * 1.2f); bag(m, Vec3(.10f, 0, -.08f), .30f, kBlack * 1.3f); bag(m, Vec3(.56f, 0, .10f), .26f, Vec3(.10f, .16f, .28f)); bag(m, Vec3(-.12f, .30f, .06f), .25f, kBlack * 1.1f); }
     { SimpleMeshData& m = slot(all, SceneThing::Hose, 45).of(NySkin::Plaster); rod(m, Vec3(), Vec3(0, 0, 1), .5f, .5f, kGreen, 6); }
     { SimpleMeshData& m = slot(all, SceneThing::Jet, 55).of(NySkin::Plaster); rod(m, Vec3(), Vec3(0, 0, 1), .25f, .9f, Vec3(.58f, .66f, .70f), 7); }
     { SimpleMeshData& m = slot(all, SceneThing::Fence, 70).of(NySkin::Plaster); for (float y : { .10f, .95f }) beam(m, Vec3(-1.1f, y, 0), Vec3(1.1f, y, 0), .018f, kGreen); for (int i = 0; i < 12; ++i) { const float x = -1.1f + .2f * (float)i; beam(m, Vec3(x, 0, 0), Vec3(x, 1.02f, 0), .011f, kGreen); lathe(m, Vec3(x, 1.02f, 0), { { .012f, 0 }, { .022f, .02f }, { 0, .09f } }, kGreen, 6); } }

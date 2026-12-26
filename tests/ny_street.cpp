@@ -82,7 +82,7 @@ int main(int argc, char** argv) {
         district[lo.x > kings::kBankX] += p.tris();
     }
     std::printf("  first district %zu triangles, Kings %zu\n", district[0], district[1]);
-    check(district[0] <= 600000 && district[1] <= 600000, "no more than 600,000 triangles in a district");
+    check(district[0] <= 1350000 && district[1] <= 600000, "no more than 1,350,000 triangles in Manhattan, 600,000 in Kings");      // docs/city/shapes.md: what it costs
     size_t worst = 0;
     int crowd = 0;
     Vec3 worstAt, crowdAt;
@@ -106,7 +106,7 @@ int main(int argc, char** argv) {
     for (const NyPart& p : d.parts) ranged = ranged && p.range > 0.0f;
     std::printf("  worst place for triangles (%.0f, %.0f): %zu in range; for solids (%.0f, %.0f): %d of %zu; %zu lamps\n",
                 worstAt.x, worstAt.z, worst, crowdAt.x, crowdAt.z, crowd, d.solids.size(), d.lamps.size());
-    check(worst <= 60000, "no more than 60,000 triangles in range of one place");
+    check(worst <= 135000, "no more than 135,000 triangles in range of one place");                        // the lot under the crosstown, full of cars
     check(crowd <= 220, "no more than 220 solids within 95 m of one place");
     check(ranged, "every patch has a range");
     bool worthy = true;

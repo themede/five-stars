@@ -10,17 +10,35 @@ using namespace nymesh;
 // ================================ the roof ===================================
 // The parapet boxes of the layout run from 0.26 inside the wall to 0.02 outside
 // it and end 0.82 over the roof. The coping caps them and drips a little.
-void coping(Pen& p, const Tier& t, float thick, const Vec3& col, bool inner) {
+void coping(Pen& p, const Tier& t, const Copes& e, float thick, const Vec3& col, uint32_t seed) {
+    // Stones laid end to end, each its own shade and not quite level with the next. They
+    // fall towards the roof, so that the rain does not run down the front.
     SimpleMeshData& m = p.of(NySkin::Plaster);
-    const Vec3 c = t.mid();
-    const float hx = 0.5f * (t.hi.x - t.lo.x), hz = 0.5f * (t.hi.z - t.lo.z), y0 = 0.80f, y1 = 0.82f + thick;
-    for (const Vec3& n : { Vec3(1, 0, 0), Vec3(-1, 0, 0), Vec3(0, 0, 1), Vec3(0, 0, -1) }) {
+    const Vec3 c = t.mid(), half((t.hi.x - t.lo.x) * .5f, 0, (t.hi.z - t.lo.z) * .5f);
+    Dice g(seed * 2654435761u + 77u);
+    for (int i = 0; i < 4; ++i) {
+        if (e.none[i]) continue;
+        const Vec3& n = e.n[i];
         const Frame f(c, n);
-        const float out = (n.x != 0.0f ? hx : hz), side = (n.x != 0.0f ? hz : hx);
-        const float o = out + 0.06f, i = out - 0.32f, so = side + 0.06f, si = side - 0.32f;
-        facing(m, kUp, f.at(-so, y1, o), f.at(so, y1, o), f.at(si, y1, i), f.at(-si, y1, i), col);
-        facing(m, n, f.at(-so, y0, o), f.at(so, y0, o), f.at(so, y1, o), f.at(-so, y1, o), col);
-        if (inner) facing(m, -n, f.at(-si, y0, i), f.at(si, y0, i), f.at(si, y1, i), f.at(-si, y1, i), col);
+        const float deep = std::fabs(dot(half, n)), wide = std::fabs(dot(half, f.r)), o = deep + e.over[i], in = deep - .30f;
+        // Front and rear run the whole width; the other two lie between them.
+        float a = -wide, b = wide;
+        for (int k = 0; k < 4; ++k) {
+            const float s = dot(e.n[k], f.r);
+            if (std::fabs(s) < .5f) continue;
+            const float end = i < 2 ? wide + e.over[k] : wide - .30f;
+            (s > 0 ? b : a) = s > 0 ? end : -end;
+        }
+        const float len = i == 0 && t.hi.y < 30.0f ? 1.20f : 3.40f;    // the front of a low house is what the street sees
+        const int stones = std::max(1, (int)std::lround((b - a) / len));
+        for (int k = 0; k < stones; ++k) {
+            const float x0 = a + (b - a) * (float)k / (float)stones + (k ? .006f : 0.0f), x1 = a + (b - a) * (float)(k + 1) / (float)stones - (k + 1 < stones ? .006f : 0.0f);
+            const float y0 = .80f, y1 = .82f + thick + g.in(-.006f, .006f), y2 = y1 - .036f, d = g.in(-.004f, .004f);
+            const Vec3 tint = col * g.in(.86f, 1.10f);
+            facing(m, kUp, f.at(x0, y1, o + d), f.at(x1, y1, o + d), f.at(x1, y2, in), f.at(x0, y2, in), tint);
+            if (e.over[i] > 0) facing(m, n, f.at(x0, y0, o + d), f.at(x1, y0, o + d), f.at(x1, y1, o + d), f.at(x0, y1, o + d), tint);
+            facing(m, -n, f.at(x0, y0, in), f.at(x1, y0, in), f.at(x1, y2, in), f.at(x0, y2, in), tint * .9f);
+        }
     }
 }
 

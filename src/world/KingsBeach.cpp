@@ -201,7 +201,15 @@ void onTheSand(NyDetail& out) {
         for (float z = quay ? -826.0f : -868.0f; z > (quay ? -1010.0f : -956.0f); z -= 3.1f) {
             const Vec3 c(x + pick(rng, -.7f, .7f), sandAt(z) - .3f, z);
             const float top = .9f + std::min(0.0f, (z + 900.0f) * .012f) - c.y;
-            crag(rock.at(c).of(NySkin::Granite), c, Vec3(pick(rng, 2.0f, 2.8f), top * pick(rng, .8f, 1.12f), pick(rng, 1.9f, 2.6f)), 1u + (uint32_t)dice(rng, 1 << 20), kGranite * pick(rng, .55f, .85f), 7);
+            crag(rock.at(c).of(NySkin::Stucco), c, Vec3(pick(rng, 2.0f, 2.8f), top * pick(rng, .8f, 1.12f), pick(rng, 1.9f, 2.6f)), 1u + (uint32_t)dice(rng, 1 << 20), kGranite * pick(rng, .55f, .85f), 7);
+            // Smaller ones wedged between them and rolled off to both sides: a row of equal stones is a fence.
+            uint32_t own = (uint32_t)(int)std::lround(x * 5.0f) * 2654435761u ^ (uint32_t)(int)std::lround(-z * 10.0f) * 40503u | 1u;
+            for (int i = 0; i < (z > -915.0f ? 3 : 1); ++i) {          // further out the water has them
+                const float s = i == 0 ? -1.0f : i == 1 ? 1.0f : (dice(own, 2) ? .4f : -.4f), r = pick(own, .55f, 1.15f), up = i == 2 ? .55f * top : 0.0f;
+                const Vec3 q(c.x + s * pick(own, 2.0f, 2.9f), sandAt(z) - .25f + up, z + pick(own, .7f, 2.4f));
+                const float high = r * pick(own, .65f, .95f), tone = pick(own, .5f, .95f), long_ = pick(own, .8f, 1.25f);
+                nymesh::rock(p.at(q).of(NySkin::Stucco), q, Vec3(r * long_, high, r), 1u + (uint32_t)dice(own, 1 << 20), kGranite * tone, 8);
+            }
         }
         const float a = quay ? -826.0f : -868.0f, b = quay ? -1010.0f : -956.0f;
         for (float z = a; z > b; z -= 12) out.solid(Vec3(x, -2.2f + std::min(0.0f, (z + 900) * .012f), std::max(z - 6, b)), Vec3(1.7f, 2.8f, 6));

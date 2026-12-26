@@ -1,5 +1,6 @@
 // The stuffs decorations are made of. See NySeasonsKit.h.
 #include "NySeasonsKit.h"
+#include "NyShapes.h"
 #include <algorithm>
 #include <cmath>
 
@@ -205,6 +206,7 @@ void lie(Kit& k, SimpleMeshData& m, const Lie& l, uint32_t& rng) {
 
 void heap(Kit& k, SimpleMeshData& m, const Vec3& c, float rx, float rz, float high, const Vec3& col, uint32_t& rng, int sides, int rings,
           float rough) {
+    const size_t first = m.verts.size();
     std::vector<Vec3> was((size_t)sides), now((size_t)sides);
     for (int r = 0; r <= rings; ++r) {
         const float t = (float)r / (float)rings, y = high * std::sin(HALF_PI * t), w = std::cos(HALF_PI * t * .97f);
@@ -221,30 +223,52 @@ void heap(Kit& k, SimpleMeshData& m, const Vec3& c, float rx, float rz, float hi
         was = now;
     }
     for (int i = 1; i + 1 < sides; ++i) k.tri(m, Vec3(0, 1, 0), was[0], was[(size_t)i], was[(size_t)i + 1], col);
+    nymesh::soften(m, first, 75.0f);
 }
 
 void pumpkin(Kit& k, const Vec3& c, float r, int face, uint32_t& rng, float turn) {
     SimpleMeshData& m = k[S::Plaster];
     Kit q = k.in(c.x, c.y, c.z, turn);
-    const int sides = r > .16f ? 14 : 10, rings = 5;
     const float high = r * pick(rng, .74f, .98f);
     const Vec3 skin = kPumpkin * pick(rng, .82f, 1.15f);
-    auto at = [&](int i, int j) {
-        const float a = PI * (float)j / (float)rings, w = std::sin(a), rib = (i & 1) ? .90f : 1.0f;
-        const Vec3 p = circle(TWO_PI * ((float)i + .5f) / (float)sides, r * w * rib);
-        // The top is pulled in round the stalk.
-        const float y = high - high * std::cos(a) * (j == rings ? .80f : 1.0f);
-        return Vec3(p.x, y, p.z);
+    // Fat ribs with a narrow crease between them, drawn in round the stalk and underneath. The
+    // points are shared, so thirty-six sides weigh what fourteen flat ones did.
+    const int ribs = r > .16f ? 9 : 8, each = k.rough ? 2 : r > .16f ? 4 : 3, sides = ribs * each, rings = k.rough ? 5 : r > .16f ? 9 : 7;
+    auto at = [&](float a, float t) {                          // round, and from the ground to the stalk
+        const float w = std::fabs(std::cos(.5f * (float)ribs * a)), e = PI * t, fold = 1.0f - .15f * sq(1.0f - w), in = clampf((t - .74f) / .26f, 0, 1);
+        const float body = r * std::sin(e) * fold;
+        return Vec3(body * std::sin(a), high - high * std::cos(e) - high * .34f * in * in * (1.6f - .6f * w), body * std::cos(a));
     };
-    for (int i = 0; i < sides; ++i)
-        for (int j = 0; j < rings; ++j) {
-            const Vec3 a = at(i, j), b = at(i + 1, j), d = at(i + 1, j + 1), e = at(i, j + 1), out = a + b + d + e - Vec3(0, 4 * high, 0);
-            const Vec3 tone = skin * (.93f + .07f * (float)(i & 1));
-            if (j == 0) q.tri(m, out, a, d, e, tone * .7f);
-            else if (j == rings - 1) q.tri(m, Vec3(out.x, 2 * high, out.z), a, b, d, tone);
-            else q.sheet(m, out, a, b, d, e, tone);
+    const uint32_t from = (uint32_t)m.verts.size(), row = (uint32_t)sides + 1;
+    for (int j = 0; j <= rings; ++j)
+        for (int i = 0; i <= sides; ++i) {
+            const float t = clampf((float)j / (float)rings, .012f, .988f), a = TWO_PI * (float)i / (float)sides, d = .35f * TWO_PI / (float)sides;
+            const Vec3 p = at(a, t), u = at(a + d, t) - at(a - d, t), v = at(a, std::min(.995f, t + .02f)) - at(a, std::max(.005f, t - .02f));
+            const float w = std::fabs(std::cos(.5f * (float)ribs * a));
+            SimpleVertex s;
+            s.pos = q.at(p);
+            const Vec3 n = normalizeSafe(cross(v, u), Vec3(0, 1, 0)), tan = normalizeSafe(u, Vec3(1, 0, 0));
+            s.nrm = normalizeSafe(q.f.dir(-n.x, -n.y, -n.z), Vec3(0, 1, 0));
+            const Vec3 along = q.f.dir(tan.x, tan.y, tan.z);
+            s.tan[0] = (int8_t)std::lround(along.x * 127); s.tan[1] = (int8_t)std::lround(along.y * 127); s.tan[2] = (int8_t)std::lround(along.z * 127); s.tan[3] = 127;
+            s.uv[0] = a * r; s.uv[1] = 2.4f * high * t;
+            // Deep in the creases, green yet round the stalk, and dark where it stood on the earth.
+            s.col = skin * ((.72f + .28f * w) * (t < .12f ? .75f : 1.0f));
+            if (t > .93f) s.col = lerp(s.col, kStem, .45f);
+            m.verts.push_back(s);
         }
-    q.pipe(m, Vec3(0, 1.75f * high, 0), Vec3(.10f * r, 2.0f * high + .16f * r, .06f * r), .10f * r, kStem, 5);
+    for (int j = 0; j < rings; ++j)
+        for (int i = 0; i < sides; ++i) {
+            const uint32_t p = from + (uint32_t)j * row + (uint32_t)i, s = p + 1, d = s + row, e = p + row;
+            m.idx.insert(m.idx.end(), { p, s, d, p, d, e });
+        }
+    {
+        // The stalk: wide where it holds on, ribbed, bent the way the vine went.
+        const float top = 1.62f * high;
+        const Vec3 s0 = q.at(Vec3(0, top, 0)), s1 = q.at(Vec3(.03f * r, top + .16f * r, .02f * r)), s2 = q.at(Vec3(.17f * r, top + .46f * r, .09f * r));
+        nymesh::rod(m, s0, s1, .20f * r, .105f * r, kStem, 7);
+        nymesh::rod(m, s1, s2, .105f * r, .12f * r, kStem * 1.15f, 7);
+    }
     if (!face) return;
     // The face is cut out of the front: the light inside is seen through it.
     SimpleMeshData& g = q.glow();

@@ -1,5 +1,6 @@
 #include "NyRoofs.h"
 #include "NyRoofsItems.h"
+#include "NyHomesPlan.h"
 #include <algorithm>
 #include <cmath>
 
@@ -28,6 +29,13 @@ public:
     }
 
 private:
+    // Somebody's home is on this roof, with a parapet of its own.
+    static bool lived(const Tier& t) {
+        for (int k = 0; k < kHomes; ++k)
+            for (const HomeRoomPlan& r : homePlan((HomeKind)k).rooms)
+                if (r.lo.y > t.hi.y - 1.0f && r.lo.y < t.hi.y + 1.5f && r.lo.x < t.hi.x && r.hi.x > t.lo.x && r.lo.z < t.hi.z && r.hi.z > t.lo.z) return true;
+        return false;
+    }
     struct Fittings { bool cube = false, tank = false; Town::Box cubeBox{}, tankBox{}; };
     Fittings fittings(const Tier& t) const {
         std::vector<Town::Box> in;
@@ -72,7 +80,18 @@ private:
         const int c = other(g, 8, m_lastCoat);
         if (c < 5) coat(bulk, r, kCoats[c] * g.in(.85f, 1.1f));
         static const Vec3 kCaps[4] = { { .40f, .36f, .29f }, { .36f, .17f, .11f }, { .25f, .25f, .25f }, { .52f, .50f, .46f } };
-        if (h.kind != Kind::Warehouse && (!row || g.chance(.04f))) coping(row ? fine : bulk, t, .06f + .012f * (float)(h.seed & 3u), kCaps[(h.seed >> 3) & 3u], false);
+        if (row && h.kind != Kind::Warehouse) (void)g.f();               // the draw that once left most rows without one
+        if (h.kind != Kind::Warehouse) {
+            Copes sides;
+            for (int i = 0; i < 4; ++i) {
+                const Side s = m_town.side(h, h.tiers.size() - 1, i);
+                sides.n[i] = s.f.n;
+                const float next = m_town.beside(s, -s.half + .3f, s.half - .3f);
+                sides.over[i] = next > t.hi.y - 1.0f ? -.004f : .06f;
+                sides.none[i] = next > t.hi.y + .9f;            // a taller house: its wall closes this side, and its windows look over
+            }
+            if (!lived(t)) coping(row ? fine : bulk, t, sides, .06f + .012f * (float)(h.seed & 3u), kCaps[(h.seed >> 3) & 3u], h.seed);
+        }
         if (g.chance(.33f)) seams(fine, r, g, t.hi.x - t.lo.x < t.hi.z - t.lo.z);
         // In a few places the layout's tank stands in its stair head: leave that be.
         if (has.cube && has.tank && has.cubeBox.lo.x < has.tankBox.hi.x + .3f && has.cubeBox.hi.x > has.tankBox.lo.x - .3f &&

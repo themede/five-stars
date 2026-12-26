@@ -147,10 +147,10 @@ void spotlight(Works& w, const Vec3& at, const Vec3& to, const Vec3& light, floa
     beam(m, at + x * (.14f * k), at + kUp * (.22f * k) + x * (.14f * k), .012f, kSlate);
     beam(m, at - x * (.14f * k), at + kUp * (.22f * k) - x * (.14f * k), .012f, kSlate);
     beam(m, at + kUp * (.22f * k) - x * (.14f * k), at + kUp * (.22f * k) + x * (.14f * k), .012f, kSlate);
-    const Vec3 y = cross(d, x), c = at + d * (.175f * k);
+    const Vec3 y = cross(d, x), c = at + d * (.21f * k), rim = at + d * (.165f * k);     // the lens is domed
     for (int i = 0; i < 8; ++i) {
         const float a = TWO_PI * (float)i / 8.0f, b = TWO_PI * (float)(i + 1) / 8.0f;
-        tri(q.glow, d, c, c + (x * std::cos(a) + y * std::sin(a)) * (.10f * k), c + (x * std::cos(b) + y * std::sin(b)) * (.10f * k), light * .9f);
+        tri(q.glow, d, c, rim + (x * std::cos(a) + y * std::sin(a)) * (.10f * k), rim + (x * std::cos(b) + y * std::sin(b)) * (.10f * k), light * .9f);
     }
     for (float e : { -1.0f, 1.0f })
         facing(m, y * e + d, c + y * (e * .115f * k) - x * (.11f * k), c + y * (e * .115f * k) + x * (.11f * k),
@@ -554,7 +554,7 @@ void vehicle(Works& w, const Face& f, Wheels kind) {
         for (float e : { -1.0f, 1.0f })
             crate(q.glow, f, e < 0 ? -.52f : .12f, e < 0 ? -.12f : .52f, 1.46f, 1.56f, -2.82f, -2.63f,
                     e < 0 ? Vec3(1.0f, .06f, .04f) : Vec3(.06f, .15f, 1.0f), 0);
-        lampPair(.02f, .62f, .58f, kWarm, 1);
+        lampPair(.010f, .62f, .58f, kWarm, 1);
         for (float e : { -.62f, .62f }) crate(q.glow, f, e - .12f, e + .12f, .62f, .74f, -4.95f, -4.90f, Vec3(.7f, .04f, .02f), 0);
         for (float y : { .36f, .80f }) crate(m, f, -.86f, .86f, y > .5f ? .50f : y, y > .5f ? .53f : y + .10f, .0f, .05f, kChrome, 0);
         solidOn(w.s, f, -.90f, .90f, 0, .95f, -4.9f, 0, Surface::ThinMetal);

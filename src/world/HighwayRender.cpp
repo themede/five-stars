@@ -5,6 +5,7 @@
 //  and what is driven on are the same numbers.
 // =============================================================================
 #include "NewYorkRender.h"
+#include "NyShapes.h"
 #include "Roads.h"
 #include <algorithm>
 #include <cmath>
@@ -67,16 +68,34 @@ void bakeHighways(const Decks& decks, const RoadNet& net, std::vector<Chunk>& ou
                 facing(conc, -s.right[i], low(l1), low(l0), l0, l1, kConcrete);
                 if (!bank) {
                     facing(conc, -up, low(l1), low(r1), low(r0), low(l0), kSoffit);
-                    // Plate girders under it, painted the green such things are painted.
+                    // The forms the concrete was poured on stay where they were: ribbed zinc between the girders.
+                    for (int g = 0; g + 1 < (ramp ? 2 : 5); ++g) {
+                        const float n5 = ramp ? 2.0f : 5.0f, t0 = ((float)g + .5f) / n5, t1 = ((float)g + 1.5f) / n5;
+                        const Vec3 d = up * .04f;
+                        facing(skin(c, NySkin::Corrugated), -up, lerp(low(l0), low(r0), t0) - d, lerp(low(l1), low(r1), t0) - d, lerp(low(l1), low(r1), t1) - d, lerp(low(l0), low(r0), t1) - d, Vec3(.40f, .41f, .40f));
+                    }
+                    // Plate girders under it, painted the green such things are painted: a thin web, a broad flange.
                     const int n = ramp ? 2 : 5;
                     for (int g = 0; g < n; ++g) {
                         const float t = ((float)g + 0.5f) / (float)n;
                         const Vec3 a = lerp(low(l0), low(r0), t) - up * 0.35f, b = lerp(low(l1), low(r1), t) - up * 0.35f;
-                        const Vec3 side = s.right[i] * 0.14f, tall = up * 0.36f;
+                        const Vec3 web = s.right[i] * 0.020f, wide = s.right[i] * 0.19f, tall = up * 0.36f, thick = up * .035f;
                         SimpleMeshData& st = skin(c, NySkin::Metal);
-                        facing(st, side, a + side - tall, b + side - tall, b + side + tall, a + side + tall, kGreen);
-                        facing(st, -side, b - side - tall, a - side - tall, a - side + tall, b - side + tall, kGreen);
-                        facing(st, -up, b - side - tall, b + side - tall, a + side - tall, a - side - tall, kGreen * 0.7f);
+                        facing(st, web, a + web - tall, b + web - tall, b + web + tall, a + web + tall, kGreen);
+                        facing(st, -web, b - web - tall, a - web - tall, a - web + tall, b - web + tall, kGreen);
+                        facing(st, -up, b - wide - tall, b + wide - tall, a + wide - tall, a - wide - tall, kGreen * 0.85f);
+                        for (float e : { -1.0f, 1.0f })
+                            facing(st, wide * e, a + wide * e - tall, b + wide * e - tall, b + wide * e - tall + thick, a + wide * e - tall + thick, kGreen);
+                        // Stiffeners: a plate across the web, on both sides, every couple of metres.
+                        const float len = length(b - a);
+                        const Vec3 dir = normalizeSafe(b - a, up);
+                        const int plates = std::max(1, (int)(len / 2.2f));
+                        for (int q = 0; q < plates; ++q)
+                            for (float e : { -1.0f, 1.0f }) {
+                                const Vec3 o = a + (b - a) * (((float)q + .5f) / (float)plates), out = wide * (e * .86f);
+                                for (float z : { -1.0f, 1.0f })
+                                    facing(st, dir * z, o + dir * (z * .008f) - tall, o + out + dir * (z * .008f) - tall, o + out + dir * (z * .008f) + tall, o + dir * (z * .008f) + tall, kGreen * .95f);
+                            }
                     }
                 }
             }
@@ -151,13 +170,30 @@ void bakeHighways(const Decks& decks, const RoadNet& net, std::vector<Chunk>& ou
         for (int k = b.half > 0 ? -1 : 0; k <= 1; k += 2) {
             const Vec3 at = b.top + b.right * (b.half * (float)k);
             const float w = b.half > 0 ? 0.50f : 0.62f;
-            beam(conc, Vec3(at.x, b.foot, at.z), Vec3(at.x, b.top.y - 0.6f, at.z), w, kConcrete * 0.92f);
-            box(conc, Vec3(at.x, b.foot + 0.3f, at.z), Vec3(w + 0.25f, 0.3f, w + 0.25f), kConcrete * 0.85f);
+            // Cast in a form with a strip of wood in each corner, which leaves no sharp edge to knock off.
+            const float mid = .5f * (b.foot + b.top.y - .6f), high = .5f * (b.top.y - .6f - b.foot);
+            dressed(conc, Vec3(at.x, mid, at.z), b.right * w, up * high, along * w, .11f, kConcrete * 0.92f);
+            dressed(conc, Vec3(at.x, b.foot + 0.28f, at.z), b.right * (w + 0.25f), up * 0.32f, along * (w + 0.25f), .07f, kConcrete * 0.85f);
             if (b.half <= 0) break;
         }
-        const Vec3 ends = b.right * (std::max(b.half, 0.9f) + 1.2f), mid = b.top - up * 1.05f;
-        beam(conc, mid - ends, mid + ends, 0.42f, kConcrete * 0.88f);
-        (void)along;
+        // The cap: deep between the columns, its two ends rise.
+        const float E = std::max(b.half, 0.9f) + 1.2f, C = std::min(E - .3f, b.half + .55f), deep = .46f, y0 = -.70f, y1 = -1.12f, y2 = -1.52f;
+        auto cap = [&](float r, float y, float z) { return b.top + b.right * r + up * y + along * (deep * z); };
+        const Vec3 tone = kConcrete * 0.88f;
+        const float edge = .07f;                                       // the lower arris is cut as well
+        struct Low { float r, y; } line[4] = { { -E, y1 }, { -C, y2 }, { C, y2 }, { E, y1 } };
+        for (int k = 0; k < 3; ++k) {
+            const Low p = line[k], q = line[k + 1];
+            const Vec3 down = b.right * (q.y - p.y) + up * (p.r - q.r);
+            const float in = 1.0f - edge / deep;
+            facing(conc, down, cap(p.r, p.y, -in), cap(q.r, q.y, -in), cap(q.r, q.y, in), cap(p.r, p.y, in), tone * .9f);
+            for (float z : { -1.0f, 1.0f }) {
+                facing(conc, along * z, cap(p.r, p.y + edge, z), cap(q.r, q.y + edge, z), cap(q.r, y0, z), cap(p.r, y0, z), tone);
+                facing(conc, along * z - up, cap(p.r, p.y, z * in), cap(q.r, q.y, z * in), cap(q.r, q.y + edge, z), cap(p.r, p.y + edge, z), tone);
+            }
+        }
+        for (float e : { -1.0f, 1.0f }) facing(conc, b.right * e, cap(E * e, y1, -1), cap(E * e, y1, 1), cap(E * e, y0, 1), cap(E * e, y0, -1), tone);
+        facing(conc, up, cap(-E, y0, -1), cap(E, y0, -1), cap(E, y0, 1), cap(-E, y0, 1), tone);
     }
     for (const Decks::Disc& d : decks.discs()) {
         // The rock: a flat top, a wall round it and boulders at the waterline.

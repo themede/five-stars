@@ -116,15 +116,17 @@ void landing(NyDetail& out) {
     // Glass with bars in the big openings, stone round them.
     SimpleMeshData& g = fine.of(NySkin::Metal);
     for (float x : { x0, x1 }) {
-        for (float z = -5.5f; z <= 5.51f; z += 1.1f) beam(g, Vec3(x, 1.1f, z), Vec3(x, 5.2f, z), .04f, kWhite * .5f);
-        for (float y : { 2.4f, 3.8f }) beam(g, Vec3(x, y, -5.5f), Vec3(x, y, 5.5f), .04f, kWhite * .5f);
+        // The panes themselves, dark from the street and pale from within, in a frame with a sill.
+        for (float s2 : { -1.0f, 1.0f }) nymesh::glazed(g, p.of(NySkin::SteelPaint), Vec3(x, 3.15f, 0), Vec3(0, 0, 1), Vec3(s2, 0, 0), 5.5f, 2.05f, 10, 3, .055f,
+            (x == x0) == (s2 < 0) ? kPane : kPane * 3.0f, kWhite * .5f);
         const Side f(Vec3(x, 0, 0), Vec3(x == x0 ? -1.0f : 1.0f, 0, 0));
         for (float r : { -10.5f, 10.5f }) f.box(s, r, 3.6f, .25f, 1.9f, .2f, .3f, kLime);
         f.box(s, 0, .95f, .24f, 5.8f, .12f, .16f, kLime); f.box(s, 0, 5.35f, .24f, 5.8f, .18f, .16f, kLime);
         text(s, f.p(0, 5.85f, .24f), f.out, 1.0f, "FRONT STREET LANDING", kLime, .05f);
         for (float r : { -13.6f, 13.6f }) { ball(p.glow, f.p(r, 3.3f, .5f), Vec3(.2f, .28f, .2f), kWarm * .8f, 5, 8); out.lamps.push_back({ f.p(r, 3.3f, .9f), kWarm, 130, 12, 66, 24 }); }
     }
-    for (float z : { -half, half }) for (float a : { 4.0f, 11.0f, 18.0f }) for (float k : { 1.0f, 2.0f, 3.0f }) beam(g, Vec3(x0 + a + k, 1.2f, z), Vec3(x0 + a + k, 5.0f, z), .035f, kWhite * .5f);
+    for (float z : { -half, half }) for (float a : { 4.0f, 11.0f, 18.0f }) for (float s2 : { -1.0f, 1.0f })
+        nymesh::glazed(g, p.of(NySkin::SteelPaint), Vec3(x0 + a + 2.0f, 3.1f, z), Vec3(1, 0, 0), Vec3(0, 0, s2), 2.0f, 1.9f, 4, 3, .05f, (z < 0) == (s2 < 0) ? kPane : kPane * 3.0f, kWhite * .5f);
     // The clock tower on the river side.
     const Vec3 t(x0 + 3.2f, 0, 0);
     box(b, t + kUp * 13.0f, Vec3(2.8f, 5.6f, 2.8f), brick);
@@ -225,7 +227,7 @@ void barge(NyDetail& out, NyPart& p, const Vec3& c, float hx, float hz, const Ve
         for (int i = 0; i < 3; ++i) {
             const float t = -.62f + .62f * (float)i;
             const Vec3 q = c + (hx > hz ? Vec3(t * hx, top, 0) : Vec3(0, top, t * hz));
-            crag(p.of(NySkin::Stone), q, Vec3(hx > hz ? .30f * hx : hx * .82f, pick(rng, 1.8f, 2.6f), hx > hz ? hz * .82f : .30f * hz), 91u + (uint32_t)dice(rng, 900), kLime * .62f, 13);
+            nymesh::heap(p.of(NySkin::Gravel), q, Vec3(hx > hz ? .30f * hx : hx * .82f, pick(rng, 1.8f, 2.6f), hx > hz ? hz * .82f : .30f * hz), 91u + (uint32_t)dice(rng, 900), kLime * .62f);
             out.solid(q + kUp * .9f, Vec3(hx > hz ? .2f * hx : hx * .55f, .9f, hx > hz ? hz * .55f : .2f * hz));
         }
     else                                                               // crates and drums
@@ -365,7 +367,7 @@ void quays(NyDetail& out) {
     for (int i = 0; i < 5; ++i) {
         const Vec3 at(2020.0f + 9.5f * (float)(i % 3) + 4.0f * (float)(i / 3), 0, -482.0f + 10.0f * (float)(i / 3));
         const float h = pick(rng, 2.2f, 4.0f);
-        crag(p.at(at).of(NySkin::Metal), at, Vec3(5.6f, h, 4.6f), 500u + (uint32_t)i, kRust, 12);
+        mound(p.at(at).of(NySkin::Metal), at, Vec3(5.6f, h, 4.6f), 500u + (uint32_t)i, kRust, 12);
         out.solid(at + kUp * (.4f * h), Vec3(3.8f, .4f * h, 3.0f), Surface::Metal);
         for (int k = 0; k < 14; ++k) { const Vec3 c = at + Vec3(pick(rng, -4, 4), pick(rng, .4f, .6f) * h, pick(rng, -3, 3)); beam(p.at(at).of(NySkin::Metal), c, c + Vec3(pick(rng, -2, 2), pick(rng, .4f, 2.0f), pick(rng, -2, 2)), pick(rng, .04f, .12f), kRust * pick(rng, .7f, 1.5f)); }
     }

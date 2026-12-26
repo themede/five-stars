@@ -194,14 +194,6 @@ bool covers(float x, float z, float r) {
 namespace {
 const Vec3 X(1, 0, 0), Y(0, 1, 0), Z(0, 0, 1);
 
-// A rivet head: four faces are enough to catch the light.
-void rivet(SimpleMeshData& m, const Vec3& p, const Vec3& out, const Vec3& col) {
-    const Vec3 u = std::fabs(out.y) > 0.9f ? X : Y, v = cross(out, u);
-    const float r = 0.026f;
-    const Vec3 tip = p + out * 0.02f, c[4] = { p + u * r, p + v * r, p - u * r, p - v * r };
-    for (int i = 0; i < 4; ++i) tri(m, out + c[i] - p, tip, c[i], c[(i + 1) & 3], col);
-}
-
 struct Reach { float a, b; };
 
 // A lattice girder along z: chords that carry, straps that only stiffen.
@@ -249,17 +241,10 @@ void column(Kit& k, float x, float z, float in) {
     // Over the roadway from 7.2 in, so it starts above 5.5.
     const float r = 1.12f;
     const Vec3 c(x + in * (0.2f + r), kBentLow - r, z);
-    hoop(f, c, X * -in, Y, r, 0.0f, HALF_PI, 5, Z * 0.09f, kSteel);
+    hoop(f, c, X * -in, Y, r, 0.0f, HALF_PI, 9, Z * 0.09f, kSteel);
     SimpleMeshData& s = k.close.at(foot).of(NySkin::Metal);
-    hoop(s, Vec3(x + in * 0.53f, kBentLow - 0.33f, z), X, Y, 0.27f, 0, TWO_PI, 8, Z * 0.05f, kSteel);
-    for (int side : { -1, 1 })
-        for (float w : { -0.13f, 0.13f }) {
-            for (float y = 0.62f; y < 3.3f; y += y < 1.0f ? 0.18f : 0.52f) rivet(s, Vec3(x + 0.2f * (float)side, y, z + w), X * (float)side, kSteel);
-            for (float y = kBentLow - 0.6f; y < kBentLow; y += 0.24f) rivet(s, Vec3(x + 0.2f * (float)side, y, z + w), X * (float)side, kSteel);
-        }
-    for (int side : { -1, 1 })
-        for (float u : { -0.13f, 0.13f }) for (float y : { y0 + 0.08f, y0 + 0.32f, kBentLow - 0.28f, kBentLow - 0.08f })
-            rivet(s, Vec3(x + u, y, z + 0.195f * (float)side), Z * (float)side, kSteel);
+    hoop(s, Vec3(x + in * 0.53f, kBentLow - 0.33f, z), X, Y, 0.27f, 0, TWO_PI, 14, Z * 0.05f, kSteel);
+    // Its rivets are in the tile the plates are laid with.
     k.out.solid(Vec3(x, mid - 0.23f, z), Vec3(0.24f, h + 0.23f, 0.24f), Surface::Metal);
 }
 

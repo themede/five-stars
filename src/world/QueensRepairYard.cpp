@@ -95,7 +95,7 @@ void carWash(Hand h) {
 namespace {
 // A heap: broken lumps under, and sheets, beams, drums and springs sticking out of it.
 void heap(Hand& h, float x, float z, float rx, float rz, float high, uint32_t seed) {
-    crag(h.trim.of(K::Metal), h.at(x, 0, z), Vec3(rx, high, rz), seed, Vec3(.23f, .145f, .10f), 13);
+    mound(h.trim.of(K::Metal), h.at(x, 0, z), Vec3(rx, high, rz), seed, Vec3(.23f, .145f, .10f), 13);
     for (int i = 0; i < 90; ++i) {
         const float a = pick(seed, 0, TWO_PI), u = std::sqrt(rnd(seed)), y = high * std::sqrt(1 - .85f * u * u) * pick(seed, .86f, 1.02f);
         const Vec3 c(x + rx * u * .92f * std::cos(a), y, z + rz * u * .92f * std::sin(a)),
@@ -146,7 +146,7 @@ void scrapYard(Hand h) {
     Hand l = h.in(lx, 0, lz + 1.0f, 2); lorry(l, Load::Flat, ink::red * .8f, ink::steel, "");
     for (float s : { -1.0f, 1.0f }) l.kit.slab(K::Enamel, s * 1.15f - .04f, s * 1.15f + .04f, 1.08f, 2.3f, -3.8f, 1.7f, ink::red * .7f, fAll);
     l.kit.slab(K::Enamel, -1.15f, 1.15f, 1.08f, 2.3f, -3.85f, -3.78f, ink::red * .7f, fAll);
-    crag(l.kit.of(K::Metal), l.at(0, 1.3f, -1.0f), Vec3(1.0f, 1.0f, 2.5f), 31, Vec3(.26f, .16f, .11f), 9);
+    mound(l.kit.of(K::Metal), l.at(0, 1.3f, -1.0f), Vec3(1.0f, 1.0f, 2.5f), 31, Vec3(.26f, .16f, .11f), 9);
     // Cars pressed flat and stacked like bread; cubes of what comes out of the press.
     for (int i = 0; i < 3; ++i) { const float x = -21.5f + 5.4f * (float)i; const int n = 4 - i % 2;
         for (int j = 0; j < n; ++j) wreck(h, x, .52f * (float)j, -4.2f, HALF_PI + pick(seed, -.07f, .07f), .36f,

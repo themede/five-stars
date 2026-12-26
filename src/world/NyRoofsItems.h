@@ -28,7 +28,10 @@ struct Pen {
 };
 
 // ---- the roof itself (NyRoofsPlant.cpp) -------------------------------------
-void coping(Pen& p, const Tier& t, float thick, const Vec3& col, bool inner);
+// Along the four walls of a roof, front, rear, right and left: how far it overhangs each,
+// nothing where a neighbour's parapet stands against it.
+struct Copes { Vec3 n[4]; float over[4]; bool none[4] = {}; };
+void coping(Pen& p, const Tier& t, const Copes& sides, float thick, const Vec3& col, uint32_t seed);
 void coat(Pen& p, const Plan& r, const Vec3& col);
 void seams(Pen& p, const Plan& r, Dice& g, bool alongX);
 // What is done to the layout's plain cube: a door, a roof, and by `look` a sloping

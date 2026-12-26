@@ -337,7 +337,7 @@ void cementWorks(Sheets& s) {
     // Heaps of sand and stone in stalls of heavy blocks; the hopper the belt starts from.
     static const Vec3 heap[4] = { { .52f, .43f, .28f }, { .36f, .35f, .34f }, { .44f, .30f, .22f }, { .55f, .53f, .50f } };
     for (int i = 0; i < 4; ++i) { const float x = 46 + 13.0f * (float)i, z = -32;
-        crag(t.of(K::Pavement), h.at(x, 0, z + 1), Vec3(5.4f, 4.2f, 5.2f), 60u + (uint32_t)i, heap[i], 14);
+        nymesh::heap(t.of(K::Pavement), h.at(x, 0, z + 1), Vec3(5.4f, 4.2f, 5.2f), 60u + (uint32_t)i, heap[i]);
         h.solid(x - 3.6f, x + 3.6f, 0, 2.4f, z - 3, z + 4, Surface::Dirt); t.slab(K::Pavement, x - 6.8f, x - 6.2f, 0, 3, z - 6, z + 7, kConcrete);
         h.solid(x - 6.8f, x - 6.2f, 0, 3, z - 6, z + 7, Surface::Concrete); }
     t.slab(K::Pavement, 39.8f, 92, 0, 3, -38.6f, -38, kConcrete); h.solid(39.8f, 92, 0, 3, -38.6f, -38, Surface::Concrete);

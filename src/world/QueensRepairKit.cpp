@@ -325,7 +325,7 @@ void wreck(Hand& h, float x, float y, float z, float yaw, float squash, const Ve
     nystreet::Kit k(one, none, nystreet::Frame::turned(Vec3(), 0));
     static const nystreet::Car kinds[4] = { nystreet::Car::Saloon, nystreet::Car::Saloon, nystreet::Car::Estate, nystreet::Car::Van };
     const nystreet::Car c = kinds[dice(seed, 4)];
-    nystreet::car(k, c, paint);
+    nystreet::car(k, c, paint, 2);
     const float a = pick(seed, 0, 6), b = pick(seed, 0, 6), dent = .05f + .12f * (1 - squash);
     const Vec3 fwd = h.f.x * std::sin(yaw) + h.f.z * std::cos(yaw), right = cross(kUp, fwd), o = h.at(x, y, z);
     NyPart& to = h.s.at(Sheets::Things, o);

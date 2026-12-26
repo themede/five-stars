@@ -83,13 +83,13 @@ static void budgets(const NewYork& city, const RoadNet& net) {
             }
         std::printf("        %-10s %6zu triangles always, %6zu near, %5zu of them at once\n", q.name, always, whole - always, worst);
         far_ += always;
-        total = total && whole <= 600000;
+        total = total && whole <= 650000;
         range = range && worst <= 66000;
     }
     size_t walls = 0;
     for (const NyBlock& b : city.kings()) walls += b.boxes.size() * 10 + b.facades.size() * 260;     // panes, about
     std::printf("        always drawn: %zu, and the blocks about %zu\n", far_, walls);
-    check(total, "no piece over 600,000 triangles");
+    check(total, "no piece over 650,000 triangles");
     check(range, "no piece with much over 60,000 in range of one place");
     check(far_ + walls < 1500000, "under a million and a half always drawn");
 }

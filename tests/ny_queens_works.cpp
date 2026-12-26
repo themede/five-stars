@@ -59,7 +59,7 @@ int main(int argc, char** argv) {
         for (const House& h : b.town.houses) if (h.kind == Home::Shed) std::printf("%.1f..%.1f %.1f..%.1f out %.0f %.0f high %.1f front %.1f\n",
             h.at.x0, h.at.x1, h.at.z0, h.at.z1, h.out.x, h.out.z, h.high, h.front); return 0; }
     Budget few;
-    few.solids = 300;
+    few.solids = 300; few.near_ = 62000;
     if (argc < 2 || wants(argc, argv, "faith")) {
         const NyDetail d = audit(b, "worship", worship, few);
         where(d);
@@ -91,7 +91,7 @@ int main(int argc, char** argv) {
         for (const View& q : v) if (wants(argc, argv, "pictures") || wants(argc, argv, q.name)) picture(b, d, q.name, q.eye, q.to, q.fov);
     }
     if (argc < 2 || wants(argc, argv, "repairs")) {
-        Budget cap; cap.solids = 450;
+        Budget cap; cap.solids = 450; cap.near_ = 80000;                 // the cars in the yard are cars: docs/city/shapes.md
         const NyDetail d = audit(b, "repairs", repairs, cap);
         where(d);
         const Vec3 lo(2325, -1, 1000), hi(2400, 20, 1085), lo2(2400, -1, 1000), hi2(2486, 20, 1085), lo3(2492, -1, 1000), hi3(2582, 20, 1085),

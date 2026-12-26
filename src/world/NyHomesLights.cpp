@@ -58,7 +58,7 @@ void drawLamp(Pen p, int n, const Coat& c) {
     case 2: {                                                      // paper on wire
         p.turnedOn(K::Ironwork, 0, 0, 0, { { .13f, 0 }, { .13f, .012f }, { .010f, .025f }, { .009f, 1.06f } }, ink::iron, 9);
         p.turnedOn(K::Plaster, 0, 1.04f, 0, { { .05f, 0 }, { .16f, .06f }, { .222f, .16f }, { .222f, .28f }, { .16f, .39f }, { .05f, .45f } }, Vec3(.78f, .72f, .58f), 14);
-        for (int i = 0; i < 6; ++i) { const float y = .05f + .07f * (float)i, r = .228f * std::sin(PI * clampf(.12f + y / .45f * .80f, 0, 1)); p.turnedOn(K::Softwood, 0, 1.04f + y, 0, { { r, 0 }, { r, .005f } }, ink::pine, 14); }
+        for (int i = 0; i < 6; ++i) { const float y = .05f + .07f * (float)i, r = .004f + (y < .06f ? lerpf(.05f, .16f, y / .06f) : y < .16f ? lerpf(.16f, .222f, (y - .06f) / .10f) : y < .28f ? .222f : y < .39f ? lerpf(.222f, .16f, (y - .28f) / .11f) : lerpf(.16f, .05f, (y - .39f) / .06f)); p.turnedOn(K::Softwood, 0, 1.04f + y, 0, { { r, 0 }, { r, .005f } }, ink::pine, 14); }
         p.disc(p.glow(), Vec3(0, 1.486f, 0), Vec3(0, 1, 0), .05f, kWarm, 9); p.disc(p.glow(), Vec3(0, 1.045f, 0), Vec3(0, -1, 0), .05f, kWarm, 9);
         for (int i = 0; i < 4; ++i) { const float a = HALF_PI * (float)i; Pen q = p.turned(0, 0, 0, a); q.sheet(q.glow(), Vec3(0, 0, 1), Vec3(-.05f, 1.20f, .2225f), Vec3(.05f, 1.20f, .2225f), Vec3(.05f, 1.32f, .2225f), Vec3(-.05f, 1.32f, .2225f), kWarm * .75f); }
         p.solid(-.11f, .11f, 0, 1.48f, -.11f, .11f);

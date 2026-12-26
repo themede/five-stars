@@ -2,13 +2,18 @@
 // hangars of which one stands open on its work, the fire station, the cargo shed,
 // tanks of fuel, the radar and the flying club's hut.
 #include "QueensAir.h"
+#include "NyShapes.h"
 
 namespace pm { namespace queenspart { namespace air {
 namespace {
 const Vec3 kStucco(.64f, .60f, .50f), kSea(.10f, .30f, .31f), kAlu(.55f, .57f, .58f), kSheet(.46f, .50f, .50f), kRed(.52f, .06f, .04f),
     kYellow(.62f, .44f, .05f), kFloor(.42f, .42f, .40f);
-void glowPane(NyPart& p, const Vec3& out, const Vec3& a, const Vec3& b, float y0, float y1, const Vec3& col) { facing(p.glow, out, a + kUp * y0,
-    b + kUp * y0, b + kUp * y1, a + kUp * y1, col); }
+// Works glazing: panes a man can lift, in a steel frame that stands off the wall.
+void glowPane(NyPart& p, const Vec3& out, const Vec3& a, const Vec3& b, float y0, float y1, const Vec3& col) {
+    const float wide = length(b - a), high = y1 - y0;
+    glazed(p.glow, p.of(NySkin::SteelPaint), (a + b) * .5f + kUp * (.5f * (y0 + y1)) + out * .03f, normalizeSafe(b - a, Vec3(1, 0, 0)), out, .5f * wide, .5f * high,
+        std::max(1, (int)std::lround(wide / .80f)), std::max(1, (int)std::lround(high / .85f)), .055f, col, kSea * .8f, 2.5f);         // a deep frame: this part is as long as the field, and depth is coarse over such a length
+}
 // A box standing on the floor with a solid of its own.
 void stand(NyDetail& out, SimpleMeshData& m, const Vec3& c, const Vec3& h, const Vec3& col, Surface s = Surface::Metal) { box(m, c + kUp * h.y, h,
     col); out.solid(c + kUp * h.y, h, s); }
@@ -139,6 +144,13 @@ void hangars(NyDetail& out) {
             if (open) facing(m, Vec3(0, 0, -1), Vec3(q0.x, eave + .5f, z1 - .1f), Vec3(q1.x, eave + .5f, z1 - .1f),
                 Vec3(q1.x, std::max(q1.y, eave + .51f), z1 - .1f), Vec3(q0.x, std::max(q0.y, eave + .52f), z1 - .1f), kSheet * .7f);
             beam(m, Vec3(q0.x, eave + .5f, z1 + .05f), Vec3(q0.x, std::max(q0.y, eave + .6f), z1 + .05f), .06f, kSea);
+            // Rails across, and the lighter bars between the uprights.
+            for (float y = eave + 1.35f; y < std::max(q0.y, q1.y); y += .85f) {
+                const float s0 = clampf((y - q0.y) / (q1.y - q0.y + (q1.y >= q0.y ? 1e-4f : -1e-4f)), 0, 1);
+                const float xa = q0.y >= y ? q0.x : lerpf(q0.x, q1.x, s0), xb = q1.y >= y ? q1.x : lerpf(q0.x, q1.x, s0);
+                if (std::fabs(xb - xa) > .15f) facing(m, Vec3(0, 0, 1), Vec3(xa, y - .022f, z1 + .03f), Vec3(xb, y - .022f, z1 + .03f), Vec3(xb, y + .022f, z1 + .03f), Vec3(xa, y + .022f, z1 + .03f), kSea);
+            }
+            { const float xm = .5f * (q0.x + q1.x), ym = .5f * (q0.y + q1.y); if (ym > eave + .7f) facing(m, Vec3(0, 0, 1), Vec3(xm - .02f, eave + .5f, z1 + .03f), Vec3(xm + .02f, eave + .5f, z1 + .03f), Vec3(xm + .02f, ym, z1 + .03f), Vec3(xm - .02f, ym, z1 + .03f), kSea); }
         }
         for (float s : { -1.0f, 1.0f }) {
             facing(br, Vec3(s, 0, 0), Vec3(cx + s * half, 0, z0), Vec3(cx + s * half, 0, z1), Vec3(cx + s * half, eave + .1f, z1),
@@ -154,7 +166,7 @@ void hangars(NyDetail& out) {
         facing(br, Vec3(0, 0, -1), Vec3(cx - half, 0, z0 - .06f), Vec3(cx + half, 0, z0 - .06f), Vec3(cx + half, eave, z0 - .06f),
             Vec3(cx - half, eave, z0 - .06f), kBrickBuff);
         for (int k = 0; k < 7; ++k) glowPane(p, Vec3(0, 0, -1), Vec3(cx - 17 + 5.2f * (float)k, 0, z0 - .08f), Vec3(cx - 14 + 5.2f * (float)k, 0,
-            z0 - .08f), 3.4f, 6.0f, Vec3(.05f, .06f, .055f));
+            z0 - .08f), 3.4f, std::min(6.0f, eave - 1.95f), Vec3(.05f, .06f, .055f));
         nykit::text(m, Vec3(cx, eave - 1.3f, z0 - .1f), Vec3(0, 0, -1), .95f, name[i], kSea, .04f);
         box(m, Vec3(cx, eave + .22f, z1 + .1f), Vec3(half, .34f, .25f), kSea);
         nykit::text(m, Vec3(cx, eave + 1.7f, z1 + .16f), Vec3(0, 0, 1), i == 1 ? 1.2f : 1.7f, name[i], kWhite, .06f);
