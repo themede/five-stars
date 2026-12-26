@@ -1,7 +1,7 @@
 // =============================================================================
 //  hair_face.hlsl - brows, lashes and beard ride on the skin. Every guide of
 //  theirs stands on a triangle of the head mesh; the triangle is moved by the
-//  very function that moves the face in the picture (applyFaceMotion), and the
+//  very function that moves the face in the picture (moveFace), and the
 //  guide goes with it. So they blink, frown and speak with whatever head is worn.
 // =============================================================================
 #include "common.hlsli"
@@ -24,7 +24,9 @@ void corner(uint i, out float3 was, out float3 now)
     const uint64_t at = gPush.mesh + (uint64_t)i*gPush.stride;
     was = now = vk::RawBufferLoad<float3>(at, 4);
     float3 n = vk::RawBufferLoad<float3>(at + 12, 4);
-    applyFaceMotion(now, n, (float)(vk::RawBufferLoad<uint>(at + 44, 4) >> 24)/255.0, vk::RawBufferLoad<float3>(at + 24, 4));
+    // Not applyFaceMotion(): its way for heads without a live face reads the clock of the frame, which no compute pass has bound.
+    const int tag = (int)(vk::RawBufferLoad<uint>(at + 44, 4) >> 24);
+    if (faceIsHead(tag)) moveFace(now, n, tag, vk::RawBufferLoad<float3>(at + 24, 4));
 }
 void frame(float3 a, float3 b, float3 c, out float3 x, out float3 y, out float3 z)
 {
