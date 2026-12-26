@@ -920,12 +920,14 @@ struct Cab {
         run(along,white,.001f,Y,[&](float z){const float f=face(z);return Loop{{f+.0020f,kLine0},{f,kLine0}};});
         run(along,white,.004f,in-Y,[&](float z){const float f=face(z);return Loop{{f,kLine0},{f+.001f,1.166f},{f+.010f,1.159f},{f+.026f,1.158f}};});
         run(along,hard,.003f,in,[&](float z){const float f=face(z);return Loop{{f+.026f,1.158f},{f+.036f,1.151f},{std::max(f+.030f,.846f),1.140f}};});
-        // The light itself belongs to the car, not to the door: the lamps are one mesh.
-        // It is laid into the closed door and goes dark behind the edge when that opens.
-        for(size_t a=0;a+1<along.size();++a) patch(b,2,1,in,line,[&](float u,float v){
-            const float z=lerpf(along[a],along[a+1],u);
-            return V(lerpf(face(along[a]),face(along[a+1]),u)+.0009f,lerpf(kLine0-.0003f,kLine1+.0003f,v),z);
-        });
+        // The lamps are one mesh that stays with the car: a light in a front door would hang in
+        // the air when that opens. There the line is a paint far brighter than white instead.
+        const Skin lit{line*2.4f,Cover::Polymer};
+        for(size_t a=0;a+1<along.size();++a) {
+            auto strip=[&](float u,float v){return V(lerpf(face(along[a]),face(along[a+1]),u)+.0009f,lerpf(kLine0-.0003f,kLine1+.0003f,v),lerpf(along[a],along[a+1],u));};
+            if(k.speaker) sheet(t,2,1,lit,in,[&](int i,int j){return strip(i*.5f,float(j));});
+            else patch(b,2,1,in,line,strip);
+        }
         run(along,stone,.006f,in,[&](float z){const float f=face(z);return Loop{{std::max(f+.030f,.846f),1.140f},{.851f,1.134f},{.860f,1.040f},{.856f,1.012f}};});
         // The arm rest comes out of the stone facet: soft on top, an angular beam below.
         run(elbow,hide,.009f,in+Y,[&](float z){const float e=arm(z);return Loop{{.856f,1.012f},{.850f-.012f*e,1.004f},{.850f-.092f*e,.996f},{.850f-.106f*e,.982f},{.850f-.102f*e,.956f}};});
@@ -939,6 +941,13 @@ struct Cab {
             // Out to the back of the steel, which leans out up to the crease.
             auto steel=[](float y){return y<.625f?.866f:y<1.24f?.898f+.1374f*(y-.596f):lerpf(.984f,.905f,saturate((y-1.24f)/.13f));};
             sheet(t,int(p.size())-1,1,hard,e==k.front?Z:-Z,[&](int i,int j){return j?Vec3(s*std::max(steel(p[i].y-g)-(k.speaker?0.f:.014f),std::fabs(p[i].x)),p[i].y,p[i].z):p[i];});
+        }
+        if(k.speaker) {
+            // The steel turns in under the sill; its back, and the two ends of that.
+            const float zs[]={-.006f,.985f};
+            const Loop p={{.850f,.608f},{.897f,.592f},{.815f,.4875f}};
+            sheet(t,2,1,hard,in+Y,[&](int i,int j){return V(p[i].x+(i==2?.016f*j:0),p[i].y,zs[j]);});
+            for(int j=0;j<2;++j) fan(t,hard,j?Z:-Z,{V(.850f,.650f,zs[j]),V(.898f,.650f,zs[j]),V(.908f,.598f,zs[j]),V(.824f+.016f*j,.4865f,zs[j]),V(.813f+.016f*j,.4875f,zs[j])});
         }
         const Frame lower{V(.8475f,0,0),Z,Y,in};
         // A deep pocket: one wall bent in towards the door at both ends, dark behind it.
@@ -987,7 +996,9 @@ struct Cab {
             const Vec3 n=normalize(Vec3(-s,-.09f,0));
             const Frame q{o,Z,normalize(cross(n,Z)*(-s)),n};
             slab(t,Frame{q.at(0,0,.0040f),q.u,q.v,q.n},{{-.032f,-.0105f},{.032f,-.0105f},{.026f,.0105f},{-.026f,.0105f}},.006f,.0018f,.003f,gloss);
-            glowQuad(b,q.n,q.at(-.0055f,-.0010f,.0046f),q.at(.0055f,-.0010f,.0046f),q.at(.0055f,.0010f,.0046f),q.at(-.0055f,.0010f,.0046f),line);
+            const size_t from=t.verts.size();
+            glowQuad(k.speaker?t:b,q.n,q.at(-.0055f,-.0010f,.0046f),q.at(.0055f,-.0010f,.0046f),q.at(.0055f,.0010f,.0046f),q.at(-.0055f,.0010f,.0046f),k.speaker?line*2.4f:line);
+            tag(t,from,hard);
         }
     }
     // The frame of the side glass, on the door it moves with.
