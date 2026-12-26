@@ -442,6 +442,18 @@ int main(int argc, char** argv) {
         check(worstTime < 8.0f, "there from anywhere round the car, s", worstTime);
         check(worstNear > 0.12f, "and never through it, m from the paint", worstNear);
 
+        // Somebody who already leans on it: at every side, from a hand inside its box to a hand off it.
+        float slow = 0, deep = 1e9f;
+        for (float off = -0.20f; off < 0.21f; off += 0.05f)
+            for (float u = -0.9f; u < 0.91f; u += 0.3f)
+                for (const Vec3& p : { W(u * half.x, half.z + off), W(u * half.x, -half.z - off), W(half.x + off, u * half.z), W(-half.x - off, u * half.z) }) {
+                    const float t = walk(p, c.door.standSpot, near_);
+                    slow = t < 0 ? 99.0f : std::max(slow, t);
+                    deep = std::min(deep, near_ - std::min(off, 0.0f));
+                }
+        check(slow < 8.0f, "there from right beside it too, s", slow);
+        check(deep > -0.03f, "and out of it first, m", deep);
+
         check(s.doorRoom(c.door) >= c.door.openAngle - 0.01f, "a door in the open opens all the way", s.doorRoom(c.door));
         // Another car 0.35 m off that side.
         MovingHull m;
