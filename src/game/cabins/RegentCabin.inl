@@ -1023,7 +1023,7 @@ struct Cab {
         cord(c,70,.0026f,welt,[&](float t){const Vec3 a=loop(t,5);return mid+rotate(lean,Vec3(.1364f*a.x,.2354f*a.y,.004f));});
         // Under the cushions, and the wall that closes their backs.
         patch(c,30,4,Z,pile,[&](float u,float v){return at(.770f*(2*u-1),lerpf(.330f,.470f,v),z+.335f+.010f*v);});
-        pillow(c,at(0,.800f,z-.372f),{.725f,.272f,.050f},8.f,fold,flat,9);
+        pillow(c,at(0,.800f,z-.384f),{.725f,.272f,.038f},8.f,fold,flat,9);   // clear of the chair backs
         const float lip=z-.432f;
         auto shelf=[&](float u,float v) {       // follows the step of the tub under the glass
             const float q=lerpf(lip,-2.100f-.040f*(1-sq(2*u-1)),v),t=std::max(0.f,(-1.80f-q)/.24f);
