@@ -213,7 +213,8 @@ void dash(CarBody::CityModel& m,float g) {
             const Vec3 p=pressing(g,s*kEnd,u);
             return lerp(p,Vec3(s*kEnd,g+.905f,.60f),v);
         });
-        bar(c,30,8,roll,.0042f,[&](float t){return pressing(g,s*(kEnd+.004f),t)+Z*.003f;});
+        bar(c,30,8,roll,.0042f,[&](float t){return pressing(g,s*(kEnd+.004f),lerpf(.20f,1,t))+Z*.003f;});
+        knob(c,pressing(g,s*(kEnd+.004f),.20f)+Z*.003f,{.0042f,.0042f,.0042f},roll,flat,10);
         patch(c,40,2,Y,black,[&](float u,float v){
             return pressing(g,s*(.295f+.158f*(2*u-1)),.150f+.026f*v)+Y*.0011f;
         });
