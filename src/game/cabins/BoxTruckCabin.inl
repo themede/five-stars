@@ -251,6 +251,8 @@ void body(const Cab& k) {
             const float y=lerpf(.640f,1.345f,v);
             return at(s*lerpf(std::min(.79f,trimX(y)-.001f),skin(y)-.013f,u),y,z);
         });
+        // Under the dash the front frame is behind a kick panel, so no scrap of paint shows beside the pedals.
+        patch(c,5,10,-Z,slate,[&](float u,float v){return at(s*lerpf(.770f,.851f,u),lerpf(.650f,1.200f,v),1.7135f);});
         // The corner of the cab at the back has an open seam in the model: a strip of the same paint behind it.
         patch(k.m.shell,6,8,-Z,Vec3(1),[&](float u,float v){return at(s*lerpf(.54f,.74f,u),lerpf(.68f,1.33f,v),.3490f);});
         // Rubber lip that closes the gap behind the edges of the door.
