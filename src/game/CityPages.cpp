@@ -219,8 +219,7 @@ void CityPages::frame(DevUI& ui, const Window& win, const DevUIInput& base, cons
         handset.frame(ui, phoneFeed(f), p, w, h, f.dt);
         phoneEvents(f, out);
     } else if (!f.away) {
-        const float s = ui.scale();
-        handset.banner(ui, w - 340.0f * s, 0.30f * h, 320.0f * s);
+        handset.banner(ui);
     }
     out.picture.swap(m_picture);
     out.mouseBack = was && !isOpen();
