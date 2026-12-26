@@ -528,7 +528,10 @@ Measured in the test (60 fps, 1,400 kg, square on):
 A car that keeps its foot down shoves a post along for 25 m before it lets go, so at 90 km/h posts end up to 70 m away; a cone 40 m. All sleep within 6 s.
 The frame rate (15 / 30 / 60), 3.5 km from the origin and a slope change the loss by less than 0.3 km/h.
 
-@@COST@@
+**Cost of a frame.** Physics: 0.05 to 0.25 ms on average while things fly, at most 1.2 million cycles (about 0.3 ms) in one frame, counted by the thread's own cycles.
+Longer frames by the clock (4 ms, once 395) were other programs taking the processor: the same run gives 2.5 ms one time and 1,136 the next.
+**The whole frame before and after is not measured:** the card was shared that day and the same picture took 8 to 135 ms. Run `tools\street\cost.ps1` on a quiet computer; it waits for a free card.
+What drawing adds by count: one more draw call for every gap and one to three for every part that lies, in each pass.
 
 - **Not there yet:** traffic, people and bullets do not knock these down (stages 3, 4); nothing is saved; a thing goes back up when the player is 320 m away or 150 others lie.
 - **Filming:** `tools\street\film.ps1 -Scenes 'hydrant,50;cone,50;away;back'`. The nearest good place may have a seasonal stall in it: the fifth number picks the next one.
@@ -589,6 +592,6 @@ The Village and Times Square move to the same system; Breakable and Loose are re
 ## 7. Not known yet
 
 - The force that snaps a hydrant, and whether New York's lamp posts are meant to break away. Both are guesses that decide how they feel.
-- Planting cost at speed, the cost of drawing patches around gaps, and the frame time in the game: stage 1 measures them.
+- The frame time of the whole game with and without stage 1 (see "Stage 1 as built": the computer was busy).
 - How thick each tree's trunk is: the data has height and crown only as far as was read.
 - Counts marked "~" are estimates.
