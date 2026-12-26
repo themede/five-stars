@@ -16,6 +16,7 @@ const int kPixels[5][2] = { { 1280, 720 }, { 1440, 810 }, { 1600, 900 }, { 1920,
 const wchar_t* const kAa[] = { L"Off", L"Temporal" };
 const wchar_t* const kMsaa[] = { L"Off", L"2 samples", L"4 samples" };
 const wchar_t* const kAo[] = { L"Off", L"Corners", L"Corners and contact" };
+const wchar_t* const kRays[] = { L"Off", L"Shadows and mirrors", L"All light" };
 const wchar_t* const kHard[] = { L"Easy", L"Normal", L"Hard" };
 const wchar_t* const kUnits[] = { L"km/h", L"mph" };
 const wchar_t* const kAuto[] = { L"Off", L"Every 5 min", L"Every 10 min", L"Every 20 min" };
@@ -55,6 +56,7 @@ const std::vector<OptDef>& table() {
         flag(Opt::LampShadows, P::Display, "lampshadows", L"Shadows from lamps", L"Street lamps and headlights cast shadows too.", true).presets(0, 0, 1, 1),
         choice(Opt::AmbientOcclusion, P::Display, "ao", L"Soft shade", L"Darkening where things meet: corners, and the ground right under a foot or a tyre.", kAo, 2).presets(0, 1, 2, 2),
         flag(Opt::Reflections, P::Display, "reflections", L"Reflections", L"Wet asphalt, glass and paint show the street around them.", true).presets(0, 0, 1, 1),
+        choice(Opt::Rays, P::Display, "rays", L"Ray tracing", L"Light followed ray by ray: signs cast shadows and colour the walls. Needs an RTX or newer card.", kRays, 0),
         flag(Opt::DepthOfField, P::Display, "dof", L"Depth of field", L"What the lens is not looking at goes soft.", true).presets(0, 1, 1, 1),
         range(Opt::MotionBlur, P::Display, "motionblur", L"Motion blur", L"Zero turns it off.", L"%.0f%%", 0, 100, 10, 60).presets(0, 40, 60, 60),
         flag(Opt::Bloom, P::Display, "bloom", L"Glow", L"Bright lights spill over their edges.", true).presets(1, 1, 1, 1),

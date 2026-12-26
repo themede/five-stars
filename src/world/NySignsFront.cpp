@@ -88,7 +88,7 @@ void name(const Inks& k, const Span& s, const Shop& shop, const Trade& t, Dice& 
         break; }
     case Make::Box: {                                               // a sheet of opal plastic with tubes behind it
         const bool pale = bright(board) > .25f;
-        sheet(glow, w, 0, mid, face + .004f, hx - .035f, hy - .035f, board * (pale ? .34f : .60f));
+        sheet(glow, w, 0, mid, face + .004f, hx - .035f, hy - .035f, board * (pale ? .13f : .45f));
         frame(skin(k.mid, S::Metal), w, 0, mid, face + .008f, hx, hy, .038f, hue::steel);
         text(pale ? paint : glow, w, h.large, x, base, face + .012f, l, pale ? inkOn(board) : lerp(ink, hue::white, .5f));
         if (!h.small.empty()) text(pale ? paint : glow, w, h.small, x, mid + hy * .42f, face + .012f, q, pale ? inkOn(board) : hue::white);

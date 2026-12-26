@@ -180,7 +180,7 @@ float3 directLight(Surface s, float3 L, float3 lightColor, float shadow)
 }
 
 // ---------------------------------------------------------------- lights ----
-#define PM_MAX_LIGHTS 32
+#define PM_MAX_LIGHTS 64            // kMaxLights in Renderer.h
 
 struct PunctualGPU
 {

@@ -20,6 +20,7 @@
 #include "CityRender.h"
 #include "NewYork.h"
 #include "NyDetail.h"
+#include "SignLights.h"
 
 namespace pm {
 
@@ -53,6 +54,9 @@ public:
     void update(Renderer& gfx, const Vec3& eye, bool wait = false);
     void draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float lampDim);
     void addShopLight(Renderer& gfx, const Vec3& eye, float lampDim) const;
+    // The signs and shop windows round the eye, as lamps: `most` of them. Returns how many.
+    int  addSignLights(Renderer& gfx, const Vec3& eye, const Vec3& ahead, float lampDim, int most) const;
+    const SignLights& signLights() const { return m_signs; }
     void release();
 
     struct Stats { int chunks = 0, drawn = 0, nearBlocks = 0, draws = 0; size_t farTris = 0, nearTris = 0; };
@@ -94,6 +98,7 @@ private:
     std::vector<std::thread> m_threads;
     bool m_quit = false;
     Stats m_stats;
+    SignLights m_signs;
 };
 
 // HighwayRender.cpp: decks, girders, columns, parapets and paint, in pieces.

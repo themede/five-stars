@@ -47,6 +47,7 @@ SamplerState gRtSamp : register(s0, space1);
 #define RTG_COAT    4
 #define RTG_POSED   8
 #define RTG_TERRAIN 16
+#define RTG_LAMP    32
 #define RTM_WORLD   1
 #define RTM_FIXTURE 2
 #define RTM_CUT     4
@@ -182,7 +183,7 @@ RtHit rtTrace(float3 o, float3 d, float tmin, float tmax, uint mask)
 }
 
 // ---------------------------------------------------------------- material ---
-struct RtSurf { float3 P, N, base, glow; float rough, metal, ao, mirror; bool leaf; };
+struct RtSurf { float3 P, N, base, glow; float rough, metal, ao, mirror; bool leaf, lamp; };
 
 float3 rtFac(uint tex, uint b, int row) { return gRtTex[NonUniformResourceIndex(tex)].Load(int4(row, (int)b, 0, 0)).rgb; }
 float  rtFacW(uint tex, uint b, int row) { return gRtTex[NonUniformResourceIndex(tex)].Load(int4(row, (int)b, 0, 0)).a; }
@@ -253,6 +254,7 @@ RtSurf rtSurface(RtHit h, float3 o, float3 d, float cone)
     s.P = o + d * h.t;
     s.glow = 0.0; s.rough = r.rough; s.metal = r.metal; s.ao = r.ao; s.mirror = 0.0;
     s.leaf = (r.flags & RTG_LEAF) != 0;
+    s.lamp = (r.flags & RTG_LAMP) != 0;
 
     const uint3 i = rtU3(r.ib + (uint64_t)h.prim * 12);
     const uint stride = rtStride(r.format), uvAt = rtUvAt(r.format);

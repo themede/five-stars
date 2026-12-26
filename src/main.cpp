@@ -2786,6 +2786,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
     }
     const bool rtCycle = hasFlag(L"-rtcycle");
+    const bool signLightOff = hasFlag(L"-nosignlight");      // for pictures: signs that light nothing, as before
     int rtCycleFrame = 0;
     int shotFrame = 0;
     const int sequenceEvery = std::max(1, (int)flagValue(L"-sequence", 2.0f));
@@ -3536,6 +3537,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     auto applyCamView = [&](std::string camText) {
         const bool heroView = !camText.empty() && camText[0] == '~';
         if (heroView) camText.erase(0, 1);
+        // "...#high": this view with that ray tracing preset, so one run shows them side by side.
+        if (const size_t h = camText.find('#'); h != std::string::npos) {
+            const std::string name = camText.substr(h + 1);
+            const int p = rtPresetFromName(std::wstring(name.begin(), name.end()).c_str());
+            if (p >= 0) applyRtPreset((RtPreset)p, gfx.rays());
+            camText.erase(h);
+        }
         if (const size_t h = camText.find('@'); h != std::string::npos)
             viewHour = clampf((float)std::atof(camText.c_str() + h + 1), 0.0f, 23.99f);
         float c[7] = { 0, 0, 0, 0, 0, 0, 0 };
@@ -3625,6 +3633,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             printf("ray tracing: this graphics card has no ray queries, drawing without\n");
     }
     if (hasFlag(L"-nodof")) gfx.post().dof = false;
+    if (hasFlag(L"-nolamphaze")) gfx.lampHaze = false;
     // Keep the next block in focus during play. Leave close-up modes alone.
     if (!villageDemo && !showPortrait && !faceCam && !inspect) {
         gfx.post().focusRange = 54.f;
@@ -3900,10 +3909,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     uint32_t settingsSeen = settings.revision();
     float quarrel = 0.0f, healthWas = heroHealth;         // seconds since blows or shots, counting down
     int windowOpt = settings.pick(Opt::WindowSize);
+    int raysOpt = hasFlag(L"-rt") || hasFlag(L"-rtfx") ? settings.pick(Opt::Rays) : (int)RtPreset::Off;
     const auto applySettings = [&] {
         settingsSeen = settings.revision();
         settings.applyImage(gfx.post(), gfx.ao());
         gfx.setPointShadows(settings.on(Opt::LampShadows));
+        // The launcher or the command line may have chosen the rays: that holds until the player does.
+        if (settings.pick(Opt::Rays) != raysOpt) {
+            if (settings.pick(Opt::Rays) > 0 && !gfx.raysAvailable()) {      // the switch goes back by itself, with a word why
+                settings.set(Opt::Rays, 0);
+                settingsSeen = settings.revision();
+                journal.say(ToastKind::Info, L"", L"This graphics card cannot trace rays");
+            }
+            raysOpt = settings.pick(Opt::Rays);
+            applyRtPreset((RtPreset)raysOpt, gfx.rays());
+        }
         settings.applyDifficulty(wanted.cfg, fate.cfg);
         settings.applyMinimap(minimap.settings);
         traffic.cfg.maxCars = settings.share(Opt::Traffic, kTrafficCars);
@@ -8861,7 +8881,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 for (size_t k = 0; k < nycMoverIds[i].size(); ++k) nycRender.place(nycMoverIds[i][k], nycMovers[i]->models[k].at);
             }
             nycFirst = false;
-            nycRender.addShopLight(gfx, cam.position(), lampDim);
+            // The signs come last (below, after the traffic): they take what room is left.
+            if (hasFlag(L"-nosignlight")) nycRender.addShopLight(gfx, cam.position(), lampDim);
             roads.setSignalView(cam.position(), 260.0f);
         }
 
@@ -8911,6 +8932,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 gfx.addLight(p);
             }
         }
+
+        if (newYork && !signLightOff && !interiors.indoors())
+            nycRender.addSignLights(gfx, cam.position(), cam.forward(), lampDim, std::min(28, kMaxLights - gfx.lightCount()));
 
         // ---- render --------------------------------------------------------
         gfx.setSurfaceArray(wear.any() ? &wear : nullptr);
@@ -9407,6 +9431,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
         water.renderSurface(gfx, cam.position());
         water.render(gfx);
+        gfx.drawLampHaze();
 
         // Rain / snow / hail / dust / splashes, simulated around the camera.
         weather.render(gfx, cam.position());

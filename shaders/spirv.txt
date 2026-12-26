@@ -14,6 +14,8 @@ line.hlsl     VSMain            vs
 line.hlsl     PSMain            ps
 sky.hlsl      VSMain            vs
 sky.hlsl      PSMain            ps
+lamphaze.hlsl VSMain            vs
+lamphaze.hlsl PSMain            ps
 weather.hlsl  VSMain            vs
 weather.hlsl  PSMain            ps
 prepass.hlsl  VSSkin            vs
