@@ -192,6 +192,11 @@ void handGoals(const HandCue& c, HandGoal out[2]) {
         if (c.push[i])        be(HandShape::Flat, 16.0f, false);
         if (c.point && i == 1) be(HandShape::Point, 12.0f, false);
         if (c.seated)         be(c.wheel ? HandShape::Wheel : HandShape::Lap, 10.0f, c.wheel);
+        if (c.seated && c.wheel && c.loose[i] > 0.0f) {
+            // Off to a new hold: a fifth of a second for all of it.
+            g.pose = lerp(g.pose, handPose(HandShape::Open), saturate(c.loose[i]));
+            g.rate = 34.0f;
+        }
         // The right hand keeps the gun when the left lets go of it.
         const float gun = (i == 1 && c.armed) ? 1.0f : saturate(c.weapon);
         if (gun > 0.0f && !c.seated) {

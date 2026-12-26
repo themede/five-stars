@@ -127,6 +127,7 @@ const KeyDef kKeys[] = {
     { "radioback", L"Previous station", 'X', KeyGroup::Drive },
     { "garage", L"Garage: leave or take a car", '8', KeyGroup::Drive },
     { "tocar", L"Walk to your car", 'P', KeyGroup::Drive },
+    { "parts", L"Parts for the car", '7', KeyGroup::Drive },
 
     { "map", L"Map", 'V', KeyGroup::City },
     { "jobs", L"Work: the board", '9', KeyGroup::City },

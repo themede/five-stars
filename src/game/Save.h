@@ -43,6 +43,7 @@ struct WorldSave {
     bool  newYork = false;        // optional too: a snapshot from the large district
     float tan[2][5] = { { -1, -1, -1, -1, -1 }, { -1, -1, -1, -1, -1 } };   // man, woman: SkinState::tan by region; -1 in older snapshots
     std::string body[2];          // the man's and the woman's, FitLife::text(); empty in older snapshots
+    std::vector<std::string> parts;  // "3  1 0 3 0 0 2  1 0 3 0 0 2": a CarKind and its TuneSet::text(); empty in older snapshots
     std::vector<std::string> wear;   // "man top tee_crew 3", see Wardrobe.h; empty in older snapshots
 };
 

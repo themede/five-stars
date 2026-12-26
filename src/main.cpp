@@ -111,6 +111,9 @@
 //                -radio -street
 //                -newcar [name] (the player's car from the crash engine;
 //                 a name is a file in assets/vehicles, docs/vehicle/SKELETON.md)
+//                -tune <e>,<g>,<b>,<t>,<s>,<w> (parts in the car, 0..3 each)  -tunepage <s> (their page, that many seconds in)
+//                -cockpit (from the driver's eyes)  -cockpitlook <yaw>,<nod>[,<x>,<y>,<z>] (where they look, degrees, and from
+//                 where, m from the driver's hip: with -car -keys "d1,a2" the hands at work)
 //                -carat <x,z,yaw[,km/h[,steer[,throttle]]]> (start driving there)
 //                -radio -phone -garage
 //                -host [port]  -join host[:port]  -lan  -name <nick>
@@ -244,6 +247,7 @@
 #include "game/JobProps.h"
 #include "game/PauseMenu.h"
 #include "game/ShopMenu.h"
+#include "game/TuneMenu.h"
 #include "game/DeckContact.h"
 #include "game/Nav.h"
 #include "world/Roads.h"
@@ -1942,11 +1946,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     bool           tradePress = false;
     int            tradeKey = 0;
     std::vector<IncidentPiece> tradeCars;
-    auto pagesOpen = [&] { return (pages && pages->isOpen()) || tradeDesk.isOpen(); };          // trade:
+    TuneMenu tuneMenu;                      // the parts of the car one sits in
+    auto pagesOpen = [&] { return (pages && pages->isOpen()) || tradeDesk.isOpen() || tuneMenu.isOpen(); };          // trade:
     struct { CitySound* city; CityRadio* radio; } earExtra{ cityEar ? &cityEar->sound : nullptr, pages ? &pages->radio : nullptr };
 
     int carKind = firstKind;
     CarDemoState carDemo;
+    // `-tune 3,3,3,3,3,3`: these parts in the car from the start. `-tunepage 1.5`: the page of them, then.
+    if (CarTune t; hasFlag(L"-tune") && t.read(flagText(L"-tune").c_str())) {
+        carplay.parts[firstKind].on = carplay.parts[firstKind].owned = t;
+        carplay.fitParts();
+    }
+    float tunePage = flagValue(L"-tunepage", 0.0f);
 
     // ---- the town, and the traffic in it -----------------------------------
     // Traffic is the seventh engine. src/world/Roads is the graph - lanes,
@@ -2674,6 +2685,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     bool cockpitActive = false;
     CabinFilm cabinFilm(hasFlag(L"-carfilm"), flagText(L"-carfilm"));     // the pictures of a cabin
     float cabinYaw = 0.f, cabinPitch = -.125f;
+    // -cockpitlook <yaw>,<nod>[,<x>,<y>,<z>]: where the eyes in the cabin look, degrees, and
+    // from where, metres from the driver's hip: somebody beside the driver, who sees the hands.
+    Vec3 cabinFrom(0, .65f, .05f);
+    bool cabinGuest = false;
+    {
+        float v[5] = {};
+        const int n = sscanf_s(flagText(L"-cockpitlook").c_str(), "%f,%f,%f,%f,%f", &v[0], &v[1], &v[2], &v[3], &v[4]);
+        if (n >= 2) { cabinYaw = v[0] * DEG2RAD; cabinPitch = v[1] * DEG2RAD; }
+        if (n >= 5) { cabinFrom = Vec3(v[2], v[3], v[4]); cabinGuest = true; }
+    }
     DriveCamera driveCam;                   // what the car does to the lens, the head and the pad
     Gamepad pad;                            // at the wheel; on foot only its Y, for the door
     if (cabinFilm.on() || cockpitView || hasFlag(L"-car") || hasFlag(L"-radio") || (hasFlag(L"-autodrive") && !hasFlag(L"-afoot"))) carplay.enter();
@@ -3699,6 +3720,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (sav.weather >= 0 && sav.weather < (int)WeatherKind::Count)
                 { weather.forceKind((WeatherKind)sav.weather); streetWaterSettle = true; }
             weather.setWindDirection(sav.windDirDeg);
+            for (TuneSet& p : carplay.parts) p = TuneSet();
+            for (const std::string& p : sav.parts) {
+                char* rest = nullptr;
+                const long k = std::strtol(p.c_str(), &rest, 10);
+                if (k >= 0 && k < (long)CarKind::Count) carplay.parts[k].read(rest);
+            }
             if (sav.carKind >= 0 && sav.carKind < (int)CarKind::Count)
                 carplay.setKind((CarKind)sav.carKind);
             carplay.place(Vec3(sav.carPos.x, newYork ? carProbe.height(sav.carPos.x, sav.carPos.z) : 0.0f, sav.carPos.z), sav.carYaw);
@@ -3853,6 +3880,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         sav.carPos = carplay.car().position();
         sav.carYaw = quatYawOf(carplay.car().rotation());
         sav.driving = carplay.driving();
+        for (int i = 0; i < (int)CarKind::Count; ++i)
+            if (!carplay.parts[i].owned.stock()) sav.parts.push_back(std::to_string(i) + "  " + carplay.parts[i].text());
         sav.woman = woman;
         for (int i = 0; i < 2; ++i) sav.body[i] = heroFits[i].text();
         for (int i = 0; i < 2; ++i)
@@ -3981,7 +4010,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         f.cash = fate.cash(); f.stars = wanted.stars(); f.health = heroHealth; f.fighting = quarrel > 0.0f || heroFall.active();
         f.feet = hero.state().pos;
         f.afoot = !carplay.driving() && !taxi.seated() && busAboard < 0 && !carried() && fate.phase() == WastedPhase::Alive;
-        f.away = selecting || menu.owns() || bigMap.isOpen() || board.isOpen() || shopMenu.isOpen() || towersIn.page().isOpen() || games.screen() || storyOpen() || tradeDesk.isOpen();   // towers: trade:
+        f.away = selecting || menu.owns() || bigMap.isOpen() || board.isOpen() || shopMenu.isOpen() || towersIn.page().isOpen() || games.screen() || storyOpen() || tradeDesk.isOpen() || tuneMenu.isOpen();   // towers: trade:
         f.marker = bigMap.hasMarker(); if (f.marker) f.markerPos = bigMap.marker();
         f.sky = (int)weather.kind(); f.rain = saturate(weather.rainRate() / 8.0f); f.snow = weather.snowCover();
         f.degrees = weather.temperature(); f.wind = length(weather.windAt(cam.position()));
@@ -4992,6 +5021,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (carplay.driving() && win.keyPressed('M') && !devpanel.visible()) {
             cockpitView = !cockpitView;
             cabinYaw = 0; cabinPitch = -.125f;
+        }
+        // 7: the parts of the car, once it stands.
+        if (carplay.driving() && !carplay.entryActive() && carplay.canTune() && !pagesOpen() && !devpanel.visible() && !jobs.working() &&
+            std::fabs(carplay.car().speed()) < 1.0f && (win.keyPressed('7') || (tunePage > 0.0f && totalTime >= tunePage))) {
+            tunePage = 0.0f;
+            tuneMenu.open(carplay.own() ? "A car from the kerb" : carName(carplay.kind()), carplay.stock(), !carplay.own());
+            takeMouse(true);
         }
         if (win.keyPressed('M') || devBind.nextCar) {
             devBind.nextCar = false;
@@ -7900,7 +7936,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
             const Vehicle& vehicle = carplay.car();
             const Quat q = vehicle.rotation();
-            const Vec3 eye = vehicle.position() + rotate(q, carplay.cockpit().hip + Vec3(0,.65f,.05f) + driveCam.head().by);
+            const Vec3 eye = vehicle.position() + rotate(q, carplay.cockpit().hip + cabinFrom + driveCam.head().by);
             const Vec3 look = rotate(q * Quat::rotY(cabinYaw) * Quat::rotX(-cabinPitch), Vec3(0,0,1));
             cam.setFixedView(eye,eye + look,1.155f);
         } else if (cockpitActive) {
@@ -8106,6 +8142,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             cue.speed = cs.speed;
             cue.seated = seated;
             cue.wheel = carplay.driving() && !carplay.entryActive();
+            for (int i = 0; i < 2 && cue.wheel; ++i) cue.loose[i] = carplay.rimLoose(i);
             cue.swimming = swimming;
             cue.climbing = climbs();
             cue.falling = heroFall.active() || jumper.airborne();
@@ -8990,7 +9027,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             hs.wind = seated || interiors.sealed() ? Vec3() : weather.windAt(HairMotion::centre(hs.head)); hs.gust = saturate(length(hs.wind) * 0.12f);
             hs.wet = heroWet.gpu().v[0]; hs.sun = Vec3(fc.lightDir[0], fc.lightDir[1], fc.lightDir[2]);
             hs.eye = cam.position(); hs.pixel = 2.0f * tanHalf / (float)std::max(1, win.height()); hs.dt = dt; hs.clock = totalTime;
-            hs.face = &face.pose(); hs.hat = wardrobes[shown].hatField(); hs.cloth = wardrobes[shown].shoulders(); hs.hidden = inCabin || cabinFilm.hidesDriver();
+            hs.face = &face.pose(); hs.hat = wardrobes[shown].hatField(); hs.cloth = wardrobes[shown].shoulders(); hs.hidden = (inCabin && !cabinGuest) || cabinFilm.hidesDriver();
             combed(shown).update(gfx, hs);
         }
         // The wave set, the shore and how far under the surface the camera is.
@@ -9110,7 +9147,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                          livingOn ? &heroLivings[woman].work.pose() : nullptr);
             if (resident.valid() && wardrobes[shown].valid()) {
                 const float far_ = inCabin ? 0.f : length(cam.position() - (cs.pos + Vec3(0, 1.1f, 0)));
-                const bool noHead = inCabin && gfx.pass() != RenderPass::Rays && (!shadowPass || gfx.inDepthPrepass());
+                const bool noHead = inCabin && !cabinGuest && gfx.pass() != RenderPass::Rays && (!shadowPass || gfx.inDepthPrepass());
                 const Wardrobe& w = wardrobes[shown];
                 const GpuMesh* hairUnderHat[3] = { w.hair(0), w.hair(1), w.hair(2) };
                 w.draw(gfx, far_, shadowPass, noHead);
@@ -9118,7 +9155,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 heroHair[shown].draw(gfx);
             } else if (resident.valid())
                 resident.drawBody(gfx, inCabin ? 0.f : length(cam.position() - (cs.pos + Vec3(0, 1.1f, 0))),
-                                  shadowPass, inCabin && gfx.pass() != RenderPass::Rays && (!shadowPass || gfx.inDepthPrepass()));
+                                  shadowPass, inCabin && !cabinGuest && gfx.pass() != RenderPass::Rays && (!shadowPass || gfx.inDepthPrepass()));
             else
                 gfx.drawSkinned(bodyMesh[0], Vec3(1, 1, 1), shadowPass);
 
@@ -10116,6 +10153,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     tradeDesk.frame(devui, *trade, in, W, H, dt);
                     if (win.keyPressed(VK_ESCAPE) || tradeDesk.leaves()) tradeDesk.close(*trade);
                     if (!tradeDesk.isOpen()) takeMouse(false);
+                    win.setMuted(true);
+                } else if (tuneMenu.isOpen()) {
+                    win.setMuted(false);
+                    DevUIInput in = uin;
+                    in.mouseX = win.mouseX(); in.mouseY = win.mouseY();
+                    in.mouseDown = win.keyDown(VK_LBUTTON); in.mouseClicked = win.keyPressed(VK_LBUTTON);
+                    in.navUp = win.keyPressed(VK_UP) || win.keyPressed('W');
+                    in.navDown = win.keyPressed(VK_DOWN) || win.keyPressed('S');
+                    in.navLeft = win.keyPressed(VK_LEFT) || win.keyPressed('A');
+                    in.navRight = win.keyPressed(VK_RIGHT) || win.keyPressed('D');
+                    in.navActivate = win.keyPressed(VK_RETURN) || win.keyPressed(VK_SPACE);
+                    if (win.keyPressed(VK_ESCAPE) || win.keyPressed('7') || !carplay.driving() || fate.phase() != WastedPhase::Alive) tuneMenu.close();
+                    const TuneMenu::Act r = tuneMenu.update(in, dt, carplay.partsHere(), fate.cash(), W, H, devui);
+                    if (r.changed) {
+                        carplay.fitParts();
+                        fate.setCash(std::max(0, fate.cash() + r.cash));
+                    }
+                    if (tuneMenu.isOpen()) tuneMenu.draw(devui, carplay.partsHere(), fate.cash(), W, H);
+                    else takeMouse(false);
                     win.setMuted(true);
                 } else if (shopMenu.isOpen()) {
                     win.setMuted(false);

@@ -13,13 +13,11 @@
 //  Then the second thoughts: the key pressed again at any moment of it, a door
 //  that is not there, the seat beside the wheel, and the way there on foot.
 //
-//  Build:
-//    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\vehicle_entry.cpp
-//        src\anim\VehicleEntry.cpp src\anim\Seated.cpp src\anim\Skeleton.cpp
-//        src\game\DoorWalk.cpp src\game\CarBody.cpp src\vehicle\Chassis.cpp
-//        src\vehicle\VehicleFile.cpp src\vehicle\VehicleDef.cpp src\vehicle\Drivetrain.cpp
-//        src\vehicle\Engine.cpp src\vehicle\Locators.cpp
-//        /Fobuild\tobj\ /Fe:build\vehicle_entry.exe
+//  Build: against the objects of the game (build.bat first), all but main's,
+//    with the two stand-ins for GpuMesh and Renderer below left out:
+//    cl /nologo /std:c++17 /EHsc /W4 /O2 tests\vehicle_entry.cpp
+//        /Fe:build\vehicle_entry.exe build\CMakeFiles\person.dir\src\**\*.obj
+//    -v tells which joint, at which moment.
 // =============================================================================
 #include <algorithm>
 #include <cmath>
@@ -86,6 +84,7 @@ static Car carOf(CarKind kind, bool left, const VehicleDef* def = nullptr) {
     s.pedal[0] = W(k.pedal[0]);
     s.pedal[1] = W(k.pedal[1]);
     s.elbows = true;
+    s.grip = true;          // the player has fingers
     c.beside = s;
     c.beside.hip = W(Vec3(-k.hip.x, k.hip.y, k.hip.z));
     c.beside.pedal[0] = W(Vec3(-k.hip.x - 0.11f, k.pedal[0].y + 0.06f, k.pedal[0].z - 0.06f));

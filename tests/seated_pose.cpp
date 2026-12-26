@@ -119,13 +119,18 @@ int main() {
     // --------------------------------------------------------------- steering --
     std::printf("[the hands follow the rim]\n");
     SeatRig turned = sportsCockpit();
-    turned.steerAngle = 2.0f;
-    turned.steerNorm = 0.77f;
     Pose turnedPose;
     turnedPose.init(sk);
     SeatedPose sp2;
     sp2.init(&rig);
     settle(sp2, turned, turnedPose);
+    // Turned, not found turned: hands hold what moves under them. What they do
+    // when that is further than an arm goes is tests/wheel_hands.cpp.
+    for (int i = 1; i <= 60; ++i) {
+        turned.steerAngle = 0.7f * (float)i / 60.0f;
+        turned.steerNorm = 0.77f * (float)i / 60.0f;
+        sp2.update(turned, 1.0f / 120.0f, turnedPose);
+    }
 
     for (int i = 0; i < 2; ++i) {
         const Vec3 want = sp2.gripPoint(turned, i == 0);

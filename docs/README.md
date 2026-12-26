@@ -192,6 +192,7 @@ src/weapon/*             weapon and ballistics engine (a separate team)
 src/vehicle/Engine.*     motor: torque curve, turbo, thermals (a separate team)
 src/vehicle/Drivetrain.* clutch, torque converter, gearbox, differential
 src/vehicle/Chassis.*    suspension, tyres, steering, brakes, aero, rigid body
+src/vehicle/CarTuning.* parts for a car: six, in three steps, and the test drive that measures them
 src/damage/Deform.*      dent field: plastic deformation of the car body
 src/damage/VehicleDamage.* panels, glass, tyres, motor: what a crash does to a car
 src/damage/Debris.*      debris: everything that has come off something and is now on its own

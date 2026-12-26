@@ -179,6 +179,10 @@ before are in the second half of this page.
 * Monarque has four driven wheels and pulls itself straight after two seconds of slide.
 * `-carat`, `-keys w1,wd0.5`, `-chase` film a drive the same way every time.
 
+## Better parts
+
+All the numbers here are of cars as they leave the factory. What parts change: [TUNING.md](TUNING.md).
+
 ## Other red tests on this branch
 
 * `vehicle_entry`, 16 lines: getting into Muscle, SUV, Box Truck, City Bus, Stallion, Comet and

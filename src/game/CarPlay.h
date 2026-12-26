@@ -23,6 +23,7 @@
 #include <string>
 #include <vector>
 #include "../vehicle/Chassis.h"
+#include "../vehicle/CarTuning.h"
 #include "../vehicle/Locators.h"
 #include "../render/Renderer.h"
 #include "../anim/Seated.h"
@@ -92,6 +93,15 @@ public:
     void setOwn(CarKind k, const CarSetup& s, const Vec3& ground, float yaw, const Vec3& paint,
                 std::function<void(Renderer&, const CarPlay&, bool)> look);
     bool own() const { return (bool)m_look; }
+
+    // ---- parts (vehicle/CarTuning.h) ----------------------------------------
+    // Kept by kind: the hatchback in the garage is the same hatchback. A car taken
+    // at the kerb has its own set, and it is gone with the car.
+    TuneSet parts[(int)CarKind::Count];
+    TuneSet& partsHere() { return m_look ? m_curbParts : parts[(int)m_kind]; }
+    const CarSetup& stock() const { return m_stock; }     // as it left the factory
+    bool canTune() const { return !m_crash; }
+    void fitParts();                           // puts what partsHere() says into the car, where it stands
     float braking() const { return m_brakeLight; }
 
     // ---- damage ------------------------------------------------------------
@@ -160,6 +170,9 @@ public:
     const std::vector<Mat4>& driverBones() const { return m_driverBones; }
     // The driver's mesh has fingers to close round the rim.
     void setFingers(bool on) { m_fingers = on; }
+    // How far a hand's fingers are off the rim: 0 closed on it, 1 open, on its way
+    // to a new hold (anim/WheelHands.h). 0 left, 1 right.
+    float rimLoose(int side) const { return m_seated.hands().open(side); }
 
     // ---- the player --------------------------------------------------------
     bool driving() const { return m_driving; }
@@ -303,6 +316,8 @@ private:
     DebrisSystem* m_debris = nullptr;
     int   m_panelPiece[PanelCount] = {};      // debris slot a lost panel became
     int   m_wheelPiece[WheelCount] = {};      // ... and a corner that let go
+    CarSetup m_stock;
+    TuneSet m_curbParts;
     float m_baseDrag = 0.68f;                 // before the bodywork was folded
     float m_engineSmoke = 0.0f;               // emitter phase, not a state
     bool  m_lightsOn = false;

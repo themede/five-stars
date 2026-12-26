@@ -17,6 +17,7 @@
 // =============================================================================
 #pragma once
 #include "Skeleton.h"
+#include "WheelHands.h"
 
 namespace pm {
 
@@ -29,7 +30,8 @@ struct SeatRig {
     Vec3  pedal[2];                     // world, where the feet rest, 0 = left
     Quat  bodyRot = Quat::identity();   // the car's orientation: the driver
                                         // rolls and pitches with it
-    float steerAngle = 0.0f;            // radians the rim is turned
+    float steerAngle = 0.0f;            // radians the rim is turned, + clockwise:
+                                        // to the right, as the driver sees it
     float steerNorm  = 0.0f;            // -1..1, drives where the eyes go
     float throttle = 0.0f, brake = 0.0f;
     Vec3  accel;                        // world m/s^2 of the car, for the sway
@@ -69,8 +71,6 @@ Cockpit cockpitFor(float cgHeight, float groundClearance, float bodyWidth,
 
 // A plain chair. `at` is on the floor under the backrest, `rot` faces the way
 // the sitter does; the feet go flat on the floor in front, if they get there.
-// A plain chair. `at` is on the floor under the backrest, `rot` faces the way
-// the sitter does; the feet go flat on the floor in front, if they get there.
 SeatRig chairFor(const HumanRig& rig, const Vec3& at, const Quat& rot,
                  float seatHeight = 0.45f, float seatDepth = 0.42f);
 
@@ -80,9 +80,12 @@ public:
     void reset();
     void update(const SeatRig& s, float dt, Pose& pose);
 
-    // Where the hands ended up - the same rim points the wheel mesh uses, so
-    // they cannot drift apart.
+    // Where the palms are: on the rim, turning with it, or on their way round to
+    // a new hold (WheelHands). The wheel mesh is turned by the same angle.
     Vec3 gripPoint(const SeatRig& s, bool leftHand) const;
+    const WheelHands& hands() const { return m_hands; }
+    // The rim in the frame of the wheel, for whoever draws it.
+    static Quat rimTurn(float steerAngle) { return Quat::rotZ(steerAngle); }
 
     // How much of each leg hangs free of the floor, 0..1.
     float dangling(int side) const { return m_hang[side]; }
@@ -93,6 +96,7 @@ private:
     Spring3   m_sway;      // body space: x sideways, z fore and aft
     Spring1   m_headYaw;
     float     m_breathe = 0.0f;
+    WheelHands m_hands;
 };
 
 } // namespace pm

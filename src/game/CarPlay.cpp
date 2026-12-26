@@ -28,7 +28,9 @@ bool CarPlay::init(Renderer& gfx, CarKind kind, const Vec3& groundPos, float yaw
         m_namedFor = kind;
         if (!m_crash->make(&gfx, m_named, kind, m_error, m_paint, m_assetRoot, groundPos, yaw)) return false;
     } else {
-        m_car.init(kind);
+        m_stock = carSetup(kind);
+        const CarSetup now = tunedSetup(m_stock, parts[(int)kind].on);
+        m_car.init(now.pt, now.ch, true);
         m_car.place(groundPos, yaw);
     }
     buildMeshes(gfx);
@@ -195,6 +197,13 @@ void CarPlay::repair() {
     refreshMeshes();
 }
 
+void CarPlay::fitParts() {
+    if (m_crash) return;
+    m_car.retune(tunedSetup(m_stock, partsHere().on));
+    m_baseDrag = m_car.spec.dragArea;
+    m_car.spec.dragArea = m_baseDrag * m_dmg.dragScale();
+}
+
 void CarPlay::rebuildCockpit() {
     const ChassisSpec& s = m_car.spec;
     m_pit = cockpitFor(s.cgHeight, s.cabinClearance(), s.bodyWidth, true, s.cabForward);
@@ -236,7 +245,7 @@ static float rimSteerNorm(const Vehicle& car) {
 static float rimAngle(const Vehicle& car) { return rimSteerNorm(car) * kRimLock; }
 
 Mat4 CarPlay::steeringMatrix() const {
-    const Quat rot = m_car.rotation() * m_pit.wheelRot * Quat::rotZ(-rimAngle(m_car));
+    const Quat rot = m_car.rotation() * m_pit.wheelRot * SeatedPose::rimTurn(rimAngle(m_car));
     const Vec3 pos = m_car.position() + rotate(m_car.rotation(), m_pit.wheelHub);
     return matFromQuatPos(rot, pos);
 }
@@ -265,7 +274,9 @@ void CarPlay::setKind(CarKind k) {
     m_paint = carPaint(k);
     if (m_crash) m_crash->make(m_gfx, k == m_namedFor ? m_named : std::string(), k, m_error, m_paint, m_assetRoot, Vec3(p.x, 0.0f, p.z), yaw);
     else {
-        m_car.init(k);
+        m_stock = carSetup(k);
+        const CarSetup now = tunedSetup(m_stock, parts[(int)k].on);
+        m_car.init(now.pt, now.ch, true);
         m_car.place(Vec3(p.x, 0.0f, p.z), yaw);
     }
     if (m_gfx) buildMeshes(*m_gfx);
@@ -285,6 +296,8 @@ void CarPlay::setOwn(CarKind k, const CarSetup& s, const Vec3& ground, float yaw
     m_kind = k;
     m_customPaint = true;
     m_paint = paint;
+    m_stock = s;
+    m_curbParts = TuneSet();
     m_car.init(s.pt, s.ch, true);
     m_car.place(ground, yaw);
     if (m_gfx) buildMeshes(*m_gfx);
@@ -453,7 +466,7 @@ void CarPlay::update(float dt, const CarInput& in, float grip, const Vec3& wind)
         const float open = m_entry.doorAngle();
         m_crash->door(true, m_leftDoor ? open : 0.0f);
         m_crash->door(false, m_leftDoor ? 0.0f : open);
-        m_crash->rim(m_pit.wheelRot * Quat::rotZ(-rimAngle(m_car)));
+        m_crash->rim(m_pit.wheelRot * SeatedPose::rimTurn(rimAngle(m_car)));
         m_crash->lights(m_lightsOn, m_brakeLight > 0.25f);
         if (m_gfx) m_crash->upload(*m_gfx);
     } else {
