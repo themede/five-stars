@@ -2811,10 +2811,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const bool greenCost = hasFlag(L"-greencost");
     const int greenParts[4] = { 0, NyGreen::Ground, NyGreen::Ground | NyGreen::Grass, NyGreen::All };
     std::vector<float> greenMs[4][2];                  // card, frame
-    // `-bench <n> -lightcost`: four kinds of light in turn within one run, 40 frames each, the first
-    // 16 of them left out: other programs on the card weigh on all four alike.
+    // `-bench <n> -lightcost`: five kinds of light in turn within one run, 40 frames each, the first
+    // 16 of them left out: other programs on the card weigh on all of them alike.
     const bool lightCost = benchFrames > 0 && hasFlag(L"-lightcost");
-    std::vector<float> lightMs[4][2];                  // before, now, rays low, rays high; card, frame
+    std::vector<float> lightMs[5][2];                  // before, signs alone, now, rays low, rays high; card, frame
     uint64_t peakDriverUsage = 0;
     LARGE_INTEGER benchPrev = {};
     std::vector<float> benchMs;
@@ -10284,13 +10284,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
             if (lightCost) {
                 if (benchSeen >= 120 && benchSeen % 40 >= 16) {
-                    std::vector<float> (&g)[2] = lightMs[(benchSeen / 40) % 4];
+                    std::vector<float> (&g)[2] = lightMs[(benchSeen / 40) % 5];
                     g[0].push_back((float)gfx.device()->lastGpuMs());
                     g[1].push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) / (float)freq.QuadPart);
                 }
-                const int next = ((benchSeen + 1) / 40) % 4;
-                signLightOff = next == 0; gfx.lampHaze = next > 0;
-                if ((benchSeen + 1) % 40 == 0) applyRtPreset(next == 2 ? RtPreset::Low : next == 3 ? RtPreset::High : RtPreset::Off, gfx.rays());
+                const int next = ((benchSeen + 1) / 40) % 5;
+                signLightOff = next == 0; gfx.lampHaze = next > 1;
+                if ((benchSeen + 1) % 40 == 0) applyRtPreset(next == 3 ? RtPreset::Low : next == 4 ? RtPreset::High : RtPreset::Off, gfx.rays());
             }
             // `-dirtcost` with PM_GFX_PROFILE=1: the dirt of New York off and on by turns, on the card.
             static const bool dirtCost = hasFlag(L"-dirtcost");
@@ -10323,12 +10323,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         fprintf(bf, "dirt_card_ms without %.3f, dirt +%.3f; lower quarter %.3f, +%.3f\n", at(0, .5f), at(1, .5f) - at(0, .5f), at(0, .25f), at(1, .25f) - at(0, .25f));
                     }
                     if (green.ready()) fprintf(bf, "%s\n", green.report().c_str());
-                    for (int i = 0; lightCost && i < 4; ++i) for (int k = 0; k < 2; ++k) {
+                    for (int i = 0; lightCost && i < 5; ++i) for (int k = 0; k < 2; ++k) {
                         std::vector<float>& v = lightMs[i][k];
                         if (v.empty()) continue;
                         std::sort(v.begin(), v.end());
-                        static const char* const kinds[4] = { "before", "now", "rays_low", "rays_high" };
-                        fprintf(bf, "light_%s_%s_ms %.3f (quarter %.3f, %d frames)\n", kinds[i], k ? "frame" : "card", v[v.size() / 2], v[v.size() / 4], (int)v.size());
+                        static const char* const kinds[5] = { "before", "signs", "now", "rays_low", "rays_high" };
+                        fprintf(bf, "light_%s_%s_ms %.3f (quarter %.3f, tenth %.3f, %d frames)\n", kinds[i], k ? "frame" : "card", v[v.size() / 2], v[v.size() / 4], v[v.size() / 10], (int)v.size());
                     }
                     if (greenCost && !greenMs[0][0].empty() && !greenMs[3][0].empty()) {
                         auto mid = [](std::vector<float>& v) { std::sort(v.begin(), v.end()); return v[v.size() / 2]; };

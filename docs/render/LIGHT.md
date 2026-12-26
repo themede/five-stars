@@ -16,7 +16,9 @@ Looked at in `build_light/shots/before`, the same camera as `launcher/public/ny-
 3. **White signs burn out.** A lit board was as bright per metre as a neon tube, and the name
    on it could not be read through its own glow.
 4. **No light in the air.** In rain and haze a street lamp was a dot on a pole.
-5. **Rays were there and nobody saw them.** The launcher had a switch, the game's own settings
+5. **Reflections in dashes.** Without rays a wet street showed signs and windows cut into bars
+   as wide as the stride of the search.
+6. **Rays were there and nobody saw them.** The launcher had a switch, the game's own settings
    had none, and the bounce met neon tubes by chance: sparkle instead of light.
 
 ## Stages
@@ -27,18 +29,33 @@ Looked at in `build_light/shots/before`, the same camera as `launcher/public/ny-
 | 2 | Room for 64 lamps | `kMaxLights`, `PM_MAX_LIGHTS` |
 | 3 | Lit boards dimmed to where their names can be read | `NySignsFront`, `NySignsBlades` |
 | 4 | Lamps seen through the air: cones, breath of colour, beams | `shaders/lamphaze.hlsl`, `Renderer::drawLampHaze` |
-| 5 | Rays: signs cast shadows, and their light comes back off the walls. A sign is asked by name, so its glow is not counted twice | `rt_trace.hlsl`, `RayLamp` |
-| 6 | "Ray tracing" in the game's own settings | `Opt::Rays` |
-| 7 | The same views before, after, and with rays; frame time | `tools/light/shots.sh` |
+| 5 | Screen reflections find the exact place they hit, and wet ground draws a light out a little towards the eye | `PSReflections` in `shaders/post.hlsl` |
+| 6 | Rays: signs cast shadows, and their light comes back off the walls. A sign is asked by name, so its glow is not counted twice | `rt_trace.hlsl`, `RayLamp` |
+| 7 | "Ray tracing" in the game's own settings | `Opt::Rays` |
+| 8 | The same views before, after, and with rays; frame time | `tools/light/shots.sh`, `tools/light/cost.sh` |
 
 Rays stay off until asked for: they cost milliseconds and half a gigabyte
 ([RAYTRACING.md](RAYTRACING.md)).
+
+## Decisions worth knowing
+
+* **Neon lights less purely than it looks.** An eye in coloured light takes much of the colour for
+  white; the picture has no such eye, and with the tube's own colour a whole street went green.
+  The lamp of a sign is mixed 45 % with grey, shop windows are left as they are.
+* **A lamp's glow in the air has a ceiling.** Close to a headlight the sum runs away into a white
+  wedge over the car's own front.
+* **Reflections are smeared in even steps, without noise.** That pass comes after the temporal
+  smoothing: noise there stays on the picture as a mesh of dots.
+* **Signs cast no shadow without rays.** A shadow map each would cost more than the light. So under
+  an awning the pavement is a little too bright; with rays it is not.
+* A lamp near a known one (within 0.9 m) is its bulb and is not added again.
 
 ## How to look
 
 ```
 bash tools/light/shots.sh build_city after wet                    # one preset
 RT="off high" bash tools/light/shots.sh build_city after wet      # every view twice in one run
+bash tools/light/cost.sh build_city now                           # milliseconds, all in one run
 ```
 
 `-nosignlight` and `-nolamphaze` take stages 1 and 4 out again. A view of `-cam` may end in
