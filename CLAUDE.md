@@ -44,3 +44,18 @@ nearly all of it loading, and holds the graphics card that all sessions share.
 
 Pictures the user asks for are always fine, and so is one last look before the work is
 handed over.
+
+## All machines at once (the user's rule, 2026-12-26)
+
+The user should not wait while two machines stand idle. Three can work: this computer, the
+laptop and the MacBook (how: the note "Builds, tests and pictures on the laptop and MacBook").
+
+1. **Look first**: `cap.ps1 -Show`. This computer is free when the processor is under 50%,
+   the card under 40% and the user's game (`five_stars_new.exe`) is not open. Then it builds
+   and tests too. Busy, or the user is playing: everything goes to the laptop and the MacBook.
+2. **At the same time, not in turn**: the game builds on one machine while the tests run on
+   another and the start is checked on a third. Start them in one go, in the background.
+3. The laptop has a queue. If it is busy with somebody else and this computer is free, build
+   here with `build.bat` instead of waiting.
+4. The MacBook cannot make the Windows game and some tests do not run there: it takes the
+   rest, and what is red only there is repeated on the laptop.
