@@ -29,5 +29,5 @@ sun of its own. While it is open the street is not drawn, only simulated.
 ## Next
 
 1. Houses before the marker and the route turn to glass; turns and names along the route.
-2. The minimap, round, from a picture of the city taken once from above.
+2. Colours and type of the new interface (`src/game/Look.h`, branch claude/game-ui-83ab88), which also redoes the minimap.
 3. Night and rain, trains and boats that move, the speed of the simulation behind the map.
