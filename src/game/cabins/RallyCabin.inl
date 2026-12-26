@@ -852,12 +852,12 @@ void floorAndSides(Design& d,float g) {
         skin(c,8,16,hard,Vec3(0,g+.6f,.2f),[&](float u,float v){const float y=v<.25f?lerpf(.281f,.336f,v*4):lerpf(.336f,.880f,(v-.25f)/.75f),h=clampf((y-.281f)/.082f,0.f,1.f);
             const float x=std::min(.724f,.700f+.110f*(1-std::sqrt(1-h*h))); return Vec3(s*(x-.030f*smooth(u*1.2f)),g+y,lerpf(.468f,.870f,u));});
         skin(c,12,6,hard,Vec3(0,g+1.2f,-.2f),[&](float u,float v){
-            const float z=lerpf(-1.10f,.470f,u),a=v*HALF_PI;
+            const float z=lerpf(-1.10f,.680f,u),a=v*HALF_PI; // runs on behind the kick panel, over the painted sill
             return Vec3(s*(.700f+.110f*(1-std::cos(a))),g+.281f+.082f*std::sin(a),z);
         });
         pad(c,{s*.7560f,g+.3600f,.020f},{.0150f,.0036f,.280f},.0030f,frame,Quat::rotZ(s*.35f));
         // Sill trim outside of the plate up to the opening.
-        skin(c,30,2,black,Vec3(0,g+2.f,0),[&](float u,float v){return Vec3(s*lerpf(.806f,.835f,v),g+.3630f,lerpf(-.42f,.52f,u));});
+        skin(c,30,2,black,Vec3(0,g+2.f,0),[&](float u,float v){return Vec3(s*lerpf(.806f,.835f,v),g+.3630f,lerpf(-.42f,.68f,u));});
         // B post: broad at the foot, narrow above the belt line, leaning in with the glass.
         auto post=[&](float w,float y){
             const float t=saturate((y-.955f)/.405f),lowT=1-smooth((y-.45f)/.40f);
