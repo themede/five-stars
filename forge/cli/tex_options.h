@@ -30,10 +30,11 @@ struct Options {
 
 struct Family { const char* name; std::vector<TileRecipe> tiles; };
 inline std::vector<Family> families() {
-    std::vector<Family> f = { { "walls", {} }, { "ground", {} }, { "organic", {} } };
+    std::vector<Family> f = { { "walls", {} }, { "ground", {} }, { "organic", {} }, { "floors", {} } };
     materials::addWalls(f[0].tiles);
     materials::addGround(f[1].tiles);
     materials::addOrganic(f[2].tiles);
+    materials::addFloors(f[3].tiles);
     return f;
 }
 

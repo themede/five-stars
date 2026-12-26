@@ -262,7 +262,7 @@ void galleries(Inside& h, Inside& cafe, const Lay& k) {
     for (const S& q : ring) {
         h.s.solid(q.u0, q.u1, k.slab, k.up, q.v0, q.v1);
         const Box3 b{ q.u0, q.u1, 0, 0, q.v0, q.v1 };
-        m = &h.form(.5f * (q.u0 + q.u1), .5f * (q.v0 + q.v1)).of(NySkin::Stone);
+        m = &h.form(.5f * (q.u0 + q.u1), .5f * (q.v0 + q.v1)).of(NySkin::Terrazzo);
         tiles(h, *m, b, k.up + .02f, 1.25f, {}, [](int i, int j, int, int) { return (i + j) & 1 ? kMarble * .78f : kPinkStone; });
         const int nu = std::max(2, (int)((q.u1 - q.u0) / 3.4f)), nv = std::max(2, (int)((q.v1 - q.v0) / 3.4f));
         coffers(h, h.form(.5f * (q.u0 + q.u1), .5f * (q.v0 + q.v1)), b, k.slab - .30f, nu, nv, .4f, .26f, kBuff, kBuff * .75f, false);
@@ -424,7 +424,7 @@ void arcadeShops(Inside& hall, Inside& h, const Lay& k) {
         Dress d; d.wall = shop[i].board * 2.0f + Vec3(.25f, .23f, .19f); d.crown = .2f; d.crownOut = .15f; d.wallsDrawn = 1 | 4 | 8;
         walls(h, q, room, {}, d);
         flat(h, q.of(NySkin::Plaster), room.u0, room.u1, room.v0, room.v1, 3.5f, false, kCream);
-        tiles(h, q.of(NySkin::Stone), room, .045f, .55f, {}, [&](int x, int y, int, int) { return (x + y) & 1 ? kMarble * .8f : shop[i].board * 1.8f + Vec3(.03f, .03f, .03f); });
+        tiles(h, q.of(NySkin::Lino), room, .045f, .55f, {}, [&](int x, int y, int, int) { return (x + y) & 1 ? kMarble * .8f : shop[i].board * 1.8f + Vec3(.03f, .03f, .03f); });
         for (int j = 0; j < 3; ++j) stock(h, back, a + .3f + 2.02f * (float)j, a + 2.26f + 2.02f * (float)j, .55f, 4, .58f, .42f, shop[i].goods, kWalnut);
         // The till at the end away from the door; goods in the window.
         const float cv = i & 1 ? b - 1.9f : a + 1.9f;
@@ -486,7 +486,7 @@ void concourse(Inside& h, Inside& cafe, const Lay& k) {
     for (int half = 0; half < 2; ++half) {
         Box3 b = all;
         (half ? b.v0 : b.v1) = .5f * (all.v0 + all.v1);
-        tiles(h, h.shell(k.mid, .5f * (b.v0 + b.v1)).of(NySkin::Stone), b, .03f, 1.55f, { kDown }, [](int i, int j, int, int) { return i % 4 == 0 || j % 4 == 0 ? kGranite * 1.25f : (i + j) & 1 ? kPinkStone : kPinkStone * 1.16f; });
+        tiles(h, h.shell(k.mid, .5f * (b.v0 + b.v1)).of(NySkin::Terrazzo), b, .03f, 1.55f, { kDown }, [](int i, int j, int, int) { return i % 4 == 0 || j % 4 == 0 ? kGranite * 1.25f : (i + j) & 1 ? kPinkStone : kPinkStone * 1.16f; });
     }
     // Luggage people have put down, and a porter's barrow.
     for (int i = 0; i < 7; ++i) {
@@ -519,7 +519,7 @@ void gateConcourse(Inside& h) {
     Dress d; d.skin = NySkin::Stone; d.wall = kBuff; d.dadoSkin = NySkin::Stone; d.dadoCol = Vec3(.10f, .20f, .16f); d.dado = 1.5f; d.trim = kLime; d.wallsDrawn = 2 | 4 | 8;
     walls(h, q, b, ways, d);
     coffers(h, q, b, 4.98f, 14, 3, .5f, .22f, kBuff, kBuff * .8f, false);
-    tiles(h, q.of(NySkin::Stone), b, .03f, 1.2f, {}, [](int i, int j, int, int) { return (i + 2 * j) % 5 == 0 ? Vec3(.10f, .20f, .16f) : (i + j) & 1 ? kMarble * .8f : kMarble * .68f; });
+    tiles(h, q.of(NySkin::Terrazzo), b, .03f, 1.2f, {}, [](int i, int j, int, int) { return (i + 2 * j) % 5 == 0 ? Vec3(.10f, .20f, .16f) : (i + j) & 1 ? kMarble * .8f : kMarble * .68f; });
     const Face f = inner(h.p, b, 2);
     for (size_t i = 0; i < ways.size(); ++i) {
         const Gap g{ ways[i].a - b.u0, ways[i].b - b.u0, 0, 3.4f };
@@ -573,7 +573,7 @@ void waitingRoom(Inside& h) {
     walls(h, q, b, { { 0, kWaitDoor.u0, kWaitDoor.u1, 0, 3.4f } }, d);
     coffers(h, q, b, 9.98f, 5, 10, .55f, .8f, kCream, Vec3(.30f, .15f, .06f), true);
     // A floor of small tiles with a key border.
-    tiles(h, q.of(NySkin::Stone), b, .03f, .94f, {}, [](int i, int j, int nu, int nv) { const int e = std::min(std::min(i, nu - 1 - i), std::min(j, nv - 1 - j)); return e == 1 ? Vec3(.26f, .08f, .05f) : e == 0 ? kGranite : (i + j) & 1 ? kBuff * .95f : kBuff * .8f; });
+    tiles(h, q.of(NySkin::Terrazzo), b, .03f, .94f, {}, [](int i, int j, int nu, int nv) { const int e = std::min(std::min(i, nu - 1 - i), std::min(j, nv - 1 - j)); return e == 1 ? Vec3(.26f, .08f, .05f) : e == 0 ? kGranite : (i + j) & 1 ? kBuff * .95f : kBuff * .8f; });
     // Pilasters, with a painting of the line in every bay.
     for (int side = 0; side < 2; ++side) {
         const Face f = inner(h.p, b, side ? 1 : 3);
@@ -867,7 +867,7 @@ void oysterRooms(Inside& h, Inside& down) {
     Dress l = t; l.dado = 1.2f; l.dadoSkin = NySkin::Stone; l.dadoCol = Vec3(.12f, .20f, .16f); l.wallsDrawn = 15;
     walls(h, q, a, { { 2, d.u0, d.u1, y, a.y1 }, { 1, link.v0, link.v1, y, y + 2.8f } }, l);
     flat(h, stone, a.u0, a.u1, a.v0, a.v1, a.y1, false, kTile * .9f);
-    tiles(h, stone, a, y + .02f, .6f, {}, [](int i, int k, int, int) { return (i + k) & 1 ? kMarble * .75f : kBlack * 2.0f; });
+    tiles(h, q.of(NySkin::Terrazzo), a, y + .02f, .6f, {}, [](int i, int k, int, int) { return (i + k) & 1 ? kMarble * .75f : kBlack * 2.0f; });
     const Face lw = inner(h.p, a, 1);
     reveal(stone, lw, { a.v1 - link.v1, a.v1 - link.v0, y, y + 2.8f }, 1.0f, kTile);
     pendant(down, h.at(5, a.y1, 54), .5f, .26f, Light::Globe, 130);
@@ -879,7 +879,7 @@ void oysterRooms(Inside& h, Inside& down) {
     for (int i = 0; i < 4; ++i) print(q.of(NySkin::Plaster), mw, 1.3f, y + 1.85f - .24f * (float)i, .13f, dish[i], .09f, kLinen * .9f);
     // The hall itself.
     walls(h, h.form(24, 43), b, { { 3, link.v0, link.v1, y, y + 2.8f } }, l);
-    tiles(h, h.form(24, 43).of(NySkin::Stone), b, y + .02f, .775f, {}, [](int i, int k, int, int) { return i % 8 == 0 || k % 8 == 0 ? Vec3(.30f, .10f, .06f) : (i + k) & 1 ? kMarble * .72f : Vec3(.12f, .20f, .16f); });
+    tiles(h, h.form(24, 43).of(NySkin::Terrazzo), b, y + .02f, .775f, {}, [](int i, int k, int, int) { return i % 8 == 0 || k % 8 == 0 ? Vec3(.30f, .10f, .06f) : (i + k) & 1 ? kMarble * .72f : Vec3(.12f, .20f, .16f); });
     vaults(h, b, 5, 4, -.95f, 2.25f);
     // Counters where one eats on a stool: two hairpins, a cook's aisle in each.
     for (int i = 0; i < 2; ++i) {

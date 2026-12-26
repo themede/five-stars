@@ -66,7 +66,7 @@ private:
         const Tier& t = h.tiers.front();
         // The layout has put a plain bar of cornice here. These are its brackets.
         const Vec3 metal = brown ? t.tint * .62f : Vec3(.17f, .20f, .19f);
-        const NySkin skin = brown ? NySkin::Plaster : NySkin::Metal;
+        const NySkin skin = brown ? NySkin::Brownstone : NySkin::Metal;
         const float under = front.high - (brown ? .485f : .735f);
         const int look = brown && g.chance(.10f) ? 3 : g.n(3);             // now and then dentils instead
         auto brackets = [&](const Side& s, const Bays& w, float under) {
@@ -169,7 +169,7 @@ private:
             if (!s.street) continue;
             const Bays w = i == 0 ? b : baysOf(t, i);
             coolers(s, w, fine, g, .018f, 3);
-            if (t.skin == NySkin::Brick && (h.seed & 0x1F00u) == 0) quoins(fine.of(NySkin::Stone), s.f, s.half, 4.4f, s.high - .5f, trim);
+            if (nyBase(t.skin) == NySkin::Brick && (h.seed & 0x1F00u) == 0) quoins(fine.of(NySkin::Stone), s.f, s.half, 4.4f, s.high - .5f, trim);
         }
         if (!front.street) return;
         if (g.chance(.25f)) standpipe(fine, front.f, g.chance(.5f) ? 1.74f : -1.74f);

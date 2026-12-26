@@ -113,8 +113,8 @@ void lobby(Inside& h) {
     dial(m, q.glow, hub + e.n * .05f, e.r, e.n, 1.05f, kGold);
     for (float d : { -1.0f, 1.0f }) for (int i = 0; i < 5; ++i) bar(m, e, c + d * (6.4f + .5f * (float)i) - .16f, c + d * (6.4f + .5f * (float)i) + .16f, 5.4f, 9.8f - .7f * (float)i, 0, .16f, i & 1 ? kGold : kSteel, 0);
     // Floor and ceiling ray out from the desk toward the street.
-    tiles(h, stone, { b.u0, b.u1, 0, 0, 21.0f, b.v1 + 1 }, .03f, 1.15f, {}, [](int i, int k, int, int) { return (i + k) & 1 ? kSiena : kFlame; });
-    rays(h, stone, { b.u0, b.u1, 0, 0, b.v0, 21.0f }, .03f, true, kMid, 21.0f, 22, [](int s, int k) { return k == 1 ? kBlack * 2.6f : (s + k / 3) % 2 ? kSiena * (k & 1 ? 1.0f : .9f) : k % 3 == 0 ? kOnyx : kFlame * 1.15f; });
+    tiles(h, q.of(NySkin::Terrazzo), { b.u0, b.u1, 0, 0, 21.0f, b.v1 + 1 }, .03f, 1.15f, {}, [](int i, int k, int, int) { return (i + k) & 1 ? kSiena : kFlame; });
+    rays(h, q.of(NySkin::Terrazzo), { b.u0, b.u1, 0, 0, b.v0, 21.0f }, .03f, true, kMid, 21.0f, 22, [](int s, int k) { return k == 1 ? kBlack * 2.6f : (s + k / 3) % 2 ? kSiena * (k & 1 ? 1.0f : .9f) : k % 3 == 0 ? kOnyx : kFlame * 1.15f; });
     const float cy = top + .62f;
     rays(h, art, { b.u0 + lean, b.u1 - lean, 0, 0, b.v0, b.v1 }, cy, false, kMid, b.v1 - .01f, 30, [](int s, int k) {
         const Vec3 warm = lerp(Vec3(.62f, .40f, .13f), Vec3(.26f, .10f, .05f), clampf((float)k / 8.0f, 0, 1));
@@ -255,7 +255,7 @@ void club(Inside& h) {
     const Box3 stepped{ in.u0 + .36f, in.u1 - .36f, 0, 0, in.v0 + .36f, in.v1 - .36f };
     for (const NyRect& r : nyWithout({ in.u0, in.v0, in.u1, in.v1 }, { { stepped.u0, stepped.v0, stepped.u1, stepped.v1 } })) { h.s.solid(r.x0, r.x1, y - .1f, y + .16f, r.z0, r.z1, Surface::Wood); flat(h, stone, r.x0, r.x1, r.z0, r.z1, y + .165f, true, kBlack * 2.6f); }
     for (int w = 0; w < 4; ++w) { const Face a = inner(h.p, in, w), z = inner(h.p, stepped, w); panel(stone, a, 0, a.len, y + .16f, rim, 0, kOnyx); panel(stone, z, 0, z.len, y, y + .16f, 0, kOnyx); bar(m, a, 0, a.len, rim - .03f, rim + .01f, 0, .03f, kSteel, 0); panel(q.glow, a, 0, a.len, y + .20f, y + .26f, .006f, kWarm * .35f); }
-    tiles(h, pl, b, rim + .015f, 1.0f, { in }, [](int i, int k, int, int) { return (i + k) % 4 == 0 ? Vec3(.16f, .21f, .30f) : (i - k + 60) % 4 == 0 ? Vec3(.30f, .24f, .12f) : Vec3(.075f, .105f, .17f); });
+    tiles(h, q.of(NySkin::Carpet), b, rim + .015f, 1.0f, { in }, [](int i, int k, int, int) { return (i + k) % 4 == 0 ? Vec3(.16f, .21f, .30f) : (i - k + 60) % 4 == 0 ? Vec3(.30f, .24f, .12f) : Vec3(.075f, .105f, .17f); });
     tiles(h, q.of(NySkin::Wood), stepped, y + .03f, .84f, { { c.u0, c.u1, 0, 0, c.v0, c.v1 } }, [](int i, int k, int nu, int nv) { const float r = std::fabs((float)i - .5f * (float)(nu - 1)) + std::fabs((float)k - .5f * (float)(nv - 1)); return (int)(r + .5f) % 3 == 0 ? kWalnut * 1.6f : (int)(r + .5f) % 3 == 1 ? kOak * 1.3f : kOak * .8f; });
     // Lifts, and on the back of their shaft the bar.
     const Face f = h.p.front(c.u0, c.u1, c.v0);

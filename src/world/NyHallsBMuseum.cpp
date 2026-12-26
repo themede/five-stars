@@ -24,7 +24,7 @@ struct Halls {
 
     void greatHall() {
         const float a0 = kInHallA0, a1 = kInHallA1, w = kInHallW, top = 21.5f;
-        s.tiles(S, a0 - 1.4f, a1, -w, w, kFloor + .014f, 1.85f, kSlabA, kSlabA * .82f);
+        s.tiles(NySkin::Terrazzo, a0 - 1.4f, a1, -w, w, kFloor + .014f, 1.85f, kSlabA, kSlabA * .82f);
         for (int i = 0; i < 3; ++i) {                        // a wheel of red and black under each dome
             const Vec3 c = s.at(35.0f + 1.0f + 11.5f * (float)i, 0, kFloor + .03f);
             if (i == 1) continue;
@@ -122,7 +122,7 @@ struct Halls {
 
     void stairHall() {
         const float a0 = kInHallA1 + .6f, a1 = kLandA1, w = kInCourt;
-        s.tiles(S, a0 - .6f, a1, -w, w, kFloor + .013f, 1.6f, kSlabA, kSlabA * .82f);
+        s.tiles(NySkin::Terrazzo, a0 - .6f, a1, -w, w, kFloor + .013f, 1.6f, kSlabA, kSlabA * .82f);
         const float rise = (kUpper - kFloor) / 42.0f, tread = (kLandA0 - a0) / 42.0f;
         s.flight(s.at(a0, 0, kFloor), kEast, 4.3f, 42, rise, tread, kPale, S, 0);
         for (float q : { -1.0f, 1.0f }) {
@@ -165,7 +165,7 @@ struct Halls {
     }
     // A floor one can walk under: its slab, both faces, and a moulded edge.
     void slabFloor(float a0, float a1, float w0, float w1, float thick) {
-        s.tiles(S, a0, a1, w0, w1, kUpper + .013f, 1.6f, kSlabA, kSlabB);
+        s.tiles(NySkin::Terrazzo, a0, a1, w0, w1, kUpper + .013f, 1.6f, kSlabA, kSlabB);
         s.ceiling(S, a0, a1, w0, w1, kUpper - thick, kPale * .85f);
         for (float a : { a0, a1 }) { const Face f(s.at(a, .5f * (w0 + w1), 0), a == a0 ? kWest : kEast); panel(s.fineAt(f.o, S), f, -.5f * (w1 - w0), .5f * (w1 - w0), kUpper - thick, kUpper + .013f, 0, kPale); }
         s.solid(a0, a1, w0, w1, kUpper - thick, kUpper);
@@ -180,7 +180,7 @@ struct Halls {
 
     void court() {
         const float a0 = kLandA1 + .6f, a1 = kCourtA1, w = kInCourt, sky = 4.2f;
-        s.tiles(S, a0 - .6f, a1, -w, w, kFloor + .013f, 1.32f, kPale, kPale * .86f);
+        s.tiles(NySkin::Terrazzo, a0 - .6f, a1, -w, w, kFloor + .013f, 1.32f, kPale, kPale * .86f);
         for (float q : { -1.0f, 1.0f }) {
             const Wall side = s.alongA(q * w, q > 0 ? kSouth : kNorth);
             const std::vector<Open> doors = q > 0 ? std::vector<Open>{ { 103.0f, kFloor, 7.6f, 1.6f, 0 } } : std::vector<Open>{ { 96.0f, kFloor, 7.6f, 1.6f, 0 } };
@@ -231,7 +231,7 @@ struct Halls {
             { kInHallA1 + .6f, 118.0f, kWing0, 1, "Ashgrove Museum, river kingdom", { .52f, .42f, .27f }, { .48f, .41f, .29f }, { .42f, .35f, .24f } } };
         for (const Part& p : parts) {
             const float w0 = std::min(p.q * p.in, p.q * kInSide), w1 = std::max(p.q * p.in, p.q * kInSide);
-            s.tiles(p.in > 15 ? NySkin::Wood : S, p.a0, p.a1, w0, w1, kFloor + .014f, 1.2f, p.floorA, p.floorB);
+            s.tiles(p.in > 15 ? NySkin::Wood : NySkin::Terrazzo, p.a0, p.a1, w0, w1, kFloor + .014f, 1.2f, p.floorA, p.floorB);
             s.coffers(NySkin::Plaster, p.a0, p.a1, w0, w1, kGroundTop, (int)std::lround((p.a1 - p.a0) / 5.0f), p.in > 15 ? 1 : 3, .3f, .16f, kPale * .9f, kPale * .75f);
             const Wall outer = s.alongA(p.q * kInSide, p.q > 0 ? kSouth : kNorth);
             std::vector<Open> windows;

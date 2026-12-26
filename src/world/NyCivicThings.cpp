@@ -247,7 +247,7 @@ void sofa(Works& w, const Face& f, float wide, const Vec3& col) {
     solidOn(w.s, f, -a, a, 0, .45f, -.42f, .40f);
 }
 void rug(Works& w, float u0, float u1, float v0, float v1, float y, const Vec3& field, const Vec3& border) {
-    Mesh& m = w.h.thing(.5f * (u0 + u1), .5f * (v0 + v1)).of(K::Plaster);
+    Mesh& m = w.h.thing(.5f * (u0 + u1), .5f * (v0 + v1)).of(K::Carpet);
     flat(w.h, m, u0, u1, v0, v1, y + .012f, true, border);
     flat(w.h, m, u0 + .22f, u1 - .22f, v0 + .22f, v1 - .22f, y + .020f, true, field);
     const float cu = .5f * (u0 + u1), cv = .5f * (v0 + v1), a = .5f * (u1 - u0) - .5f, b = .5f * (v1 - v0) - .5f;

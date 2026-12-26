@@ -1,7 +1,10 @@
 #include "NewYorkRender.h"
+#include "NyGrime.h"
+#include "NyEdges.h"
 #include "Roads.h"
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 namespace pm {
 
@@ -30,6 +33,20 @@ bool Frustum::sees(const Vec3& lo, const Vec3& hi) const {
     return true;
 }
 
+Material nyMaterial(NySkin s) {
+    Material m;
+    switch (s) {
+    case NySkin::Metal: m = Materials::gunmetal(); m.metallic = 0.35f; m.roughness = 0.55f; return m;
+    case NySkin::Wood: return Materials::wood();
+    case NySkin::Pavement: case NySkin::Asphalt: case NySkin::Hexes: return Materials::concrete();
+    case NySkin::Grass: case NySkin::Sand: case NySkin::Soil: return Materials::dirt();
+    // Polished, glazed or woven: the grain of concrete has no business on these.
+    case NySkin::Terrazzo: case NySkin::Lino: case NySkin::WallTile: m.roughness = 0.40f; return m;
+    case NySkin::Carpet: m.roughness = 0.95f; return m;
+    default: return Materials::stone();
+    }
+}
+
 void NewYorkRender::Chunk::bound() {
     auto grow = [&](const SimpleMeshData& m) {
         for (const SimpleVertex& v : m.verts) { lo = minV(lo, v.pos); hi = maxV(hi, v.pos); }
@@ -38,22 +55,36 @@ void NewYorkRender::Chunk::bound() {
     grow(glass);
     grow(paint);
     grow(glow);
+    grow(dirt);
 }
 
 // ================================= baking ====================================
-void NewYorkRender::bakeFar(const NyBlock& b, const std::vector<NyRect>& cuts, int id, Chunk& out) {
+// The walls of one chunk that dirt runs down and splashes up.
+static void layGrime(NewYorkRender::Chunk& c, const std::function<bool(const Vec3&)>& hidden) {
+    NyGrime g(c.dirt);
+    for (NySkin s : { NySkin::Brick, NySkin::Stone, NySkin::Plaster, NySkin::Brownstone, NySkin::FaceBrick }) g.walls(c.skin[(int)s], hidden);
+}
+// Paving in the open is greyer than the same stone in a hall.
+static void weather(NewYorkRender::Chunk& c) {
+    for (NySkin s : { NySkin::Pavement, NySkin::Hexes, NySkin::Stone, NySkin::Roofing })
+        for (auto& v : c.skin[(int)s].verts) if (v.nrm.y > .5f) v.col = v.col * .74f;
+}
+
+void NewYorkRender::bakeFar(const NyBlock& b, const std::vector<NyRect>& cuts, const RoadNet& net, int id, Chunk& out) {
     const Vec3 roof(.115f, .115f, .12f);
+    const NyEdges edges(b, net);
+    std::vector<NyRect> holes;
     if (b.zone != NyZone::Shore) {
         const Vec3 c(0.5f * (b.px0 + b.px1), 0.012f, 0.5f * (b.pz0 + b.pz1));
         SimpleMeshData& pave = out.skin[(int)NySkin::Pavement];
-        std::vector<NyRect> holes;
         for (const NyRect& r : cuts)
             if (r.x1 > b.px0 && r.x0 < b.px1 && r.z1 > b.pz0 && r.z0 < b.pz1) holes.push_back(r);
         for (const NyBox& x : b.boxes)
             if ((x.skin == NySkin::Grass || x.skin == NySkin::Asphalt) && x.half.y < 0.05f && x.half.x > 20.0f && x.half.z > 5.0f) {
                 holes.push_back({ x.center.x - x.half.x, x.center.z - x.half.z, x.center.x + x.half.x, x.center.z + x.half.z });
             }
-        // In pieces, so the vertex colour can carry a little dirt.
+        edges.lay(holes, out);
+        // In pieces, no two of quite the same tone.
         const int nx = std::max(1, (int)((b.px1 - b.px0) / 12.0f)), nz = std::max(1, (int)((b.pz1 - b.pz0) / 12.0f));
         for (int i = 0; i < nx; ++i)
             for (int k = 0; k < nz; ++k) {
@@ -83,16 +114,18 @@ void NewYorkRender::bakeFar(const NyBlock& b, const std::vector<NyRect>& cuts, i
                 box(m, c + along * s + Vec3(0, 0.5f * (y0 + y1), 0), Vec3(0.009f, 0.5f * (y1 - y0) - 0.06f, 0.009f), x.tint);
             continue;
         }
-        const bool flat = x.skin == NySkin::Pavement || x.skin == NySkin::Asphalt || x.skin == NySkin::Grass;
+        const bool flat = x.skin == NySkin::Pavement || x.skin == NySkin::Asphalt || x.skin == NySkin::Grass || x.skin == NySkin::Hexes || x.skin == NySkin::Sand;
         if (flat) {
             const float y = x.center.y + x.half.y;
             const float X0 = x.center.x - x.half.x, X1 = x.center.x + x.half.x;
             const float Z0 = x.center.z - x.half.z, Z1 = x.center.z + x.half.z;
             quad(m, Vec3(X0, y, Z1), Vec3(X1, y, Z1), Vec3(X1, y, Z0), Vec3(X0, y, Z0),
-                 x.skin == NySkin::Pavement ? x.tint * 0.38f : x.tint);
+                 nyBase(x.skin) == NySkin::Pavement ? x.tint * 0.38f : x.tint);
             continue;
         }
-        box(m, x.center, x.half, x.tint, x.roof && x.half.x > 1.0f && x.half.z > 1.0f ? &roof : nullptr);
+        // A flat roof is felt under tar, whatever the walls are.
+        const bool felt = x.roof && x.half.x > 1.0f && x.half.z > 1.0f;
+        box(m, x.center, x.half, x.tint, felt ? &roof : nullptr, felt ? &out.skin[(int)NySkin::Roofing] : nullptr);
     }
     // Lamp posts: a tapering mast and the arm that reaches over the road.
     for (const CityLamp& l : b.lamps) {
@@ -105,7 +138,24 @@ void NewYorkRender::bakeFar(const NyBlock& b, const std::vector<NyRect>& cuts, i
     }
     CityBatches panes;
     int n = id * 64;
-    for (const CityFacade& f : b.facades) CityRender::bakeFacade(panes, f, ++n, CityRender::Part::Glass);
+    int house = id;
+    for (const CityFacade& f : b.facades) {
+        const size_t from = panes.glass.verts.size();
+        CityRender::bakeFacade(panes, f, ++n, CityRender::Part::Glass);
+        // The tile here is the plate glass of a shop. A flat has sashes, which ground.hlsl
+        // draws where the mark of a home (2) is 2.2 and up; the rest is the house's paint.
+        const float look = 2.20f + .04f * (float)((++house * 7) % 8);
+        for (size_t v = from; v < panes.glass.verts.size(); ++v)
+            if (std::fabs(panes.glass.verts[v].col.z * 16.0f - 2.0f) < .1f) panes.glass.verts[v].col.z = look / 16.0f;
+    }
+    NyGrime grime(out.dirt);
+    grime.block(b, edges, holes, panes.glass);
+    layGrime(out, [&](const Vec3& p) {
+        for (const NyRect& h : holes) if (p.x > h.x0 && p.x < h.x1 && p.z > h.z0 && p.z < h.z1) return true;
+        for (const NyBox& x : b.boxes)
+            if (x.solid && std::fabs(p.x - x.center.x) < x.half.x && std::fabs(p.y - x.center.y) < x.half.y && std::fabs(p.z - x.center.z) < x.half.z) return true;
+        return false;
+    });
     out.glass = std::move(panes.glass);
     out.bound();
 }
@@ -135,6 +185,7 @@ void NewYorkRender::release() {
     auto drop = [](Chunk& c) {
         for (GpuMesh& m : c.mesh) m.release();
         c.panes.release();
+        c.grime.release();
         c.lines.release();
         c.lenses.release();
     };
@@ -174,7 +225,19 @@ bool NewYorkRender::uploadChunk(Renderer& gfx, Chunk& c) {
     send(c.panes, c.glass);
     send(c.lines, c.paint);
     send(c.lenses, c.glow);
+    send(c.grime, c.dirt);
     return ok;
+}
+
+// The brick tile is a red one. Houses are tinted with that in mind (kBrickTint), the big
+// buildings by the colour of brick itself, and came out red twice over. A tint redder than
+// the houses wear is brought to theirs; one with next to no green is paint and stays.
+static Vec3 overBrick(const Vec3& c) {
+    const float red = c.x / std::max(c.y, .01f);
+    if (red > 6.0f) return c;
+    Vec3 t = lerp(c, Vec3(.86f, .62f, .56f) * c.x, .85f * saturate((red - 1.45f) / .9f));
+    if (red > .9f) t.z = std::max(t.z, .80f * t.y);         // buff over red clay is orange
+    return t;
 }
 
 bool NewYorkRender::create(Renderer& gfx, const NewYork& city, const RoadNet& net, const NyTiles& tiles, NyDetail& detail) {
@@ -190,9 +253,16 @@ bool NewYorkRender::create(Renderer& gfx, const NewYork& city, const RoadNet& ne
         const unsigned n = std::min(6u, std::max(1u, std::thread::hardware_concurrency() / 2));
         for (unsigned t = 0; t < n; ++t)
             pool.emplace_back([&] {
-                for (int i; (i = next.fetch_add(1)) < (int)blocks.size(); ) bakeFar(*blocks[(size_t)i], city.cuts(), i, m_chunks[(size_t)i]);
+                for (int i; (i = next.fetch_add(1)) < (int)blocks.size(); ) bakeFar(*blocks[(size_t)i], city.cuts(), net, i, m_chunks[(size_t)i]);
             });
         for (std::thread& t : pool) t.join();
+    }
+    for (Chunk& c : m_chunks) weather(c);
+    {
+        // The oil of the roads, by squares of 160 m.
+        std::map<std::pair<int, int>, Chunk> squares;
+        NyGrime::roads(net, [&](const Vec3& p) -> SimpleMeshData& { return squares[{ (int)std::floor(p.x / 160.0f), (int)std::floor(p.z / 160.0f) }].dirt; });
+        for (auto& s : squares) { s.second.bound(); m_chunks.push_back(std::move(s.second)); }
     }
     bakeHighways(city.decks(), net, m_chunks);
     bakeBridge(city, m_chunks);
@@ -213,6 +283,14 @@ bool NewYorkRender::create(Renderer& gfx, const NewYork& city, const RoadNet& ne
         for (const SimpleMeshData& m : c.skin)
             for (size_t i = 0; i < m.verts.size(); i += 5) { ++asked; in += nyIndoors(detail.rooms, m.verts[i].pos); }
         c.clean = asked && in * 10 > asked * 6;
+        for (auto& v : c.skin[(int)NySkin::Brick].verts) v.col = overBrick(v.col);
+        if (!c.clean) {
+            weather(c);
+            layGrime(c, [&](const Vec3& p) {
+                for (const NyRect& h : city.cuts()) if (p.x > h.x0 && p.x < h.x1 && p.z > h.z0 && p.z < h.z1) return true;
+                return nyIndoors(detail.rooms, p);
+            });
+        }
         m_chunks.push_back(std::move(c));
     }
     detail.parts.clear();
@@ -329,29 +407,22 @@ void NewYorkRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float l
             if (view.sees(c - Vec3(r, r, r), c + Vec3(r, r, r))) seen.push_back({ &m.mesh, &at });
         }
     }
-    static const Material kinds[(int)NySkin::Count] = {
-        Materials::stone(), Materials::stone(), Materials::stone(), Materials::gunmetal(),
-        Materials::wood(), Materials::concrete(), Materials::concrete(), Materials::dirt() };
     int draws = 0;
     // By material, so a surface is bound once for the whole city.
     for (int s = 0; s < (int)NySkin::Count; ++s) {
-        const bool flat = s == (int)NySkin::Pavement || s == (int)NySkin::Grass;
+        const bool flat = s == (int)NySkin::Pavement || s == (int)NySkin::Grass || s == (int)NySkin::Hexes || s == (int)NySkin::Sand;
         if (shadow && flat) continue;
         if (!depthOnly) {
-            Material m = kinds[s];
-            if (s == (int)NySkin::Metal) { m.metallic = 0.35f; m.roughness = 0.55f; }
-            gfx.setMaterial(m);
+            gfx.setMaterial(nyMaterial((NySkin)s));
             gfx.setSurface(m_tiles.skin[s]);
         }
         for (const Seen& i : seen) {
             const GpuMesh& m = i.c->mesh[s];
             if (!m.vb) continue;
-            gfx.setClean(i.c->clean);
             gfx.drawStatic(m, *i.at, Vec3(1), depthOnly);
             ++draws;
         }
     }
-    gfx.setClean(false);
     if (!shadow) {
         if (!depthOnly) {
             Material glazing;
@@ -415,6 +486,14 @@ void NewYorkRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float l
         nearTris += n->tris;
     }
     if (!depthOnly) {
+        static thread_local std::vector<const GpuMesh*> lies;
+        lies.clear();
+        for (const Seen& i : seen) {
+            const float dx = std::max(std::max(i.c->lo.x - eye.x, eye.x - i.c->hi.x), 0.0f), dz = std::max(std::max(i.c->lo.z - eye.z, eye.z - i.c->hi.z), 0.0f);
+            if (i.c->grime.vb && dx * dx + dz * dz < 150.0f * 150.0f) lies.push_back(&i.c->grime);
+        }
+        gfx.drawGrime(lies, dirt);
+        draws += (int)lies.size();
         gfx.setSurface(nullptr);
         m_stats.drawn = (int)seen.size();
         m_stats.nearBlocks = nearDrawn;

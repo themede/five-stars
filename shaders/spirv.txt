@@ -7,6 +7,8 @@ skinned.hlsl  VSMain            vs
 skinned.hlsl  PSMain            ps
 ground.hlsl   VSMain            vs
 ground.hlsl   PSMain            ps
+grime.hlsl    VSMain            vs
+grime.hlsl    PSMain            ps
 shadow.hlsl   VSSkin            vs
 shadow.hlsl   VSStatic          vs
 shadow.hlsl   PSMain            ps

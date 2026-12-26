@@ -322,7 +322,7 @@ struct Loft {
         const Vec3 damp(.30f, .15f, .11f), lime(.52f, .49f, .42f);
         const Vec3 lo = s.at(a0, w0), hi = s.at(a1, w1), c0 = s.at(h0, g0), c1 = s.at(h1, g1);
         s.out.vaults.push_back({ lo.x, lo.z, hi.x, hi.z }); s.out.cuts.push_back({ c0.x, c0.z, c1.x, c1.z });
-        s.tiles(NySkin::Stone, a0, a1, w0, w1, y + .012f, 1.0f, Vec3(.24f, .22f, .20f), Vec3(.20f, .185f, .17f)); s.solid(a0 - .4f, a1 + .4f, w0 - .4f, w1 + .4f, y - .4f, y);
+        s.tiles(NySkin::Pavement, a0, a1, w0, w1, y + .012f, 1.0f, Vec3(.24f, .22f, .20f), Vec3(.20f, .185f, .17f)); s.solid(a0 - .4f, a1 + .4f, w0 - .4f, w1 + .4f, y - .4f, y);
         const Wall north = s.alongA(w1, kSouth), south = s.alongA(w0, kNorth), west = s.alongW(a0, kEast), east = s.alongW(a1, kWest);
         s.wall(NySkin::Brick, north, a0, a1, y, top, {}, 0, damp); s.wall(NySkin::Brick, south, a0, a1, y, top, {}, 0, damp); s.wall(NySkin::Brick, west, w0, w1, y, top, {}, 0, damp); s.wall(NySkin::Brick, east, w0, w1, y, top, {}, 0, damp);
         for (float w : { w0 - .4f, w1 }) s.solid(a0 - .4f, a1 + .4f, w, w + .4f, y, top); s.solid(a0 - .4f, a0, w0, w1, y, top); s.solid(a1, a1 + .4f, w0, w1, y, top);
