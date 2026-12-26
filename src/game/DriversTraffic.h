@@ -39,9 +39,11 @@ inline DriverCarSort driverCarSort(int model) {
 template <class T> void driversSee(const T& t, const RoadNet& net, std::vector<DriverCar>& out) {
     const int n = t.count();
     out.resize((size_t)n);
+    size_t k = 0;
     for (int i = 0; i < n; ++i) {
         const auto& c = t.car(i);
-        DriverCar& o = out[(size_t)i];
+        if (c.stray) continue;                               // nobody is in it
+        DriverCar& o = out[k++];
         if (o.id != c.id) { o = DriverCar(); o.id = c.id; o.sort = driverCarSort(c.model); }
         o.pos = c.pos; o.fwd = c.forward(); o.speed = c.speed; o.accel = c.accel; o.lateral = c.lateral;
         o.halfLength = c.halfLength; o.halfWidth = c.halfWidth; o.high = c.cgHeight;
@@ -55,6 +57,7 @@ template <class T> void driversSee(const T& t, const RoadNet& net, std::vector<D
         }
         o.turn = c.intentTurn; o.damage = c.damage; o.blockWait = c.blockWait; o.sees = c.sees;
     }
+    out.resize(k);
 }
 
 template <class T> void driversTell(const Drivers& all, T& t) {

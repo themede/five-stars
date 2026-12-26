@@ -196,6 +196,7 @@ int Minimap::gatherRoads(std::vector<RoadSeg>& out) const {
 void Minimap::addTraffic(const Traffic& traffic) {
     for (int i = 0; i < traffic.count(); ++i) {
         const TrafficCar& c = traffic.car(i);
+        if (c.stray) continue;                               // a parked car, a little further on
         addMark(c.wrecked() ? MapMarkKind::Wreck : MapMarkKind::Traffic,
                 c.pos, c.yaw);
     }

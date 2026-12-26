@@ -109,6 +109,37 @@ bool CurbCars::take(int place) {
     put(place, none);
     return true;
 }
+void CurbCars::inTheWay(const Vec3& at, float yaw, float hw, float hl, const Vec3& vel, float seconds, std::vector<int>& places) const {
+    const float speed = lengthXZ(vel);
+    const Vec3 f(std::sin(yaw), 0, std::cos(yaw)), r(f.z, 0, -f.x);
+    each(m_cells, m_awake, m_groups, at, hl + 3 + speed * seconds, [&](int i) {
+        const CurbCar& c = m_now[(size_t)i];
+        if (!c.here || m_held[(size_t)i]) return;
+        const CurbPose p = pose(i, c);
+        if (std::fabs(p.pos.y - at.y) > 2) return;
+        const NyCarInfo& n = nyCarInfo(c.model);
+        const Vec3 pf(std::sin(p.yaw), 0, std::cos(p.yaw)), pr(pf.z, 0, -pf.x);
+        for (int k = 0; k < 4; ++k) {
+            const Vec3 d = p.pos - (at + vel * (seconds * (float)k / 3.0f));
+            bool apart = false;
+            for (const Vec3& a : { f, r, pf, pr })
+                apart |= std::fabs(d.x * a.x + d.z * a.z) > hw * std::fabs(dot(r, a)) + hl * std::fabs(dot(f, a)) + .5f * n.wide * std::fabs(dot(pr, a)) + .5f * n.len * std::fabs(dot(pf, a)) + .06f;
+            if (!apart) { places.push_back(i); return; }
+        }
+    });
+}
+bool CurbCars::knock(int place, float speed, CurbPose& out) {
+    if (place < 0 || place >= (int)m_places.size() || m_held[(size_t)place] || !m_now[(size_t)place].here) return false;
+    const CurbCar c = m_now[(size_t)place];
+    out = pose(place, c);
+    const Vec3 at = out.pos + Vec3(0, .6f, 0);
+    if (!take(place)) return false;
+    if (speed > 2.4f) {
+        say(CurbEventKind::Metal, place, c.model, at);
+        if (nyCarInfo(c.model).year >= 1986 && c.seed % 11 >= 2) say(CurbEventKind::AlarmOn, place, c.model, at);
+    }
+    return true;
+}
 void CurbCars::give(int place, NyCarId model, int look, const Vec3& paint) {
     if (place < 0 || place >= (int)m_places.size() || m_held[(size_t)place]) return;
     CurbCar c;

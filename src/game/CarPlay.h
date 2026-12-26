@@ -33,6 +33,7 @@
 #include "../damage/Debris.h"
 #include "../world/Ground.h"
 #include "CarBody.h"
+#include "CarExhaust.h"
 #include "CarRain.h"
 #include "CarWater.h"
 #include "Character.h"
@@ -60,7 +61,7 @@ public:
     bool init(Renderer& gfx, CarKind kind, const Vec3& groundPos, float yaw);
     void release();
     // Folder that contains cars/*.glb. Empty keeps the lofted hull.
-    void setAssetRoot(const std::string& root) { m_assetRoot = root; }
+    void setAssetRoot(const std::string& root) { m_assetRoot = root; exhaust.setRoot(root); }
 
     void setBlocks(const std::vector<SolidBox>* b);
     // The AABB the bodywork occupies this frame. Debris hits this so a
@@ -93,11 +94,15 @@ public:
     void setOwn(CarKind k, const CarSetup& s, const Vec3& ground, float yaw, const Vec3& paint,
                 std::function<void(Renderer&, const CarPlay&, bool)> look);
     bool own() const { return (bool)m_look; }
+    void breakGlass(uint8_t panes);            // bits as NyCarPane has them: how the car stood at the kerb
 
     // ---- parts (vehicle/CarTuning.h) ----------------------------------------
     // Kept by kind: the hatchback in the garage is the same hatchback. A car taken
     // at the kerb has its own set, and it is gone with the car.
     TuneSet parts[(int)CarKind::Count];
+    // Smoke, steam and flames of every car about: begin() before update(), feed() it the
+    // others, end() after them.
+    CarExhaust exhaust;
     TuneSet& partsHere() { return m_look ? m_curbParts : parts[(int)m_kind]; }
     const CarSetup& stock() const { return m_stock; }     // as it left the factory
     bool canTune() const { return !m_crash; }
@@ -347,12 +352,9 @@ private:
     int        m_worldBox = -1;
 
     struct Mark { Vec3 a, b; float life = 0.0f, strength = 0.0f; };
-    struct Puff { Vec3 pos, vel; float life = 0.0f, age = 0.0f, rnd = 0.0f; };
     void  updateEffects(float dt);
     float rnd01();
     std::vector<Mark> m_marks;
-    std::vector<Puff> m_smoke;
-    std::vector<ParticleVertex> m_particles;   // rebuilt per frame
     int   m_markNext = 0;
     Vec3  m_lastMark[WheelCount];
     bool  m_marking[WheelCount] = { false, false, false, false };

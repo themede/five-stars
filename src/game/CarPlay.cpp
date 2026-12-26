@@ -298,6 +298,7 @@ void CarPlay::setOwn(CarKind k, const CarSetup& s, const Vec3& ground, float yaw
     m_paint = paint;
     m_stock = s;
     m_curbParts = TuneSet();
+    if (!look) parts[(int)k] = TuneSet();      // somebody else's: nobody has put anything into it
     m_car.init(s.pt, s.ch, true);
     m_car.place(ground, yaw);
     if (m_gfx) buildMeshes(*m_gfx);
@@ -305,6 +306,10 @@ void CarPlay::setOwn(CarKind k, const CarSetup& s, const Vec3& ground, float yaw
     repair();
     m_loc.evaluate(m_car);
     m_look = std::move(look);
+}
+void CarPlay::breakGlass(uint8_t panes) {
+    static const int pane[4] = { GlassWindscreen, GlassRear, GlassSideL, GlassSideR };
+    for (int i = 0; i < 4; ++i) if (panes >> i & 1) m_dmg.glassGone(pane[i]);
 }
 void CarPlay::setBlocks(const std::vector<SolidBox>* b) { m_blocks = b; if (m_crash) m_crash->setBlocks(b); else m_car.setBlocks(b); }
 void CarPlay::setBarriers(IBarrier* b) { if (m_crash) m_crash->setBarriers(b); else m_car.setBarriers(b); }
@@ -699,7 +704,7 @@ int CarPlay::collectLights(PunctualLight* out, int maxOut) const {
         p.castsShadow = lg.head;
         out[n++] = p;
     }
-    return n;
+    return n + exhaust.lights(out + n, maxOut - n);
 }
 
 void CarPlay::refreshMeshes() {
@@ -787,46 +792,54 @@ void CarPlay::updateEffects(float dt) {
         // ---- smoke ----
         // Rate follows how hard the tyre is being abused, so a gentle slide
         // wisps and a burnout boils.
-        if (w.skid < 0.55f || m_smoke.size() > 220 || wet > 0.45f) continue;
-        m_smokeTimer[i] += dt * (w.skid - 0.4f) * 34.0f;
+        if (w.skid < 0.55f || wet > 0.45f) continue;
+        // More of them and thinner the faster it goes, each somewhere along the way of
+        // this frame: a trail and not a string of balls.
+        const float going = length(m_car.velocity()), thin = 1.0f / (1.0f + 0.05f * going);
+        m_smokeTimer[i] += dt * (w.skid - 0.4f) * (46.0f + 5.0f * std::min(going, 20.0f));
         while (m_smokeTimer[i] >= 1.0f) {
             m_smokeTimer[i] -= 1.0f;
-            Puff puff;
-            puff.pos = p + Vec3((rnd01() - 0.5f) * 0.18f, 0.04f, (rnd01() - 0.5f) * 0.18f);
+            CarExhaust::Puff puff;
+            puff.pos = p - m_car.velocity() * (dt * rnd01()) + Vec3((rnd01() - 0.5f) * 0.18f, 0.05f, (rnd01() - 0.5f) * 0.18f);
             // Thrown backwards out of the contact patch, then it rises.
-            puff.vel = m_car.velocity() * -0.12f +
-                       Vec3((rnd01() - 0.5f) * 0.9f, 0.55f + rnd01() * 0.5f,
-                            (rnd01() - 0.5f) * 0.9f);
-            puff.life = 1.3f + rnd01() * 0.8f;
-            puff.age = 0.0f;
+            puff.vel = m_car.velocity() * (going > 3.0f ? 0.18f * rnd01() : -0.10f) + Vec3((rnd01() - 0.5f) * 1.1f, 0.25f + rnd01() * 0.5f, (rnd01() - 0.5f) * 1.1f);
+            puff.col = Vec3(0.60f, 0.61f, 0.645f) * (0.90f + 0.16f * rnd01());
+            puff.life = 1.4f + rnd01() * 1.5f;
+            puff.from = 0.12f; puff.to = 0.75f + 0.75f * rnd01();
+            puff.alpha = 0.30f * thin * saturate((w.skid - 0.45f) * 2.2f);
+            puff.rise = 0.45f; puff.windy = 0.45f;
             puff.rnd = rnd01();
-            m_smoke.push_back(puff);
+            exhaust.puff(puff);
         }
     }
 
     // Steam out of a burst radiator, then oil smoke, then whatever is burning.
-    // The same puff the tyres make: it is already "something hot rising into
-    // the wind", and all that differs is where it starts and how fast it comes.
+    // White from the water, grey from the oil, black from what burns.
     const float boil = m_dmg.smokeRate();
-    if (boil > 0.01f && m_smoke.size() < 260) {
+    if (boil > 0.01f) {
+        const bool fire = m_dmg.onFire();
+        const float steam = saturate((0.45f - m_dmg.radiator()) / 0.45f), oil = saturate((0.60f - m_dmg.engineHealth()) / 0.60f);
+        const Vec3 colour = fire ? Vec3(0.045f, 0.042f, 0.040f) : (Vec3(0.88f, 0.89f, 0.91f) * steam + Vec3(0.20f, 0.20f, 0.21f) * oil) / std::max(steam + oil, 0.01f);
         m_engineSmoke += dt * boil * (m_dmg.onFire() ? 30.0f : 10.0f);
         const Quat q = m_car.rotation();
         const Vec3 vent = m_dmg.panelGeom(PanelHood).center + Vec3(0.0f, 0.05f, 0.0f);
         while (m_engineSmoke >= 1.0f) {
             m_engineSmoke -= 1.0f;
-            Puff puff;
-            puff.pos = m_car.position() + rotate(q, vent) +
-                       Vec3((rnd01() - 0.5f) * 0.5f, 0.0f, (rnd01() - 0.5f) * 0.4f);
+            CarExhaust::Puff puff;
+            puff.pos = m_car.position() + rotate(q, vent) + Vec3((rnd01() - 0.5f) * 0.5f, 0.0f, (rnd01() - 0.5f) * 0.4f);
             // It leaves with the car and then goes straight up, which is what
             // makes a smoking car look like it is still moving under its own
             // steam rather than trailing a smoke machine.
             puff.vel = m_car.velocity() * 0.28f +
                        Vec3((rnd01() - 0.5f) * 0.5f, 1.1f + rnd01() * 1.5f,
                             (rnd01() - 0.5f) * 0.5f);
+            puff.col = colour * (0.9f + 0.2f * rnd01());
             puff.life = 1.8f + rnd01() * 1.7f;
-            puff.age = 0.0f;
+            puff.from = 0.16f; puff.to = 0.9f + 0.6f * rnd01() + (fire ? 0.5f : 0.0f);
+            puff.alpha = fire ? 0.62f : 0.42f;
+            puff.rise = 0.9f; puff.drag = 1.3f; puff.windy = 0.5f;
             puff.rnd = rnd01();
-            m_smoke.push_back(puff);
+            exhaust.puff(puff);
         }
     } else {
         m_engineSmoke = 0.0f;
@@ -835,18 +848,15 @@ void CarPlay::updateEffects(float dt) {
     for (size_t i = 0; i < m_marks.size(); ++i)
         m_marks[i].life = std::max(m_marks[i].life - dt / 16.0f, 0.0f);
 
-    for (size_t i = 0; i < m_smoke.size();) {
-        Puff& s = m_smoke[i];
-        s.age += dt;
-        if (s.age >= s.life) {
-            s = m_smoke.back();
-            m_smoke.pop_back();
-            continue;
-        }
-        s.vel = dampV(s.vel, Vec3(0.0f, 0.35f, 0.0f) + m_wind * 0.30f, 1.6f, dt);
-        s.pos += s.vel * dt;
-        ++i;
-    }
+    // What comes out at the back. The engine's own count of bangs lights the flames.
+    const Engine& eng = m_car.pt().engine();
+    const EngineAudio& heard = eng.audio();
+    ExhaustEngine e;
+    e.id = 1; e.kind = m_kind;
+    e.pos = m_car.position(); e.vel = m_car.velocity(); e.rot = m_car.rotation(); e.cg = m_car.spec.cgHeight;
+    e.revs = heard.rpmNorm; e.throttle = std::max(heard.throttle, 0.0f); e.load = heard.load; e.boost = heard.boost;
+    e.coolant = eng.coolantC(); e.firing = eng.running(); e.cranking = eng.cranking(); e.pops = heard.pops;
+    exhaust.feed(e);
 }
 
 void CarPlay::drawEffects(Renderer& gfx) {
@@ -870,22 +880,7 @@ void CarPlay::drawEffects(Renderer& gfx) {
         gfx.lineFlush(true);
     }
 
-    if (m_smoke.empty()) return;
-    m_particles.clear();
-    m_particles.reserve(m_smoke.size());
-    for (size_t i = 0; i < m_smoke.size(); ++i) {
-        const Puff& s = m_smoke[i];
-        const float t = saturate(s.age / std::max(s.life, 0.01f));
-        ParticleVertex p;
-        p.pos = s.pos;
-        p.vel = s.vel * 0.04f;
-        p.size = lerpf(0.16f, 0.85f, t);        // it expands as it cools
-        p.alpha = (1.0f - t) * (1.0f - t) * 0.55f;
-        p.kind = 3.0f;                          // dust: the weather shader's puff
-        p.rnd = s.rnd;
-        m_particles.push_back(p);
-    }
-    gfx.drawParticles(m_particles);
+    exhaust.draw(gfx);
 }
 
 // ================================ player ====================================

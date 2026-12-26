@@ -94,6 +94,7 @@ struct TrafficImpact {
     // OBSTACLE has to move along -normal to stop overlapping. The traffic car
     // has already taken whatever share its rail lets it take.
     bool  soft   = false;
+    bool  shared = false;       // soft, and the other one took its part of the speed: `mass` is what is left to answer for
     float depth  = 0.0f;
 };
 
@@ -189,6 +190,7 @@ struct TrafficCar {
                                 // corner swings its tail at whoever is on the kerb
     float damage = 0.0f;        // 0..1, how hard it was hit
     float wreckAge = 0.0f;      // seconds since the crash
+    bool  stray = false;        // parked until somebody drove into it: a wreck with nobody inside and no lane
 
     Vec3  forward() const { return Vec3(std::sin(yaw), 0.0f, std::cos(yaw)); }
     Vec3  right()   const { return Vec3(std::cos(yaw), 0.0f, -std::sin(yaw)); }
@@ -348,6 +350,9 @@ public:
     // A city with cars of its own: picks one for a newcomer and gives its size (the seed, the
     // car to fill in), and draws it (metres from the eye, for a shadow or a prepass).
     std::function<ChassisSpec(uint32_t, TrafficCar&)> dress;
+    // A parked car that is about to be hit: from here on it is a body among the others. Of
+    // `as` count the kind, model, look, paint, pos and yaw.
+    void stray(const TrafficCar& as, const ChassisSpec& sp);
     std::function<void(Renderer&, const TrafficCar&, float, bool)> drawOwn;
     // Headlights and tail lights, for once the sun is down. `dim` is the same
     // 0..1 the street lamps come up with, and the budget is shared with them -

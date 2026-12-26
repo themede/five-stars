@@ -139,6 +139,8 @@
 //                -crouchdemo (lower, walk low, stop, rise)
 //                -keys <w2,fwa1.5,l0.5,s2> (a timetable for the keys, input/FootInput.h)
 //                -chase (with -shot and a car: the camera the player has, not the 3/4 front)
+//                -carcam <deg>,<m>[,<height>[,<deg down>]] (a car from there: 0 from behind, 180 from the front)
+//                -chill <degrees> (that much warmer or colder than the weather would have it)
 //                -route <ow3,w2,fwd1> (with -rundemo: a timetable along the path, letters as in -keys)
 //                -bones <file.csv> (every bone of the player and the people near him, each frame)
 //                -at <x,z,yawDeg> (start on foot there)
@@ -225,11 +227,13 @@
 #include "game/Crowd.h"
 #include "game/Wildlife.h"
 #include "game/Spawner.h"
+#include "audio/EngineVoice.h"
 #include "audio/Footfall.h"
 #include "audio/Mix.h"
 #include "audio/Output.h"
 #include "render/AnimalMesh.h"
 #include "game/CarPlay.h"
+#include "game/CurbKnocks.h"
 #include "game/CabinFilm.h"
 #include "game/DriveCamera.h"
 #include "input/Gamepad.h"
@@ -279,6 +283,7 @@
 #include "game/StreetScenesDraw.h"
 #include "game/CurbCarsRender.h"
 #include "game/CurbCarsRoad.h"
+#include "game/StreetFleet.h"
 #include "game/CurbLife.h"
 #include "game/ShoreRides.h"
 #include "game/SpotCrowd.h"
@@ -1925,6 +1930,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
 
     AudioMix earMix;
+    EngineVoice engineVoice;                                                               // the engine under the player, cylinder by cylinder
     const float mixLevel = earMix.master();
     float volume = 1.0f;
     // `-volume 0..100`, where 100 is the level the game is mixed at.
@@ -2048,6 +2054,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Witness theftSeen;
     Vec3    theftAt;
     if (newYork) {
+        if (!hasFlag(L"-oldcars")) streetFleet(assetRoot);                             // the game's own cars in the street, before anybody asks how long they are
         curb.survey(nyc, roads);
         carStock.create();
         curbRender.create(carStock);
@@ -2643,6 +2650,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     FootInput footInput;
     FootScript footScript(flagText(L"-keys"));
     const bool keyScript = footScript.on();
+    float carCam[4] = { 0, 0, 0.6f, 5 };
+    { std::string t = flagText(L"-carcam"); std::replace(t.begin(), t.end(), ',', ' '); std::sscanf(t.c_str(), "%f %f %f %f", &carCam[0], &carCam[1], &carCam[2], &carCam[3]); }
+    const float chill = flagValue(L"-chill", 0.0f);
+    if (chill != 0.0f) weather.setTemperatureBias(chill);
     const bool chaseShot = hasFlag(L"-chase");      // a scripted picture of a car through the player's own camera
     FootScript routeScript(flagText(L"-route"));
 
@@ -4958,7 +4969,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 CurbRoadCar b;
                 b.model = found.model; b.look = found.look; b.paint = found.paint;
                 const uint8_t broken = found.broken;
-                carplay.setOwn(curbKind(b.model), curbSetup(b.model), found.pos, found.yaw, b.paint,
+                if (streetFleetOn()) {
+                    // One of the game's own: the whole of it, with its cabin. It is placed by its centre of mass.
+                    const Vec3 ahead(std::sin(found.yaw), 0, std::cos(found.yaw));
+                    carplay.setOwn(curbKind(b.model), curbSetup(b.model), found.pos - ahead * curbOrigin(b.model).z, found.yaw, b.paint, nullptr);
+                    carplay.breakGlass(broken);
+                } else carplay.setOwn(curbKind(b.model), curbSetup(b.model), found.pos, found.yaw, b.paint,
                     [&carStock, &cam, b, broken](Renderer& r, const CarPlay& c, bool depth) {
                         const Vehicle& v = c.car();
                         const Vec3 f = rotate(v.rotation(), Vec3(0, 0, 1)), side = rotate(v.rotation(), Vec3(1, 0, 0));
@@ -5366,6 +5382,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (newYork) {
             if (towersIn.version() != towerSolids) { towerSolids = towersIn.version(); poolAt = Vec3(1e9f, 0, 1e9f); }  // towers:
             heroProbe.tops = towersIn.tops() ? towersIn.tops() : &nycTops;  // towers:
+            // A parked car in the way of one that moves is a body before it is reached, not a wall.
+            if (curbKnocks(curb, traffic, carplay.bodyHull())) poolAt = Vec3(1e9f, 0, 1e9f);
             refreshPool(driving ? carplay.car().position() : hero.state().pos);
             float up;
             const Vec3 at = hero.state().pos;
@@ -5456,6 +5474,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         carplay.setStreetWater(&streetWater, kCarObstacleId);
         carplay.setRain(weather.wetness(), roadRain);
         carProbe.refY = carplay.car().position().y - carplay.car().spec.cgHeight;
+        {
+            ExhaustAir air;
+            air.wind = weather.out().wind; air.degrees = weather.temperature(); air.rain = roadRain;
+            carplay.exhaust.begin(cam.position(), air);
+        }
         carplay.update(dt, drv, gripWithoutPuddles(weather), weather.out().wind);
         bikeStep(dt);
         if (newYork) {
@@ -5808,7 +5831,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     Vehicle& mine = carplay.car();
                     mine.nudge(im.normal * -im.depth);
                     if (im.speed > 0.0f)
-                        mine.addImpulse(im.normal * (-mine.spec.mass * im.speed), im.point);
+                        mine.addImpulse(im.normal * (-(im.shared ? im.mass : mine.spec.mass) * im.speed), im.point);
                     mine.noteContact(im.point, im.normal * -1.0f, im.dir,
                                      im.energy, im.speed, 0.95f);
                 } else if (im.obstacleId == kCarObstacleId) {
@@ -7930,6 +7953,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             Vec3 eye, at; float fov;
             cabinFilm.look(carplay.car(), carplay.cockpit().hip, eye, at, fov);
             cam.setFixedView(eye, at, fov);
+        } else if (carCam[1] > 0.0f && carplay.driving()) {
+            const Vehicle& v = carplay.car();
+            const float turn = quatYawOf(v.rotation()) + PI + carCam[0] * DEG2RAD, down = carCam[3] * DEG2RAD;
+            const Vec3 at = v.position() + Vec3(0, carCam[2] - v.spec.cgHeight, 0);
+            cam.setFixedView(at + Vec3(std::sin(turn) * std::cos(down), std::sin(down), std::cos(turn) * std::cos(down)) * carCam[1], at, 0.85f);
         } else if (inCabin) {
             if (!camFrozen && win.mouseCaptured()) {
                 cabinYaw = clampf(cabinYaw + lookX * .0024f, -1.5f, 1.5f);
@@ -8108,7 +8136,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             earMix.setWalls(walls, nw);
             earMix.setWind(weather.out().windLoudness * settings.volume(Opt::VolumeWeather));
             earMix.setRain(weather.out().rainLoudness * settings.volume(Opt::VolumeWeather), rainHeard);
-            earMix.setEngine(carplay.car().pt().engine().audio(), carplay.car().position());
+            const Engine& eng = carplay.car().pt().engine();
+            engineVoice.fit((int)carplay.kind(), eng.spec());
+            earMix.setEngine(eng.audio(), carplay.car().position(), &engineVoice, rainHeard.car, 0.0f);
             earMix.setSkid(carplay.car().skid(), carplay.car().position());
             earMix.update(dt);
             const float loud = settings.outputGain(GetForegroundWindow() == win.hwnd()) * (paused ? 0.25f : 1.0f);
@@ -8396,8 +8426,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // stays dark. Brake lights come on by themselves.
         {
             carplay.setHeadlights(lampDim > 0.25f);
-            PunctualLight carLights[LampCount];
-            const int n = carplay.collectLights(carLights, LampCount);
+            feedStreet(carplay.exhaust, traffic, newYork ? &curb : nullptr, newYork ? &fleet : nullptr);
+            carplay.exhaust.end(dt);
+            PunctualLight carLights[LampCount + 3];                                        // and what comes out of the pipes
+            const int n = carplay.collectLights(carLights, LampCount + 3);
             for (int i = 0; i < n; ++i) gfx.addLight(carLights[i]);
         }
 
@@ -8733,7 +8765,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (const int day = events.day() + kYearStart; day != seasonDay) {
                     seasonDay = day;
                     if (!online.active()) {
-                        weather.setTemperatureBias(seasonChill(day));
+                        weather.setTemperatureBias(seasonChill(day) + chill);
                         if ((float)((uint32_t)day * 2654435761u >> 8) / 16777216.0f < seasonSnowWish(day) && !hasFlag(L"-weather")) weather.setKind(WeatherKind::Snow, 20.0f);
                     }
                     for (const SeasonTree& k : seasonTrees) {

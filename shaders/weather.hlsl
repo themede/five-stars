@@ -19,7 +19,9 @@
 //  Kinds: 0 rain and drips, 1 snow, 2 hail, 3 dust, 4 ring on water,
 //  5 6 7 the sea's spray, bubble and foam (world/WaterRender.cpp),
 //  8 landing of a drop, 9 thrown water, 10 its mist (world/SplashFx.cpp),
-//  11 the rain past the simulated drops, one quad over the whole view.
+//  11 the rain past the simulated drops, one quad over the whole view,
+//  12 smoke and 13 fire (game/CarExhaust.cpp): `vel` is their colour, and their age
+//  rides on top of the random number, sixty thirds of a life in the whole part.
 // =============================================================================
 #include "pbr.hlsli"
 
@@ -140,7 +142,7 @@ VSOut VSMain(VSIn i, uint vid : SV_VertexID)
     float kind = i.parm.z;
     float rnd  = i.parm.w;
 
-    [branch] if (kind > 10.5)
+    [branch] if (kind > 10.5 && kind < 11.5)
     {
         // The far rain: a quad over the view, in front of everything. The pixel
         // shader asks the prepass what stands nearer.
@@ -165,7 +167,16 @@ VSOut VSMain(VSIn i, uint vid : SV_VertexID)
     float3 offset;
     // Splash rings (4) and the water engine's foam (7) lie flat on the surface
     // they belong to; everything else is a billboard.
-    if (kind > 7.5 && kind < 8.5)
+    if (kind > 11.5)
+    {
+        float age = floor(rnd) / 63.0;
+        rnd = frac(rnd);
+        float turn = rnd * 6.2831853 + (rnd - 0.5) * 2.2 * age;
+        float s = sin(turn), c = cos(turn);
+        offset = (gCamRight.xyz * (corner.x * c - corner.y * s) + gCamUp.xyz * (corner.x * s + corner.y * c)) * size;
+        ex = float4(i.vel, age);
+    }
+    else if (kind > 7.5 && kind < 8.5)
     {
         // A landing. The quad holds the whole throw and stands a little towards
         // the eye, or the street in front of it would hide its nearer half.
@@ -238,7 +249,14 @@ VSOut VSMain(VSIn i, uint vid : SV_VertexID)
 
     float3 col;
     float  soft;                                   // metres of fade, 0 = disabled
-    if (kind < 0.5 || kind > 7.5 || (kind > 3.5 && kind < 4.5))
+    if (kind > 12.5)       { col = ex.rgb; soft = 0.04; }
+    else if (kind > 11.5)
+    {
+        // Smoke lets the sun through towards the eye, and every lamp near by shows in it.
+        col = ex.rgb * (amb * 0.80 + sun * (0.17 + back * 0.55) + dropLamps(i.pos, -vdir) * 0.75);
+        soft = 0.22;
+    }
+    else if (kind < 0.5 || kind > 7.5 || (kind > 3.5 && kind < 4.5))
     {
         // Water: the sky it shows, the sun through it, and every lamp near by.
         col = dropSky() + sun * (0.05 + back * 1.15);
@@ -428,12 +446,28 @@ float thrown(float2 uv, float rnd, float4 ex, float mist)
 float4 PSMain(VSOut i) : SV_Target
 {
     float kind = i.kr.x;
-    [branch] if (kind > 10.5) return farRain(i);
+    [branch] if (kind > 10.5 && kind < 11.5) return farRain(i);
     float2 uv = i.uv;
     float r2 = dot(uv, uv);
     float a;
 
-    if (kind < 0.5)
+    if (kind > 12.5)
+    {
+        // fire: a hot core that is eaten away from the rim
+        float n = skyNoise(uv * 1.7 + i.kr.y * 41.0);
+        a = saturate(1.0 - r2 * (0.8 + 0.7 * n));
+        a = a * sqrt(a);
+    }
+    else if (kind > 11.5)
+    {
+        // smoke: curls, coarser as it grows, and torn before it is gone
+        float2 q = uv * 1.35 + float2(i.kr.y * 37.0, i.kr.y * 91.0);
+        float n = skyNoise(q) * 0.55 + skyNoise(q * 2.3 + 5.1) * 0.30 + skyNoise(q * 5.1 + 9.7) * 0.15;
+        float body = saturate(1.0 - r2);
+        a = body * body * (3.0 - 2.0 * body);
+        a *= smoothstep(i.ex.w * 0.62 - 0.22, i.ex.w * 0.62 + 0.34, n + body * 0.22);
+    }
+    else if (kind < 0.5)
     {
         // rain: soft across, and thinning towards both ends of the exposure
         float across = saturate(1.0 - uv.x * uv.x);
