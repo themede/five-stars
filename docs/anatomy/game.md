@@ -1,7 +1,8 @@
 # The anatomical body in the game
 
-26 December 2026. The player wears the head, body and skin of `forge/lib/anatomy`, with clothes cut on that body and hair of strands.
-`-oldpeople` brings back the portrait people on their body of ovals, with their own wardrobe.
+26 December 2026. `-newpeople`: the player wears the head, body and skin of `forge/lib/anatomy`, with clothes cut on that body and hair of strands.
+Without it the game shows the portrait people on their body of ovals, with their own wardrobe: next to each other in the streets of New York the old
+faces still look better, so they stay the default.
 
 ## What is where
 
@@ -46,6 +47,9 @@ Traps found on the way:
 * **Under the armpit the side of a thick coat is nearer to the arm than to the ribs.** It took the weights of the arm and tore open when the arm went forward.
   The old wardrobe has this hole too. The cutter now says which side a point is on (`Stand::split`), not the distance.
 * The arm has cells of its own; the upper arm must be counted by its helper bones too, or skin under a short sleeve goes missing.
+* The plane between arm and trunk must lean outwards below the armpit (`Stand::over`). Carried straight on it cut the waist off at 6 cm, and high
+  waistbands went into the body.
+* The real seat has a cleft; cloth goes straight across (`bridged` in `wbody.h`), and so does the rib of a hem.
 * `arm()` of the stand has to end at the hand: a glove was cut round the hip as well.
 
 ## Helper bones

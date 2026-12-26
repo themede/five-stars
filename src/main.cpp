@@ -2799,8 +2799,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // `-people <dir>` wears another export of the four people, to compare two.
     std::string peopleDir = flagText(L"-people");
     if (peopleDir.empty()) peopleDir = assetRoot + "\\character";
-    // `-oldpeople` wears the portrait people on their body of ovals instead of the anatomical ones (docs/anatomy/game.md).
-    const bool newPeople = !hasFlag(L"-oldpeople");
+    // `-newpeople` wears the anatomical people instead of the portrait ones on their body of ovals (docs/anatomy/game.md).
+    const bool newPeople = hasFlag(L"-newpeople") && !hasFlag(L"-oldpeople");
     std::string residentDir[2];
     Soldier residents[2];
     for (int i = 0; i < 2; ++i) {
@@ -2835,9 +2835,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // Hair made of strands, read when its head is first seen. `-nostrands` keeps the
     // cards; `-hairstyle`, `-haircolour` and `-beard` (none: shaved) say what is worn,
     // the clothes page (Tab) changes it. docs/anatomy/HAIR.md.
-    // `-skintone <melanin>`: .1 very fair, .3 fair, .7 olive, 1.3 deep brown (Tone in forge/lib/anatomy/maps.h); the maps are .37 and .23.
+    // `-skintone <melanin>`: .1 very fair, .3 fair, .7 olive, 1.3 deep brown (Tone in forge/lib/anatomy/maps.h); the maps are .52 and .34.
     if (newPeople && hasFlag(L"-skintone")) for (int i = 0; i < 2; ++i) {
-        const float more = flagValue(L"-skintone", 0.3f) - (i ? 0.23f : 0.37f); const Vec3 k(.86f, 1.13f, 1.44f);
+        const float more = flagValue(L"-skintone", 0.3f) - (i ? 0.34f : 0.52f); const Vec3 k(.86f, 1.13f, 1.44f);
         residents[i].tone = wardrobes[i].tone = Vec3(std::exp(-k.x * more), std::exp(-k.y * more), std::exp(-k.z * more));
     }
     HeadHair heroHair[2];

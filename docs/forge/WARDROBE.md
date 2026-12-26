@@ -83,7 +83,7 @@ does not know leaves the default for that slot.
 ## The anatomical body
 
 The same patterns cut on another body: `wardrobe -stand <file>` takes shape and weights from a stand made of the real skin, `tools/wardrobe/make_new.sh` makes all of it into
-`assets/character/wardrobe_new`. See `docs/anatomy/game.md`. The game wears it unless started with `-oldpeople`.
+`assets/character/wardrobe_new`. See `docs/anatomy/game.md`. The game wears it when started with `-newpeople`.
 
 ## Known limits
 

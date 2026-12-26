@@ -252,7 +252,7 @@ EyeSurface eyeball(float3 rest, int tag, float3 V) {
     e.rough = lerp(.20,.055,glass);
 
     // The lids shade the ball: most of the look of an eye that sits in a head.
-    float2 lid = lidEdges(out_, woman, lidClosure(side), faceIsAnat(tag));
+    float2 lid = lidEdges(out_, woman, lidClosure(side, tag), faceIsAnat(tag));
     float above = saturate((lid.x-h.y+.15)/3.6), below = saturate((h.y-lid.y+.2)/1.5);
     e.ao = lerp(.30,1,pow(above,.62))*lerp(.62,1,below)*lerp(1,.62,smoothstep(8.5,13,abs(h.x)));
     float3 hn = gazeTurn(n,side);
@@ -520,16 +520,15 @@ float4 PSMain(VSOut i) : SV_Target
         baseColor = max(lerp(dot(baseColor,float3(.2126,.7152,.0722)).xxx, baseColor, .66), 0) * float3(1.0,1.03,1.08);
         ao = lerp(1.0, ao, .55);
     }
-    if (raw == SLICE_BODY) ao = lerp(1.0, ao, .62);
     if (portrait && skin) {
         // The portraits were lit warm; under the game's own sun that is orange.
         if (!anat) baseColor = max(lerp(dot(baseColor,float3(.2126,.7152,.0722)).xxx, baseColor, .84), 0) * float3(.985,1.0,1.03);
-        ao = lerp(1.0, ao, .62);                       // the plates hold a part of that shade already
+        ao = anat ? max(pow(max(ao,.02), 1.35), .20) : lerp(1.0, ao, .62);       // the plates of the portraits hold a part of that shade already
         // Shine where a face has it: brow, nose, lips; and pores that break it up.
         float ax = abs(headPoint.x), front = smoothstep(20,60,headPoint.z);
         float lips = exp(-pow((headPoint.y+62)/8.5,2)-pow(ax/22,2)*1.2)*front;
         float zone = max(exp(-pow(ax/13,2)-pow((headPoint.y+22)/22,2)), .75*exp(-pow(ax/34,2)-pow((headPoint.y-42)/20,2)))*front;
-        shadeRough = saturate(shadeRough - (anat ? .03*zone : .10*zone + .13*lips));     // the maps of the anatomical head have the oil in them
+        shadeRough = saturate(shadeRough - (anat ? .02*zone - .085 : .10*zone + .13*lips));     // the maps of the anatomical head have the oil in them
         float mm = length(fwidth(headPoint)), near = 1-smoothstep(.10,.34,mm);
         if (near > 0) {
             float eyes = exp(-pow((ax-32)/17,2)-pow(headPoint.y/9,2))*front;

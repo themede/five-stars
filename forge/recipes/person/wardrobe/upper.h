@@ -69,8 +69,9 @@ inline void shell(Upper& u) {
     u.pol.ease([&](float y, float th) { float e = lerpf(q.waist, q.chest, sst(1.08f, 1.28f, y)); e = lerpf(q.seat, e, sst(.93f, 1.05f, y)); (void)th; return e; });
     u.pol.hang([&](float y, float) { return q.drop + (y > 1.15f ? .0f : .06f); });
     if (q.flare > 0) u.pol.ease([&](float y, float th) { return q.flare*sst(1.06f, q.hem, y)*(.75f + .25f*std::cos(2*th)); });
+    Polar skin; if (q.ribHem > 0 && STAND.on) { skin = u.pol; skin.read([](const Vec3& p) { return p.y < 1.05f ? hipField(p, .70f) : torsoField(Vec3(std::fabs(p.x), p.y, p.z)); }, u.pol.y0, u.pol.y1, 0, -.004f, .30f); skin.span(.95f); }     // a rib is stretched across the seat like the rest
     if (q.ribHem > 0) for (int j = 0; j < u.pol.NY; ++j) { float y = lerpf(u.pol.y0, u.pol.y1, (float)j/(u.pol.NY-1)), k = sst(q.hem + q.ribHem + .035f, q.hem + q.ribHem*.8f, y); for (int i = 0; i < u.pol.NT; ++i) { float a = 2*kPi*i/u.pol.NT; float b = u.pol.R(j,i); // back to the body under the rib
-                float lo = .01f; { float s = std::sin(a), cs = std::cos(a), r = .3f; for (int k2 = 0; k2 < 60; ++k2) { Vec3 p(std::fabs(s*r), std::max(.86f, y), -.004f + cs*r); float d = torsoField(p); if (d < .0005f) break; r -= std::max(.0008f, d*.7f); if (r < .01f) break; } lo = r; } u.pol.R(j,i) = lerpf(b, lo + q.tight, k); } }
+                float lo = .01f; { float s = std::sin(a), cs = std::cos(a), r = .3f; for (int k2 = 0; k2 < 60; ++k2) { Vec3 p(std::fabs(s*r), std::max(.86f, y), -.004f + cs*r); float d = torsoField(p); if (d < .0005f) break; r -= std::max(.0008f, d*.7f); if (r < .01f) break; } lo = r; } if (STAND.on) lo = skin.at(std::max(.86f, y), a) + .004f; u.pol.R(j,i) = lerpf(b, lo + q.tight, k); } }
     u.pol.blur(3);
     const float hemY = q.hem; const bool sleeves = q.cuff > 0; const float cuffLow = sleeves ? q.cuff - .05f : 1.345f;
     Field f = [&u, sleeves, cuffLow](const Vec3& p0) {

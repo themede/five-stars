@@ -326,10 +326,12 @@ float3 gazeUnturn(float3 v, float side) {
 }
 // How far the upper and the lower lid have come together, 1 = they touch. The
 // upper one rides on the gaze: it goes down with it and lifts a little with it.
-float2 lidClosure(float side) {
+// `tag`: the lids of the anatomical heads are built wide open; at rest they hang a little lower.
+float2 lidClosure(float side, int tag) {
     float shut = saturate(side > 0 ? gFaceEyes.x : gFaceEyes.y), narrow = gFaceBrow.w;
     float up = clamp(-1.45*gFaceEyes.w, -.22, .72) + .26*max(narrow,0) + .24*min(narrow,0);
     float lo = 1.1*gFaceEyes.w + 2.1*max(narrow,0) + .9*min(narrow,0);
+    if (faceIsAnat(tag)) up = max(up, -.22) + (faceIsWoman(tag) ? .15 : .11);
     return lerp(float2(up, clamp(lo,-1.2,2.4)), 1.0, shut);
 }
 // live.inl jawShare()
@@ -354,7 +356,7 @@ void moveFace(inout float3 pos, inout float3 nrm, int tag, float3 data) {
     float x = abs(p.x), front = smoothstep(8,50,p.z);
     float held = 0;                              // what sits on the eyeball does not follow the brow or the cheek
     if (lids) {
-        float2 shut = lidClosure(side);
+        float2 shut = lidClosure(side, tag);
         float far = length(data), t = data.y < 0 ? shut.x : shut.y;
         held = saturate(far*.5 - .3);
         if (far > .001) {
@@ -384,7 +386,7 @@ void moveFace(inout float3 pos, inout float3 nrm, int tag, float3 data) {
     float outer = front*(1.0-smoothstep(.82,.96,inside));
     float3 move = 0;
     float my = p.y+62.0;
-    float smile = gFaceMouth.z, pucker = gFaceMouth.y, bare = gFaceMouth.w + .22*max(smile,0);
+    float smile = gFaceMouth.z + (faceIsAnat(tag) ? .15 : 0), pucker = gFaceMouth.y, bare = gFaceMouth.w + .22*max(smile,0);
     float corner = faceBell(float2((x-27.0)/14.0, my/13.0));
     float cheek  = faceBell(float2((x-41.0)/16.0, (p.y+25.0)/16.0));
     float band   = faceBell(float2(0,my/15.0))*(1.0-smoothstep(24,50,x));
