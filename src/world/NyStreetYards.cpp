@@ -342,7 +342,7 @@ void garden(Kit& k, uint32_t& rng, float w, float d) {
         for (int j = 0; j < nz; ++j) {
             const float x = -w + 2.6f + 3.3f * (float)i, z = 2.2f + 2.9f * (float)j;
             k.box(wood, x, .19f, z, 1.10f, .19f, .75f, ink::wood * pick(rng, .7f, 1.1f), Sides);
-            k.flat(k[S::Plaster], x - 1.1f, z - .75f, x + 1.1f, z + .75f, .36f, ink::soil);
+            k.flat(k[S::Soil], x - 1.1f, z - .75f, x + 1.1f, z + .75f, .36f, ink::soil);
             const int kind = dice(rng, 4);
             const Vec3 c = crop[dice(rng, 5)];
             if (kind == 0) {                                          // beans up a wigwam of canes
@@ -378,7 +378,7 @@ void garden(Kit& k, uint32_t& rng, float w, float d) {
         const float y = pick(rng, 1.5f, 2.3f);
         k.pipe(k[S::Grass], Vec3(x, 0, .6f), Vec3(x, y, .65f), .018f, crop[2], 3);
         k.disc(k[S::Plaster], Vec3(x, y, .69f), Vec3(0, .2f, 1), .19f, ink::yellow, 8);
-        k.disc(k[S::Plaster], Vec3(x, y, .705f), Vec3(0, .2f, 1), .09f, ink::soil, 6);
+        k.disc(k[S::Soil], Vec3(x, y, .705f), Vec3(0, .2f, 1), .09f, ink::soil, 6);
         k.sheet(k[S::Grass], Vec3(0, 1, .3f), Vec3(x, .55f * y, .62f), Vec3(x + .16f, .60f * y, .72f), Vec3(x + .34f, .55f * y, .66f), Vec3(x + .16f, .54f * y, .56f), crop[2], true);
     }
     // Picnic table under a pergola, and the name over the gate.

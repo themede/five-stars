@@ -161,24 +161,18 @@ void NyUnderRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye) {
         const float far_ = (p.range > 0.0f ? p.range : 240.0f) * (shadow ? 0.6f : 1.0f);
         if (away(p, eye) < far_ && view.sees(p.lo, p.hi)) seen.push_back(&p);
     }
-    static const Material kinds[(int)NySkin::Count] = {
-        Materials::stone(), Materials::stone(), Materials::stone(), Materials::gunmetal(),
-        Materials::wood(), Materials::concrete(), Materials::concrete(), Materials::dirt() };
     int draws = 0;
     gfx.setClean(true);                                  // no soot from the street down here; it has its own
     for (int s = 0; s < kSkins; ++s) {
         const bool glow = s == (int)NySkin::Count;
-        if (shadow && (glow || s == (int)NySkin::Pavement)) continue;
+        if (shadow && (glow || s == (int)NySkin::Pavement || s == (int)NySkin::Terrazzo)) continue;
         bool set = depthOnly;
         for (const Patch* p : seen) {
             if (!p->mesh[s].vb) continue;
             if (!set) {
                 Material m;
                 if (glow) { m.roughness = 0.35f; m.emissive = 7.2f; }
-                else {
-                    m = kinds[s];
-                    if (s == (int)NySkin::Metal) { m.metallic = 0.35f; m.roughness = 0.55f; }
-                }
+                else m = nyMaterial((NySkin)s);
                 gfx.setMaterial(m);
                 gfx.setSurface(glow ? nullptr : m_tiles.skin[s]);
                 set = true;

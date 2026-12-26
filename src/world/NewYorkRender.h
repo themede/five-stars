@@ -27,6 +27,8 @@ struct NyTiles {
     const SurfaceTexture* skin[(int)NySkin::Count] = {};
     CityTiles city;
 };
+// How each skin takes the light; its tile has the last word on roughness.
+Material nyMaterial(NySkin s);
 
 // The six planes of a view, for boxes.
 struct Frustum {
@@ -73,7 +75,7 @@ private:
         std::atomic<int> state{ 0 };      // 0 queued, 1 baked, 2 on the card
         size_t tris = 0;
     };
-    static void bakeFar(const NyBlock& b, const std::vector<NyRect>& cuts, int id, Chunk& out);
+    static void bakeFar(const NyBlock& b, const std::vector<NyRect>& cuts, const RoadNet& net, int id, Chunk& out);
     static void bakeNear(const NyBlock& b, int id, CityBatches& out);
     void worker();
     bool uploadChunk(Renderer& gfx, Chunk& c);

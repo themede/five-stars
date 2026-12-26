@@ -26,13 +26,13 @@ void coping(Pen& p, const Tier& t, float thick, const Vec3& col, bool inner) {
 
 void coat(Pen& p, const Plan& r, const Vec3& col) {
     const Frame f(Vec3(0.5f * (r.x0 + r.x1), r.y, 0.5f * (r.z0 + r.z1)), Vec3(0, 0, 1));
-    mat(p.of(NySkin::Plaster), f, 0, 0.045f, 0, 0.5f * (r.x1 - r.x0), 0.5f * (r.z1 - r.z0), col);
+    mat(p.of(NySkin::Roofing), f, 0, 0.045f, 0, 0.5f * (r.x1 - r.x0), 0.5f * (r.z1 - r.z0), col);
 }
 
 // Tar paper comes in metre-wide rolls; a few of the laps are thick with fresh tar,
 // and there is always a square somebody mended.
 void seams(Pen& p, const Plan& r, Dice& g, bool alongX) {
-    SimpleMeshData& m = p.of(NySkin::Plaster);
+    SimpleMeshData& m = p.of(NySkin::Roofing);
     const Frame f(Vec3(0.5f * (r.x0 + r.x1), r.y, 0.5f * (r.z0 + r.z1)), alongX ? Vec3(0, 0, 1) : Vec3(1, 0, 0));
     const float w = 0.5f * (alongX ? r.x1 - r.x0 : r.z1 - r.z0), d = 0.5f * (alongX ? r.z1 - r.z0 : r.x1 - r.x0);
     const int n = std::max(1, std::min(4, (int)(2.0f * d / 6.0f)));

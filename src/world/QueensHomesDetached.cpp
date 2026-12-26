@@ -210,7 +210,7 @@ void frontYard(const Plot& p, float pathX, float pathZ) {
         const float tx = pathX > 0 ? x0 + 1.3f : x1 - 1.4f;
         p.out.trees.push_back({ b.f.at(tx, 0, 3.1f), p.in(6.0f, 9.5f), p.in(1.9f, 2.8f), p.n(1000) });
         p.out.solid(b.f.at(tx, 1.5f, 3.1f), Vec3(.17f, 1.5f, .17f), Surface::Wood);
-        k.lathe(k[S::Plaster], tx, .036f, 3.1f, { { .75f, 0 }, { .7f, .05f }, { 0, .07f } }, kEarth, 8);
+        k.lathe(k[S::Soil], tx, .036f, 3.1f, { { .75f, 0 }, { .7f, .05f }, { 0, .07f } }, kEarth, 8);
     }
     if (h.look % 3 == 0) letterBox(k, -p.half + .22f, line - .45f, h.look & 1 ? kIron : kVinyl);
 }

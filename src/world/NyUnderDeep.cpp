@@ -86,7 +86,7 @@ private:
     void shell() {
         const float bed = t.rail - 0.30f, top = y + kSpring + (vaulted() ? 0.0f : 0.45f);
         for (int e : { 0, 1 }) {
-            Wall q{ true, e ? box.a1 : box.a0 - 0.3f, 0.3f, box.s0, box.s1, bed, top, l.tile, l.tile, e ? 1 : 2, c.motif == Motif::Kiln ? S::Brick : S::Plaster, {} };
+            Wall q{ true, e ? box.a1 : box.a0 - 0.3f, 0.3f, box.s0, box.s1, bed, top, l.tile, l.tile, e ? 1 : 2, c.motif == Motif::Kiln ? S::Brick : S::WallTile, {} };
             k.wall(w, q);
         }
         k.deck(w, box, bed - 0.3f, bed, {}, ink::soot * 0.9f, ink::soot, Top, S::Stone, false);
@@ -95,7 +95,7 @@ private:
         for (int e : { -1, 1 }) {
             const float s = e > 0 ? box.s1 : box.s0;
             const bool closed = id == (e < 0 ? on.front() : on.back()), stair = e == t.end;
-            Wall q{ false, e > 0 ? s : s - 0.3f, 0.3f, box.a0, box.a1, bed, top, l.tile * 0.8f, l.tile * 0.8f, 3, S::Plaster, {} };
+            Wall q{ false, e > 0 ? s : s - 0.3f, 0.3f, box.a0, box.a1, bed, top, l.tile * 0.8f, l.tile * 0.8f, 3, S::WallTile, {} };
             if (!closed) {                               // a mouth for both tubes, or one each side of the stair
                 const float high = t.rail + kClear;
                 if (stair) { q.gaps.push_back({ box.a0, m - 2.0f, bed, high }); q.gaps.push_back({ m + 2.0f, box.a1, bed, high }); }
@@ -108,9 +108,9 @@ private:
             if (vaulted()) for (int i = 0; i < 16; ++i) {
                 const float u = (float)i / 16.0f, v = (float)(i + 1) / 16.0f;
                 const Vec3 a = roofAt(u, f), b = roofAt(v, f), a0(a.x, y + kSpring - 0.01f, a.z), b0(b.x, y + kSpring - 0.01f, b.z);
-                if (a.y - a0.y < 0.02f) tri(k.mesh(Shell, S::Plaster, a), w.along() * (float)-e, a0, b0, b, l.tile * 0.8f);
-                else if (b.y - b0.y < 0.02f) tri(k.mesh(Shell, S::Plaster, a), w.along() * (float)-e, a0, b0, a, l.tile * 0.8f);
-                else facing(k.mesh(Shell, S::Plaster, a), w.along() * (float)-e, a0, b0, b, a, l.tile * 0.8f);
+                if (a.y - a0.y < 0.02f) tri(k.mesh(Shell, S::WallTile, a), w.along() * (float)-e, a0, b0, b, l.tile * 0.8f);
+                else if (b.y - b0.y < 0.02f) tri(k.mesh(Shell, S::WallTile, a), w.along() * (float)-e, a0, b0, a, l.tile * 0.8f);
+                else facing(k.mesh(Shell, S::WallTile, a), w.along() * (float)-e, a0, b0, b, a, l.tile * 0.8f);
             }
         }
     }
@@ -251,7 +251,6 @@ private:
         plate(k.mesh(Base, S::Stone, p.o), p, -half, -1.35f, half, -0.15f, 0.02f, ink::soot);
         SimpleMeshData& near_ = k.mesh(Close, S::Plaster, p.o);
         for (float h : { 2.58f, 2.98f }) plate(near_, p, -half, h, half, h + 0.035f, 0.016f, l.accent);
-        for (float h = 0.2f; h < 2.5f; h += 0.38f) plate(near_, p, -half, h, half, h + 0.007f, 0.004f, l.tile * 0.72f);
         if (i % 4 == 1) { nameTablet(k, p.moved(0, 1.35f), t.name, l); return; }
         if (i % 4 == 3) { for (float x : { -1.25f, 1.25f }) poster(k, p.moved(x, 0.45f), i * 3 + side + id + (x > 0)); return; }
         motif(p, half, i + (side > 0 ? 100 : 0));
@@ -369,7 +368,7 @@ private:
                 rod(k.mesh(Base, S::Metal, at), at, at + Vec3(0, h - y - 0.35f, 0), 0.17f, 0.17f, ink::steel * 1.4f, 12);
                 for (float r : { 0.0f, 1.5f }) rod(k.mesh(Fine, S::Metal, at), at + Vec3(0, r, 0), at + Vec3(0, r + 0.14f, 0), 0.20f, 0.20f, l.band, 12);
             } else {
-                k.box(Base, S::Plaster, w, a - 0.22f, y, q - 0.22f, a + 0.22f, h - 0.35f, q + 0.22f, l.tile, Round);
+                k.box(Base, S::WallTile, w, a - 0.22f, y, q - 0.22f, a + 0.22f, h - 0.35f, q + 0.22f, l.tile, Round);
                 for (float r : { 0.0f, 1.55f }) k.box(Fine, S::Plaster, w, a - 0.232f, y + r, q - 0.232f, a + 0.232f, y + r + 0.2f, q + 0.232f, r > 0 ? l.band : l.base, Whole);
             }
             k.solid(w, a - 0.2f, y, q - 0.2f, a + 0.2f, h - 0.35f, q + 0.2f, Surface::Stone);
@@ -434,7 +433,7 @@ private:
         }
         // Walls: seen from inside, and low down also from the tubes on either side.
         for (int e : { 0, 1 }) {
-            Wall v{ true, e ? a1 : a0 - 0.3f, 0.3f, s0, s1, q.yBot - 0.8f, high, l.tile, ink::soot * 1.4f, 3, S::Plaster, {} };
+            Wall v{ true, e ? a1 : a0 - 0.3f, 0.3f, s0, s1, q.yBot - 0.8f, high, l.tile, ink::soot * 1.4f, 3, S::WallTile, {} };
             if (!e) std::swap(v.low, v.high);
             k.wall(w, v);
         }

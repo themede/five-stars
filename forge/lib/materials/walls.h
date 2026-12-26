@@ -29,6 +29,7 @@ inline void addWalls(std::vector<TileRecipe>& out) {
         kit::built<BrushedSteel>(brushedsteel, wall(.002f)),
         kit::built<RollGate>(rollgate, wall(.016f, .06f)),
         kit::built<AwningCanvas>(awning, wall(.006f, .20f, Vec3(.62f,.615f,.60f), .85f)),
+        kit::built<FaceBrick>(facebrick, wall(.012f, .18f, Vec3(.585f,.552f,.498f), .8f)),
     });
 }
 } // namespace materials

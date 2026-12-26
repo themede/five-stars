@@ -83,7 +83,8 @@ bool picture(
         for (int s = 0; s < (int)NySkin::Count; ++s) {
             const SimpleMeshData& m = p.skin[s];
             static const Vec3 tone[(int)NySkin::Count] = { { 1.15f, .85f, .78f }, { 1.05f, 1.02f, .95f }, { 1, 1, 1 }, { .85f, .92f, 1.0f },
-                { 1.1f, .85f, .6f }, { 1, 1, .98f }, { .22f, .23f, .25f }, { .16f, .32f, .10f } };
+                { 1.1f, .85f, .6f }, { 1, 1, .98f }, { .22f, .23f, .25f }, { .16f, .32f, .10f },
+                { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, .98f }, { 1, 1, 1 }, { 1, 1, 1 } };
             for (size_t i = 0; i + 2 < m.idx.size(); i += 3) {    // as if it glowed by what falls on it
                 Vec3 at(0, 0, 0), n = m.verts[m.idx[i]].nrm, col = m.verts[m.idx[i]].col;
                 for (int k = 0; k < 3; ++k) at += m.verts[m.idx[i + (size_t)k]].pos * (1.0f / 3);

@@ -52,6 +52,12 @@ struct SurfaceMaps {
     // architecture can instead take broad variations in world space.
     bool  fitBox = false;
     bool  weathering = false;
+    // Give the map the hue of pale stone: the city's tints were chosen over that, and
+    // a brown map would make a brown tint red, a grey one a warm tint cold.
+    bool  pale = false;
+    // Keep it block compressed on the card: a quarter of the memory, a half where
+    // the normal map carries a relief, which stays as it is.
+    bool  packed = false;
     // tile_Height.png of a baked tile, and what it means: see tiles::Tile.
     std::string height;
     float deep = 0;

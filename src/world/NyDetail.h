@@ -128,7 +128,7 @@ void facing(SimpleMeshData& m, const Vec3& out, const Vec3& a, const Vec3& b, co
 void quad(SimpleMeshData& m, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Vec3& col);
 void tri(SimpleMeshData& m, const Vec3& out, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& col);
 // Axis aligned. No underside when it stands on the ground.
-void box(SimpleMeshData& m, const Vec3& c, const Vec3& h, const Vec3& col, const Vec3* roof = nullptr);
+void box(SimpleMeshData& m, const Vec3& c, const Vec3& h, const Vec3& col, const Vec3* roof = nullptr, SimpleMeshData* lid = nullptr);   // `lid`: where the top goes
 // Any orientation: three half extents, at right angles.
 void block(SimpleMeshData& m, const Vec3& c, const Vec3& x, const Vec3& y, const Vec3& z, const Vec3& col);
 // A square bar from a to b, open ended.

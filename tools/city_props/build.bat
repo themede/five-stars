@@ -17,7 +17,7 @@ link /nologo /SUBSYSTEM:CONSOLE "%OUT%\main.obj" /OUT:"%OUT%\city_props_gen.exe"
 echo [gen] ok
 if "%1"=="gen" exit /b 0
 :view
-cl %F% /W3 /MP /DPM_SHADER_DIR=L\"%SH%\" "%R%\core\Window.cpp" "%R%\render\Renderer.cpp" "%R%\render\RtEffects.cpp" "%R%\gpu\RayScene.cpp" "%R%\render\ShaderUtil.cpp" "%R%\render\PostFX.cpp" "%R%\render\IBL.cpp" "%R%\render\Textures.cpp" "%R%\render\SSAO.cpp" "%R%\render\Shadows.cpp" "%R%\render\Surface.cpp" "%R%\render\Png.cpp" "%R%\render\Jpeg.cpp" "%R%\world\StreetProps.cpp" "%R%\world\StreetPropsRender.cpp" "%R%\world\Landmarks.cpp" "%R%\world\City.cpp" "%R%\world\Roads.cpp" "%R%\world\Ground.cpp" /Fo"%OUT%\view\\" || exit /b 1
+cl %F% /W3 /MP /DPM_SHADER_DIR=L\"%SH%\" "%R%\core\Window.cpp" "%R%\render\Renderer.cpp" "%R%\render\RtEffects.cpp" "%R%\gpu\RayScene.cpp" "%R%\render\ShaderUtil.cpp" "%R%\render\PostFX.cpp" "%R%\render\IBL.cpp" "%R%\render\Textures.cpp" "%R%\render\SSAO.cpp" "%R%\render\Shadows.cpp" "%R%\render\Surface.cpp" "%R%\render\BlockCompress.cpp" "%R%\render\Png.cpp" "%R%\render\Jpeg.cpp" "%R%\world\StreetProps.cpp" "%R%\world\StreetPropsRender.cpp" "%R%\world\Landmarks.cpp" "%R%\world\City.cpp" "%R%\world\Roads.cpp" "%R%\world\Ground.cpp" /Fo"%OUT%\view\\" || exit /b 1
 cl %F% /W3 /DPM_SHADER_DIR=L\"%SH%\" "%HERE%view.cpp" /Fo"%OUT%\view\\" || exit /b 1
 link /nologo /SUBSYSTEM:WINDOWS /ENTRY:wWinMainCRTStartup "%OUT%\view\*.obj" /OUT:"%OUT%\city_props_view.exe" d3d11.lib dxgi.lib d3dcompiler.lib dxguid.lib user32.lib gdi32.lib || exit /b 1
 echo [view] ok

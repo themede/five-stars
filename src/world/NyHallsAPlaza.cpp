@@ -293,7 +293,7 @@ void birchRoom(Inside& h) {
             }
         }
     }
-    tiles(h, q.of(NySkin::Plaster), b, y, 1.8f, {}, [](int i, int k, int, int) { return Vec3(.20f, .21f, .19f) * ((i + k) & 1 ? 1.0f : 1.12f); });
+    tiles(h, q.of(NySkin::Carpet), b, y, 1.8f, {}, [](int i, int k, int, int) { return Vec3(.20f, .21f, .19f) * ((i + k) & 1 ? 1.0f : 1.12f); });
     // The folds of the roof from below: a bronze gutter in each valley, light in each
     // ridge, and thin ribs up the slopes to show how steep they are.
     for (int i = 0; i <= 9; ++i) {

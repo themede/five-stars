@@ -1,4 +1,5 @@
 #include "Surface.h"
+#include "BlockCompress.h"
 #include "Png.h"
 #include <algorithm>
 #include <cmath>
@@ -113,6 +114,24 @@ float linearMean(const std::vector<uint8_t>& rgba) {
     return mean;
 }
 
+// The same map with the mean hue of pale stone and the brightness it had.
+void turnPale(std::vector<uint8_t>& rgba) {
+    float lin[256];
+    for (int i = 0; i < 256; ++i) { const float v = (float)i / 255.0f; lin[i] = v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f); }
+    double sum[3] = {};
+    for (size_t i = 0; i < rgba.size(); i += 4) for (int c = 0; c < 3; ++c) sum[c] += lin[rgba[i + (size_t)c]];
+    const double grey = 0.2126 * sum[0] + 0.7152 * sum[1] + 0.0722 * sum[2], stone[3] = { 1.10, 0.99, 0.79 };
+    for (int c = 0; c < 3; ++c) {
+        if (sum[c] <= 0.0) continue;
+        uint8_t to[256];
+        for (int i = 0; i < 256; ++i) {
+            const float v = std::min((float)(lin[i] * stone[c] * grey / sum[c]), 1.0f);
+            to[i] = (uint8_t)std::lround(255.0f * (v <= 0.0031308f ? v * 12.92f : 1.055f * std::pow(v, 1.0f / 2.4f) - 0.055f));
+        }
+        for (size_t i = (size_t)c; i < rgba.size(); i += 4) rgba[i] = to[rgba[i]];
+    }
+}
+
 // What SurfaceTexture::load sends to the GPU: the three textures the shaders
 // read, RGBA8 at the scan's own size. An empty image is a map the folder lacks.
 struct SurfaceImages {
@@ -165,6 +184,7 @@ bool prepareSurface(const SurfaceMaps& maps, SurfaceImages& out, std::string& er
 
     if (!albedo.empty()) {
         // Same contract as SurfaceArray, just for a single bound surface.
+        if (maps.pale) turnPale(albedo.rgba);
         out.albedoMean = linearMean(albedo.rgba);
         out.albedo = std::move(albedo.rgba);
     }
@@ -333,16 +353,25 @@ bool SurfaceTexture::load(gpu::Device* dev, gpu::Device* /*ctx*/,
     m_rows = maps.rows;
     m_name = maps.albedo.empty() ? maps.normal : maps.albedo;
 
+    const bool packed = maps.packed && !(m_width & 3) && !(m_height & 3);
+    auto pack = [&](std::vector<uint8_t>& rgba, bc::MapKind kind, VkFormat format) {
+        size_t bytes = 0;
+        bc::Level all; all.w = m_width; all.h = m_height; all.rgba = std::move(rgba);
+        return bc::upload(dev, m_width, m_height, format, { bc::compress(std::move(all), kind, 1) }, bytes);
+    };
     if (!img.albedo.empty()) {
-        m_albedoTex = makeTexture(dev, img.albedo.data(), m_width, m_height, true);
+        m_albedoTex = packed ? pack(img.albedo, bc::MapKind::Colour, VK_FORMAT_BC7_SRGB_BLOCK)
+                             : makeTexture(dev, img.albedo.data(), m_width, m_height, true);
         if (!m_albedoTex) { error = "surface: colour texture creation failed"; release(); return false; }
     }
     if (!img.normal.empty()) {
-        m_normalTex = makeTexture(dev, img.normal.data(), m_width, m_height, false);
+        m_normalTex = packed && !img.relief ? pack(img.normal, bc::MapKind::Normal, VK_FORMAT_BC5_UNORM_BLOCK)
+                                            : makeTexture(dev, img.normal.data(), m_width, m_height, false);
         if (!m_normalTex) { error = "surface: normal texture creation failed"; release(); return false; }
     }
     if (!img.orm.empty()) {
-        m_ormTex = makeTexture(dev, img.orm.data(), m_width, m_height, false);
+        m_ormTex = packed ? pack(img.orm, bc::MapKind::Orm, VK_FORMAT_BC7_UNORM_BLOCK)
+                          : makeTexture(dev, img.orm.data(), m_width, m_height, false);
         if (!m_ormTex) { error = "surface: material texture creation failed"; release(); return false; }
     }
     return true;

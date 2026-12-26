@@ -86,7 +86,7 @@ void garden(const Plot& p, Kit& b, Kit& k, float x0, float x1, float z0, float z
         b.flat(b[S::Stone], x0, z0, x1, z1, .032f, tone);
         for (float x = x0 + .7f; x < x1 - .2f; x += .95f) k.flat(k[S::Stone], x - .012f, z0, x + .012f, z1, .042f, tone * .6f);
     } else {
-        b.flat(b[dug ? S::Plaster : S::Grass], x0, z0, x1, z1, .032f, dug ? kEarth : kTurf * p.in(.8f, 1.05f));
+        b.flat(b[dug ? S::Soil : S::Grass], x0, z0, x1, z1, .032f, dug ? kEarth : kTurf * p.in(.8f, 1.05f));
         k.box(k[S::Stone], x0 < 0 && x1 < .3f ? x1 : x0, .05f, cz, .045f, .06f, .5f * (z1 - z0), kLime * .8f, Right | Left | Top);
     }
     uint32_t& g = p.rng;

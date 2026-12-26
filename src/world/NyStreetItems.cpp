@@ -170,7 +170,7 @@ void planter(Kit& k, uint32_t& rng, float len) {
         k.box(s, 0, 0.61f, 0.40f * e, w + 0.04f, 0.045f, 0.05f, ink::concrete * 1.12f, Front | Back | Top);
         k.box(s, (w - 0.01f) * e, 0.61f, 0, 0.05f, 0.045f, 0.35f, ink::concrete * 1.12f, Top | Left | Right);
     }
-    k.flat(k[S::Plaster], -w + 0.04f, -.35f, w - 0.04f, .35f, 0.59f, ink::soil);
+    k.flat(k[S::Soil], -w + 0.04f, -.35f, w - 0.04f, .35f, 0.59f, ink::soil);
     static const Vec3 bloom[4] = { { .62f, .10f, .20f }, { .70f, .52f, .08f }, { .45f, .14f, .48f }, { .70f, .68f, .62f } };
     const Vec3 petal = bloom[dice(rng, 4)];
     const int n = std::max(2, (int)(len / 0.6f));

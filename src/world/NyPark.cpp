@@ -50,13 +50,13 @@ void Lawn::paving(const Vec3& at, float hx, float hz, const Vec3& col, float y) 
     const int nx = std::max(1, (int)(hx / 4)), nz = std::max(1, (int)(hz / 4));
     for (int i = 0; i < nx; ++i) for (int k = 0; k < nz; ++k) {
         const float x0 = lerpf(-hx, hx, (float)i / (float)nx), x1 = lerpf(-hx, hx, (float)(i + 1) / (float)nx), z0 = lerpf(-hz, hz, (float)k / (float)nz), z1 = lerpf(-hz, hz, (float)(k + 1) / (float)nz);
-        facing(of(at, NySkin::Pavement), kUp, at + Vec3(x0, y, z0), at + Vec3(x1, y, z0), at + Vec3(x1, y, z1), at + Vec3(x0, y, z1), col);
+        facing(of(at, NySkin::Hexes), kUp, at + Vec3(x0, y, z0), at + Vec3(x1, y, z0), at + Vec3(x1, y, z1), at + Vec3(x0, y, z1), col);
     }
 }
 void Lawn::disc(const Vec3& at, float r, const Vec3& col, float y) {
     const int n = std::max(12, (int)(r * 4));
     for (int i = 0; i < n; ++i)
-        tri(of(at, NySkin::Pavement), kUp, at + heading(TWO_PI * (float)i / (float)n) * r + kUp * y, at + heading(TWO_PI * (float)(i + 1) / (float)n) * r + kUp * y, at + kUp * y, col);
+        tri(of(at, NySkin::Hexes), kUp, at + heading(TWO_PI * (float)i / (float)n) * r + kUp * y, at + heading(TWO_PI * (float)(i + 1) / (float)n) * r + kUp * y, at + kUp * y, col);
 }
 
 namespace {
@@ -154,7 +154,7 @@ void layWalks(Lawn& l) {
             return w[i] + cross(kUp, u) * (s * kHalfPath) + kUp * y;
         };
         for (size_t i = 0; i + 1 < w.size(); ++i) {
-            SimpleMeshData& m = l.of(w[i], NySkin::Pavement);
+            SimpleMeshData& m = l.of(w[i], NySkin::Hexes);
             facing(m, kUp, side(i, -1), side(i, 1), side(i + 1, 1), side(i + 1, -1), col);
         }
         l.walks.push_back(std::move(w));

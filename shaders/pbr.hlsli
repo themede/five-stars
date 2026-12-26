@@ -627,6 +627,27 @@ float roadWear(float3 wpos, float2 road, inout float3 base, inout float roughnes
     return max(crack, thin * 0.8);
 }
 
+// What wind and water leave where a floor ends: soot and dust against a wall, silt in
+// the gutter. `amount` falls to nothing away from the edge and the noise tears it, so
+// no line is left where it stops.
+void edgeDirt(float3 wpos, float amount, inout float3 base, inout float roughness, inout float ao)
+{
+    float2 p = wpos.xz;
+    float dist = distance(gCamPos.xyz, wpos);
+    float torn = finishFbm(p * 1.9 + 31.0) * 0.62 + finishFbm(p * 8.3 + 5.0) * 0.38;
+    float cover = smoothstep(0.34, 0.86, amount * 0.86 + (torn - 0.5) * 1.05 + 0.08) * saturate(amount * 7.0);
+    float grain = lerp(finishNoise(p * 71.0) * 0.6 + finishNoise(p * 160.0) * 0.4, 0.5, saturate(dist / 22.0));
+    float dusty = finishNoise(p * 0.55 + 7.0);
+    float3 dirt = lerp(float3(0.036, 0.032, 0.027), float3(0.115, 0.102, 0.083), dusty * dusty) * (0.62 + 0.76 * grain);
+    base = lerp(base, dirt, cover * 0.80);
+    base *= 1.0 - 0.22 * amount;                        // and a little lies everywhere near it
+    // Crumbs of mortar and grit, only close to
+    float crumb = smoothstep(0.80, 0.90, finishNoise(p * 38.0 + 3.0)) * cover * saturate(1.0 - dist / 12.0);
+    base = lerp(base, float3(0.20, 0.185, 0.16), crumb * 0.55);
+    roughness = lerp(roughness, 0.95, cover);
+    ao *= 1.0 - 0.30 * amount * amount;
+}
+
 // How much of a road marking is still there. Traffic takes it off the high
 // stones first, then in flakes, and tyres drag dirt across what is left.
 float paintLeft(float3 wpos)

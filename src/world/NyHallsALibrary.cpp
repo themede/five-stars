@@ -33,7 +33,7 @@ void entrance(Inside& h) {
     const float mid = .5f * (b.u0 + b.u1);
     NyPart& q = h.shell(mid, 31);
     SimpleMeshData& stone = q.of(NySkin::Stone);
-    tiles(h, stone, b, kPorch + .02f, 1.04f, {}, [](int i, int k, int nu, int nv) {
+    tiles(h, q.of(NySkin::Terrazzo), b, kPorch + .02f, 1.04f, {}, [](int i, int k, int nu, int nv) {
         const int e = std::min(std::min(i, nu - 1 - i), std::min(k, nv - 1 - k));
         return e == 1 ? Vec3(.22f, .10f, .07f) : (i + k) % 2 ? kMarble * .92f : (i % 4 == 0 && k % 4 == 0) ? Vec3(.10f, .16f, .13f) : kMarble * .74f; });
     // The wall to the porch: doors, and half-round lights over them.
@@ -97,7 +97,7 @@ void entrance(Inside& h) {
     }
     h.s.solid(b.u0, b.u1, kMain - .5f, kMain, kLand, b.v1);
     const Box3 land{ b.u0, b.u1, 0, 0, kLand, b.v1 + .8f };
-    tiles(h, stone, { b.u0, b.u1, 0, 0, kLand, b.v1 }, kMain + .02f, 1.2f, {}, [](int i, int k, int, int) { return (i + k) & 1 ? kMarble * .92f : kMarble * .74f; });
+    tiles(h, q.of(NySkin::Terrazzo), { b.u0, b.u1, 0, 0, kLand, b.v1 }, kMain + .02f, 1.2f, {}, [](int i, int k, int, int) { return (i + k) & 1 ? kMarble * .92f : kMarble * .74f; });
     flat(h, stone, b.u0, b.u1, kLand, b.v1, kMain - .5f, false, kWarmStone);
     const Face edge = h.p.front(b.u0 + kFlightW, b.u1 - kFlightW, kLand);
     bar(stone, edge, 0, edge.len, kMain - .5f, kMain + .02f, 0, .10f, kWarmStone);
@@ -189,7 +189,7 @@ void catalogue(Inside& h) {
     Dress d; d.wall = Vec3(.50f, .44f, .33f); d.dado = 3.4f; d.dadoCol = kOak * .8f; d.trim = kOak * 1.2f; d.crown = .8f; d.crownOut = .6f;
     walls(h, q, b, { { 0, kToCards.u0, kToCards.u1, b.y0, kToCards.y1 }, { 2, kToRead.u0, kToRead.u1, b.y0, kToRead.y1 } }, d);
     coffers(h, q, b, b.y1 - .02f, 8, 3, .8f, .7f, kOak * 1.1f, Vec3(.13f, .22f, .20f), true);
-    tiles(h, q.of(NySkin::Stone), b, b.y0 + .02f, .72f, {}, [](int i, int k, int, int) { return i % 4 == 0 || k % 4 == 0 ? Vec3(.26f, .13f, .09f) : Vec3(.50f, .44f, .35f) * ((i + k) & 1 ? 1.0f : .88f); });
+    tiles(h, q.of(NySkin::Terrazzo), b, b.y0 + .02f, .72f, {}, [](int i, int k, int, int) { return i % 4 == 0 || k % 4 == 0 ? Vec3(.26f, .13f, .09f) : Vec3(.50f, .44f, .35f) * ((i + k) & 1 ? 1.0f : .88f); });
     for (float e : { -1.0f, 1.0f }) for (int i = 0; i < 4; ++i) cabinet(h, h.stand(mid + e * (4.6f + 2.75f * (float)i), b.y0, 45.1f, kToRight), 5.6f, 1.36f);
     // Pictures over the panelling: the city as each century had it.
     const Face far_ = inner(h.p, b, 2), back = inner(h.p, b, 0);
@@ -309,7 +309,7 @@ void readingRoom(Inside& h, Inside& far_) {
     for (int half = 0; half < 2; ++half) {
         Box3 c = b;
         (half ? c.v0 : c.v1) = 79.6f;
-        tiles(h, (half ? p : q).of(NySkin::Stone), c, b.y0 + .02f, 1.12f, {}, [](int i, int k, int nu, int) { return i == 15 || i == nu - 16 ? Vec3(.30f, .10f, .07f) : (i + k) & 1 ? Vec3(.40f, .27f, .18f) : Vec3(.46f, .33f, .23f); });
+        tiles(h, (half ? p : q).of(NySkin::Terrazzo), c, b.y0 + .02f, 1.12f, {}, [](int i, int k, int nu, int) { return i == 15 || i == nu - 16 ? Vec3(.30f, .10f, .07f) : (i + k) & 1 ? Vec3(.40f, .27f, .18f) : Vec3(.46f, .33f, .23f); });
     }
     // The gallery of iron: a slab on brackets round the room, and two stairs up to it.
     struct G { Box3 b; };

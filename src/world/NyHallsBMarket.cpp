@@ -24,10 +24,10 @@ struct Shed {
         // Flags, with a hole for the cellar stair; a gutter down each side of the nave.
         const Vec3 a(.36f, .34f, .31f), b(.31f, .295f, .27f);
         const float y = .035f, h0 = 101.0f, h1 = 107.0f, g0 = -12.1f, g1 = -10.2f;
-        s.tiles(NySkin::Stone, kFrontA, h0, -kAisle, kInA, y, 2.0f, a, b);
-        s.tiles(NySkin::Stone, h1, kBackA, -kAisle, kInA, y, 2.0f, a, b);
-        s.tiles(NySkin::Stone, h0, h1, -kAisle, g0, y, 2.0f, a, b);
-        s.tiles(NySkin::Stone, h0, h1, g1, kInA, y, 2.0f, a, b);
+        s.tiles(NySkin::Pavement, kFrontA, h0, -kAisle, kInA, y, 2.0f, a, b);
+        s.tiles(NySkin::Pavement, h1, kBackA, -kAisle, kInA, y, 2.0f, a, b);
+        s.tiles(NySkin::Pavement, h0, h1, -kAisle, g0, y, 2.0f, a, b);
+        s.tiles(NySkin::Pavement, h0, h1, g1, kInA, y, 2.0f, a, b);
         for (float q : { -1.0f, 1.0f }) for (float x = kIn0; x < kIn1 - 1; x += 12.6f) s.floor(NySkin::Stone, x, std::min(x + 12.6f, kIn1), q * 8.2f - .12f, q * 8.2f + .12f, .046f, b * .6f);
     }
 
