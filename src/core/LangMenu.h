@@ -318,6 +318,8 @@
     { L"Shadows and mirrors", L"Тени и отражения" },
     { L"All light", L"Весь свет" },
     { L"Light followed ray by ray: signs cast shadows and colour the walls. Needs an RTX or newer card.", L"Свет считается по лучам: вывески отбрасывают тени и красят стены. Нужна видеокарта RTX или новее." },
+    { L"Light in the air", L"Свет в воздухе" },
+    { L"Street lamps stand in cones of light, headlights have beams, most of all in rain.", L"Под фонарями видны конусы света, у фар лучи, сильнее всего в дождь." },
     { L"Wet asphalt, glass and paint show the street around them.", L"Мокрый асфальт, стекло и краска отражают улицу." },
     { L"Depth of field", L"Размытие вдали" },
     { L"What the lens is not looking at goes soft.", L"То, на что камера не смотрит, теряет резкость." },

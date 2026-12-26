@@ -3969,6 +3969,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         settingsSeen = settings.revision();
         settings.applyImage(gfx.post(), gfx.ao());
         gfx.setPointShadows(settings.on(Opt::LampShadows));
+        gfx.lampHaze = settings.on(Opt::LampHaze) && !hasFlag(L"-nolamphaze");
         // The launcher or the command line may have chosen the rays: that holds until the player does.
         if (settings.pick(Opt::Rays) != raysOpt) {
             if (settings.pick(Opt::Rays) > 0 && !gfx.raysAvailable()) {      // the switch goes back by itself, with a word why

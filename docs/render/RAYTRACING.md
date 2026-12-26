@@ -96,8 +96,14 @@ not in this repository; nothing here needs them.
 
 ## Cost
 
-RTX 5070, driver 617.14, `-ultra`, MSAA 4×, Times Square, whole frame in milliseconds.
-@@TABLE@@
+RTX 5070, 1600x900, `-quality ultra`, MSAA 4×, an avenue on a rainy night, time of the card alone
+(measured 2026-12-26 with `tools/light/cost.sh`, how is in [LIGHT.md](LIGHT.md)):
+
+| rays | card, ms |
+|---|---|
+| off | 5.8 |
+| low | 8.3 |
+| high | 10.0 |
 
 ## Pictures
 

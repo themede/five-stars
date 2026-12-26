@@ -53,6 +53,32 @@ Rays stay off until asked for: they cost milliseconds and half a gigabyte
   an awning the pavement is a little too bright; with rays it is not.
 * A lamp near a known one (within 0.9 m) is its bulb and is not added again.
 
+## Cost
+
+RTX 5070, 1600x900, `-quality ultra`, the avenue in the rain, 2026-12-26. Time of the card alone,
+the tenth part of the frames that nobody disturbed (other programs shared the card; the lower
+quarter agrees within 0.15 ms). All five were taken in turn within one run.
+
+| | card, ms | more than the row above |
+|---|---|---|
+| before | 3.7 | |
+| signs and windows light the street | 4.3 | +0.6 |
+| and lamps glow in the air | 5.8 | +1.4 |
+| and rays, Shadows and mirrors (`low`) | 8.3 | +2.5 |
+| and rays, All light (`high`) | 10.0 | +1.7 |
+
+The whole frame took 12 to 14 ms in every one of them: there the processor is what is waited for.
+The glow in the air is off in the presets Low and Medium ("Light in the air" in the settings).
+
+## Pictures
+
+Left before, in the middle now, right now with rays.
+
+![The avenue in the rain](light/avenue.jpg)
+![The theatre on the corner](light/marquee.jpg)
+![Across the crossing](light/corner.jpg)
+![A dry night](light/night.jpg)
+
 ## How to look
 
 ```
