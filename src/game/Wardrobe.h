@@ -46,7 +46,8 @@ public:
     static const int kLods = 3;
     // `dir`: assets/character/wardrobe; `who`: man or woman; `resident`: the
     // folder with that person's resident.mesh, whose hair goes under the hats.
-    bool load(Renderer& gfx, const std::string& dir, const std::string& who, const std::string& resident, std::string& error);
+    bool load(Renderer& gfx, const std::string& dir, const std::string& who, const std::string& resident, std::string& error, const Wardrobe* fabricsOf = nullptr, bool packed = false);
+    // `fabricsOf`: hangs its garments from the fabrics of another wardrobe, which must outlive this one; `packed`: the skin in block compression.
     void release();
     bool valid() const { return m_ready; }
     // Puts the outfit on. Reads what is new and fits the layers; nothing to do if it is worn already.
@@ -86,7 +87,7 @@ private:
     void paint(Renderer& gfx, Garment& g, int dye);
     void rayCopy(Renderer& gfx);
 
-    bool m_ready = false, m_hat = false;
+    bool m_ready = false, m_hat = false, m_lentFabrics = false;
     std::string m_dir;
     WardBody m_bare;                                      // the skin, the head and the net of cells
     GpuMesh m_skin[kLods], m_head[kLods];

@@ -33,15 +33,23 @@ from sixteen rows of numbers per person. No picture is made for anybody: all sha
 | coarse | to 32 m | clustered at about 3 cm | coarser |
 | coarser | beyond | clustered at about 8 cm | itself |
 
-220 people are kept; the one not seen for longest goes. Three go to the card per frame. Until somebody is cooked the old figure is drawn.
+220 people are kept; the one not seen for longest goes. Three to twelve go to the card per frame, the nearest first. Until somebody is cooked the old figure is drawn.
 
 ## Numbers
 
-Before (Fifth Avenue, 13 h, 1440x810, RTX 5070, `-bench 400`): 16.7 ms mean, 13.9 median, 30.9 for the slowest twentieth; card memory 5493 MiB.
-After: card memory 5525 MiB, that is 128 more than the old people in the same build. With screen sync both stand at 16.7 ms,
-so the frame has to be compared without it: the numbers are in the table below.
+Fifth Avenue, 13 h, 1440x810, RTX 5070, old figures and new people by turns of twelve frames within one run
+(`-folkcost -bench 1400 -novsync` with `PM_GFX_PROFILE=1`; other programs slow both alike, so the difference holds on a busy machine):
 
-@TABLE@
+| run | card, old | card, new | frame, old | frame, new |
+| --- | --- | --- | --- | --- |
+| 1 | 2.67 ms | +0.51 | 10.51 ms | +0.10 |
+| 2 | 3.03 ms | +0.47 | 13.20 ms | +0.10 |
+
+Medians; the lower quarter says +0.46 and +0.54 on the card, +0.19 and -0.05 for the frame. Runs of one kind after another were
+useless that day: the old figures alone gave from 14 to 114 ms.
+
+Card memory: 5173 MiB against 4981 with `-oldfolk`, that is 192 more. The player wears the portrait body unless `-newpeople` is given, so
+the street brings its own two bodies: their maps in block compression, the fabrics shared with the player's wardrobe (704 more without that).
 
 ## Who is one of them
 
@@ -59,12 +67,17 @@ outside New York has no Townsfolk. Whoever has not been cooked yet is an old fig
 
 ## The files the game needs
 
-`assets/character/new_man`, `new_woman`, `wardrobe_new` (205 MB) are baked and not in git: docs/anatomy/game.md says how. Without
-them the game goes back to the old people by itself.
+`assets/character/new_man`, `new_woman`, `wardrobe_new` (about 200 MB) are in git; docs/anatomy/game.md says how they are
+baked. Without them the street goes back to the old figures by itself.
+
+## Before and after
+
+Left the old figures, right the new people, same camera, hour and persons: `proof_street/near.jpg` (2, 5 and 15 m), `street.jpg`, `rain.jpg`, `night.jpg`.
 
 ## Weak
 
 * Full and long beards are cards that read as shingles within a metre. Tight dark hairdos have a toothed line at the forehead.
 * Blouses and turtlenecks of women break under a coat, so they are not worn there.
+* A headscarf can let a spot of the blouse through at the back. Walkers in couples sometimes overlap, as they did before.
 * A person who comes round a corner on a slow machine can be an old figure for a few frames.
 

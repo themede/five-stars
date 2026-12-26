@@ -81,7 +81,7 @@ void Townsfolk::tend(Renderer& gfx) {
 
 void Townsfolk::draw(Renderer& gfx, int look, float away, bool depthOnly) const {
     if (m_up.empty()) return;
-    if (m_street && m_street->draw(gfx, look, away, depthOnly, [&] { return whoIs(look); })) return;
+    if (m_street && !oldLook && m_street->draw(gfx, look, away, depthOnly, [&] { return whoIs(look); })) return;
     const int id = modelOf(look);
     const Up& u = m_up[(size_t)id];
     // Prepass and picture take the same mesh; which are up changes only in tend(), between frames.

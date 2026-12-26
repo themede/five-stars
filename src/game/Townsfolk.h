@@ -100,6 +100,7 @@ public:
     // cooked, the tailor's meshes are drawn.
     bool dress(Renderer& gfx, const HumanRig& rig, const StreetPeople::Lent& lent, std::string& error);
     StreetPeople* people() { return m_street.get(); }
+    bool oldLook = false;           // draws the old figures although the new ones are there: to weigh one against the other in one run
     street::Who whoIs(int look) const;
     void release();
     // Once a frame, before any pass: brings up the finest meshes of whoever came close, a few

@@ -3401,8 +3401,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 for (int i = 0; i < 2; ++i) {
                     lent.resident[i] = newPeople ? residentDir[i] : peopleDir + (i ? "\\new_woman" : "\\new_man");
                     if (!newPeople) {
-                        ForgeLook look; look.mesh = "resident.mesh"; look.bodyMaps = "body"; look.headMaps = "head";
-                        if (!streetBodies[i].load(gfx, lent.resident[i], err, look) || !streetWardrobes[i].load(gfx, lent.wardrobeDir, i ? "woman" : "man", lent.resident[i], err)) OutputDebugStringA((err + "\n").c_str());
+                        ForgeLook look; look.bodyMaps.clear(); look.packed = true;      // the skin of the body comes with the wardrobe
+                        if (!streetBodies[i].load(gfx, lent.resident[i], err, look) || !streetWardrobes[i].load(gfx, lent.wardrobeDir, i ? "woman" : "man", lent.resident[i], err, i ? &streetWardrobes[0] : wardrobes[0].valid() ? &wardrobes[0] : nullptr, true)) OutputDebugStringA((err + "\n").c_str());
                     }
                     lent.head[i] = newPeople ? &residents[i] : &streetBodies[i]; lent.wardrobe[i] = newPeople ? &wardrobes[i] : &streetWardrobes[i];
                 }
@@ -10327,12 +10327,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 g[0].push_back((float)gfx.device()->lastGpuMs());
                 g[1].push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) / (float)freq.QuadPart);
             }
+            static std::vector<float> folkMs[2][2];
             // `-dirtcost` with PM_GFX_PROFILE=1: the dirt of New York off and on by turns, on the card.
             static const bool dirtCost = hasFlag(L"-dirtcost");
             static std::vector<float> dirtMs[2];
             if (dirtCost) {
                 if (benchSeen >= 120 && benchSeen % 12 >= 5) dirtMs[(benchSeen / 12) % 2].push_back((float)gfx.device()->lastGpuMs());
                 nycRender.dirt = (float)(((benchSeen + 1) / 12) % 2);
+            }
+            // `-folkcost` with PM_GFX_PROFILE=1: the old figures and the people of the street by turns; whatever else runs on the machine slows both.
+            static const bool folkCost = hasFlag(L"-folkcost");
+            if (folkCost) {
+                if (benchSeen >= 480 && benchSeen % 12 >= 5) {          // by then everybody has been cooked
+                    std::vector<float> (&g)[2] = folkMs[(benchSeen / 12) % 2];
+                    g[0].push_back((float)gfx.device()->lastGpuMs());
+                    g[1].push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) / (float)freq.QuadPart);
+                }
+                town.oldLook = ((benchSeen + 1) / 12) % 2 == 0;
             }
             if (++benchSeen > 120)
                 benchMs.push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) /
@@ -10356,6 +10367,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         for (auto& v : dirtMs) std::sort(v.begin(), v.end());
                         auto at = [&](int on, float q) { return dirtMs[on][(size_t)(q * (float)(dirtMs[on].size() - 1))]; };
                         fprintf(bf, "dirt_card_ms without %.3f, dirt +%.3f; lower quarter %.3f, +%.3f\n", at(0, .5f), at(1, .5f) - at(0, .5f), at(0, .25f), at(1, .25f) - at(0, .25f));
+                    }
+                    if (folkMs[0][0].size() > 8 && folkMs[1][0].size() > 8) for (int k = 0; k < 2; ++k) {
+                        for (auto& v : folkMs) std::sort(v[k].begin(), v[k].end());
+                        auto at = [&](int now, float q) { return folkMs[now][k][(size_t)(q * (float)(folkMs[now][k].size() - 1))]; };
+                        fprintf(bf, "folk_%s_ms old %.3f, new %+.3f; lower quarter %.3f, %+.3f; least tenth %.3f, %+.3f\n", k ? "frame" : "card", at(0, .5f), at(1, .5f) - at(0, .5f),
+                                at(0, .25f), at(1, .25f) - at(0, .25f), at(0, .1f), at(1, .1f) - at(0, .1f));
                     }
                     if (green.ready()) fprintf(bf, "%s\n", green.report().c_str());
                     if (greenCost && !greenMs[0][0].empty() && !greenMs[3][0].empty()) {

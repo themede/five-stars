@@ -93,17 +93,20 @@ void Wardrobe::Garment::release() {
 }
 
 
-bool Wardrobe::load(Renderer& gfx, const std::string& dir, const std::string& who, const std::string& resident, std::string& error) {
+bool Wardrobe::load(Renderer& gfx, const std::string& dir, const std::string& who, const std::string& resident, std::string& error, const Wardrobe* fabricsOf, bool packed) {
     release(); error.clear(); m_dir = dir + "\\" + who;
     if (!m_bare.load(m_dir, resident, error)) { release(); return false; }
     SurfaceMaps maps; if (!findSurfaceMaps((GetFileAttributesA((m_dir + "\\body").c_str()) == INVALID_FILE_ATTRIBUTES ? resident : m_dir) + "\\body", maps, error)) { release(); return false; }
-    maps.tilesPerMetre = -1; if (!m_skinMaps.load(gfx.device(), gfx.context(), maps, error)) { release(); return false; }
+    maps.tilesPerMetre = -1; maps.packed = packed; if (!m_skinMaps.load(gfx.device(), gfx.context(), maps, error)) { release(); return false; }
 
+    if (fabricsOf && fabricsOf->m_fabN) { m_fabN = fabricsOf->m_fabN; m_fabM = fabricsOf->m_fabM; m_lentFabrics = true; }
+    else {
     std::vector<bc::Encoded> img; std::string fab = dir + "\\fabrics.bin";
     if (GetFileAttributesA(fab.c_str()) == INVALID_FILE_ATTRIBUTES) fab = dir + "\\..\\wardrobe\\fabrics.bin";       // the fabrics know nothing of the body
     if (!bc::readCache(fab, FAB_COUNT, img) || img.size() != (size_t)FAB_COUNT * 2) { error = "wardrobe: " + fab + " is missing or from another build"; release(); return false; }
     auto send = [&](size_t first, VkFormat f) { std::vector<bc::Mips> s; for (size_t k = first; k < first + FAB_COUNT; ++k) s.push_back(std::move(img[k].mips)); return bc::upload(gfx.device(), img[first].w, img[first].h, f, s, m_fabBytes); };
     m_fabN = send(0, VK_FORMAT_BC5_UNORM_BLOCK); m_fabM = send(FAB_COUNT, VK_FORMAT_BC7_UNORM_BLOCK);
+    }
     if (!m_fabN || !m_fabM) { error = "wardrobe: fabrics did not reach the graphics card"; release(); return false; }
     gpu::SamplerDesc sd; sd.address = VK_SAMPLER_ADDRESS_MODE_REPEAT; sd.anisotropy = 8; m_samp = gfx.device()->sampler(sd);
     if (m_program < 0) {
@@ -119,7 +122,7 @@ void Wardrobe::release() {
     m_on.clear();
     for (int l = 0; l < kLods; ++l) { m_skin[l].release(); m_head[l].release(); m_skin[l] = GpuMesh(); m_head[l] = GpuMesh(); m_tris[l] = 0; }
     m_ray.release(); m_ray = GpuMesh(); m_rayV.clear(); m_rayI.clear(); m_rayOf.clear();
-    m_skinMaps.release(); drop(m_fabN); drop(m_fabM); m_bare = WardBody();
+    m_skinMaps.release(); if (m_lentFabrics) { m_fabN = m_fabM = nullptr; m_lentFabrics = false; } drop(m_fabN); drop(m_fabM); m_bare = WardBody();
     m_ready = m_hat = false; m_bytes = m_fabBytes = 0;
 }
 
