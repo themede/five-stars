@@ -436,6 +436,8 @@ void Wardrobe::fit(Renderer& gfx) {
     // hair under a hat: drawn in to the hat's inside
     const Garment* hat = nullptr; for (auto& g : m_on) if (g->slot == WS_HEAD && g->data.hat.size() == (size_t)(kHatRows * kHatCols)) hat = g.get();
     m_hat = false; for (GpuMesh& m : m_head) { m.release(); m = GpuMesh(); }
+    m_hatField.clear(); if (hat) m_hatField = hat->data.hat;
+    { double sum = 0; int n = 0; for (size_t c = 0; c < C; ++c) if (high[c] > 0 && m_cells[c].pos[1] > 1.36f && m_cells[c].pos[1] < 1.50f) { sum += high[c]*1e-4; ++n; } m_shoulders = n ? (float)(sum/n) : 0; }
     if (hat) {
         const std::vector<float>& R = hat->data.hat; m_hat = true;
         for (int l = 0; l < kLods; ++l) {

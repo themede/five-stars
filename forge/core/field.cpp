@@ -22,6 +22,20 @@ static void parChunks(size_t n, size_t chunk, const std::function<void(size_t)>&
 }
 
 // ------------------------------------------------------------ surface nets ---
+// A cell gets one vertex for every group of inside corners joined by the cell's
+// edges, so two thin parts passing through one cell do not share a vertex.
+// Corner k of a cell is (k&1, k>>1&1, k>>2); CellGroups.of[mask][k] is the group
+// of inside corner k, counted from 0 in the order of the lowest corner.
+namespace {
+struct CellGroups {
+    uint8_t of[256][8] = {}, count[256] = {};
+    CellGroups() { for (int m = 0; m < 256; ++m) { int seen = 0;
+        for (int k = 0; k < 8; ++k) { if (!(m>>k&1) || (seen>>k&1)) continue;
+            int g = 1<<k; for (int was = 0; was != g;) { was = g; for (int c = 0; c < 8; ++c) if (g>>c&1) g |= m & (1<<(c^1) | 1<<(c^2) | 1<<(c^4)); }
+            for (int c = 0; c < 8; ++c) if (g>>c&1) of[m][c] = count[m];
+            seen |= g; ++count[m]; } } }
+};
+}
 void surfaceNets(const Field& f, Vec3 lo, Vec3 hi, float h, TriMesh& out) {
     int nxh = (int)std::ceil(std::max(std::fabs(lo.x), std::fabs(hi.x))/h)+1; int nx = 2*nxh+1, ny = (int)std::ceil((hi.y-lo.y)/h)+2, nz = (int)std::ceil((hi.z-lo.z)/h)+2;
     float ox = -nxh*h;
@@ -36,15 +50,18 @@ void surfaceNets(const Field& f, Vec3 lo, Vec3 hi, float h, TriMesh& out) {
             for (int z = z0; z < std::min(nz,z0+B); ++z) for (int y = y0; y < std::min(ny,y0+B); ++y) for (int x = x0; x < std::min(nx,x0+B); ++x)
                 at(x,y,z) = far ? d : f(Vec3(ox+x*h, lo.y+y*h, lo.z+z*h));
         } });
-    std::vector<int> id((size_t)nx*ny*nz, -1); std::vector<Vec3> pts;
+    static const CellGroups groups;
+    std::vector<int> id((size_t)nx*ny*nz, -1); std::vector<uint8_t> mask(id.size(), 0); std::vector<Vec3> pts;   // id: the cell's first vertex
     for (int z = 0; z+1 < nz; ++z) for (int y = 0; y+1 < ny; ++y) for (int x = 0; x+1 < nx; ++x) {
         int m = 0; float c[8]; for (int k = 0; k < 8; ++k) { c[k] = at(x+(k&1), y+((k>>1)&1), z+(k>>2)); if (c[k] < 0) m |= 1<<k; }
         if (m == 0 || m == 255) continue;
         static const int E[12][2] = {{0,1},{2,3},{4,5},{6,7},{0,2},{1,3},{4,6},{5,7},{0,4},{1,5},{2,6},{3,7}};
+        const size_t cell = ((size_t)z*ny+y)*nx+x; id[cell] = (int)pts.size(); mask[cell] = (uint8_t)m;
+        for (int gr = 0; gr < groups.count[m]; ++gr) {
         Vec3 s(0,0,0); int n = 0;
-        for (auto& e : E) { bool a = c[e[0]] < 0, b = c[e[1]] < 0; if (a == b) continue; float t = c[e[0]]/(c[e[0]]-c[e[1]]);
+        for (auto& e : E) { bool a = c[e[0]] < 0, b = c[e[1]] < 0; if (a == b || groups.of[m][e[a ? 0 : 1]] != gr) continue; float t = c[e[0]]/(c[e[0]]-c[e[1]]);
             Vec3 pa((float)(e[0]&1),(float)((e[0]>>1)&1),(float)(e[0]>>2)), pb((float)(e[1]&1),(float)((e[1]>>1)&1),(float)(e[1]>>2)); s = s + pa + (pb-pa)*t; ++n; }
-        s = s*(1.f/n); id[((size_t)z*ny+y)*nx+x] = (int)pts.size(); pts.push_back(Vec3(ox+(x+s.x)*h, lo.y+(y+s.y)*h, lo.z+(z+s.z)*h));
+        s = s*(1.f/n); pts.push_back(Vec3(ox+(x+s.x)*h, lo.y+(y+s.y)*h, lo.z+(z+s.z)*h)); }
     }
     uint32_t base = (uint32_t)out.v.size(); out.v.resize(base+pts.size());
     parChunks(pts.size(), 1024, [&](size_t q) { Vec3 p = project(f, pts[q]); out.v[base+q].p = p; out.v[base+q].n = normalOf(f,p); });
@@ -52,12 +69,14 @@ void surfaceNets(const Field& f, Vec3 lo, Vec3 hi, float h, TriMesh& out) {
         // shorter diagonal
         float d1 = lengthSq(out.v[base+a].p-out.v[base+c].p), d2 = lengthSq(out.v[base+b].p-out.v[base+d].p);
         if (d1 <= d2) for (int k : {a,b,c,a,c,d}) out.i.push_back(base+k); else for (int k : {a,b,d,b,c,d}) out.i.push_back(base+k); };
-    auto I = [&](int x, int y, int z) { return id[((size_t)z*ny+y)*nx+x]; };
-    for (int z = 1; z+1 < nz; ++z) for (int y = 1; y+1 < ny; ++y) for (int x = 1; x+1 < nx; ++x) {
-        float c = at(x,y,z); bool in = c < 0;
-        if (in != (at(x+1,y,z) < 0)) quad(I(x,y-1,z-1),I(x,y,z-1),I(x,y,z),I(x,y-1,z), !in);
-        if (in != (at(x,y+1,z) < 0)) quad(I(x-1,y,z-1),I(x-1,y,z),I(x,y,z),I(x,y,z-1), !in);
-        if (in != (at(x,y,z+1) < 0)) quad(I(x-1,y-1,z),I(x,y-1,z),I(x,y,z),I(x-1,y,z), !in);
+    // an edge along x needs cells on both sides in y and z only: starting at 1 in x too would leave a hole where the surface comes within h of the low side
+    for (int z = 0; z+1 < nz; ++z) for (int y = 0; y+1 < ny; ++y) for (int x = 0; x+1 < nx; ++x) {
+        float c = at(x,y,z); bool in = c < 0; int px, py, pz;      // p: the inside end of the grid edge
+        auto I = [&](int cx, int cy, int cz) { const size_t q = ((size_t)cz*ny+cy)*nx+cx; return id[q] < 0 ? -1 : id[q] + groups.of[mask[q]][(px-cx) | (py-cy)<<1 | (pz-cz)<<2]; };
+        auto end = [&](int dx, int dy, int dz) { px = in ? x : x+dx; py = in ? y : y+dy; pz = in ? z : z+dz; };
+        if (y && z && in != (at(x+1,y,z) < 0)) { end(1,0,0); quad(I(x,y-1,z-1),I(x,y,z-1),I(x,y,z),I(x,y-1,z), !in); }
+        if (x && z && in != (at(x,y+1,z) < 0)) { end(0,1,0); quad(I(x-1,y,z-1),I(x-1,y,z),I(x,y,z),I(x,y,z-1), !in); }
+        if (x && y && in != (at(x,y,z+1) < 0)) { end(0,0,1); quad(I(x-1,y-1,z),I(x,y-1,z),I(x,y,z),I(x-1,y,z), !in); }
     }
     out.orient();
 }

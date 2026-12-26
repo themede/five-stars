@@ -254,7 +254,7 @@ void Locomotion::updateGaitTiming(const CharacterState& cs, float dt) {
     const float walking = 1.0f - smoothstep01((cs.speed / m_vk - 1.6f) / 1.8f);
     const float ageStep = 1.0f + (m_b.step - 1.0f) * walking;
     m_stride  = clampf((cfg.strideBase + cfg.stridePerSpeed * cs.speed / m_vk) * m_k,
-                       0.80f * m_k, cfg.strideMax * m_k) * ageStep;
+                       cfg.strideMin * m_k, cfg.strideMax * m_k) * ageStep;
     // Soft ground shortens the stride: the foot sinks and the push-off has
     // less of a firm edge to leave from. Cadence rises to keep the speed.
     m_stride *= lerpf(1.0f, 0.88f, saturate(m_feel.sink / 0.06f));

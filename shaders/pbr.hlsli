@@ -22,7 +22,7 @@
 
 #define PM_PI 3.14159265359
 // Must match DetailMaps::sssMaxCurvature().
-#define PM_SSS_MAX_CURVATURE 12.0
+#define PM_SSS_MAX_CURVATURE 150.0
 
 // Image based lighting, all generated from the engine's own analytic sky.
 TextureCube gIrradiance : register(t1);   // cosine convolved, already / PI
@@ -91,6 +91,7 @@ struct Surface {
     float  reflectance;   // dielectric F0 knob, 0.5 = the usual 4%
     float  sss;           // 0 opaque, 1 skin
     float  curvature;     // 1/metres, measured from the shading normal
+    float3 Ns;            // skin: the normal of the flesh, without pores; light under the skin follows it
     float  soft;          // 1 a face: its photographs already hold some shade, so light wraps further
 };
 
@@ -107,6 +108,7 @@ Surface makeSurface(float3 N, float3 worldPos, float3 baseColor,
     s.reflectance = 0.5;
     s.sss = 0.0;
     s.soft = 0.0;
+    s.Ns = s.N;
 
     // Curvature straight off the derivatives: how fast the normal turns per
     // metre of surface. It costs two fwidth calls and is what lets one lookup
@@ -141,6 +143,11 @@ float3 directLight(Surface s, float3 L, float3 lightColor, float shadow)
     float alpha = s.roughness * s.roughness;
     float3 f0 = f0Of(s);
     float3 Fr = D_GGX(NoH, alpha) * V_SmithGGXCorrelated(NoV, NoL, alpha) * F_Schlick(LoH, f0);
+    if (s.sss > 0.0) {
+        // Skin shines twice: a wide lobe off the rough surface, a narrow one off the oil. They share one budget.
+        float a2 = max(alpha * .42, .02);
+        Fr = lerp(Fr, D_GGX(NoH, a2) * V_SmithGGXCorrelated(NoV, NoL, a2) * F_Schlick(LoH, f0), .18 * s.sss);
+    }
     // One bounce between microfacets is all GGX integrates. The rest of the
     // energy never comes back, and a rough metal goes dark because of it.
     // The LUT already knows how much a perfect mirror returns at this view
@@ -158,11 +165,14 @@ float3 directLight(Surface s, float3 L, float3 lightColor, float shadow)
     float3 diffuseFall = NoL.xxx;
     if (s.sss > 0.0)
     {
-        float2 uv = float2(rawNoL * 0.5 + 0.5,
-                           saturate(s.curvature / PM_SSS_MAX_CURVATURE));
-        float3 wrapped = gSssLut.SampleLevel(gIblSamp, uv, 0).rgb;
+        // Red travels furthest and sees the least of a pore, blue sees all of it.
+        float flesh = dot(s.Ns, L), row = sqrt(saturate(s.curvature / PM_SSS_MAX_CURVATURE));
+        float3 at = lerp(rawNoL.xxx, flesh.xxx, float3(.85,.55,.30)) * .5 + .5;
+        float3 wrapped = float3(gSssLut.SampleLevel(gIblSamp, float2(at.r,row), 0).r,
+                                gSssLut.SampleLevel(gIblSamp, float2(at.g,row), 0).g,
+                                gSssLut.SampleLevel(gIblSamp, float2(at.b,row), 0).b);
         diffuseFall = lerp(diffuseFall, wrapped, s.sss);
-        float w = saturate((rawNoL + .42) / 1.42);
+        float w = saturate((flesh + .42) / 1.42);
         diffuseFall = lerp(diffuseFall, w * lerp(float3(1.0,.88,.81), float3(.94,.94,.94), w), s.soft * .55);
     }
 
@@ -281,6 +291,9 @@ float pointShadowFactor(int slot, float3 worldPos, float3 N, float3 lightPos)
     return sum * 0.125;
 }
 
+// Something close by that hangs over this pixel and is too small for a shadow map: xyz up from it, w how much it hides.
+static float4 gHood = 0;
+
 float3 evalPunctualLights(Surface s, float3 worldPos)
 {
     float3 sum = 0.0, seen = 1.0;
@@ -323,6 +336,7 @@ float3 evalPunctualLights(Surface s, float3 worldPos)
         int pslot = (int)gLights[i].cone.w;
         if (pslot >= 0)
             shadow = pointShadowFactor(pslot, worldPos, s.N, gLights[i].posRange.xyz);
+        shadow *= 1.0 - gHood.w * smoothstep(.10, .45, dot(L, gHood.xyz)) * .92;
         if (shadow <= 0.0) continue;
 
         sum += directLight(s, L, gLights[i].color.rgb * gLights[i].color.w, shadow) * atten;
@@ -378,7 +392,8 @@ float3 evalIBL(Surface s, float3 worldPos)
     float  lod = s.roughness * max(gIblParams.x - 1.0, 0.0);
     float3 Rd  = specularDominantDir(s.N, R, s.roughness);
     float3 pre = gSpecular.SampleLevel(gIblSamp, Rd, lod).rgb;
-    if (s.roughness < 0.34 && gCamFwd.w > 0.01)
+    // Not on skin: sweat is a patchy film, and the walls came and went in it like blotches and scratches.
+    if (s.sss <= 0.0 && s.roughness < 0.34 && gCamFwd.w > 0.01)
         pre = lerp(streetMirror(worldPos, Rd, lod, 0.3), pre, smoothstep(0.20, 0.34, s.roughness));
     float occlusion = specularAO(NoV, s.ao, s.roughness);
     [branch] if (gRt.x > 0.5)
@@ -391,7 +406,7 @@ float3 evalIBL(Surface s, float3 worldPos)
             // A rough surface mirrors the same half of the world it gathers from.
             pre *= lerp(1.0, all, smoothstep(0.10, 0.60, s.roughness) * 0.85);
         }
-        const float4 m = rtMirror(worldPos, s.roughness);
+        const float4 m = s.sss > 0.0 ? (float4)0.0 : rtMirror(worldPos, s.roughness);
         pre = lerp(pre, m.rgb / max(gIblParams.y, 1e-3), m.a);
         occlusion = lerp(occlusion, 1.0, m.a);
     }
@@ -931,6 +946,9 @@ float3 applySliceSurface(float3 N, float3 T, float handedness, float2 uv, int sl
 // One entry point for every opaque surface in the engine. The old version took
 // a specular power and an amount; this one takes the material, and the ambient
 // it adds is the actual sky rather than a hemisphere guess.
+// Set before shadeSurface() by whoever draws skin: the normal without pores. Zero: the shading normal serves.
+static float3 gFleshN = 0;
+
 float3 shadeSurface(float3 N, float3 worldPos, float3 baseColor,
                     float roughness, float metallic, float ao, float2 pixel,
                     float sss)
@@ -944,6 +962,15 @@ float3 shadeSurface(float3 N, float3 worldPos, float3 baseColor,
     Surface s = makeSurface(N, worldPos, baseColor, roughness, metallic, ao);
     s.sss = saturate(sss);
     s.soft = saturate(sss - 1.0);
+    if (s.sss > 0.0) {
+        if (dot(gFleshN, gFleshN) > .5) {
+            s.Ns = gFleshN;
+            s.curvature = length(fwidth(gFleshN)) / max(length(fwidth(worldPos)), 1e-5);
+        }
+        // Light bounces about in a fold of pale flesh: the fold is not as dark as its opening says.
+        float a = s.ao, rho = saturate(dot(baseColor, float3(.2126,.7152,.0722)));
+        s.ao = max(a, ((a*(2.0404*rho-.3324) + (-4.7951*rho+.6417))*a + (2.7552*rho+.6903))*a);
+    }
 
     float ndl = saturate(dot(s.N, gLightDir.xyz));
     float sh  = shadowFactor(worldPos, s.N, ndl) * screen.g * gReliefSun;

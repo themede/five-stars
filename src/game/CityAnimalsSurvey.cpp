@@ -248,13 +248,15 @@ void CityAnimals::holes(uint32_t seed) {
         }
         if (s.spots.size() >= 2) m_sites.push_back(std::move(s));
     };
-    for (int i = 0; i < nysub::kStations; ++i) {
-        const nysub::Station& t = nysub::kStation[i];
+    for (int i = 0; i < nysub::stationCount(); ++i) {     // under: and the platforms of Eighth Avenue
+        const nysub::Station& t = nysub::stationAt(i);
+        if (i >= nysub::kStations && t.layout != nysub::Layout::Side) continue;
+        const float x0 = nysub::lineOf(t.line).o.x;
         const float a0 = t.layout == nysub::Layout::Island ? 1.0f : t.wall - 1.6f;
         for (float e : { -1.0f, 1.0f })
             for (float part : { -.6f, .55f }) {
                 const float s = t.mid + part * t.half;
-                const Vec3 mid = t.shuttle ? Vec3(s, t.platformY(), nysub::kShuttleZ + e * a0) : Vec3(nysub::kX + e * a0, t.platformY(), s);
+                const Vec3 mid = t.shuttle ? Vec3(s, t.platformY(), nysub::kShuttleZ + e * a0) : Vec3(x0 + e * a0, t.platformY(), s);
                 if (std::fabs(m_ground.floor(mid.x, mid.z, mid.y) - mid.y) > .1f) continue;
                 add(mid, t.shuttle ? Vec3(1, 0, 0) : Vec3(0, 0, 1), t.shuttle ? Vec3(0, 0, e) : Vec3(e, 0, 0), 9.0f, 3, 500u + (uint32_t)i * 8u + (e > 0 ? 1u : 0u) + (part > 0 ? 2u : 0u));
             }

@@ -5,7 +5,7 @@
 #ifndef PM_COMMON_HLSLI
 #define PM_COMMON_HLSLI
 
-#define MAX_BONES 96
+#define MAX_BONES 112
 #define SHADOW_SIZE 2048.0
 #define SHADOW_CASCADES 4
 
@@ -69,10 +69,14 @@ cbuffer CBBones : register(b2)
     float4 gFaceMouth;   // x jaw, y lips round, z smile, w lips off the teeth
     float4 gFaceBrow;    // x inner raise, y outer raise, z frown, w squint
     float4 gFaceMore;    // x pupil, y sneer, z convergence
+    uint4  gFlesh[3];    // FleshPose, src/anim/SoftFlesh.h
+    uint4  gSkinLook;    // SkinLook, src/game/SkinState.h
+    uint4  gMuscle[2];      // MusclePose, src/anim/MuscleWork.h
     // One person's own wetness, src/game/WetBody.h
     float4 gBodyWet;     // x hair, y shoulders, z trunk, w thighs
     float4 gBodyWetLow;  // x shins, y shoes, z water running over them, w 1 = use it, 0 = as wet as the street
 };
+#include "living.hlsli"
 
 // Weather. All zero = fair weather, so every shader behaves exactly as it did
 // before the weather system existed.
@@ -1176,6 +1180,8 @@ void skin(float4 weights, uint4 bones, float3 posIn, float3 nrmIn, out float3 po
     m += gBones[bones.y] * weights.y;
     m += gBones[bones.z] * weights.z;
     m += gBones[bones.w] * weights.w;
+    muscleBulge(posIn, nrmIn, weights, bones);
+    softFlesh(posIn, nrmIn, weights, bones);
     posOut = mul(float4(posIn, 1.0), m).xyz;
     nrmOut = normalize(mul(float4(nrmIn, 0.0), m).xyz);
 }

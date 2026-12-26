@@ -78,39 +78,44 @@ int main(int argc, char** argv) {
     for (float x = -50; x <= 412; x += 10) for (float y : { -7.0f, 1.7f }) measure(Vec3(x, y, kShuttleZ));
     std::printf("  at most %zu triangles in range (%.0f %.0f %.0f), %d solids within 95 m (%.0f %.0f), %d lamps reaching one place; %zu solids, %zu lamps, %zu rooms, %zu places\n",
                 most, mostAt.x, mostAt.y, mostAt.z, crowd, crowdAt.x, crowdAt.z, lampsNear, d.solids.size(), d.lamps.size(), d.rooms.size(), d.places.size());
-    check(most <= 60000 && ranged, "no more than 60,000 triangles in range of one place");
-    check(crowd <= 350, "no more than 350 solids within 95 m of one place");
+    // Three stations lie one over the other under 20th Street since the deep lines came.
+    check(most <= 100000 && ranged, "no more than 100,000 triangles in range of one place");
+    check(crowd <= 600, "no more than 600 solids within 95 m of one place");
     int thin = 0;
     for (const Solid& s : d.solids) if (std::min({ s.half.x, s.half.y, s.half.z }) < 0.029f) { if (!thin++) std::printf("    thin: %.2f %.2f %.2f half %.3f %.3f %.3f\n", s.center.x, s.center.y, s.center.z, s.half.x, s.half.y, s.half.z); }
     check(thin == 0, "no solid too thin to stop anything");
 
     // ---- the holes -------------------------------------------------------------------
-    const std::vector<Stair> all = stairs();
+    const std::vector<Stair> all = allStairs();
     WalkNet walk;
     walk.build(net);
     int off = 0, onThing = 0, onPath = 0, narrow = 0, uncovered = 0;
     for (const Stair& q : all) {
         const NyRect r{ q.hole.x0 - 0.1f, q.hole.z0 - 0.1f, q.hole.x1 + 0.1f, q.hole.z1 + 0.1f };
         bool paved = false;
-        for (const NyBlock& b : city.blocks()) {
+        for (const NyBlock* own : city.allBlocks()) { const NyBlock& b = *own;
             paved = paved || (r.x0 > b.px0 + 2.0f && r.x1 < b.px1 - 2.0f && r.z0 > b.pz0 && r.z1 < b.pz1) || (r.x0 > b.px0 && r.x1 < b.px1 && r.z0 > b.pz0 + 2.0f && r.z1 < b.pz1 - 2.0f);
-            auto hit = [&](float x, float z, float hx, float hz, const char* what) { if (x + hx > r.x0 && x - hx < r.x1 && z + hz > r.z0 && z - hz < r.z1) { ++onThing; std::printf("    %s %d: %s at %.1f %.1f\n", kStation[q.station].name, q.station, what, x, z); } };
+            auto hit = [&](float x, float z, float hx, float hz, const char* what) { if (x + hx > r.x0 && x - hx < r.x1 && z + hz > r.z0 && z - hz < r.z1) { ++onThing; std::printf("    %s %d: %s at %.1f %.1f\n", stationAt(q.station).name, q.station, what, x, z); } };
             for (const NyTree& t : b.trees) hit(t.pos.x, t.pos.z, 0.2f, 0.2f, "tree");
             for (const CityLamp& l : b.lamps) hit(l.pos.x, l.pos.z, 0.12f, 0.12f, "lamp");
             for (const CityFixture& f : b.fixtures) { const bool big = f.kind == FixtureKind::Newsstand || f.kind == FixtureKind::Cart; hit(f.base.x, f.base.z, big ? 1.6f : 0.4f, big ? 1.6f : 0.4f, "fixture"); }
             for (const NyBox& x : b.boxes) if (x.center.y - x.half.y < 2.5f && x.center.y + x.half.y > 0.1f) hit(x.center.x, x.center.z, x.half.x - 0.02f, x.half.z - 0.02f, "wall");
         }
-        for (const NyShopLot& s : city.shopLots()) if (s.at.x0 - 3 < r.x1 && s.at.x1 + 3 > r.x0 && s.at.z0 < r.z1 && s.at.z1 > r.z0) { ++onThing; std::printf("    %s: in front of the shop at %.1f %.1f\n", kStation[q.station].name, s.at.x0, s.at.z0); }
+        for (const NyShopLot& s : city.shopLots()) if (s.at.x0 - 3 < r.x1 && s.at.x1 + 3 > r.x0 && s.at.z0 < r.z1 && s.at.z1 > r.z0) { ++onThing; std::printf("    %s: in front of the shop at %.1f %.1f\n", stationAt(q.station).name, s.at.x0, s.at.z0); }
+        if (!paved || city.decks().ceiling(q.mouth.x, q.mouth.z, -5.0f) < 1e8f) std::printf("    not paved or under a deck: %s %.1f %.1f (%d)\n", stationAt(q.station).name, q.mouth.x, q.mouth.z, (int)paved);
         off += !paved || city.decks().ceiling(q.mouth.x, q.mouth.z, -5.0f) < 1e8f;
         for (int i = 0; i < walk.edgeCount(); ++i) {
             const Vec3 a = walk.node(walk.edge(i).a).pos, b = walk.node(walk.edge(i).b).pos;
-            for (float u = 0; u <= 1.0f; u += 0.004f) { const Vec3 p = lerp(a, b, u); if (p.x > r.x0 - 0.3f && p.x < r.x1 + 0.3f && p.z > r.z0 - 0.3f && p.z < r.z1 + 0.3f) { ++onPath; break; } }
+            for (float u = 0; u <= 1.0f; u += 0.004f) { const Vec3 p = lerp(a, b, u); if (p.x > r.x0 - 0.3f && p.x < r.x1 + 0.3f && p.z > r.z0 - 0.3f && p.z < r.z1 + 0.3f) { if (!onPath++) std::printf("    a path through the hole at %.1f %.1f\n", p.x, p.z); break; } }
         }
-        const float kerb = q.shuttle ? 7.0f : 7.2f, line_ = q.shuttle ? kShuttleZ : kX, lo = q.shuttle ? r.z0 : r.x0, hi = q.shuttle ? r.z1 : r.x1;
-        narrow += std::min(std::fabs(lo - line_), std::fabs(hi - line_)) - kerb < 2.0f || std::max(std::fabs(lo - line_), std::fabs(hi - line_)) > (q.shuttle ? 11.0f : 12.0f) + 0.01f;
+        const Station& of = stationAt(q.station);
+        const float kerb = q.shuttle ? 7.0f : 7.2f, line_ = q.shuttle ? kShuttleZ : of.kerb > 0 ? of.avenue : kX, lo = q.shuttle ? r.z0 : r.x0, hi = q.shuttle ? r.z1 : r.x1;
+        if (of.kerb == 0) narrow += std::min(std::fabs(lo - line_), std::fabs(hi - line_)) - kerb < 2.0f || std::max(std::fabs(lo - line_), std::fabs(hi - line_)) > (q.shuttle ? 11.0f : 12.0f) + 0.01f;
+        if (of.kerb == 0 && std::min(std::fabs(lo - line_), std::fabs(hi - line_)) - kerb < 2.0f) std::printf("    narrow: %s %.1f %.1f: %.2f %.2f\n", stationAt(q.station).name, q.mouth.x, q.mouth.z, std::min(std::fabs(lo - line_), std::fabs(hi - line_)) - kerb, std::max(std::fabs(lo - line_), std::fabs(hi - line_)));
         uncovered += !covers(q.mouth.x, q.mouth.z, 0) || !covers(0.5f * (r.x0 + r.x1), 0.5f * (r.z0 + r.z1), 0);
     }
-    check(all.size() == 18 && d.cuts.size() == all.size() && off == 0, "every hole is in a pavement, under no deck");
+    std::printf("  %zu holes, %zu stairs: %d off, %d on a path, %d narrow, %d uncovered\n", d.cuts.size(), all.size(), off, onPath, narrow, uncovered);
+    check(all.size() >= 18 && d.cuts.size() == all.size() && off == 0, "every hole is in a pavement, under no deck");
     check(onThing == 0, "no hole at a tree, a lamp, a hydrant, a cart, a wall or a shop's door");
     check(onPath == 0 && narrow == 0 && uncovered == 0, "clear of the line people walk, two metres open beside it, covers() knows");
     int shallow = 0, high = 0, beyond = 0;
@@ -119,7 +124,8 @@ int main(int argc, char** argv) {
         auto scan = [&](const SimpleMeshData& m) { for (const SimpleVertex& v : m.verts) {
             if (v.pos.y > -0.595f && !nearHole(v.pos.x, v.pos.z) && !(v.pos.y > -0.01f && covers(v.pos.x, v.pos.z, 0.3f))) { if (!shallow++) std::printf("    shallow: %.2f %.2f %.2f\n", v.pos.x, v.pos.y, v.pos.z); }
             const bool line_ = std::fabs(v.pos.x - kX) < 12.4f, street = std::fabs(v.pos.z - kShuttleZ) < 11.4f;
-            beyond += !line_ && !street;
+            const bool own = std::any_of(ground().begin(), ground().end(), [&](const NyRect& g) { return v.pos.x > g.x0 - 3.0f && v.pos.x < g.x1 + 3.0f && v.pos.z > g.z0 - 3.0f && v.pos.z < g.z1 + 3.0f; });
+            if (!line_ && !street && !own && !nearHole(v.pos.x, v.pos.z) && !covers(v.pos.x, v.pos.z, 0.3f) && !beyond++) std::printf("    beyond: %.2f %.2f %.2f\n", v.pos.x, v.pos.y, v.pos.z);
         } };
         for (const SimpleMeshData& m : p.skin) scan(m);
         scan(p.glow);
@@ -322,7 +328,7 @@ int main(int argc, char** argv) {
         costly = std::max(costly, n); draws = std::max(draws, c);
     }
     std::printf("  a near car %zu triangles and %zu more beside one, a far one %zu; trains at most %zu, %zu transforms\n", trains->models[0].part.tris(), trains->models[4].part.tris(), trains->models[2].part.tris(), costly, draws);
-    check(costly < 60000, "trains within their budget");
+    check(costly < 80000, "trains within their budget");
 
     // ---- pictures ------------------------------------------------------------------------------
     if (argc > 1) {

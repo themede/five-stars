@@ -121,6 +121,9 @@ ShopMenu::Page ShopMenu::page(float w, float h, const DevUI& ui) const {
     p.act = { p.side.x + 14.0f * p.s, p.side.y + p.side.h - 2.6f * p.line, p.side.w - 28.0f * p.s, 1.9f * p.line };
     const float lx = ui.measureText(L"Leave") + 28.0f * p.s;
     p.leave = { p.all.x + p.all.w - pad - lx, foot + .15f * p.line, lx, 1.6f * p.line };
+    float left = p.leave.x - 8.0f * p.s;
+    if (m_asks) { const float a = ui.measureText(L"Ask for less") + 28.0f * p.s; p.ask = { left - a, p.leave.y, a, p.leave.h }; left -= a + 8.0f * p.s; }
+    if (!owner.empty()) { const float a = ui.measureText(wide(owner).c_str()) + 28.0f * p.s; p.owner = { left - a, p.leave.y, a, p.leave.h }; }
     return p;
 }
 ShopMenu::Box ShopMenu::rowBox(int row, float w, float h, const DevUI& ui) const {
@@ -146,10 +149,15 @@ ShopResult ShopMenu::update(const DevUIInput& in, float dt, Shops& shops, float 
     ShopResult none;
     if (!m_open) return none;
     m_age += dt;
+    m_asks = shops.quotes && shops.quotes->haggles() && !m_sell;
     const Page p = page(w, h, ui);
     const bool moved = in.mouseX != m_mouseX || in.mouseY != m_mouseY;
     m_mouseX = in.mouseX; m_mouseY = in.mouseY;
     if (in.mouseClicked && p.leave.has(in.mouseX, in.mouseY)) { m_open = false; return none; }
+    // At a pawnbroker's left and right are the two tabs.
+    const bool keys = m_at.kind != ShopKind::Pawn;
+    if (!owner.empty() && ((in.mouseClicked && p.owner.has(in.mouseX, in.mouseY)) || (keys && in.navLeft))) { m_owner = true; return none; }
+    const bool asks = m_asks && ((in.mouseClicked && p.ask.has(in.mouseX, in.mouseY)) || (keys && in.navRight));
     if (m_at.kind == ShopKind::Pawn) {
         bool sell = m_sell;
         if (in.navRight) sell = true;
@@ -172,6 +180,11 @@ ShopResult ShopMenu::update(const DevUIInput& in, float dt, Shops& shops, float 
     if (m_row >= m_top + p.rows) m_top = m_row - p.rows + 1;
     m_top = std::min(std::max(m_top, 0), last);
 
+    if (asks && shopHours(m_at).open(hour)) {
+        const ShopQuotes::Answer a = all[(size_t)m_row].pledge ? ShopQuotes::Answer{ false, "\"That is your own ticket. You signed it.\"" } : shops.quotes->ask(m_at, all[(size_t)m_row].id);
+        m_said = a.say; m_good = a.yes; m_age = 0; m_change = 0;
+        return none;
+    }
     // A row is chosen by pointing at it and taken by clicking it; the big button takes the chosen one.
     bool take_ = in.navActivate;
     for (int i = 0; i < p.rows && m_top + i < n; ++i)
@@ -233,6 +246,8 @@ void ShopMenu::draw(DevUI& ui, const Shops& shops, float hour, int cash, float w
         // The state stands before the price: why not, how few are left, whose it was.
         std::wstring note = o.pledge ? L"your ticket" : o.why == ShopWhy::SoldOut ? L"sold out" : o.why == ShopWhy::HaveIt ? L"you have it"
                           : m_sell && o.have > 1 ? L"x" + std::to_wstring(o.have) : !m_sell && o.left > 0 && o.left <= 3 ? L"last " + std::to_wstring(o.left) : L"";
+        // Then what the price has to say for itself, if there is room.
+        if (note.empty() && !m_sell && o.price != o.usual) note = wide(o.note);
         const float right = b.x + b.w - 14.0f * s - std::max(4.5f * .5f * line, ui.measureText(price.c_str())) - 12.0f * s;
         if (!note.empty()) ui.textRight(right, ty, note.c_str(), faded(o.why == ShopWhy::SoldOut ? kBad : kDim, .9f));
         const float tx = b.x + 14.0f * s + icon + 14.0f * s;
@@ -257,7 +272,11 @@ void ShopMenu::draw(DevUI& ui, const Shops& shops, float hour, int cash, float w
         const float hx = x + a + 14.0f * s;
         const std::vector<std::wstring> title = folded(ui, wide(item.name), in - a - 14.0f * s);
         for (size_t i = 0; i < title.size() && i < 2; ++i) ui.textAt(hx, y + (float)i * line, title[i].c_str(), kInk);
-        ui.textAt(hx, y + a - line, ((m_sell ? L"He gives " : L"") + money(o.price)).c_str(), o.why == ShopWhy::TooDear ? kBad : kGold);
+        const std::wstring asks = (m_sell ? L"He gives " : L"") + money(o.price);
+        ui.textAt(hx, y + a - line, asks.c_str(), o.why == ShopWhy::TooDear ? kBad : kGold);
+        if (!m_sell && !o.pledge && o.price != o.usual)
+            ui.textAt(hx + ui.measureText(asks.c_str()) + 10.0f * s, y + a - line,
+                      fitted(ui, L"usually " + money(o.usual), in - a - 24.0f * s - ui.measureText(asks.c_str())).c_str(), o.price < o.usual ? kGood : kDim);
         y += a + .6f * line;
         for (const std::wstring& l : folded(ui, wide(item.line), in)) { if (y + line > stop) break; ui.textAt(x, y, l.c_str(), kDim); y += line * 1.05f; }
         y += .4f * line;
@@ -268,6 +287,7 @@ void ShopMenu::draw(DevUI& ui, const Shops& shops, float hour, int cash, float w
                 ui.textAt(x + 14.0f * s, y, fitted(ui, e.text, in - 14.0f * s).c_str(), e.col);
                 y += line * 1.1f;
             }
+        if (!m_sell && !o.note.empty() && y + line < stop) { ui.textAt(x, y, fitted(ui, wide(o.note), in).c_str(), o.price < o.usual ? kGood : kGold); y += line * 1.1f; }
         if (o.have > 0 && y + line < stop) ui.textAt(x, y + .2f * line, (L"In your bag: " + std::to_wstring(o.have)).c_str(), kDim);
         // The button says why not when it cannot.
         const bool can = o.why == ShopWhy::Fine;
@@ -280,11 +300,17 @@ void ShopMenu::draw(DevUI& ui, const Shops& shops, float hour, int cash, float w
 
     // Foot: what was said last, the keys, the way out.
     const float fy = p.leave.y + .3f * line;
-    const float room = p.leave.x - x0 - 14.0f * s;
+    const float room = (p.owner.w > 0 ? p.owner.x : p.ask.w > 0 ? p.ask.x : p.leave.x) - x0 - 14.0f * s;
     if (m_age < 5.0f && !m_said.empty()) ui.textAt(x0, fy, fitted(ui, wide(m_said), room).c_str(), faded(m_good ? kGood : kBad, std::min(1.0f, 5.0f - m_age)));
-    else ui.textAt(x0, fy, fitted(ui, m_at.kind == ShopKind::Pawn ? L"Up / Down: choose   Left / Right: buy or pawn   Enter: take   Esc: leave" : L"Up / Down or mouse: choose   Enter or click: buy   Esc: leave", room).c_str(), kDim);
+    else ui.textAt(x0, fy, fitted(ui, m_at.kind == ShopKind::Pawn ? L"Up / Down: choose   Left / Right: buy or pawn   Enter: take   Esc: leave" : p.owner.w > 0 ? L"Enter: buy   Left: the owner   Right: ask for less   Esc: leave" : p.ask.w > 0 ? L"Up / Down: choose   Enter: buy   Right: ask for less   Esc: leave" : L"Up / Down or mouse: choose   Enter or click: buy   Esc: leave", room).c_str(), kDim);
     ui.fillRect(p.leave.x, p.leave.y, p.leave.w, p.leave.h, p.leave.has(m_mouseX, m_mouseY) ? kRowOn : kRow);
     ui.textAt(p.leave.x + 14.0f * s, fy, L"Leave", kInk);
+    for (int i = 0; i < 2; ++i) {
+        const Box& b = i ? p.owner : p.ask;
+        if (b.w <= 0) continue;
+        ui.fillRect(b.x, b.y, b.w, b.h, b.has(m_mouseX, m_mouseY) ? kRowOn : kRow);
+        ui.textAt(b.x + 14.0f * s, fy, i ? wide(owner).c_str() : L"Ask for less", i ? kGold : kInk);
+    }
 }
 
 } // namespace pm

@@ -41,6 +41,8 @@ struct WorldSave {
     bool  woman = false;          // optional v1 field, older snapshots use the man
     bool  timesSquare = false;    // old snapshots were taken in the Village
     bool  newYork = false;        // optional too: a snapshot from the large district
+    float tan[2][5] = { { -1, -1, -1, -1, -1 }, { -1, -1, -1, -1, -1 } };   // man, woman: SkinState::tan by region; -1 in older snapshots
+    std::string body[2];          // the man's and the woman's, FitLife::text(); empty in older snapshots
     std::vector<std::string> wear;   // "man top tee_crew 3", see Wardrobe.h; empty in older snapshots
 };
 

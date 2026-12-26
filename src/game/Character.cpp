@@ -65,7 +65,7 @@ void Character::applyPhysique(const Physique& p) {
     const float v = p.speedScale();
     config.walkSpeed   *= v;
     config.jogSpeed    *= v;
-    config.sprintSpeed *= v;
+    config.sprintSpeed *= p.sprintScale();
 
     const float a = p.accelScale();
     config.accelGround *= a;
@@ -186,14 +186,14 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
     // It is the sprinting that costs, not the wish: a winded runner still asked
     // to sprint is jogging, pants for a while and then gets his breath back in it.
     if (hasInput && gait >= 2 && !m_winded)
-        m_effort = saturate(m_effort + dt / 9.0f);
+        m_effort = saturate(m_effort + dt / (9.0f * m_stamina));
     else if (hasInput && gait >= 2) {
         m_panting = std::max(0.0f, m_panting - dt);
-        if (m_panting <= 0.0f) m_effort = saturate(m_effort - dt / 9.0f);
+        if (m_panting <= 0.0f) m_effort = saturate(m_effort - dt * m_stamina / 9.0f);
     } else if (hasInput)
-        m_effort = saturate(m_effort - dt / 5.5f);
+        m_effort = saturate(m_effort - dt * m_stamina / 5.5f);
     else
-        m_effort = saturate(m_effort - dt / 3.2f);
+        m_effort = saturate(m_effort - dt * m_stamina / 3.2f);
 
     const float spent = saturate(m_effort + 0.70f * m_strain);
     if (spent > 0.90f) {

@@ -14,7 +14,8 @@ forge\build.bat tests            and build\forge\forge_test_core.exe (run it: ev
 
 `build\forge\forge.exe` compiles recipes itself after that (it reads the Visual
 Studio environment once into `build\forge\vcenv.txt` and rebuilds the core
-libraries when a file in `forge\core` or `forge\lib\parts` is newer).
+libraries when a file in `forge\core` or `forge\lib\parts` is newer, and the
+recipe also when one in `forge\lib\anatomy` is).
 
 ## The loop
 

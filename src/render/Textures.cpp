@@ -303,7 +303,8 @@ void generateSssLut(int size, std::vector<uint8_t>& pixels) {
     for (int y = 0; y < size; ++y) {
         // Row 0 is a flat surface: no curvature, so no scattering to integrate
         // and the answer is plain saturate(N.L).
-        const float curvature = (float)y / (float)(size - 1) * DetailMaps::sssMaxCurvature();
+        const float row = (float)y / (float)(size - 1);
+        const float curvature = row * row * DetailMaps::sssMaxCurvature();
         const float radiusMm = (curvature > 1e-4f) ? (1000.0f / curvature) : 1.0e6f;
 
         for (int x = 0; x < size; ++x) {
@@ -316,15 +317,19 @@ void generateSssLut(int size, std::vector<uint8_t>& pixels) {
             // Walk a ring around the shading point. Each step is a place the
             // light could have entered before scattering to here; how much of
             // it survives the trip is the profile at that arc distance.
-            const int steps = 256;
+            // The walk goes as far as light gets (14 mm), not round the whole ring: on a
+            // broad cheek the ring is so long that its steps jumped over the profile.
+            const int steps = 257;
+            const float reach = std::min(PI, 14.0f / radiusMm);
             for (int i = 0; i < steps; ++i) {
-                const float a = (-PI + (PI * 2.0f) * (float)i / (float)(steps - 1)) * 0.5f;
+                const float along = 2.0f * (float)i / (float)(steps - 1) - 1.0f;       // steps crowd round the middle
+                const float a = reach * along * along * along, weight = along * along;
                 const float dist = 2.0f * radiusMm * std::sin(a * 0.5f);
 
                 float w[3];
                 diffusionProfile(std::fabs(dist), w);
                 const float lit = std::max(std::cos(theta + a), 0.0f);
-                for (int c = 0; c < 3; ++c) { sum[c] += lit * w[c]; norm[c] += w[c]; }
+                for (int c = 0; c < 3; ++c) { sum[c] += lit * w[c] * weight; norm[c] += w[c] * weight; }
             }
 
             uint8_t* p = &pixels[((size_t)y * size + x) * 4];

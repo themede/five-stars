@@ -23,6 +23,7 @@
 #include <vector>
 #include "JobBoardPen.h"
 #include "Phone.h"
+#include "TradePhone.h"
 
 namespace pm {
 class PhotoAlbum;
@@ -95,6 +96,7 @@ class PhoneApps {
 public:
     static constexpr int kVersion = 1;
     PhoneApps();
+    const PhoneMoney* branch = nullptr;                   // the account at the bank and what the player runs; null: none of it
     void update(const PhoneFeed& f);
     void open(PhoneApp a = PhoneApp::Home);
     void close();

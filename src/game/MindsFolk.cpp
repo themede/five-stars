@@ -61,8 +61,20 @@ void Folk::follow(const FolkFeed& f, float dt) {
                 for (uint32_t k = 0; k < 60; ++k) {
                     look = town->lookFor(k ? folk::mix(one.seed, 960u + k) : one.seed, m);
                     const tfolk::TfFigure& g = town->memberOf(look).who.fig;
-                    if (g.child == one.child && (g.child || k > 30 || (g.age > 60.0f) == one.old)) break;
+                    // ... and whoever has nothing for the cold in the cupboard stays at home when it is cold.
+                    const bool thin = f.degrees < 9.0f && k < 30 && one.role != MindRole::Jogger && !town->memberOf(look).has[Townsfolk::Cold];
+                    if (!thin && g.child == one.child && (g.child || k > 30 || (g.age > 60.0f) == one.old)) break;
                     if (one.child && k == 20) m.place = TownsfolkPlace::Park;
+                }
+                // A resident one has seen is the same one round the next corner: until the weather is another, or the day.
+                if (one.soul >= 0) {
+                    static const auto stale = [](const FolkPinned& q, const FolkFeed& g) { return std::fabs(q.degrees - g.degrees) > 7.0f || (q.rain > 0.22f) != (g.rain > 0.22f) || std::fabs(q.hour - g.hour) > 9.0f || g.seconds - q.at > 2400.0; };
+                    const auto pin = m_pinned.find(one.soul);
+                    if (pin != m_pinned.end() && !stale(pin->second, f)) { look = pin->second.look; pin->second.at = f.seconds; }
+                    else {
+                        if (m_pinned.size() > 3000) m_pinned.clear();
+                        m_pinned[one.soul] = { look, f.degrees, f.rain, f.hour, f.seconds };
+                    }
                 }
                 p->town = look;
                 p->who.scale = town->stature(look, one.seed);

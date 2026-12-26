@@ -119,7 +119,9 @@ try {
   for (let i = 0; i < 20 && !game; i++) { game = gamePid(); if (!game) await sleep(300); }
   check(!!game, "the game's process is there");
   console.log("        " + game?.line);
-  check(/-res 1280x720 -quality medium -msaa 4 -rt low -volume 0 -lang ru -man -times/.test(game?.line ?? ""), "started with the chosen settings");
+  check(/-res 1280x720 -rt low -lang ru -build [\d.]+ -launched -menu/.test(game?.line ?? ""), "started with the chosen settings");
+  const shared = readFileSync(path.join(home, "player", "settings.txt"), "utf8");
+  check(/^volume 0$/m.test(shared) && /^shadows 80$/m.test(shared), "and the rest is in the game's own file");
   await sleep(6000);
   check(gamePid()?.pid === game?.pid, "and still running six seconds later");
   if (game) execFileSync("taskkill", ["/PID", game.pid]);     // asks it to close, as the cross does

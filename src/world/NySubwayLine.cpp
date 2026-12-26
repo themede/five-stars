@@ -1,4 +1,4 @@
-// NySubwayLine.cpp - where the two lines run, and when.
+// NySubwayLine.cpp - where the lines run, and when.
 //
 // The avenue is straight and the tunnel under it is not: between stations it swings
 // from one side to the other, so that nobody ever looks from one platform to the
@@ -6,7 +6,11 @@
 //
 // Six trains go round a loop folded flat, north on the east track and south on the
 // west one. Every other train changes track as it leaves a terminal, the ones
-// between as they arrive, so a train always comes into the empty platform.
+// between as they arrive, so a train always comes into the empty platform. Every
+// other service goes round in the same way, over points of its own.
+//
+// The two deep lines keep to the bottom of the river and to a street on either
+// shore, and those are not opposite each other: under the water they bear away.
 #include "NySubwayKit.h"
 #include <algorithm>
 #include <cmath>
@@ -24,100 +28,191 @@ float swing(const Swing& b, float s) {                   // over to one side, to
     const float u = (s - b.s0) / (b.s1 - b.s0);
     return b.wide * 1.54f * std::sin(TWO_PI * u) * sq(std::sin(PI * u));
 }
+float step(float s, float a, float b) { return smoothstep01((s - a) / (b - a)); }
+// Where a deep line's tracks stand apart, for a platform between them and for the
+// long stair beyond its end.
+float deepWide(int line, float s) {
+    float most = 0.0f;
+    for (int i = kStations; i < stationCount(); ++i) {
+        const Station& t = stationAt(i);
+        if (t.line != line) continue;
+        const float lo = t.mid - t.half - kBoxEnd - 3.0f - (t.end < 0 ? kShaft : 0.0f), hi = t.mid + t.half + kBoxEnd + 3.0f + (t.end > 0 ? kShaft : 0.0f);
+        most = std::max(most, step(s, lo - 40.0f, lo) * (1.0f - step(s, hi, hi + 40.0f)));
+    }
+    return most;
 }
-float middle(bool shuttle, float s) {
-    if (shuttle) return kShuttleTrack - swing(kShuttleSwing, s);
+}
+float middle(int line, float s) {
+    switch (line) {
+    case kShuttleLine: return kShuttleTrack - swing(kShuttleSwing, s);
+    case kEighth:    return swing({ 147.0f, 200.0f, 0.5f }, s) - swing({ 281.0f, 334.0f, 0.5f }, s) - swing({ -330.0f, -230.0f, 1.1f }, s);
+    case kCrosstown: return 78.9f * step(s, 760.0f, 1950.0f) + swing({ 200.0f, 440.0f, 3.2f }, s) - swing({ 2146.0f, 2232.0f, 0.8f }, s);
+    case kNorthern:  return 451.1f * step(s, 640.0f, 2290.0f) + swing({ 130.0f, 400.0f, 3.4f }, s) + swing({ 2500.0f, 2640.0f, 1.8f }, s) - swing({ 2840.0f, 2980.0f, 1.8f }, s);
+    default: break;
+    }
     float a = 0.0f;
     for (const Swing& b : kSwing) a += swing(b, s);
     return a;
 }
-float spread(bool shuttle, float s) {
-    if (shuttle) return 0.0f;
+float spread(int line, float s) {
+    switch (line) {
+    case kShuttleLine: return 0.0f;
+    case kEighth: {                                      // two tracks at the ends, four between, wide apart where there are islands
+        const float far_ = std::fabs(s);
+        if (far_ > 640.0f) return lerpf(9.0f, kSpread, step(far_, 707.0f, 764.0f));
+        const float isle = std::max(step(far_, 470.0f, 572.0f), 1.0f - step(std::fabs(s + 160.0f), 68.0f, 172.0f));
+        return lerpf(5.0f, 9.0f, isle);
+    }
+    case kCrosstown: case kNorthern: return lerpf(kSpread, 4.6f, deepWide(line, s));
+    default: break;
+    }
     const Station& isle = kStation[1];                   // the tracks part round its platform
     return lerpf(kSpread, 4.6f, smoothstep01((112.0f - std::fabs(s - isle.mid)) / 45.0f));
 }
-float railY(bool shuttle, float s) {
-    if (shuttle) return -9.0f;
+float railY(int line, float s) {
+    if (line == kShuttleLine || line == kEighth) return -9.0f;
+    if (line == kCrosstown || line == kNorthern) return -16.5f - 4.5f * (step(s, 640.0f, 900.0f) - step(s, 1650.0f, 1950.0f));
     return -9.0f - 5.0f * (smoothstep01((s - 150.0f) / 240.0f) - smoothstep01((s - 562.0f) / 203.0f));
 }
-bool atPoints(float s, float m) { for (const auto& p : kPoints) if (s > p[0] - m && s < p[1] + m) return true; return false; }
-bool inStation(bool shuttle, float s, float m) {
-    for (const Station& t : kStation) if (t.shuttle == shuttle && std::fabs(s - t.mid) < t.half + m) return true;
+bool innerTracks(int line, float s) { return line == kEighth && std::fabs(s) < kInnerEnd; }
+const std::vector<Points>& pointsOf(int line) {
+    static const std::vector<Points> all[kLines] = {
+        { { -812.0f, -768.0f, false }, { 768.0f, 812.0f, false } }, {},
+        { { -812.0f, -768.0f, false }, { 768.0f, 812.0f, false }, { -560.0f, -516.0f, true }, { 516.0f, 560.0f, true } },
+        { { -290.0f, -246.0f, false }, { 2440.0f, 2484.0f, false } },
+        { { -145.0f, -101.0f, false }, { 3230.0f, 3274.0f, false } } };
+    return all[line];
+}
+bool atPoints(int line, float s, float m, bool inner) {
+    for (const Points& p : pointsOf(line)) if (p.inner == inner && s > p.s0 - m && s < p.s1 + m) return true;
     return false;
 }
-float trackAt(float s, int way, bool crossLeaving) {
+bool inStation(int line, float s, float m) {
+    for (int i = 0; i < stationCount(); ++i) { const Station& t = stationAt(i); if (t.line == line && std::fabs(s - t.mid) < t.half + m) return true; }
+    return false;
+}
+float trackAt(int line, float s, int way, bool crossLeaving, bool inner) {
     const float north = crossLeaving ? 1.0f : -1.0f, m = (float)way;
+    const Points *a = nullptr, *b = nullptr;
+    for (const Points& p : pointsOf(line)) if (p.inner == inner) (a ? b : a) = &p;
+    if (!a || !b) return m;
     // At the southern terminal those that cross as they leave stand on the west side.
-    if (s < 0.0f) return lerpf(-north, m, smoothstep01((s - kPoints[0][0]) / (kPoints[0][1] - kPoints[0][0])));
-    return lerpf(m, north, smoothstep01((s - kPoints[1][0]) / (kPoints[1][1] - kPoints[1][0])));
+    if (s < 0.5f * (a->s1 + b->s0)) return lerpf(-north, m, smoothstep01((s - a->s0) / (a->s1 - a->s0)));
+    return lerpf(m, north, smoothstep01((s - b->s0) / (b->s1 - b->s0)));
 }
 
 // ================================= timetable =================================
 namespace {
-constexpr double kPull = 1.0, kFast = 13.0, kOverPoints = 10.0, kShuttleFast = 12.0;
+constexpr double kPull = 1.0, kFast = 13.0, kOverPoints = 10.0, kShuttleFast = 12.0, kExpressFast = 16.0, kDeepFast = 20.0;
 constexpr double kStop = 22.0, kTurn = 44.0, kShut = 1.0, kSlide = 1.6;
 constexpr int kShuttleRounds = 5;                        // of the shuttle's in one of the line's
 
 // Metres of tunnel against metres of avenue: curves and grades make it longer.
 class Ruler {
 public:
-    explicit Ruler(bool shuttle) {
-        Vec3 last(middle(shuttle, -kLineEnd), railY(shuttle, -kLineEnd), 0);
-        for (int i = 0; i <= kCount; ++i) {
-            const float s = -kLineEnd + (float)i;
-            const Vec3 p(middle(shuttle, s), railY(shuttle, s), 0);
-            m_at[i] = i ? m_at[i - 1] + std::sqrt(1.0 + (double)lengthSq(p - last)) : 0.0;
+    explicit Ruler(int line) : m_from(line < kEighth ? -kLineEnd : lineOf(line).s0) {
+        const int count = line < kEighth ? 1892 : (int)std::ceil(lineOf(line).s1 - m_from);
+        m_at.resize((size_t)count + 1);
+        Vec3 last(middle(line, m_from), railY(line, m_from), 0);
+        for (int i = 0; i <= count; ++i) {
+            const float s = m_from + (float)i;
+            const Vec3 p(middle(line, s), railY(line, s), 0);
+            m_at[(size_t)i] = i ? m_at[(size_t)i - 1] + std::sqrt(1.0 + (double)lengthSq(p - last)) : 0.0;
             last = p;
         }
     }
-    double arc(double s) const { const double u = s + kLineEnd; const int i = std::clamp((int)u, 0, kCount - 1); return m_at[i] + (u - i) * (m_at[i + 1] - m_at[i]); }
+    double arc(double s) const { const double u = s - m_from; const size_t i = (size_t)std::clamp((int)u, 0, last()); return m_at[i] + (u - (double)i) * (m_at[i + 1] - m_at[i]); }
     double s(double arc) const {
-        const int i = std::clamp((int)(std::upper_bound(m_at, m_at + kCount + 1, arc) - m_at) - 1, 0, kCount - 1);
-        return i + (arc - m_at[i]) / (m_at[i + 1] - m_at[i]) - (double)kLineEnd;
+        const size_t i = (size_t)std::clamp((int)(std::upper_bound(m_at.begin(), m_at.end(), arc) - m_at.begin()) - 1, 0, last());
+        return (double)i + (arc - m_at[i]) / (m_at[i + 1] - m_at[i]) + (double)m_from;
     }
 private:
-    static constexpr int kCount = 1892;
-    double m_at[kCount + 1];
+    int last() const { return (int)m_at.size() - 2; }
+    float m_from;
+    std::vector<double> m_at;
 };
-const Ruler& ruler(bool shuttle) { static const Ruler a(false), b(true); return shuttle ? b : a; }
+const Ruler& ruler(int line) { static const Ruler all[kLines] = { Ruler(0), Ruler(1), Ruler(2), Ruler(3), Ruler(4) }; return all[line]; }
 
 struct Leg { double t0, t1; int from, to; double top; };  // from == to: standing there
 struct Timetable {
     std::vector<Leg> legs;
     double length = 0.0;
-    bool shuttle;
-    double metres(int a, int b) const { return std::fabs(ruler(shuttle).arc(kStation[b].mid) - ruler(shuttle).arc(kStation[a].mid)); }
+    int line;
+    double metres(int a, int b) const { return std::fabs(ruler(line).arc(stationAt(b).mid) - ruler(line).arc(stationAt(a).mid)); }
     void add(int from, int to, double dt, double top) { legs.push_back({ length, length + dt, from, to, top }); length += dt; }
-    void run(int a, int b, double top) { add(a, b, metres(a, b) / top + top / kPull, top); }
-    explicit Timetable(bool shuttle_) : shuttle(shuttle_) {
-        if (shuttle) {
-            const double round = Timetable(false).length / kShuttleRounds, there = metres(6, 7) / kShuttleFast + kShuttleFast / kPull;
+    void run(int a, int b, double top) {
+        const double d = metres(a, b);
+        top = std::min(top, std::sqrt(d * kPull) * 0.98);        // too near to reach its best
+        add(a, b, d / top + top / kPull, top);
+    }
+    explicit Timetable(int service) : line(services()[(size_t)service].line) {
+        const std::vector<int>& stop = services()[(size_t)service].stops;
+        if (service == 1) {
+            const double round = Timetable(0).length / kShuttleRounds, there = metres(6, 7) / kShuttleFast + kShuttleFast / kPull;
             run(6, 7, kShuttleFast); add(7, 7, 0.5 * round - there, 0);
             run(7, 6, kShuttleFast); add(6, 6, 0.5 * round - there, 0);
             return;
         }
-        const int stop[5] = { 0, 1, 2, 4, 5 };
-        for (int i = 0; i < 8; ++i) {
-            const int a = stop[i < 4 ? i : 8 - i], b = stop[i < 4 ? i + 1 : 7 - i];
-            const bool end = b == 0 || b == 5;
-            run(a, b, end || a == 0 || a == 5 ? kOverPoints : kFast);
-            add(b, b, end ? kTurn : kStop, 0);
+        const int n = (int)stop.size() - 1;
+        const double fast = line >= kCrosstown ? kDeepFast : services()[(size_t)service].inner ? kExpressFast : kFast;
+        for (int i = 0; i < 2 * n; ++i) {
+            const int p = i < n ? i : 2 * n - i, q = i < n ? i + 1 : 2 * n - 1 - i;
+            const bool end = q == 0 || q == n;
+            run(stop[(size_t)p], stop[(size_t)q], end || p == 0 || p == n ? kOverPoints : fast);
+            add(stop[(size_t)q], stop[(size_t)q], end ? kTurn : kStop, 0);
         }
     }
 };
-const Timetable& timetable(bool shuttle) { static const Timetable a(false), b(true); return shuttle ? b : a; }
+const Timetable& timetable(int service) {
+    static const std::vector<Timetable> all = [] { std::vector<Timetable> v; for (size_t i = 0; i < services().size(); ++i) v.emplace_back((int)i); return v; }();
+    return all[(size_t)service];
+}
+
+// ---- trouble: a service's own clock ------------------------------------------------
+constexpr double kEase = 14.0;                           // seconds from full speed to a stand, and back
+std::vector<Hold>& holdsOf(int service) { static std::vector<Hold> all[8]; return all[service & 7]; }
+// How late a hold has made a service: the clock runs down over kEase, stands, and
+// picks up again; it is never seen to jump, and neither is a train.
+double lateBy(const Hold& h, double t) {
+    auto ease = [](double u) { const double x = std::clamp(u / kEase, 0.0, 1.0); return kEase * x * x * x * (1.0 - 0.5 * x); };      // the integral of smoothstep
+    const double u = t - h.at;
+    if (u <= 0.0) return 0.0;
+    double late = u < kEase ? ease(u) : 0.5 * kEase + std::min(u - kEase, h.stand);
+    const double v = u - kEase - h.stand;
+    if (v > 0.0) late += std::min(v, kEase) - ease(v);
+    return late;
+}
 
 struct Place { double arc, v; int way, station, next; float door; };
+// Everybody asks about the same instant: cars, lamps, boards, riders, the driver's horn.
+unsigned g_holdsAre = 1;                                 // another number whenever a hold has changed
+Place placeAnew(double seconds, int train);
 Place place(double seconds, int train) {
-    const bool shuttle = train == kShuttle;
-    const Timetable& T = timetable(shuttle);
-    double t = std::fmod(seconds + (shuttle ? 0.0 : T.length * (double)train / (double)kLineTrains), T.length);
+    struct Known { double at = -1e18; unsigned holds = 0; Place p; };
+    static thread_local Known known[64];
+    Known& k = known[train & 63];
+    if (train > 63) return placeAnew(seconds, train);
+    if (k.at != seconds || k.holds != g_holdsAre) { k.p = placeAnew(seconds, train); k.at = seconds; k.holds = g_holdsAre; }
+    return k.p;
+}
+Place placeAnew(double seconds, int train) {
+    const int service = serviceOf(train);
+    const Service& S = services()[(size_t)service];
+    const Timetable& T = timetable(service);
+    const Ruler& R = ruler(T.line);
+    double pace = 1.0;
+    if (const std::vector<Hold>& all = holdsOf(service); !all.empty()) {
+        const double now = serviceClock(seconds, service);
+        pace = std::max((serviceClock(seconds + 0.02, service) - serviceClock(seconds - 0.02, service)) / 0.04, 0.0);
+        seconds = now;
+    }
+    double t = std::fmod(seconds + T.length * (double)(train - S.first) / (double)S.trains, T.length);
     if (t < 0.0) t += T.length;
     size_t i = 0;
     while (i + 1 < T.legs.size() && t >= T.legs[i].t1) ++i;
     const Leg& l = T.legs[i];
-    const double u = t - l.t0, from = ruler(shuttle).arc(kStation[l.from].mid);
-    auto wayOfRun = [&](const Leg& q) { return kStation[q.to].mid > kStation[q.from].mid ? 1 : -1; };
+    const double u = t - l.t0, from = R.arc(stationAt(l.from).mid);
+    auto wayOfRun = [&](const Leg& q) { return stationAt(q.to).mid > stationAt(q.from).mid ? 1 : -1; };
     if (l.from == l.to) {
         const Leg &before = T.legs[i - 1], &after = T.legs[(i + 1) % T.legs.size()];
         const double left = l.t1 - t;
@@ -131,21 +226,99 @@ Place place(double seconds, int train) {
     else if (u < whole - up) { v = l.top; gone = 0.5 * l.top * up + l.top * (u - up); }
     else { v = kPull * (whole - u); gone = d - 0.5 * v * (whole - u); }
     const int way = wayOfRun(l);
-    return { from + way * gone, v, way, -1, l.to, 0.0f };
+    return { from + way * gone, v * pace, way, -1, l.to, 0.0f };
 }
 
 Vec3 onTrack(int train, double arc, int way) {
-    const bool shuttle = train == kShuttle;
-    const float s = (float)ruler(shuttle).s(arc);
-    const float a = middle(shuttle, s) + (shuttle ? 0.0f : trackAt(s, way, (train & 1) == 0) * spread(shuttle, s));
-    return wayOf(shuttle).p(a, railY(shuttle, s), s);
+    const Service& S = services()[(size_t)serviceOf(train)];
+    const float s = (float)ruler(S.line).s(arc);
+    const float a = middle(S.line, s) + (S.line == kShuttleLine ? 0.0f : trackAt(S.line, s, way, ((train - S.first) & 1) == 0, S.inner) * (S.inner ? kInner : spread(S.line, s)));
+    return wayOf(S.line).p(a, railY(S.line, s), s);
 }
 }
 
-double cycle() { return timetable(false).length; }
+double cycle() { return timetable(0).length; }
+double cycleOf(int service) { return timetable(service).length; }
+void setHolds(int service, std::vector<Hold> holds) { holdsOf(service) = std::move(holds); ++g_holdsAre; }
+namespace { bool g_off[8] = {}; }
+void setRunning(int service, bool runs) { g_off[service & 7] = !runs; }
+bool running(int service) { return !g_off[service & 7]; }
+double headway(int service) { return timetable(service).length / (double)services()[(size_t)service].trains; }
+double rideSeconds(int service, int from, int to) {
+    const Timetable& T = timetable(service);
+    double best = -1.0;
+    for (size_t i = 0; i < T.legs.size(); ++i) {
+        if (T.legs[i].from != from || T.legs[i].to == from) continue;
+        double u = 0.0;
+        for (size_t k = 0; k < T.legs.size() / 2 + 1; ++k) {
+            const Leg& l = T.legs[(i + k) % T.legs.size()];
+            u += l.t1 - l.t0;
+            if (l.to == to) { if (best < 0.0 || u < best) best = u; break; }
+            if (k > 0 && l.from == from) break;
+        }
+    }
+    return best;
+}
+double serviceClock(double seconds, int service) {
+    double late = 0.0;
+    for (const Hold& h : holdsOf(service)) late += lateBy(h, seconds);
+    return seconds - late;
+}
+bool held(double seconds, int service) {
+    for (const Hold& h : holdsOf(service)) if (seconds > h.at + 0.5 * kEase && seconds < h.at + 1.5 * kEase + h.stand) return true;
+    return false;
+}
 
+std::vector<Arrival> arrivals(double seconds, int station, double within) {
+    std::vector<Arrival> v;
+    const int line = stationAt(station).line;
+    for (size_t k = 0; k < services().size(); ++k) {
+        const Service& S = services()[k];
+        if (!running((int)k) || S.line != line || std::find(S.stops.begin(), S.stops.end(), station) == S.stops.end()) continue;
+        const Timetable& T = timetable((int)k);
+        const double clock = serviceClock(seconds, (int)k);
+        // What a hold will still cost whoever comes after it; what is not begun nobody knows of.
+        double wait = 0.0;
+        for (const Hold& h : holdsOf((int)k)) if (seconds > h.at) wait += std::max(0.0, h.stand + kEase - lateBy(h, seconds));
+        for (int n = 0; n < S.trains; ++n) {
+            double t = std::fmod(clock + T.length * (double)n / (double)S.trains, T.length);
+            if (t < 0.0) t += T.length;
+            for (const Leg& l : T.legs) {
+                if (l.from != l.to || l.from != station) continue;
+                double in = l.t0 - t;
+                if (l.t1 - t < 0.0) in += T.length;
+                if (in > within) continue;
+                Arrival a;
+                a.train = S.first + n;
+                a.at = seconds + in + kShut + (in > 0.0 ? wait : 0.0); a.leaves = seconds + in + (l.t1 - l.t0) - kShut + wait;
+                // Which way it leaves: at an end back again, else on.
+                const size_t i = (size_t)(&l - T.legs.data());
+                const Leg& next = T.legs[(i + 1) % T.legs.size()];
+                const bool up = stationAt(next.to).mid > stationAt(next.from).mid;
+                a.bound = up ? S.stops.back() : S.stops.front();
+                const float s = stationAt(station).mid, track = S.line == kShuttleLine ? 0.0f : trackAt(line, s, up ? 1 : -1, (n & 1) == 0, S.inner);
+                a.a = middle(line, s) + track * (S.inner ? kInner : spread(line, s));
+                const Layout y = stationAt(station).layout;
+                a.side = y == Layout::Single ? -1 : (track > 0 ? 1 : -1) * (y == Layout::Island || y == Layout::Deep || (y == Layout::Express && !S.inner) ? -1 : 1);
+                v.push_back(a);
+            }
+        }
+    }
+    std::sort(v.begin(), v.end(), [](const Arrival& a, const Arrival& b) { return a.at < b.at; });
+    return v;
+}
+
+static Car carAnew(double seconds, int train, int index);
 Car car(double seconds, int train, int index) {
-    const bool shuttle = train == kShuttle;
+    struct Known { double at = -1e18; unsigned holds = 0; Car c; };
+    static thread_local Known known[64 * 8];
+    if (train < 0 || train > 63 || index < 0 || index > 7) return carAnew(seconds, train, index);
+    Known& k = known[train * 8 + index];
+    if (k.at != seconds || k.holds != g_holdsAre) { k.c = carAnew(seconds, train, index); k.at = seconds; k.holds = g_holdsAre; }
+    return k.c;
+}
+static Car carAnew(double seconds, int train, int index) {
+    const Service& S = services()[(size_t)serviceOf(train)];
     const Place p = place(seconds, train);
     const int n = carsOf(train);
     const double u = p.arc + ((double)index - 0.5 * (n - 1)) * (double)kCarPitch;
@@ -163,10 +336,11 @@ Car car(double seconds, int train, int index) {
     c.door = p.door;
     c.station = p.station;
     if (p.station >= 0) {
-        const Way w = wayOf(shuttle);
-        const Layout l = kStation[p.station].layout;
-        const int track = dot(c.pos - w.o, w.across()) > 0.0f ? 1 : -1;
-        c.side = l == Layout::Single ? -1 : l == Layout::Island ? -track : track;
+        const Way w = wayOf(S.line);
+        const Layout l = stationAt(p.station).layout;
+        const int track = dot(c.pos - w.o, w.across()) > middle(S.line, stationAt(p.station).mid) - (S.line == kShuttleLine ? kShuttleTrack : 0.0f) ? 1 : -1;
+        // An island is inside the outer tracks and outside the inner ones.
+        c.side = l == Layout::Single ? -1 : l == Layout::Island || l == Layout::Deep || (l == Layout::Express && !S.inner) ? -track : track;
         c.out = w.across() * (float)c.side;
     }
     return c;
@@ -178,7 +352,12 @@ Vec3 inside(const Car& c, float x, float y, float z) {
 }
 
 bool board(double seconds, const Vec3& p, int& train, int& index, float& along) {
-    for (int t = 0; t < kTrains; ++t) {
+    for (int t = 0; t < trainCount(); ++t) {
+        const Service& S = services()[(size_t)serviceOf(t)];
+        if (!running(serviceOf(t))) continue;
+        const Way w = wayOf(S.line);
+        const Vec3 d0 = p - w.o;
+        if (std::fabs(dot(d0, w.across()) - middle(S.line, dot(d0, w.along()))) > 13.0f) continue;     // another street
         if (place(seconds, t).door < 0.5f) continue;
         for (int i = 0; i < carsOf(t); ++i) {
             const Car c = car(seconds, t, i);
@@ -197,32 +376,42 @@ bool alight(double seconds, int train, int index, float along, Vec3& p) {
     return true;
 }
 int nextStation(double seconds, int train) { return place(seconds, train).next; }
+int lastStation(double seconds, int train) {
+    const Service& S = services()[(size_t)serviceOf(train)];
+    const Place p = place(seconds, train);
+    if (p.station == S.stops.front()) return S.stops.back();       // standing at an end: bound for the other
+    if (p.station == S.stops.back()) return S.stops.front();
+    return p.way > 0 ? S.stops.back() : S.stops.front();
+}
 
 // ================================= signals ===================================
 const std::vector<Signal>& signals() {
     static const std::vector<Signal> all = [] {
         std::vector<Signal> v;
-        for (int i = 0; i + 1 < kStations; ++i) {
-            const Station &a = kStation[i], &b = kStation[i + 1];
-            if (a.shuttle != b.shuttle) continue;
-            const float s0 = a.mid + a.half + kBoxEnd + 5.0f, s1 = b.mid - b.half - kBoxEnd - 5.0f;
-            v.push_back({ a.shuttle, s0, 1 }); v.push_back({ a.shuttle, s1, -1 });
-            if (a.shuttle) continue;                     // one train there: nothing to space
-            for (float u : { 0.38f, 0.72f }) { v.push_back({ false, lerpf(s0, s1, u), 1 }); v.push_back({ false, lerpf(s1, s0, u), -1 }); }
+        for (int line = 0; line < kLines; ++line) {
+            const std::vector<int> on = onLine(line);
+            for (size_t i = 0; i + 1 < on.size(); ++i) {
+                const Station &a = stationAt(on[i]), &b = stationAt(on[i + 1]);
+                const float s0 = a.mid + a.half + kBoxEnd + 5.0f, s1 = b.mid - b.half - kBoxEnd - 5.0f;
+                v.push_back({ line, s0, 1 }); v.push_back({ line, s1, -1 });
+                if (line == kShuttleLine) continue;      // one train there: nothing to space
+                for (float u : { 0.38f, 0.72f }) { v.push_back({ line, lerpf(s0, s1, u), 1 }); v.push_back({ line, lerpf(s1, s0, u), -1 }); }
+            }
         }
         return v;
     }();
     return all;
 }
 Vec3 lens(const Signal& g, int aspect) {
-    const float a = middle(g.shuttle, g.s) + (float)g.way * (reach(g.shuttle, g.s) - 0.17f);
-    return wayOf(g.shuttle).p(a, railY(g.shuttle, g.s) + 2.35f + 0.24f * (float)aspect, g.s - (float)g.way * 0.14f);
+    const float a = middle(g.line, g.s) + (float)g.way * (reach(g.line, g.s) - 0.17f);
+    return wayOf(g.line).p(a, railY(g.line, g.s) + 2.35f + 0.24f * (float)aspect, g.s - (float)g.way * 0.14f);
 }
 int aspectOf(const Signal& g, double seconds) {
-    const Ruler& r = ruler(g.shuttle);
+    const Ruler& r = ruler(g.line);
     double gap = 1e9;                                    // metres to the tail of the train ahead
-    for (int t = 0; t < kTrains; ++t) {
-        if ((t == kShuttle) != g.shuttle) continue;
+    for (int t = 0; t < trainCount(); ++t) {
+        const Service& S = services()[(size_t)serviceOf(t)];
+        if (S.line != g.line || S.inner) continue;       // the inner tracks have theirs overhead, out of sight
         const Place p = place(seconds, t);
         if (p.way != g.way) continue;
         const double half = 0.5 * (carsOf(t) - 1) * kCarPitch + kCarHalf, ahead = (p.arc - r.arc(g.s)) * g.way;

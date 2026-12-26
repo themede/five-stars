@@ -65,7 +65,7 @@ static const char* const kRayExtensions[3] = { VK_KHR_ACCELERATION_STRUCTURE_EXT
 
 bool Context::init(const Options& o) {
     m_validation = false; m_vmsgs = 0; m_vlog.clear();
-    m_pushDesc = false; m_maxPush = 0; m_memoryBudget = false; m_rayQuery = false;
+    m_pushDesc = false; m_maxPush = 0; m_memoryBudget = false; m_rayQuery = false; m_addresses = false;
     m_lib = openLoader(); if (!m_lib) return fail("no Vulkan loader (vulkan-1.dll / libvulkan) on this machine");
     getInstanceProc = (PFN_vkGetInstanceProcAddr)loaderSym(m_lib, "vkGetInstanceProcAddr"); if (!getInstanceProc) return fail("the Vulkan loader has no vkGetInstanceProcAddr");
 #define PM_VK_LOAD_G(f) f = (PFN_##f)getInstanceProc(VK_NULL_HANDLE, #f);
@@ -151,11 +151,13 @@ bool Context::init(const Options& o) {
     // PM_GFX_NO_RAYS=1: this card plays one without them, to see what such a player sees.
     char noRays[4] = {};
     if (GetEnvironmentVariableA("PM_GFX_NO_RAYS", noRays, sizeof(noRays)) > 0 && noRays[0] == '1') m_rayQuery = false;
+    m_addresses = f12.bufferDeviceAddress && f2.features.shaderInt64;
+    if (m_addresses) { u12.bufferDeviceAddress = VK_TRUE; u2.features.shaderInt64 = VK_TRUE; }
     if (m_rayQuery) {
         VkPhysicalDeviceAccelerationStructurePropertiesKHR ap = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR };
         VkPhysicalDeviceProperties2 p2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 }; p2.pNext = &ap;
         vkGetPhysicalDeviceProperties2(m_phys, &p2); m_rayScratchAlign = ap.minAccelerationStructureScratchOffsetAlignment;
-        u12.bufferDeviceAddress = VK_TRUE; u2.features.shaderInt64 = VK_TRUE;
+
         uAs.accelerationStructure = VK_TRUE; uRq.rayQuery = VK_TRUE; uAs.pNext = &uRq; u13.pNext = &uAs;
     }
     m_feat = u2.features;

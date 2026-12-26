@@ -21,6 +21,7 @@
 // =============================================================================
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <string>
 #include <unordered_map>
@@ -142,6 +143,10 @@ public:
     uint32_t speakingTo() const { return m_partner; }
     bool     speaking() const { return m_partner != 0; }
     void     speakTo(uint32_t key);
+    void     hold() { m_partnerAt = m_f.seconds; }           // it is not over: somebody else is putting the words in their mouth
+    void     leave();                                        // ... and now it is; they go on without a word
+    // Whoever has things of their own to say (SoulTalk.h) does not chat from the book.
+    std::function<bool(uint32_t key)> elsewhere;
     // `place`: for Way, a number of ChatterWay::places().
     void     ask(ChatAsk what, int place = -1);
     // Where the answer to the last question for the way really leads, for the map.

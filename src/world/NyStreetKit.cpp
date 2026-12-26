@@ -242,7 +242,7 @@ void Plan::build(const NewYork& city, const RoadNet& net) {
         }
     }
     // The stairs of the subway, their railings, and two metres before the first step.
-    for (const nysub::Stair& q : nysub::stairs()) {
+    for (const nysub::Stair& q : nysub::allStairs()) {
         const Vec3 m = q.mouth - q.down;
         add({ std::min(q.hole.x0, m.x) - 0.15f, std::min(q.hole.z0, m.z) - 0.15f, std::max(q.hole.x1, m.x) + 0.15f, std::max(q.hole.z1, m.z) + 0.15f }, 0, 3.2f, Old);
     }

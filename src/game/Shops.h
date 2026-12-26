@@ -93,6 +93,8 @@ struct ShopOffer {
     int  left = 0;                                   // -1: no end of them
     int  have = 0;                                   // in the player's bag
     bool pledge = false;                             // the player's own, pawned here
+    int  usual = 0;                                  // what it costs in an ordinary week
+    std::string note;                                // why it is not that today
     ShopWhy why = ShopWhy::Fine;
     const ShopItem& item() const { return *shopItem(id); }
 };
@@ -112,8 +114,28 @@ struct ShopResult {
     std::string say;                                 // one line for the screen
 };
 
+// Who knows better than the name over the door what a thing costs today: the city's
+// economy (TradeShelves.h). Without one a shop charges what it always did.
+struct ShopQuotes {
+    virtual ~ShopQuotes() = default;
+    // `usual` is shopPrice(). Never less than a dollar comes back.
+    virtual int  price(const ShopAt& s, int id, int usual) const = 0;
+    // What lies on the shelf now; `usual` is shopShelf() less what the player took since midnight.
+    virtual int  shelf(const ShopAt& s, int id, int usual) const = 0;
+    // A few words beside the price: "dock strike", "a quarter off". Empty: nothing to say.
+    virtual std::string note(const ShopAt& s, int id) const = 0;
+    virtual void bought(const ShopAt& s, int id, int paid) = 0;
+    // The customer asks for less. The words that come back are the shopkeeper's; what he agrees to is in price() from then on.
+    struct Answer { bool yes = false; std::string say; };
+    virtual bool   haggles() const { return false; }
+    virtual Answer ask(const ShopAt& s, int id) { (void)s; (void)id; return {}; }
+    // Of what a pawnbroker usually gives.
+    virtual float pawnShare(const ShopAt& s) const { (void)s; return 1.0f; }
+};
+
 class Shops {
 public:
+    ShopQuotes* quotes = nullptr;                    // outlives this; reset() and load() leave it
     void reset();
     // Every frame: how long things last, and midnight, when shelves are filled.
     void update(float dt, float hour);

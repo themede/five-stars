@@ -34,18 +34,20 @@ void nameTablet(Kit& k, const Panel& p, const char* name, const Look& l) {
     tileWord(k.mesh(Close, S::Plaster, p.o), p, name, 0, 0, high, 0.021f, ink::white);
 }
 
-void nameBoard(Kit& k, const Panel& p, const char* name, bool shuttle, float wide) {
+void nameBoard(Kit& k, const Panel& p, const char* name, int service, float wide) {
     const float high = std::min(0.20f, 0.20f * (wide - 0.5f) / std::max(wordWide(name, 0.20f) + 0.1f, 0.1f)), h = 0.22f;
     SimpleMeshData& m = k.mesh(Fine, S::Metal, p.o);
     board(m, p, -0.5f * wide, -h, 0.5f * wide, h, 0, 0.03f, ink::black);
     plate(m, p, -0.5f * wide, h - 0.055f, 0.5f * wide, h - 0.035f, 0.035f, ink::white);
-    bullet(m, p, shuttle, -0.5f * wide + 0.24f, -0.03f, 0.13f, 0.036f);
+    bullet(m, p, service, -0.5f * wide + 0.24f, -0.03f, 0.13f, 0.036f);
     paintWord(m, p, name, 0.20f, -0.03f, high, 0.037f, ink::white);
 }
 
 // Black enamel on two rods, the same on both sides. `way` as in arrow().
-void hangingSign(Kit& k, const Panel& p, const char* text, int way, bool lineBullet, bool shuttleBullet, float ceiling) {
-    const float high = 0.17f, word = wordWide(text, high), marks = 0.34f * (float)((int)lineBullet + (int)shuttleBullet + 1), hw = 0.5f * (word + marks) + 0.16f, h = 0.17f;
+void hangingSign(Kit& k, const Panel& p, const char* text, int way, int which, float ceiling) {
+    int count = 1;
+    for (int i = 0; i < (int)services().size(); ++i) count += (which >> i) & 1;
+    const float high = 0.17f, word = wordWide(text, high), marks = 0.34f * (float)count, hw = 0.5f * (word + marks) + 0.16f, h = 0.17f;
     SimpleMeshData& m = k.mesh(Fine, S::Metal, p.o);
     for (int e = 0; e < 2; ++e) {
         const Panel f = e ? Panel{ p.o - p.n * 0.03f, -p.r, -p.n } : Panel{ p.o + p.n * 0.03f, p.r, p.n };
@@ -55,8 +57,7 @@ void hangingSign(Kit& k, const Panel& p, const char* text, int way, bool lineBul
         float x = turned == 0 ? hw - 0.24f : -hw + 0.24f;
         const float d = turned == 0 ? -0.34f : 0.34f;
         arrow(m, f, x, -0.025f, 0.2f, turned, 0.005f, ink::white); x += d;
-        if (lineBullet) { bullet(m, f, false, x, -0.025f, 0.12f, 0.005f); x += d; }
-        if (shuttleBullet) { bullet(m, f, true, x, -0.025f, 0.12f, 0.005f); x += d; }
+        for (int i = 0; i < (int)services().size(); ++i) if (which & (1 << i)) { bullet(m, f, i, x, -0.025f, 0.12f, 0.005f); x += d; }
         paintWord(m, f, text, x + (turned == 0 ? -0.5f * word + 0.18f : 0.5f * word - 0.18f), -0.025f, high, 0.006f, ink::white);
     }
     for (float x : { -hw, hw }) facing(m, p.r * x, p.at(x, -h, -0.03f), p.at(x, h, -0.03f), p.at(x, h, 0.03f), p.at(x, -h, 0.03f), ink::steel);
@@ -149,27 +150,34 @@ void systemMap(Kit& k, const Panel& p, int here) {
     frame(k.mesh(Fine, S::Metal, p.o), p, -hw - 0.05f, -0.05f, hw + 0.05f, h + 0.05f, 0.05f, 0.05f, ink::steel);
     plate(k.mesh(Base, S::Plaster, p.o), p, -hw, 0, hw, h, 0.016f, Vec3(.66f, .62f, .50f));
     SimpleMeshData& m = k.mesh(Close, S::Plaster, p.o);
-    auto X = [&](float x) { return clampf(-0.70f + 1.40f * (x + 700.0f) / 1600.0f, -hw + 0.02f, hw - 0.02f); };
-    auto Y = [&](float s) { return 0.06f + 1.40f * (s + 980.0f) / 1960.0f; };
-    plate(m, p, X(765), 0.02f, hw - 0.01f, 1.48f, z, Vec3(.30f, .46f, .58f));
+    // Three scales side by side: the island as it is, the river folded, the far shore at half.
+    auto X = [&](float x) { return x < 765.0f ? lerpf(-0.71f, 0.10f, (x + 700.0f) / 1465.0f) : x < 2000.0f ? lerpf(0.10f, 0.22f, (x - 765.0f) / 1235.0f) : lerpf(0.22f, 0.71f, (x - 2000.0f) / 1560.0f); };
+    auto Y = [&](float s) { return 0.06f + 1.40f * (std::min(s, 1330.0f) + 980.0f) / 2320.0f; };
+    plate(m, p, X(765), 0.02f, X(2000), 1.48f, z, Vec3(.30f, .46f, .58f));
     plate(m, p, X(ny::kParkX0), Y(ny::kParkZ0), X(ny::kParkX1), Y(ny::kParkZ1), z, Vec3(.30f, .46f, .20f));
     for (float x : ny::kAvenueX) line(m, p, X(x), Y(-960), X(x), Y(960), 0.0025f, z + 0.003f, Vec3(.45f, .43f, .38f));
     for (int i = 0; i < ny::kStreets; ++i) if (ny::wideStreet(i)) line(m, p, X(-600), Y(ny::streetZ(i)), X(630), Y(ny::streetZ(i)), 0.0018f, z + 0.003f, Vec3(.45f, .43f, .38f));
-    line(m, p, X(430), Y(-930), X(430), Y(145), 0.010f, z + 0.006f, Vec3(.50f, .20f, .05f));                    // the elevated
-    line(m, p, X(kX), Y(kShuttleZ), X(430), Y(kShuttleZ), 0.010f, z + 0.006f, ink::shuttleCol);
-    line(m, p, X(kX), Y(-880), X(kX), Y(880), 0.014f, z + 0.009f, ink::lineCol);
-    for (int i = 0; i < kStations; ++i) {
-        const Station& t = kStation[i];
-        if (i == 6 || !t.stops()) continue;              // nobody put the closed one on the map
-        const float x = t.shuttle ? X(430) : X(kX), y = Y(t.shuttle ? kShuttleZ : t.mid);
-        disc(m, p, x, y, 0.026f, z + 0.012f, ink::black, 10); disc(m, p, x, y, 0.018f, z + 0.015f, ink::white, 10);
-        paintWord(m, p, t.name, x + 0.06f + 0.5f * wordWide(t.name, 0.045f), y + (t.shuttle ? 0.05f : 0.0f), 0.045f, z + 0.015f, ink::black);
+    line(m, p, X(430), Y(-930), X(430), Y(145), 0.008f, z + 0.006f, Vec3(.50f, .20f, .05f));                    // the elevated
+    auto at = [&](const Station& t) { const Vec3 q = wayOf(t.line).p(middle(t.line, t.mid), 0, t.mid); return Vec3(t.kerb > 0 ? X(t.avenue) : X(q.x), Y(q.z), 0); };
+    for (int l = kLines - 1; l >= 0; --l) {              // through every stop, straight, as maps have it
+        const std::vector<int> on = onLine(l);
+        for (size_t i = 0; i + 1 < on.size(); ++i) { const Vec3 a = at(stationAt(on[i])), b = at(stationAt(on[i + 1])); line(m, p, a.x, a.y, b.x, b.y, l == kFifth || l == kEighth ? 0.012f : 0.009f, z + 0.006f + 0.0012f * (float)(kLines - l), lineOf(l).col); }
     }
-    const Station& t = kStation[here];
-    disc(m, p, t.shuttle && here == 7 ? X(430) : X(kX), Y(t.shuttle ? kShuttleZ : t.mid), 0.013f, z + 0.019f, ink::red, 8);
+    for (int i = 0; i < stationCount(); ++i) {
+        const Station& t = stationAt(i);
+        if (i == 6 || !t.stops() || t.host >= 0) continue;              // nobody put the closed ones on the map
+        const Vec3 q = at(t);
+        disc(m, p, q.x, q.y, 0.021f, z + 0.014f, ink::black, 10); disc(m, p, q.x, q.y, 0.014f, z + 0.017f, ink::white, 10);
+        const float high = t.layout == Layout::Deep ? 0.026f : 0.032f, half = 0.5f * wordWide(t.name, high);
+        // Along the crosstown and out in Queens the names go above and below by turns.
+        if (t.layout == Layout::Deep) paintWord(m, p, t.name, clampf(q.x, -0.73f + half, 0.73f - half), q.y + ((i & 1) ? 0.042f : -0.042f), high, z + 0.017f, ink::black);
+        else paintWord(m, p, t.name, q.x + 0.03f + half, q.y + (t.line == kFifth ? 0.0f : 0.026f), high, z + 0.017f, ink::black);
+    }
+    const Vec3 me = at(stationAt(here));
+    disc(m, p, me.x, me.y, 0.010f, z + 0.021f, ink::red, 8);
     plate(m, p, -hw, 1.50f, hw, h, z, ink::black);
-    paintWord(m, p, "THE SUBWAY", -0.15f, 1.60f, 0.12f, z + 0.004f, ink::white);
-    bullet(m, p, false, 0.45f, 1.60f, 0.065f, z + 0.004f); bullet(m, p, true, 0.62f, 1.60f, 0.065f, z + 0.004f);
+    paintWord(m, p, "THE SUBWAY", -0.33f, 1.60f, 0.11f, z + 0.004f, ink::white);
+    for (int i = 0; i < (int)services().size(); ++i) bullet(m, p, i, 0.02f + 0.13f * (float)i, 1.60f, 0.048f, z + 0.004f);
 }
 
 // ---- furniture ------------------------------------------------------------------

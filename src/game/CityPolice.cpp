@@ -119,10 +119,17 @@ void PoliceWorks::show(float a) {
 }
 
 // ---- the face to the game ---------------------------------------------------------------------------------
-CityPolice::CityPolice() : m(std::make_unique<PoliceWorks>()) { m->tuning = &tuning; }
+CityPolice::CityPolice() : m(std::make_unique<PoliceWorks>()) { m->tuning = &tuning; m->testify = &testify; }
 CityPolice::~CityPolice() = default;
 void CityPolice::init(const NewYork& city, const RoadNet& roads, const StandTops&, const NyDetail* detail, WalkNet& walk, uint32_t seed) { m->tuning = &tuning; m->init(city, roads, detail, walk, seed); }
 void CityPolice::act(PoliceAct a, const Vec3& where, float severity) { if (a < PoliceAct::Count) m->act(a, where, severity); }
+void CityPolice::told(PoliceAct a, const PoliceLook& look, const Vec3& where, float severity) {
+    if (a >= PoliceAct::Count || m->stance >= PoliceStance::Cuffs) return;
+    PoliceReport r;
+    r.act = a; r.severity = severity; r.where = where; r.look = look; r.in = 2.0f;
+    m->reports.push_back(r);
+    if (m->stance == PoliceStance::Calm) m->stance = PoliceStance::Reported;
+}
 void CityPolice::update(const PoliceFeed& f, float dt) { if (m->walk) m->frame(f, dt); }
 void CityPolice::forget() { m->forget(); }
 

@@ -30,11 +30,28 @@ struct ChatKeys {
 };
 struct ChatBox { float x0, y0, x1, y1; };
 
+// Somebody who has more to say than Chatter knows (SoulTalk.h): the menu is theirs then, and
+// Chatter only makes them stand still.
+enum class ChatOtherDoes { Stay = 0, Way, Leave };           // Way: Chatter's own page of places
+struct ChatOther {
+    virtual ~ChatOther() = default;
+    virtual bool has(uint32_t key) const = 0;
+    virtual void open(uint32_t key) = 0;
+    virtual bool on() const = 0;
+    virtual std::string title() const = 0;
+    virtual std::vector<std::string> rows() const = 0;       // nine at the most
+    virtual ChatOtherDoes choose(int row) = 0;
+    virtual bool back() = 0;
+    virtual void close(bool bye) = 0;
+    virtual bool busy() const = 0;                           // still speaking
+};
+
 class ChatterScreen {
 public:
     bool bubbles = true;               // the option: off leaves only answers to the player
     std::vector<ChatSpeech> also;      // said by others than the folk of Chatter, in this frame
     std::string key = ";";             // as the hint names it
+    ChatOther* other = nullptr;
 
     void input(Chatter& chat, const ChatterWay& way, const Vec3& player, const ChatKeys& k);
     bool asking() const { return m_page != None; }

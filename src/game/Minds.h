@@ -49,6 +49,7 @@ class NewYork;
 class RoadNet;
 class CityFleet;
 class MindsRegulars;
+class SoulLegs;
 struct NyDetail;
 
 // ---- what comes in -------------------------------------------------------------------
@@ -125,6 +126,8 @@ struct MindBody {
     Vec3     slope;                            // ... but rises by so much for a metre north and one east
     float    away = 0.0f;                      // from the eye
     int      number = -1;                      // of a regular; MindsRegulars has the name
+    int      soul = -1;                        // of a resident; Souls knows the rest
+    int      nook = -1;                        // the doorway they stand in out of the rain, with whoever else is there
 };
 // A door somebody is at, for whoever can swing it.
 struct MindDoor { Vec3 at; float yaw = 0.0f, open = 0.0f; int place = -1; };
@@ -149,6 +152,7 @@ struct MindPerson {
     uint32_t key = 0, life = 0, seed = 1, looks = 1;
     MindRole role = MindRole::Resident;
     int      number = -1;                      // of a regular
+    int      soul = -1;                        // of a resident (SoulLegs)
     int      stint = -1;                       // ... and which part of the day they are at
     bool     woman = false, child = false, old = false, umbrella = false, late = false;
     float    scale = 1.0f, pace = 1.4f, nerve = 0.5f, nosy = 0.5f, lane = 0.6f;
@@ -235,6 +239,8 @@ public:
     void init(const NewYork& city, const RoadNet& roads, WalkNet& walk, const StandTops& tops, const NyDetail& detail, const CityFleet* fleet, uint32_t seed = 0x313D5u);
     void update(const MindFeed& f, float dt);
     void refill() { m_fresh = true; }
+    // The residents: from now on most of those one sees are some of them. May be null.
+    void setLegs(SoulLegs* l) { m_legs = l; m_fresh = true; }
 
     const std::vector<MindBody>& bodies() const { return m_bodies; }
     const std::vector<MindDoor>& doors() const { return m_doors; }
@@ -260,6 +266,7 @@ public:
 
 private:
     friend class MindsRegulars;
+    friend class SoulLegs;
     // --- Minds.cpp
     void  populate(float dt);
     bool  looked(const Vec3& p) const;
@@ -336,6 +343,7 @@ private:
     MindsNet m_net;
     MindsPlaces m_places;
     std::unique_ptr<MindsRegulars> m_regulars;
+    SoulLegs* m_legs = nullptr;
     const RoadNet* m_roads = nullptr;
     WalkNet* m_walk = nullptr;
     const StandTops* m_tops = nullptr;

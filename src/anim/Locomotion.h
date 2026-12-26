@@ -34,6 +34,7 @@ struct LocoConfig {
     // --- gait ---
     float strideBase    = 0.75f;   // cycle length at zero speed
     float stridePerSpeed= 0.44f;   // extra cycle length per m/s
+    float strideMin     = 0.80f;   // shorter only for who takes a stair tread by tread
     float strideMax     = 4.20f;
     float dutyWalk      = 0.640f;  // stance fraction, slow
     float dutyRun       = 0.360f;  // stance fraction, fast

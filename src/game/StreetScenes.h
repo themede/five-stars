@@ -145,6 +145,7 @@ struct SceneActor {
     // ---- nerves ----
     float    startle = 0.0f, stuckFor = 0.0f;
     Vec3     dodge;                  // the world: aside from somebody who runs
+    Vec3  aside;                       // where he jumps to while a runner comes: his place in the queue may move meanwhile
     ScenePose posed = ScenePose::Act;      // the last pose settled into, to blend out of
     bool     arrived() const { return settle > 0.5f; }
 };

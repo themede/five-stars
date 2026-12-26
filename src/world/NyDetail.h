@@ -9,6 +9,7 @@
 //  at every triangle of it.
 // =============================================================================
 #pragma once
+#include <deque>
 #include <vector>
 #include "City.h"
 #include "NewYork.h"
@@ -88,7 +89,7 @@ public:
 private:
     struct Cell { int x, z; NyPart part; };
     float m_size, m_range;
-    std::vector<Cell> m_cells;
+    std::deque<Cell> m_cells;                  // not a vector: whoever has a part from at() keeps it while others are added
     size_t m_last = 0;
 };
 

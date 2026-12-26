@@ -110,8 +110,10 @@ static std::vector<std::string> errorLines(const std::string& oem, size_t most =
 // --------------------------------------------------------------- recipes ---
 struct Built { bool ok = false; double seconds = 0, tCl = 0, tLink = 0; bool compiled = false; std::vector<std::string> errors; };
 static uint64_t newestIn(const std::string& dir, const char* pat) { uint64_t t = 0; for (const std::string& f : listFiles(dir, pat)) t = std::max(t, mtime(f)); return t; }
+// Header-only libraries: the recipe that includes them has to be compiled again.
+static uint64_t newestInAnatomy() { const std::string d = ROOT + "\\forge\\lib\\anatomy"; return std::max(newestIn(d, "*.h"), newestIn(d, "*.inl")); }
 // Rebuilds forge_core.lib when a core or parts file is newer, then the recipe
-// when its source, a core header or a library is newer than its exe.
+// when its source, a core, parts or anatomy header or a library is newer than its exe.
 static Built ensureBuilt(const std::string& name, const std::string& src, const std::function<void()>& idle) {
     Built b; double t0 = forge::now(); std::string err;
     if (!vcEnv(err)) { b.errors.push_back(err); return b; }
@@ -123,7 +125,7 @@ static Built ensureBuilt(const std::string& name, const std::string& src, const 
         b.compiled = true;
     }
     std::string exe = BUILD + "\\forge_" + name + ".exe", obj = BUILD + "\\recipes\\" + name + ".obj";
-    uint64_t need = std::max(std::max(mtime(src), mtime(lib)), std::max(mtime(elib), std::max(newestIn(core, "*.h"), newestIn(parts, "*.h"))));
+    uint64_t need = std::max(std::max(mtime(src), mtime(lib)), std::max(mtime(elib), std::max(newestInAnatomy(), std::max(newestIn(core, "*.h"), newestIn(parts, "*.h")))));
     if (mtime(exe) < need) {
         mkdirs(BUILD + "\\recipes"); std::string vk = envVar("VULKAN_SDK"), o;
         std::string cl = tool("cl.exe") + " /nologo /c /std:c++17 /EHsc /O2 /bigobj /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I\"" + vk + "\\Include\" /W3 /fp:fast \"" + src + "\" /Fo\"" + obj + "\"";
@@ -276,7 +278,7 @@ static int cmdNew(const Opts& o) {
     return 0;
 }
 
-// Watch: the window stays; every save of the recipe (or of the core) rebuilds,
+// Watch: the window stays; every save of the recipe (or of the core, parts or anatomy) rebuilds,
 // reruns and redraws, and writes a new sheet. Errors go on screen, the last
 // good build stays in the picture. Each save gets a quick draft first (run.cpp:
 // -quick), so a change of shape is on the sheet within seconds, then the full
@@ -287,7 +289,7 @@ static int cmdWatch(const Opts& o, const std::string& src) {
     if (!v.open("forge watch  " + o.recipe, 1000, 1250, err)) { printf("%s\n", err.c_str()); return 1; } open = true;
     std::vector<std::string> status = { "forge watch " + o.recipe + ": first build" }, errors; int key = 0;
     auto idle = [&]() { v.frame(status, errors, &key); };
-    auto watched = [&]() { uint64_t t = mtime(src); for (const char* d : { "\\forge\\core", "\\forge\\lib\\parts" }) for (const char* p : { "*.cpp", "*.h" }) t = std::max(t, newestIn(ROOT + d, p)); return t; };
+    auto watched = [&]() { uint64_t t = std::max(mtime(src), newestInAnatomy()); for (const char* d : { "\\forge\\core", "\\forge\\lib\\parts" }) for (const char* p : { "*.cpp", "*.h" }) t = std::max(t, newestIn(ROOT + d, p)); return t; };
     uint64_t seen = 0; double lastPoll = 0; bool want = true, full = false; double changeAt = forge::now(); int grabIn = 0;
     std::vector<std::string> quickStatus;
     printf("watching %s  (window: R rebuild, Esc quit)\n", shortPath(src).c_str());

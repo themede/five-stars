@@ -36,8 +36,31 @@ void ChatterScreen::hud(float w, float h, float s, std::vector<ChatBox>& out) {
 
 void ChatterScreen::input(Chatter& chat, const ChatterWay& way, const Vec3& player, const ChatKeys& k) {
     if (m_page != None && !chat.speaking()) m_page = None;       // they have gone, or have had enough
+    if (other && other->on()) {
+        if (!chat.speaking()) other->close(false);
+        else {
+            if (other->busy()) chat.hold();
+            if (m_page == Places) {
+                if (k.back || k.talk) { m_page = Root; return; }
+                if (k.digit >= 1 && k.digit <= (int)m_offer.size()) { chat.ask(ChatAsk::Way, m_offer[(size_t)k.digit - 1]); m_page = Root; }
+                return;
+            }
+            if (k.talk || (k.back && !other->back())) { other->close(true); chat.leave(); m_page = None; return; }
+            if (k.digit < 1) return;
+            chat.hold();
+            switch (other->choose(k.digit - 1)) {
+            case ChatOtherDoes::Way: m_offer = way.suggest(player, 6); m_page = Places; break;
+            case ChatOtherDoes::Leave: other->close(false); chat.leave(); m_page = None; break;
+            default: break;
+            }
+            return;
+        }
+    }
     if (k.talk) {
-        if (m_page == None && !chat.speaking() && chat.offered()) chat.speakTo(chat.offered());
+        if (m_page == None && !chat.speaking() && chat.offered()) {
+            chat.speakTo(chat.offered());
+            if (other && chat.speaking() && other->has(chat.speakingTo())) other->open(chat.speakingTo());
+        }
         else if (chat.speaking()) { chat.ask(ChatAsk::Bye); m_page = None; return; }
         if (chat.speaking()) m_page = Root;
         return;
@@ -85,7 +108,10 @@ void ChatterScreen::draw(DevUI& ui, float w, float h, const ChatView& v, const C
     if (m_page != None) {
         std::vector<std::string> rows;
         std::string title;
-        if (m_page == Root) {
+        if (m_page == Root && other && other->on()) {
+            title = other->title();
+            rows = other->rows();
+        } else if (m_page == Root) {
             const Chatter::Mind* m = chat.mind(chat.speakingTo());
             title = m ? Chatter::typeName(m->type) : "";
             if (!title.empty()) title[0] = (char)(title[0] - 'a' + 'A');
@@ -121,7 +147,7 @@ void ChatterScreen::draw(DevUI& ui, float w, float h, const ChatView& v, const C
     // ---- the plates: the answer first, then the loud ones, then the nearest ----
     std::vector<const ChatSpeech*> all;
     for (const ChatSpeech& t : chat.speech()) if (bubbles || t.tone == ChatTone::Answer) all.push_back(&t);
-    if (bubbles) for (const ChatSpeech& t : also) all.push_back(&t);
+    for (const ChatSpeech& t : also) if (bubbles || t.tone == ChatTone::Answer) all.push_back(&t);
     auto weight = [](const ChatSpeech& t) { return (t.tone == ChatTone::Answer ? -1000.0f : t.tone == ChatTone::Loud ? -40.0f : 0.0f) + t.away; };
     std::sort(all.begin(), all.end(), [&](const ChatSpeech* a, const ChatSpeech* b) { return weight(*a) < weight(*b); });
     std::unordered_map<uint64_t, int> slots;

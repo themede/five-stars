@@ -1,18 +1,17 @@
 "use client";
-import { FolderOpen, Minus, Play, X } from "lucide-react";
+import { ChevronRight, FolderOpen, Minus, Play, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { asFailure, loadApi, type Api, type Failure, type Progress, type Release, type Settings, type Snapshot } from "@/lib/api";
-import { bytes, explain, left, stages, validAddress } from "@/lib/text";
+import { asFailure, loadApi, type Api, type Failure, type Progress, type GameSettings, type Release, type Server, type Settings, type Snapshot } from "@/lib/api";
+import { bytes, explain, left, stages } from "@/lib/text";
 import { note, t, useLanguage } from "@/lib/lang";
 import { Choice, Row, Stars, Switch } from "./controls";
+import { Servers } from "./servers";
 
-type View = "play" | "settings" | "files";
+type View = "play" | "servers" | "settings" | "files";
 type Notice = { text: string; bad: boolean; detail?: string };
 
-const WEATHER = [
-  ["auto", "Как пойдёт"], ["clear", "Ясно"], ["cloudy", "Облачно"], ["overcast", "Пасмурно"], ["fog", "Туман"],
-  ["rain", "Дождь"], ["storm", "Гроза"], ["snow", "Снег"], ["blizzard", "Метель"],
-] as const;
+/** How often the network is asked who is there, while anybody is looking. */
+const LOOK = 4000;
 
 export default function Launcher() {
   const [api, setApi] = useState<Api | null>(null);
@@ -24,6 +23,10 @@ export default function Launcher() {
   const [view, setView] = useState<View>("play");
   const [job, setJob] = useState<Progress | null>(null);
   const [running, setRunning] = useState(false);
+  const [game, setGame] = useState<GameSettings | null>(null);
+  const [servers, setServers] = useState<Server[] | null>(null);
+  const [hosting, setHosting] = useState(false);
+  const [joining, setJoining] = useState("");
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const fail = useCallback((e: unknown) => {
@@ -34,7 +37,7 @@ export default function Launcher() {
   const refresh = useCallback(async (a: Api) => {
     const s = await a.snapshot();
     setSnap(s);
-    setRunning(s.running);
+    setGame(s.game);
     return s;
   }, []);
 
@@ -46,19 +49,50 @@ export default function Launcher() {
   }, []);
 
   useEffect(() => {
-    let off = () => {};
+    let off = () => {}, offAgain = () => {};
     loadApi().then(async (a) => {
       setApi(a);
-      setSettings((await refresh(a)).settings);
+      // Asked once: later on, an answer on its way could be older than the next start.
+      const first = await refresh(a);
+      setSettings(first.settings);
+      setRunning(first.running);
+      offAgain = a.onAgain(() => setHosting(false));
       off = a.onExit((code) => {
         setRunning(false);
+        setHosting(false);
         if (code !== 0) setNotice({ text: t("Игра закрылась с ошибкой (код {}).", code), bad: true });
         void refresh(a);
       });
       void check(a);
     }).catch(fail);
-    return () => off();
+    return () => { off(); offAgain(); };
   }, [check, fail, refresh]);
+
+  // The list keeps itself fresh, on the pages that show it.
+  const looking = view === "play" || view === "servers";
+  useEffect(() => {
+    if (!api || !looking) return;
+    let on = true, timer: ReturnType<typeof setTimeout>;
+    // One lost answer on a busy network is not a closed server; two are.
+    let missed = new Set<string>();
+    const look = async () => {
+      if (!document.hidden) {
+        try {
+          const found = await api.servers();
+          const there = new Set(found.map((s) => s.address)), once = missed;
+          missed = new Set();
+          if (on) setServers((old) => {
+            const late = (old ?? []).filter((s) => !s.here && !there.has(s.address) && !once.has(s.address));
+            late.forEach((s) => missed.add(s.address));
+            return [...found, ...late].sort((a, b) => a.address.localeCompare(b.address));
+          });
+        } catch { if (on) setServers((old) => old ?? []); }
+      }
+      if (on) timer = setTimeout(look, LOOK);
+    };
+    void look();
+    return () => { on = false; clearTimeout(timer); };
+  }, [api, looking]);
 
   // Settings save themselves. Changes made close together go as one write, and
   // whatever needs them - starting the game above all - waits for it.
@@ -79,6 +113,22 @@ export default function Launcher() {
       return next;
     });
   }, [flush, fail]);
+  // The game's own settings go into its file; a slider sends one write at the end.
+  const gameTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gameNext = useRef<GameSettings | null>(null);
+  const flushGame = useCallback(async () => {
+    if (gameTimer.current) clearTimeout(gameTimer.current);
+    const next = gameNext.current;
+    gameNext.current = null;
+    if (next && api) setGame(await api.saveGame(next));
+  }, [api]);
+  const changeGame = (patch: Partial<GameSettings>) => {
+    if (!game) return;
+    gameNext.current = { ...game, ...gameNext.current, ...patch };
+    setGame(gameNext.current);
+    if (gameTimer.current) clearTimeout(gameTimer.current);
+    gameTimer.current = setTimeout(() => void flushGame().catch(fail), 250);
+  };
   /** For the fields that decide where the game is: saved at once, then re-read. */
   const relocate = useCallback(async (patch: Partial<Settings>) => {
     if (!api || !settings) return;
@@ -91,13 +141,11 @@ export default function Launcher() {
   }, [api, settings, flush, refresh, check, fail]);
 
   const language = useLanguage(settings?.language ?? "");
-  if (!api || !snap || !settings) return <main className="shell" data-view="play">{notice && <p className="toast bad">{notice.text}</p>}</main>;
+  if (!api || !snap || !settings || !game) return <main className="shell" data-view="play">{notice && <p className="toast bad">{notice.text}</p>}</main>;
 
   const own = settings.customExe !== "";
   const outdated = !own && snap.installed && release && release.version !== snap.installed.version;
   const canPlay = own ? snap.customOk : snap.installed !== null;
-  const badAddress = settings.online === "join" && !validAddress(settings.address);
-
   const run = async (work: () => Promise<void>, stage: Progress["stage"]) => {
     setNotice(null);
     setJob({ stage, done: 0, total: 1, perSecond: 0 });
@@ -112,19 +160,30 @@ export default function Launcher() {
       ? { text: t("Повреждено файлов: {}. Нажмите «Переустановить», сохранения останутся.", broken.length), bad: true, detail: broken.slice(0, 8).join("\n") }
       : { text: t("Все файлы на месте."), bad: false });
   }, "check");
-  const play = async () => {
+  const start = async (work: () => Promise<Settings | void>, host = false) => {
     setNotice(null);
-    if (badAddress) { fail({ code: "bad_address", detail: "" }); return; }
     setRunning(true);
-    try { await flush(); await api.play(); } catch (e) { setRunning(false); fail(e); }
+    setHosting(host);
+    try {
+      await flush(); await flushGame();
+      const changed = await work();
+      if (changed) setSettings(changed);
+    } catch (e) { setRunning(false); setHosting(false); fail(e); }
   };
+  const play = () => start(() => api.play());
+  const join = async (address: string) => {
+    setJoining(address);
+    await start(() => api.join(address));
+    setJoining("");
+  };
+  const near = (servers ?? []).filter((s) => !s.here);
 
   return (
     <main className="shell" data-view={view}>
       <header data-tauri-drag-region>
         <div className="brand" data-tauri-drag-region>Five Stars</div>
         <nav aria-label={t("Разделы")}>
-          {([["play", "Играть"], ["settings", "Настройки"], ["files", "Файлы"]] as const).map(([v, text]) => (
+          {([["play", "Играть"], ["servers", "Серверы"], ["settings", "Настройки"], ["files", "Файлы"]] as const).map(([v, text]) => (
             <button key={v} aria-current={view === v ? "page" : undefined} onClick={() => setView(v)}>{t(text)}</button>
           ))}
         </nav>
@@ -137,24 +196,16 @@ export default function Launcher() {
       {view === "play" && (
         <section className="play">
           <div className="start">
-            <h1>{settings.online === "solo" ? t("Город ждёт") : settings.online === "host" ? t("Откройте свой город") : t("Город на всех")}</h1>
-            <div className="options">
-              <Row label={t("Персонаж")}><Choice label={t("Персонаж")} value={settings.character} onChange={(character) => change({ character })} options={[["man", t("Мужчина")], ["woman", t("Женщина")]]} /></Row>
-              <Row label={t("Район")}><Choice label={t("Район")} value={settings.district} onChange={(district) => change({ district })} options={[["times", t("Таймс-сквер")], ["village", t("Виллидж")]]} /></Row>
-              <Row label={t("Время")}><Choice label={t("Время")} value={settings.time} onChange={(time) => change({ time })} options={[["day", t("День")], ["night", t("Ночь")]]} /></Row>
-              <Row label={t("Погода")}>
-                <select aria-label={t("Погода")} value={settings.weather} onChange={(e) => change({ weather: e.target.value })}>
-                  {WEATHER.map(([v, text]) => <option key={v} value={v}>{t(text)}</option>)}
-                </select>
-              </Row>
-              <Row label={t("Игра")}><Choice label={t("Игра")} value={settings.online} onChange={(online) => change({ online })} options={[["solo", t("Один")], ["host", t("Открыть город")], ["lan", t("Найти в сети")], ["join", t("По адресу")]]} /></Row>
-              {settings.online === "join" && (
-                <Row label={t("Адрес")}><input type="text" aria-label={t("Адрес")} placeholder="192.168.1.5:27015" spellCheck={false} aria-invalid={settings.address !== "" && badAddress} value={settings.address} onChange={(e) => change({ address: e.target.value })} /></Row>
-              )}
-              {snap.hasSave && (
-                <Row label={t("Продолжить с сохранения")} hint={t("Место, время, погода и персонаж возьмутся из него")}><Switch label={t("Продолжить с сохранения")} value={settings.resume} onChange={(resume) => change({ resume })} /></Row>
-              )}
-            </div>
+            <h1>{t("Город ждёт")}</h1>
+            <p className="lead">{t("Район, персонажа и сохранение вы выберете в самой игре.")}</p>
+            <button className="near" onClick={() => setView("servers")}>
+              <span className={near.length ? "dot live" : "dot"} />
+              <span>
+                <strong>{t("Играть вместе")}</strong>
+                <span>{near.length ? t("Открыто серверов рядом: {}", near.length) : t("Создайте сервер или найдите чужой в своей сети")}</span>
+              </span>
+              <ChevronRight size={20} />
+            </button>
           </div>
 
           <div className="action">
@@ -193,6 +244,12 @@ export default function Launcher() {
         </section>
       )}
 
+      {view === "servers" && (
+        <Servers {...{ servers, settings, change, relocate, canPlay, running, hosting, joining, join, fail }} busy={job !== null}
+          address={snap.address} version={own ? "" : snap.installed?.version ?? ""}
+          host={() => start(() => api.host(), true)} toPlay={() => setView("play")} />
+      )}
+
       {view === "settings" && (
         <section className="page">
           <Row label={language === "ru" ? "Язык · Language" : "Language · Язык"}><Choice label={t("Язык")} value={language} onChange={(v) => { setNotice(null); change({ language: v }); }} options={[["en", "English"], ["ru", "Русский"]]} /></Row>
@@ -206,19 +263,18 @@ export default function Launcher() {
               </select>
             </Row>
           )}
-          <Row label={t("Вертикальная синхронизация")} hint={t("Убирает разрывы кадра и держит частоту монитора")}><Switch label={t("Вертикальная синхронизация")} value={settings.vsync} onChange={(vsync) => change({ vsync })} /></Row>
+          <Row label={t("Вертикальная синхронизация")} hint={t("Убирает разрывы кадра и держит частоту монитора")}><Switch label={t("Вертикальная синхронизация")} value={game.vsync} disabled={running} onChange={(vsync) => changeGame({ vsync })} /></Row>
 
           <h2>{t("Графика")}</h2>
-          <Row label={t("Качество")} hint={{ low: t("Без отражений и мягких теней: для слабых видеокарт"), medium: t("Мягкие тени в углах и свечение"), high: t("Отражения на мокром асфальте и смаз движения"), ultra: t("Всё сразу, с тенями от каждой лампы") }[settings.quality]}>
-            <Choice label={t("Качество")} value={settings.quality} onChange={(quality) => change({ quality })} options={[["low", t("Низкое")], ["medium", t("Среднее")], ["high", t("Высокое")], ["ultra", t("Ультра")]]} />
+          <Row label={t("Качество")} hint={running ? t("Пока игра запущена, меняйте это в её меню") : { low: t("Без отражений и мягких теней: для слабых видеокарт"), medium: t("Мягкие тени в углах и глубина резкости"), high: t("Отражения на мокром асфальте и тени от ламп"), ultra: t("Всё сразу, с самыми дальними тенями и гладкими краями"), custom: t("Настроено по частям в меню игры") }[game.quality]}>
+            <Choice label={t("Качество")} value={game.quality} disabled={running} onChange={(quality) => changeGame({ quality })} options={[["low", t("Низкое")], ["medium", t("Среднее")], ["high", t("Высокое")], ["ultra", t("Ультра")], ...(game.quality === "custom" ? [["custom", t("Своё")] as const] : [])]} />
           </Row>
-          <Row label={t("Сглаживание краёв")} hint={t("MSAA, сильно нагружает видеокарту")}><Choice label={t("Сглаживание краёв")} value={settings.msaa} onChange={(msaa) => change({ msaa })} options={[[1, t("Выкл.")], [2, "2×"], [4, "4×"]]} /></Row>
           <Row label={t("Трассировка лучей RTX")} hint={!snap.rayTracing ? t("Недоступно: видеокарта или драйвер не умеют лучи") : { off: t("Тени и отражения рисуются обычным способом"), low: t("Настоящие тени и отражения, видно и то, что за кадром"), high: t("Ещё затенение углов и отражённый свет: для мощных видеокарт") }[settings.rays]}>
             <Choice label={t("Трассировка лучей RTX")} value={snap.rayTracing ? settings.rays : "off"} disabled={!snap.rayTracing} onChange={(rays) => change({ rays })} options={[["off", t("Выкл.")], ["low", t("Низкая")], ["high", t("Высокая")]]} />
           </Row>
 
           <h2>{t("Звук и игрок")}</h2>
-          <Row label={t("Громкость")}><input type="range" aria-label={t("Громкость")} min={0} max={100} step={5} value={settings.volume} style={{ "--part": `${settings.volume}%` } as React.CSSProperties} onChange={(e) => change({ volume: Number(e.target.value) })} /><output>{settings.volume}%</output></Row>
+          <Row label={t("Громкость")}><input type="range" aria-label={t("Громкость")} min={0} max={100} step={5} disabled={running} value={game.volume} style={{ "--part": `${game.volume}%` } as React.CSSProperties} onChange={(e) => changeGame({ volume: Number(e.target.value) })} /><output>{game.volume}%</output></Row>
           <Row label={t("Имя в сети")} hint={t("До 15 латинских букв, цифр и _")}><input type="text" aria-label={t("Имя в сети")} maxLength={15} spellCheck={false} placeholder={t("Имя Windows")} value={settings.nick} onChange={(e) => change({ nick: e.target.value.replace(/[^A-Za-z0-9_]/g, "") })} /></Row>
           <Row label={t("Сворачивать лаунчер во время игры")}><Switch label={t("Сворачивать лаунчер во время игры")} value={settings.minimize} onChange={(minimize) => change({ minimize })} /></Row>
         </section>

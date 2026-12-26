@@ -1,6 +1,7 @@
 #include "NewYork.h"
 #include "KingsInLots.h"
 #include "Queens.h"
+#include "NyTowerLot.h"                         // towers:
 #include "Roads.h"
 #include "Water.h"
 #include <algorithm>
@@ -1203,7 +1204,7 @@ void NewYork::build(const RoadNet& net, uint32_t seed) {
             for (int w = 0; w < 4; ++w) rnd(r);
             if (park) buildPark(b, r);
             else if (b.zone == NyZone::Strip) buildStrip(b, r);
-            else if (b.zone != NyZone::Landmark) fillBlock(b, r);
+            else if (b.zone != NyZone::Landmark) { fillBlock(b, r); towerOpen(b); }          // towers:
             furnish(b, net, r);
             m_blocks.push_back(std::move(b));
         }

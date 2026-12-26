@@ -220,6 +220,8 @@ public:
     // watts buy. Strain only caps a sprint; heat slows every gait.
     void setHeatScale(float s) { m_heatScale = clampf(s, 0.18f, 1.0f); }
     float heatScale() const { return m_heatScale; }
+    // How long the breath lasts, 1 = ordinary: FitLife::breath().
+    void setStamina(float s) { m_stamina = clampf(s, 0.4f, 1.8f); }
 
     // Hard ceiling on the gait this frame. A punch, a guard, a crouch: the
     // caller already knows the body is busy, and this is how it tells the
@@ -279,6 +281,7 @@ private:
     float m_strain = 0.0f;
     float m_hurtScale = 1.0f;
     float m_heatScale = 1.0f;
+    float m_stamina = 1.0f;
     bool  m_winded = false;
     int   m_gaitUsed = 1;
     int   m_gaitCap = 2;

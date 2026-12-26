@@ -65,6 +65,7 @@ public:
     void setAnchor(const Vec3& pos, float yaw);
     void setClock(float hours);
     void setWeather(uint8_t kind);
+    void setCard(const ServerCard& c) { m_card = c; }      // what a list of servers shows
 
     bool host(uint16_t port, const char* name);
     bool join(uint32_t ip, uint16_t port, const char* name);
@@ -137,6 +138,7 @@ private:
     float       m_anchorYaw = 0.0f;
     float       m_clock = 15.0f;
     uint8_t     m_weather = 0;
+    ServerCard  m_card;
     float       m_worldAcc = 0.0f;
     bool        m_worldReady = false;
     float       m_worldHours = 15.0f;

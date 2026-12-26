@@ -151,6 +151,14 @@ static void testField() {
     Field two = [&](const Vec3& p) { return std::min(sdSphere(p, R), sdSphere(p-Vec3(.2f,0,0), .02f)); };
     TriMesh t; surfaceNets(two, Vec3(-.12f,-.12f,-.12f), Vec3(.24f,.12f,.12f), .004f, t); size_t tb = t.tris(); dropIslands(t, .01);
     Vec3 lo, hi; t.bounds(lo, hi); check(t.tris() < tb && hi.x < .11f, "dropIslands removes the small one", "%zu -> %zu, max x %.3f", tb, t.tris(), hi.x);
+    // two balls a third of a grid step apart on the diagonal pass through the same cells: they stay two closed balls
+    const Vec3 gap = normalize(Vec3(1,1,0))*(.05f + .0007f);
+    Field near2 = [&](const Vec3& p) { return std::min(sdSphere(p-gap, .05f), sdSphere(p+gap, .05f)); };
+    TriMesh b2; surfaceNets(near2, Vec3(-.12f,-.12f,-.06f), Vec3(.12f,.12f,.06f), .004f, b2); MeshStats s3 = meshStats(b2, 0);
+    check(s3.openEdges == 0 && s3.nonManifold == 0 && s3.euler == 4, "two surfaces through one cell do not share a vertex", "open %zu nm %zu euler %d", s3.openEdges, s3.nonManifold, s3.euler);
+    // the ball reaches the first grid layer on every low side of the box, without touching the box
+    TriMesh b3; surfaceNets(sph, Vec3(-.103f,-.103f,-.103f), Vec3(.12f,.12f,.12f), .004f, b3); MeshStats s4 = meshStats(b3, 0);
+    check(s4.openEdges == 0 && s4.euler == 2, "no hole where the surface is within a step of the box", "open %zu euler %d", s4.openEdges, s4.euler);
 }
 
 static void testProfiles() {

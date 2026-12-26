@@ -1,5 +1,6 @@
 //! What the player chose, and the command line it turns into.
 use serde::{Deserialize, Serialize};
+use std::net::SocketAddrV4;
 use std::path::Path;
 
 pub const DEFAULT_SOURCE: &str =
@@ -13,22 +14,15 @@ pub struct Settings {
     pub fullscreen: bool,
     pub width: u32,
     pub height: u32,
-    pub quality: String,
     /// Ray tracing: off, low or high.
     pub rays: String,
-    pub msaa: u32,
-    pub vsync: bool,
-    pub volume: u32,
-
     pub nick: String,
-    pub character: String,
-    pub district: String,
-    pub time: String,
-    pub weather: String,
-    pub resume: bool,
 
-    pub online: String,
-    pub address: String,
+    /// The server the player opens: what it is called and where it is.
+    pub server_title: String,
+    pub server_district: String,
+    /// Servers visited, the latest first.
+    pub recent: Vec<Recent>,
 
     pub minimize: bool,
     /// Where the manifest is: an https address or a file on this machine.
@@ -46,25 +40,61 @@ impl Default for Settings {
             fullscreen: true,
             width: 1920,
             height: 1080,
-            quality: "high".into(),
             rays: "off".into(),
-            msaa: 4,
-            vsync: true,
-            volume: 100,
             nick: String::new(),
-            character: "man".into(),
-            district: "times".into(),
-            time: "day".into(),
-            weather: "auto".into(),
-            resume: false,
-            online: "solo".into(),
-            address: String::new(),
+            server_title: String::new(),
+            server_district: "newyork".into(),
+            recent: Vec::new(),
             minimize: true,
             source: DEFAULT_SOURCE.into(),
             install_dir: String::new(),
             custom_exe: String::new(),
         }
     }
+}
+
+pub const DISTRICTS: [&str; 3] = ["newyork", "times", "village"];
+const RECENT: usize = 5;
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Recent {
+    pub address: String,
+    pub title: String,
+}
+
+/// How the game begins.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Start {
+    Menu,
+    Slot(u32),
+    Host,
+    Join { address: SocketAddrV4, district: String },
+}
+
+impl Start {
+    /// What the game left behind when it asked to be started again.
+    pub fn again(words: &str) -> Option<Start> {
+        let mut w = words.split_whitespace();
+        match (w.next()?, w.next(), w.next()) {
+            ("-menu", None, None) => Some(Start::Menu),
+            ("-slot", Some(n), None) => n.parse().ok().map(Start::Slot),
+            _ => None,
+        }
+    }
+}
+
+/// A server's title goes onto the command line in quotes and into 63 bytes of a
+/// packet: no quotes, no word that could be read as a flag, no half letters.
+pub fn title(s: &str) -> String {
+    let clean: String = s.chars().filter(|c| !c.is_control() && *c != '"' && *c != '\\').collect();
+    let mut out = String::new();
+    for word in clean.split_whitespace().map(|w| w.trim_start_matches('-')).filter(|w| !w.is_empty()) {
+        if !out.is_empty() { out.push(' '); }
+        out.push_str(word);
+    }
+    while out.len() > 63 { out.pop(); }
+    out.trim_end().to_string()
 }
 
 fn one_of(value: &mut String, allowed: &[&str]) {
@@ -91,25 +121,16 @@ impl Settings {
     /// edited by hand and the values end up on a command line.
     pub fn sanitized(mut self) -> Self {
         one_of(&mut self.language, &["", "en", "ru"]);
-        one_of(&mut self.quality, &["high", "low", "medium", "ultra"]);
         one_of(&mut self.rays, &["off", "low", "high"]);
-        one_of(&mut self.character, &["man", "woman"]);
-        one_of(&mut self.district, &["times", "village"]);
-        one_of(&mut self.time, &["day", "night"]);
-        one_of(
-            &mut self.weather,
-            &["auto", "clear", "cloudy", "overcast", "fog", "rain", "storm", "snow", "blizzard"],
-        );
-        one_of(&mut self.online, &["solo", "host", "lan", "join"]);
-        if ![1, 2, 4].contains(&self.msaa) {
-            self.msaa = 4;
-        }
+        one_of(&mut self.server_district, &DISTRICTS);
+        self.server_title = title(&self.server_title);
+        self.recent.retain(|r| valid_address(&r.address));
+        self.recent.truncate(RECENT);
+        for r in &mut self.recent { r.title = title(&r.title); }
         self.width = self.width.clamp(640, 16384);
         self.height = self.height.clamp(360, 16384);
-        self.volume = self.volume.min(100);
         // The game keeps fifteen characters of a name and splits on spaces.
         self.nick = self.nick.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(15).collect();
-        self.address = self.address.trim().to_string();
         self.source = self.source.trim().to_string();
         if self.source.is_empty() {
             self.source = DEFAULT_SOURCE.into();
@@ -117,7 +138,9 @@ impl Settings {
         self
     }
 
-    pub fn args(&self, has_save: bool) -> Vec<String> {
+    /// The words the game is started with. What the two share is in the game's own
+    /// file (game_settings.rs); here is only what it cannot know by itself.
+    pub fn args(&self, start: &Start, build: &str) -> Vec<String> {
         let mut a: Vec<String> = Vec::new();
         let mut push = |parts: &[&str]| a.extend(parts.iter().map(|s| s.to_string()));
 
@@ -126,42 +149,45 @@ impl Settings {
         } else {
             push(&["-res", &format!("{}x{}", self.width, self.height)]);
         }
-        push(&["-quality", &self.quality, "-msaa", &self.msaa.to_string()]);
         // No picture preset turns rays on, so off needs no saying.
         if self.rays != "off" {
             push(&["-rt", &self.rays]);
         }
-        push(&["-volume", &self.volume.to_string()]);
         // The game asks Windows by itself, and its own menu outranks this.
         if !self.language.is_empty() {
             push(&["-lang", &self.language]);
         }
-        if !self.vsync {
-            push(&["-novsync"]);
-        }
         if !self.nick.is_empty() {
             push(&["-name", &self.nick]);
         }
-        // A save brings its own place, hour, weather and character with it.
-        if self.resume && has_save {
-            push(&["-load"]);
-        } else {
-            push(&[if self.character == "woman" { "-woman" } else { "-man" }]);
-            push(&[if self.district == "village" { "-village" } else { "-times" }]);
-            if self.time == "night" {
-                push(&["-night"]);
-            }
-            if self.weather != "auto" {
-                push(&[&format!("-{}", self.weather)]);
-            }
+        let build: String = build.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '.').take(15).collect();
+        if !build.is_empty() {
+            push(&["-build", &build]);
         }
-        match self.online.as_str() {
-            "host" => push(&["-host"]),
-            "lan" => push(&["-lan"]),
-            "join" if valid_address(&self.address) => push(&["-join", &self.address]),
-            _ => {}
+        push(&["-launched"]);
+        match start {
+            Start::Menu => push(&["-menu"]),
+            Start::Slot(n) => push(&["-slot", &n.to_string()]),
+            Start::Host => {
+                push(&["-menu", "-host", &format!("-{}", self.server_district)]);
+                if !self.server_title.is_empty() {
+                    push(&["-server", &self.server_title]);
+                }
+            }
+            Start::Join { address, district } => {
+                // A game too old to name its district opened the usual one.
+                let d = if DISTRICTS.contains(&district.as_str()) { district } else { DISTRICTS[0] };
+                push(&["-menu", "-join", &address.to_string(), &format!("-{d}")]);
+            }
         }
         a
+    }
+
+    /// Puts a server at the head of the visited ones.
+    pub fn visited(&mut self, address: &str, name: &str) {
+        self.recent.retain(|r| r.address != address);
+        self.recent.insert(0, Recent { address: address.into(), title: title(name) });
+        self.recent.truncate(RECENT);
     }
 
     /// A missing or broken file is not an error: the player gets the defaults.
@@ -193,31 +219,30 @@ mod tests {
         let s = Settings {
             language: "ru -shot 1".into(),
             nick: "-shot 1 Аня_7".into(),
-            weather: "rain -shot 1".into(),
-            online: "join".into(),
-            address: "-host".into(),
-            msaa: 64,
+            server_title: "-shot \"1\" двор - -host\\".into(),
+            server_district: "times -shot 1".into(),
             ..Default::default()
         }
         .sanitized();
         assert_eq!(s.language, "");
         assert_eq!(s.nick, "shot1_7");
-        assert_eq!(s.weather, "auto");
-        assert_eq!(s.msaa, 4);
-        let a = s.args(false);
-        assert!(!a.iter().any(|x| x == "-join" || x == "-host" || x == "-shot"), "{a:?}");
+        assert_eq!(s.server_title, "shot 1 двор host");
+        assert_eq!(s.server_district, "newyork");
+        let a = s.args(&Start::Host, "0.2.0 -shot 1");
+        assert_eq!(a.iter().filter(|x| x.starts_with("-shot")).count(), 0, "{a:?}");
+        assert!(title(&"ж".repeat(90)).len() <= 63);
     }
 
     #[test]
     fn rays_are_asked_for_only_when_chosen() {
-        let line = |rays: &str| Settings { rays: rays.into(), ..Default::default() }.sanitized().args(false).join(" ");
+        let line = |rays: &str| Settings { rays: rays.into(), ..Default::default() }.sanitized().args(&Start::Menu, "").join(" ");
         assert!(!line("off").contains("-rt"));
         assert!(line("low").contains("-rt low"));
         assert!(line("high").contains("-rt high"));
         assert!(!line("high -shot 1").contains("-rt"));
-        // Settings written before the switch existed.
-        let old: Settings = serde_json::from_str(r#"{"quality":"low"}"#).unwrap();
-        assert_eq!(old.rays, "off");
+        // Settings written by an older launcher, with fields that are gone.
+        let old: Settings = serde_json::from_str(r#"{"quality":"low","character":"woman","msaa":2}"#).unwrap();
+        assert_eq!(old, Settings::default());
     }
 
     #[test]
@@ -231,17 +256,34 @@ mod tests {
     }
 
     #[test]
-    fn a_save_replaces_the_starting_place() {
-        let s = Settings { resume: true, time: "night".into(), ..Default::default() };
-        assert!(s.args(true).contains(&"-load".to_string()));
-        assert!(!s.args(true).contains(&"-night".to_string()));
-        assert!(s.args(false).contains(&"-night".to_string()));
+    fn every_way_to_begin() {
+        let s = Settings { server_title: "Двор Бориса".into(), server_district: "times".into(), ..Default::default() }.sanitized();
+        let line = |w: Start| s.args(&w, "0.2.0").join(" ");
+        assert_eq!(line(Start::Menu), "-fullscreen -build 0.2.0 -launched -menu");
+        assert!(line(Start::Host).ends_with("-menu -host -times -server Двор Бориса"));
+        let join = |d: &str| line(Start::Join { address: "192.168.1.5:27015".parse().unwrap(), district: d.into() });
+        assert!(join("village").ends_with("-menu -join 192.168.1.5:27015 -village"));
+        assert!(join("").ends_with("-newyork"));
+        assert_eq!(Start::again("-menu"), Some(Start::Menu));
+        assert_eq!(Start::again("-slot 3"), Some(Start::Slot(3)));
+        assert_eq!(Start::again("-slot 3 -shot 1"), None);
+        assert_eq!(Start::again(""), None);
+    }
+
+    #[test]
+    fn visited_servers_are_few_and_not_repeated() {
+        let mut s = Settings::default();
+        for i in 1..9 { s.visited(&format!("10.0.0.{i}:27015"), "x"); }
+        s.visited("10.0.0.6:27015", "снова");
+        assert_eq!(s.recent.len(), 5);
+        assert_eq!(s.recent[0].title, "снова");
+        assert_eq!(s.recent.iter().filter(|r| r.address == "10.0.0.6:27015").count(), 1);
     }
 
     #[test]
     fn the_game_speaks_the_launchers_language() {
-        assert!(!Settings::default().args(false).contains(&"-lang".to_string()));
-        let a = Settings { language: "en".into(), ..Default::default() }.sanitized().args(false);
+        assert!(!Settings::default().args(&Start::Menu, "").contains(&"-lang".to_string()));
+        let a = Settings { language: "en".into(), ..Default::default() }.sanitized().args(&Start::Menu, "");
         assert!(a.windows(2).any(|w| w == ["-lang", "en"]), "{a:?}");
     }
 
@@ -251,7 +293,7 @@ mod tests {
         let p = d.path().join("s.json");
         std::fs::write(&p, "{ half").unwrap();
         assert_eq!(Settings::load(&p), Settings::default());
-        let s = Settings { volume: 40, ..Default::default() };
+        let s = Settings { nick: "Boris".into(), ..Default::default() };
         s.save(&p).unwrap();
         assert_eq!(Settings::load(&p), s);
     }

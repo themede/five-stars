@@ -13,7 +13,7 @@ constexpr float kBay = 4.96f;
 
 class Builder {
 public:
-    Builder(Kit& kit, int station) : k(kit), id(station), t(kStation[station]), l(lookOf(station)), w(wayOf(t.shuttle)), y(t.platformY()),
+    Builder(Kit& kit, int station) : k(kit), id(station), t(stationAt(station)), l(lookOf(station)), w(wayOf(t.line)), marks(marksOf(t)), y(t.platformY()),
         ghost(t.layout == Layout::Ghost), vault(t.layout == Layout::Vault), box(boxOf(station)), hall(hallOf(station)), plats(platformsOf(station)), behind(behindOf(station)) {}
 
     void run() {
@@ -28,7 +28,7 @@ public:
         }
         for (int i = 0; i <= bays; ++i) joint(t.mid - t.half + kBay * (float)i, i);
         signs();
-        if (ghost) decay();
+        if (ghost) { if (id == 3) decay(); else unfinished(); }
         char name[32];
         std::snprintf(name, sizeof name, "%s", t.name);
         k.room(w, box, t.rail - 0.4f, vault ? y + 7.4f : kSlabLow, ghost ? 0.05f : vault ? 0.22f : 0.20f, 0.85f, name);
@@ -56,8 +56,9 @@ private:
             if (h1 < box.s1) k.solid(w, box.a0, kSlabLow, std::max(h1, box.s0), box.a1, kSlabLow + 0.3f, box.s1);
         }
         for (int e : { 0, 1 }) {                         // the end walls, with the tunnel's mouth
-            const bool closed = t.shuttle ? (id == 6) == (e == 0) : e == 0 ? id == 0 : id == 5;
-            const float s = e ? box.s1 : box.s0, c = middle(t.shuttle, s), r = reach(t.shuttle, s);
+            const std::vector<int> on = onLine(t.line);
+            const bool closed = id == (e == 0 ? on.front() : on.back());
+            const float s = e ? box.s1 : box.s0, c = middle(t.line, s), r = reach(t.line, s);
             Wall q{ false, e ? s : s - 0.3f, 0.3f, box.a0, box.a1, bed, top, l.tile * 0.8f, l.tile * 0.8f, 3, S::Plaster, {} };
             if (!closed) q.gaps.push_back({ std::max(c - r, box.a0), std::min(c + r, box.a1), bed, std::min(t.rail + kClear, top) });
             if (behind.any && (behind.end > 0) == (e == 1)) {
@@ -67,7 +68,7 @@ private:
             k.wall(w, q);
             if (closed) continue;
             const Panel p = panelOn(w, false, s, e ? -1 : 1, c, t.rail);          // stripes round the mouth
-            for (float x : { -r, r }) if (!(t.layout == Layout::Island)) for (int i = 0; i < 8; ++i) plate(k.mesh(Fine, S::Metal, p.o), p, x > 0 ? x : x - 0.22f, 0.5f * (float)i, x > 0 ? x + 0.22f : x, 0.5f * (float)i + 0.5f, 0.012f, i & 1 ? ink::yellow : ink::black);
+            for (float x : { -r, r }) if (t.layout != Layout::Island && t.layout != Layout::Express) for (int i = 0; i < 8; ++i) plate(k.mesh(Fine, S::Metal, p.o), p, x > 0 ? x : x - 0.22f, 0.5f * (float)i, x > 0 ? x + 0.22f : x, 0.5f * (float)i + 0.5f, 0.012f, i & 1 ? ink::yellow : ink::black);
         }
     }
 
@@ -98,10 +99,10 @@ private:
             if (behind.any && behind.end == e) continue;
             const float s = e > 0 ? r.s1 : r.s0, f = (float)e;
             k.box(Base, S::Stone, w, r.a0, t.rail - 0.3f, s, r.a1, y, s, ink::concrete * 0.8f, e > 0 ? S1 : S0);
-            const bool steps = t.layout == Layout::Island || t.layout == Layout::Vault || t.layout == Layout::Single || (index == 1) == (e > 0);
+            const bool steps = t.layout == Layout::Island || t.layout == Layout::Express || t.layout == Layout::Vault || t.layout == Layout::Single || (index == 1) == (e > 0);
             float a0 = 0.0f, a1 = 0.0f;
             if (steps) {
-                if (t.layout == Layout::Island) { a0 = -0.6f; a1 = 0.6f; }
+                if (p.edges == 3) { a0 = 0.5f * (r.a0 + r.a1) - 0.6f; a1 = a0 + 1.2f; }
                 else if (p.edges == 1) { a0 = r.a0 + 0.55f; a1 = a0 + 1.15f; }
                 else { a1 = r.a1 - 0.55f; a0 = a1 - 1.15f; }
                 const Flight down{ a0, a1, s, y, t.rail - kBed, kTread, 0, e, 7 };
@@ -197,7 +198,7 @@ private:
         if (ghost) { if (turn == 1) poster(k, p.moved(0.6f, 0.75f), i * 3 + side); return; }
         if (vault) { if (turn & 1) seat(p, i); return; }
         if (turn == 1) { poster(k, p.moved(-1.0f, 0.62f), i + side + id); poster(k, p.moved(1.0f, 0.62f), i * 3 + id + 2); }
-        else if (turn == 2) { if (deepWall) { nameBoard(k, p.moved(0, 1.75f), t.name, t.shuttle, 1.9f); seat(p, i); } else poster(k, p.moved(0, 0.62f), i + 5); }
+        else if (turn == 2) { if (deepWall) { nameBoard(k, p.moved(0, 1.75f), t.name, t.line == kFifth ? 0 : t.shuttle ? 1 : 2, 1.9f); seat(p, i); } else poster(k, p.moved(0, 0.62f), i + 5); }
         else if (turn == 4) { if (deepWall) systemMap(k, p.moved(-0.8f, 0.62f), id); else poster(k, p.moved(-0.8f, 0.62f), i + 1); poster(k, p.moved(0.9f, 0.62f), i + id); }
         else if (deepWall) { phone(k, p.moved(-1.3f, 0)); if (i % 4 == 1) machine(k, p.moved(0.9f, 0), "CANDY", l.steel); else litterBin(k, p.at(0.5f, 0, 0.36f), l.steel); }
     }
@@ -225,7 +226,12 @@ private:
             a = b;
         }
         if ((id == 2 || t.shuttle) && i % 2) return;     // under the terminal they stand wide apart, and are thicker
-        if ((t.layout == Layout::Side && id != 2) || ghost) column(0.0f, t.rail - 0.3f, s, i, true);
+        if (t.line == kEighth && spread(t.line, s) > 3.0f) for (float e : { -0.5f, 0.5f }) column(e * (kInner + spread(t.line, s)), t.rail - 0.3f, s, i, true);
+        else if ((t.layout == Layout::Side && id != 2) || ghost) column(0.0f, t.rail - 0.3f, s, i, true);
+        if (t.layout == Layout::Express) {               // one row down the middle of each island
+            for (const Platform& p : plats) if (s > p.r.s0 + 0.6f && s < p.r.s1 - 0.6f) column(0.5f * (p.r.a0 + p.r.a1), y, s, i, false);
+            return;
+        }
         for (const Platform& p : plats) {
             if (s < p.r.s0 + 0.6f || s > p.r.s1 - 0.6f) continue;
             const float in = t.shuttle || id == 2 ? 1.9f : t.layout == Layout::Island ? 1.1f : 0.95f;
@@ -238,7 +244,7 @@ private:
         if (onFlight(a - 0.4f, s - 0.4f, a + 0.4f, s + 0.4f)) return;
         const float top = kSlabLow - 0.30f, h = top - foot;
         const Vec3 at = w.p(a, foot, s);
-        if (track || t.layout == Layout::Island || t.layout == Layout::Single || ghost) {      // rolled steel, riveted
+        if (track || t.layout == Layout::Island || t.layout == Layout::Single || ghost || (t.line == kEighth && id % 2 == 0)) {      // rolled steel, riveted
             const Vec3 col = track ? l.steel * 0.6f : l.steel;
             for (float e : { -1.0f, 1.0f }) k.box(Base, S::Metal, w, a - 0.16f, foot, s + e * 0.13f, a + 0.16f, top, s + e * 0.16f, col, Round);
             k.box(Base, S::Metal, w, a - 0.02f, foot, s - 0.13f, a + 0.02f, top, s + 0.13f, col * 0.8f, A0 | A1);
@@ -273,7 +279,7 @@ private:
         if (vault) return;
         for (size_t j = 0; j < plats.size(); ++j) {
             const Rect2& r = plats[j].r;
-            const float a = t.layout == Layout::Island ? 0.0f : plats[j].edges & 1 ? r.a0 + 1.9f : r.a1 - 1.9f;
+            const float a = plats[j].edges == 3 ? 0.5f * (r.a0 + r.a1) : plats[j].edges & 1 ? r.a0 + 1.9f : r.a1 - 1.9f;
             if (onFlight(a - 0.2f, s - 1.0f, a + 0.2f, s + 1.0f)) continue;
             if (ghost) {                                 // the gang's own bulbs, on a wire
                 if (i % 4 != 1 || j) continue;
@@ -283,8 +289,8 @@ private:
                 k.lamp(p - Vec3(0, 0.1f, 0), ink::amber, 55.0f, 10.0f);
                 continue;
             }
-            const bool rows = t.layout == Layout::Island;
-            for (float d : { rows ? -1.1f : 0.0f, 1.1f }) if (rows || d == 0.0f) tubeLight(k, w.p(a + d, kSlabLow - 0.36f, s), w.along(), 1.25f, ink::tube);
+            const bool rows = plats[j].edges == 3;
+            for (float d : { rows ? -1.1f : 0.0f, 1.1f }) if ((rows || d == 0.0f) && !onFlight(a + d - 0.2f, s - 1.4f, a + d + 0.2f, s + 1.4f)) tubeLight(k, w.p(a + d, kSlabLow - 0.36f, s), w.along(), 1.25f, ink::tube);
             if (i % 2 == 0) k.lamp(w.p(a, kSlabLow - 0.55f, s), Vec3(1.0f, .95f, .84f), rows ? 190.0f : 150.0f, 14.0f);
         }
     }
@@ -295,22 +301,52 @@ private:
         for (size_t j = 0; j < plats.size(); ++j) {
             const Rect2& r = plats[j].r;
             const float a = 0.5f * (r.a0 + r.a1) + (t.layout == Layout::Side ? (plats[j].edges & 1 ? 0.4f : -0.4f) : 0.0f);
-            const char* to = t.shuttle ? (id == 6 ? "TO THIRD AVENUE" : "TO TERMINAL") : t.layout == Layout::Island ? "ALL TRAINS" : plats[j].edges & 1 ? "UPTOWN" : "DOWNTOWN";
+            const char* to = t.shuttle ? (id == 6 ? "TO THIRD AVENUE" : "TO TERMINAL") : t.layout == Layout::Island || (t.layout == Layout::Express && id == 9) ? "ALL TRAINS" : (t.layout == Layout::Express ? j == 1 : (plats[j].edges & 1) != 0) ? "UPTOWN" : "DOWNTOWN";
             for (float u : { -0.62f, 0.45f }) {
                 const float s = t.mid + u * t.half + 1.2f;
-                if (!onFlight(a - 1.2f, s - 0.3f, a + 1.2f, s + 0.3f)) hangingSign(k, panelOn(w, false, s, -1, a, h), to, 1, !t.shuttle, t.shuttle, under);
+                if (!onFlight(a - 1.2f, s - 0.3f, a + 1.2f, s + 0.3f)) hangingSign(k, panelOn(w, false, s, -1, a, h), to, 1, marks, under);
             }
             if (behind.any) {
                 const float s = behind.end > 0 ? r.s1 - 5.0f : r.s0 + 5.0f, b = behind.both && r.a0 < 0 ? -0.5f * (behind.a0 + behind.a1) : 0.5f * (behind.a0 + behind.a1);
-                hangingSign(k, panelOn(w, false, s, -behind.end, b, h), id == 6 ? "EXIT" : "EXIT TO STREET", 1, id == 6, false, under);
+                hangingSign(k, panelOn(w, false, s, -behind.end, b, h), id == 6 ? "EXIT" : "EXIT TO STREET", 1, id == 6 ? 1 : 0, under);
             } else for (const Flight& f : hall.flights) {
                 const float s = f.foot() + (float)f.dir * 1.6f, b = 0.5f * (f.a0 + f.a1);
-                if (b > r.a0 && b < r.a1) hangingSign(k, panelOn(w, false, s, f.dir, b, h), "EXIT", 1, false, false, under);
+                if (b > r.a0 && b < r.a1) hangingSign(k, panelOn(w, false, s, f.dir, b, h), "EXIT", 1, 0, under);
             }
             // Over the island's edges, which way each side goes.
             if (t.layout == Layout::Island) for (int e : { -1, 1 }) for (float u : { -0.3f, 0.75f })
-                hangingSign(k, panelOn(w, true, (float)e * (r.a1 - 0.35f), -e, t.mid + u * t.half + 1.0f, h), e > 0 ? "UPTOWN" : "DOWNTOWN", e > 0 ? 0 : 2, true, false, under);
+                hangingSign(k, panelOn(w, true, (float)e * (r.a1 - 0.35f), -e, t.mid + u * t.half + 1.0f, h), e > 0 ? "UPTOWN" : "DOWNTOWN", e > 0 ? 0 : 2, 1, under);
+            // Between an express and a local: which is on which side.
+            if (t.layout == Layout::Express) for (int e : { -1, 1 }) for (float u : { -0.32f, 0.78f }) {
+                const bool local = (float)e * (r.a0 + r.a1) > 0;
+                hangingSign(k, panelOn(w, true, e > 0 ? r.a1 - 0.35f : r.a0 + 0.35f, -e, t.mid + u * t.half + 1.0f, h), local ? "LOCAL" : "EXPRESS", e > 0 ? 0 : 2, local ? 4 : 8, under);
+            }
         }
+    }
+
+    // ---- a station the money ran out on: walls without tile, a name half laid ----------
+    void unfinished() {
+        for (int side : { -1, 1 }) {                     // the mason got as far as the fifth letter
+            const Panel p = panelOn(w, true, side > 0 ? box.a1 : box.a0, -side, t.mid + (float)side * 6.0f, y);
+            board(k.mesh(Base, S::Plaster, p.o), p, -1.8f, 1.35f, 0.35f, 2.35f, 0, 0.012f, Vec3(.52f, .50f, .44f));
+            tileWord(k.mesh(Fine, S::Plaster, p.o), p, "CROSS", -0.75f, 1.85f, 0.40f, 0.020f, Vec3(.05f, .12f, .34f));
+            for (int i = 0; i < 3; ++i) line(k.mesh(Close, S::Plaster, p.o), p, 0.35f, 1.65f + 0.2f * (float)i, 1.9f, 1.65f + 0.2f * (float)i, 0.004f, 0.012f, Vec3(.30f, .05f, .04f));        // chalk lines for the rest
+        }
+        for (int i = 0; i < 9; ++i) {                    // crates of tile, some opened, sacks gone hard
+            const Rect2& r = plats[(size_t)(i & 1)].r;
+            const float s = lerpf(r.s0 + 5.0f, r.s1 - 5.0f, hash01((uint32_t)i * 59u + 2u)), a = (i & 1) ? r.a1 - 0.8f : r.a0 + 0.8f, h = 0.45f + 0.45f * (float)(i % 3 == 0);
+            k.box(Fine, S::Wood, w, a - 0.45f, y, s - 0.6f, a + 0.45f, y + h, s + 0.6f, Vec3(.34f, .25f, .15f) * (0.8f + 0.3f * hash01((uint32_t)i)), Stands);
+            for (float d : { -0.4f, 0.4f }) k.box(Close, S::Wood, w, a - 0.47f, y + 0.05f, s + d - 0.04f, a + 0.47f, y + h + 0.012f, s + d + 0.04f, Vec3(.26f, .19f, .11f), Whole);
+            k.solid(w, a - 0.45f, y, s - 0.6f, a + 0.45f, y + h, s + 0.6f, Surface::Wood);
+        }
+        for (int side : { -1, 1 }) {                     // a scaffold nobody came back for
+            const Rect2& r = plats[side > 0 ? 1 : 0].r;
+            const float s0 = t.mid - (float)side * 14.0f - 3.0f, a = side > 0 ? r.a1 - 0.25f : r.a0 + 0.25f, b = a - (float)side * 1.1f;
+            for (int i = 0; i < 4; ++i) for (float q : { a, b }) bar(k.mesh(Fine, S::Metal, w.p(q, y, s0)), w.p(q, y, s0 + 2.0f * (float)i), w.p(q, y + 3.1f, s0 + 2.0f * (float)i), 0.028f, ink::rust * 1.4f);
+            for (float h : { 1.9f, 3.0f }) for (float q : { a, b }) bar(k.mesh(Fine, S::Metal, w.p(q, y, s0)), w.p(q, y + h, s0 - 0.3f), w.p(q, y + h, s0 + 6.3f), 0.022f, ink::rust);
+            for (int i = 0; i < 3; ++i) k.box(Fine, S::Wood, w, a - (float)side * 0.36f * (float)i, y + 1.93f, s0 - 0.2f, a - (float)side * (0.36f * (float)i + 0.33f), y + 1.98f, s0 + 6.2f, Vec3(.36f, .27f, .17f) * (1.0f - 0.1f * (float)i), Whole);
+        }
+        k.place(NyUse::Look, w.p(box.a1 - 1.2f, y, t.mid + 6.0f), HALF_PI, "Crosstown, paid for twice and opened never", 1.6f);
     }
 
     // ---- sixty years without a train ----------------------------------------------------
@@ -344,6 +380,7 @@ private:
     const Station& t;
     const Look& l;
     const Way w;
+    const int marks;                                     // the services that stop here
     const float y;                                       // the platforms
     const bool ghost, vault;
     const Rect2 box;
@@ -358,9 +395,9 @@ void layStation(Kit& k, int station) { Builder(k, station).run(); }
 // The deep one: a single vault of buff tile from wall to wall in the old builders'
 // manner, ribs in green, skylights that never saw the sky, brass chandeliers.
 void layVault(Kit& k, int id) {
-    const Station& t = kStation[id];
+    const Station& t = stationAt(id);
     const Look& l = lookOf(id);
-    const Way w = wayOf(t.shuttle);
+    const Way w = wayOf(t.line);
     const Rect2 box = boxOf(id);
     const float y = t.platformY();
     const int bays = 21, parts = 20;
@@ -416,7 +453,7 @@ void layVault(Kit& k, int id) {
     for (int e : { 0, 1 }) {
         const float s = e ? box.s1 - 0.004f : box.s0 + 0.004f, low = y + 2.1f;
         // Over the mouth it starts above the trains, over the stairs behind it above people.
-        const float m = reach(false, s);
+        const float m = reach(t.line, s);
         const Behind h = behindOf(id);
         const Vec3 lap = w.across() * 0.01f;             // each a little over the next
         std::vector<float> cut{ -t.wall, -h.a1, -h.a0, -m, m, h.a0, h.a1, t.wall };
