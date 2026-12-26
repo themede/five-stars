@@ -15,10 +15,17 @@
 #include "NewYork.h"
 #include "StreetKinds.h"
 #include "NyGreenPlan.h"
+#include "TreeKinds.h"
 #include "../render/MeshBuilder.h"
 #include "../render/Renderer.h"
 
 namespace pm {
+
+// Leaves that lie about: cut out of the trees' own picture and drawn by CityTrees.
+struct NyLeaves {
+    std::vector<FallenVert> verts;
+    std::vector<uint32_t>   idx;
+};
 
 // Geometry over one patch of ground, sorted by what it is made of. Vertex colour
 // is a tint over the material's texture, about 0.05 (dark) to 0.7 (white paint).
@@ -27,6 +34,7 @@ struct NyPart {
     SimpleMeshData glass;          // window panes, made by CityRender::bakeFacade only
     SimpleMeshData paint;          // markings on a road: colour + (200,200,200)
     SimpleMeshData glow;           // lamp glass: lit at night, colour is the light's
+    NyLeaves leaves;               // fallen leaves: only what NySeasonsRender draws may have them
     // Drawn only when the eye is nearer than this. 0: always (buildings, bridges).
     // Small things: 60 to 160 m. Keep a patch under about 90 m across when it has one.
     float range = 0.0f;

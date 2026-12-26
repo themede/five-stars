@@ -15,8 +15,10 @@
 
 cbuffer CBTree : register(b11)
 {
-    float4 gTree;        // x MSAA samples, y frame dither phase, zw unused
+    float4 gTree;        // x MSAA samples, y frame dither phase, zw where lying leaves begin and end to fade
     float4 gTreeSun;     // unused, reserved
+    float4 gFall[18];    // six kinds of tree by three: the colours of its autumn (TreeKinds.h);
+                         // w of the first is how bright its green leaf is
 };
 
 Texture2DArray gBarkC : register(t10);
@@ -24,7 +26,7 @@ Texture2DArray gBarkN : register(t11);
 Texture2DArray gBarkD : register(t12);    // roughness, occlusion, height
 Texture2DArray gLeafC : register(t13);    // colour, coverage
 Texture2DArray gLeafN : register(t14);
-Texture2DArray gLeafD : register(t15);    // roughness, transmission, occlusion, tint mask
+Texture2DArray gLeafD : register(t15);    // roughness, transmission, occlusion; then a leaf's number (twigs) or a tint mask (the rest)
 Texture2DArray gImpC  : register(t16);
 Texture2DArray gImpN  : register(t17);
 Texture2DArray gImpD  : register(t18);    // roughness, transmission, occlusion, leaf mask
@@ -35,6 +37,14 @@ SamplerState gTreeClamp : register(s5);
 #define SLICE_FLOWERS 7
 #define SLICE_GRASS   8
 #define SLICE_LITTER  9
+#define SLICE_OAK     10
+#define SLICE_PEAR    11
+#define SLICE_BED     12
+
+// The twigs of the big trees. Every leaf on them has a number of its own (0: it is wood),
+// so a crown turns and thins leaf by leaf, not card by card.
+bool isTwig(int s) { return s < 4 || s == SLICE_OAK || s == SLICE_PEAR; }
+bool isLying(int s) { return s == SLICE_LITTER || s == SLICE_BED; }
 
 struct VSIn
 {
@@ -47,7 +57,7 @@ struct VSIn
     float4 i0  : TEXCOORD4;    // base, height scale
     float4 i1  : TEXCOORD5;    // sin yaw, cos yaw, width scale, height in metres
     float4 i2  : TEXCOORD6;    // bend x, bend z (radians), wind 0..1, seed
-    float4 i3  : TEXCOORD7;    // tint, fade (>0 keep below, <0 keep above)
+    float4 i3  : TEXCOORD7;    // tint (a tree: x its kind + how far it has turned), fade (>0 keep below, <0 keep above)
     float4 i4  : TEXCOORD8;    // leaf colour, the share of the leaves that has fallen
 };
 
@@ -61,6 +71,7 @@ struct VSOut
     float4 var  : TEXCOORD4;   // x random, y hue, z height above the foot, w crown depth
     nointerpolation float4 tint : TEXCOORD5;   // rgb, w = fade
     nointerpolation float4 leaf : TEXCOORD6;   // rgb, w = seed
+    nointerpolation float  bare : TEXCOORD7;
 };
 
 float3 yawRot(float3 p, float2 sc) { return float3(p.x * sc.y + p.z * sc.x, p.y, -p.x * sc.x + p.z * sc.y); }
@@ -134,14 +145,63 @@ VSOut VSMain(VSIn v)
     o.uv   = float3(v.uv, v.a.x * 255.0 + 0.1);
     o.var  = float4(v.b.x, v.b.y, v.pos.y * v.i0.w, v.b.w);
     o.tint = float4(v.i3.rgb, v.i3.w);
+    int slice = (int)(v.a.x * 255.0 + 0.1);
+    if (isLying(slice))
+    {
+        // A leaf that has come down brings its colour; one of the tree's own mesh takes the kind's.
+        int k = clamp((int)v.i3.x, 0, 5) * 3;
+        o.tint.rgb = dot(v.a.yzw, 1.0) > 0.0 ? v.a.yzw * v.a.yzw : lerp(gFall[k + 1].rgb, gFall[k + 2].rgb, v.b.y);
+        if (gTree.w > 0.0 && v.b.w < 0.5) o.tint.w = saturate((gTree.w - distance(gCamPos.xz, wp.xz)) / max(gTree.w - gTree.z, 0.1));
+    }
     o.leaf = float4(v.i4.rgb, v.i2.w);
+    o.bare = v.i4.w;
     o.clip = mul(float4(wp, 1.0), gViewProj);
     return o;
 }
 
-// Autumn takes the leaves card by card, each at its own time: a card that is down
-// is folded into the foot of the tree.
-bool fallen(VSIn v) { return v.i4.w > 0.004 && v.b.x <= v.i4.w; }
+// Autumn takes the leaves one by one (leafGone), and now and then a whole twig: that one is
+// folded into the foot of the tree. A share of the twigs stays up all winter, bare.
+#define TWIGS_LOST 0.6
+bool fallen(VSIn v)
+{
+    int s = (int)(v.a.x * 255.0 + 0.1);
+    if (v.b.z > 0.5)                                // what lies under a tree: little of it before autumn
+        return s == SLICE_LITTER && dot(v.a.yzw, 1.0) <= 0.0 && v.b.x > 0.15 + 3.0 * frac(v.i3.x) + v.i4.w;
+    if (v.i4.w <= 0.004) return false;
+    return isTwig(s) ? v.b.x < TWIGS_LOST * v.i4.w * v.i4.w : s < SLICE_IVY && v.b.x <= v.i4.w;
+}
+
+// A leaf's number, from the nearest texel: between two leaves there is no third. Never from
+// a small mip, where all of them are the same grey.
+float leafNumber(float3 uv)
+{
+    float w, h, n, mips;
+    gLeafD.GetDimensions(0, w, h, n, mips);
+    int lod = (int)min(gLeafD.CalculateLevelOfDetail(gTreeWrap, uv.xy) + 0.5, 3.0);
+    float2 size = float2(w, h) / (float)(1u << (uint)lod);
+    return gLeafD.Load(int4((int2)(frac(uv.xy) * size), (int)uv.z, lod)).a;
+}
+
+// Twig by twig and leaf by leaf together they lose exactly the share `bare`.
+bool leafGone(float id, float card, float bare)
+{
+    if (bare <= 0.004 || id < 0.03) return false;
+    return frac(id * 7.31 + card) < 1.0 - (1.0 - bare) / (1.0 - TWIGS_LOST * bare * bare);
+}
+
+// From green through its kind's three colours. Leaves of the outside go first, and no two
+// neighbours at once. `turn` is 0 in summer and 1 when the last one is paper.
+float3 leafPaint(float3 green, float kindTurn, float id, float card, float crown, out float turned)
+{
+    int   k = clamp((int)kindTurn, 0, 5) * 3;
+    float turn = frac(kindTurn);
+    turned = 0.0;
+    if (turn < 0.002) return green;
+    float p = 3.0 * turn + smoothstep(0.0, 0.2, turn) * ((id - 0.5) * 1.5 + (card - 0.5) * 1.9 + (crown - 0.7) * 1.1);
+    float3 q = lerp(lerp(gFall[k].rgb, gFall[k + 1].rgb, saturate(p - 1.0)), gFall[k + 2].rgb, saturate(p - 2.0));
+    turned = saturate(p);
+    return lerp(green, q * clamp(dot(green, float3(0.30, 0.59, 0.11)) / gFall[k].w, 0.35, 1.8), turned);
+}
 
 VSOut VSLeaf(VSIn v)
 {
@@ -154,6 +214,7 @@ struct ShadowOut
 {
     float4 clip : SV_POSITION;
     float3 uv   : TEXCOORD0;
+    nointerpolation float2 gone : TEXCOORD1;     // the card's number, the share that is down
 };
 
 ShadowOut VSShadow(VSIn v)
@@ -163,6 +224,7 @@ ShadowOut VSShadow(VSIn v)
     placeVertex(v, wp, n, t);
     o.uv   = float3(v.uv, v.a.x * 255.0 + 0.1);
     o.clip = mul(float4(wp, 1.0), gShadowViewProj);
+    o.gone = float2(v.b.x, v.i4.w);
     return o;
 }
 
@@ -176,6 +238,7 @@ ShadowOut VSShadowLeaf(VSIn v)
 void PSShadowLeaf(ShadowOut i)
 {
     clip(gLeafC.Sample(gTreeWrap, i.uv).a - 0.45);
+    if (i.gone.y > 0.004 && isTwig((int)i.uv.z) && leafGone(leafNumber(i.uv), i.gone.x, i.gone.y)) discard;
 }
 
 // ------------------------------------------------------------- the cut-out ---
@@ -205,12 +268,15 @@ uint coverageMask(float a)
 float leafAlpha(VSOut i)
 {
     float a = gLeafC.Sample(gTreeWrap, i.uv).a;
+    int s = (int)i.uv.z;
+    // A bank runs out leaf by leaf: towards its rim (var.y) fewer of them are left, each whole.
+    if (s == SLICE_BED) return i.var.y > 0.02 && leafNumber(i.uv) < i.var.y * 1.08 ? 0.0 : 1.0;
     // Sharpened to about a pixel: the gradient is what the coverage mask spends.
     a = (a - 0.5) / max(fwidth(a), 1e-3) + 0.5;
     // A card seen along its own edge is a streak. Twigs fade out instead; blades,
     // petals and what lies on the ground are the shape they are.
-    int s = (int)i.uv.z;
-    if (s < SLICE_FLOWERS && s != SLICE_IVY)
+    if (isTwig(s) && leafGone(leafNumber(i.uv), i.var.x, i.bare)) return 0.0;
+    if (isTwig(s) || (s < SLICE_FLOWERS && s != SLICE_IVY))
     {
         float3 Ng = normalize(cross(ddx(i.wpos), ddy(i.wpos)));
         float  e = abs(dot(Ng, normalize(gCamPos.xyz - i.wpos)));
@@ -264,6 +330,7 @@ struct Leaf
     float  trans;      // how much light comes through
     float  ao;
     float  sky;        // how exposed this blade is: snow, wet
+    float  turned;     // 0 green, 1 in its autumn colour
 };
 
 float snowNoise(float3 p) { return weatherHash(floor(p.xz * 9.0)) * 0.6 + weatherHash(floor(p.xz * 2.3 + p.y)) * 0.4; }
@@ -304,7 +371,7 @@ float3 shadeLeaf(Leaf l, float3 wpos, float2 pixel)
     float3 c = l.albedo * (1.0 / PM_PI) * diff * gLightColor.rgb * sh;
 
     // ---- transmitted: greener and yellower than the face, strongest looking into the sun ----
-    float3 tcol = l.albedo * float3(1.30, 1.45, 0.62) * l.trans;
+    float3 tcol = l.albedo * lerp(float3(1.30, 1.45, 0.62), float3(1.45, 1.20, 0.55), l.turned) * l.trans;
     float through = saturate(dot(-l.Nf, L));
     float lobe = pow(saturate(dot(-V, L)), 5.0);
     float back = through * 0.75 + lobe * 0.95 + saturate(-ndl) * 0.12;
@@ -321,9 +388,14 @@ float3 shadeLeaf(Leaf l, float3 wpos, float2 pixel)
     Surface s = makeSurface(l.Nf, wpos, 0.0, l.rough, 0.0, ao * ao);
     s.reflectance = 0.36;
     c += evalIBL(s, wpos) * saturate(l.sky * 0.8) * 0.75;
-    c += directLight(s, L, gLightColor.rgb, sh * 0.8);
+    // A blade is never so flat that it mirrors the sun: its sheen is spread out, and at most
+    // about twice as bright as its colour.
+    float3 gloss = directLight(s, L, gLightColor.rgb, sh * 0.8);
+    float  most = 0.07 * max(gLightColor.r, max(gLightColor.g, gLightColor.b)) + 1e-4;
+    c += gloss / (1.0 + max(gloss.r, max(gloss.g, gloss.b)) / most);
 
     Surface lamp = s;
+    lamp.roughness = max(s.roughness, 0.68);
     lamp.baseColor = l.albedo;
     lamp.N = normalize(l.N + l.Nf * 0.6);
     c += evalPunctualLights(lamp, wpos);
@@ -364,9 +436,20 @@ float4 PSLeaf(VSOut i, out uint cov : SV_Coverage) : SV_Target
     float hue = i.var.y * 2.0 - 1.0;
     c *= lerp(1.0, hue > 0.0 ? float3(1.22, 1.08, 0.80) : float3(0.78, 0.88, 0.94), abs(hue));
     c *= i.leaf.rgb * (0.90 + 0.20 * i.var.x);
-    c  = lerp(c, tex.rgb * i.tint.rgb, dat.a);
     int slice = (int)i.uv.z;
-    if (under && slice < SLICE_FLOWERS)               // the pale underside
+    l.turned = 0.0;
+    if (isLying(slice))
+    {
+        // painted grey, or as a mixed street; the light and dark of the picture stay
+        float m = slice == SLICE_BED ? 2.5 : 3.6;      // the bed: kBedGain of NySeasonsLeaves.cpp
+        c = tex.rgb * m * i.tint.rgb * lerp(0.80, 1.20, i.var.x);
+        l.turned = 1.0;
+    }
+    else if (isTwig(slice))
+        c = leafPaint(c, i.tint.x, leafNumber(i.uv), i.var.x, i.var.w, l.turned);
+    else
+        c = lerp(c, tex.rgb * i.tint.rgb, dat.a);
+    if (under && (slice < SLICE_FLOWERS || isTwig(slice)))               // the pale underside
         c = lerp(c, dot(c, float3(0.3, 0.6, 0.1)) * float3(1.05, 1.12, 0.92) + 0.012, 0.35);
 
     float depth = i.var.w;
@@ -377,7 +460,10 @@ float4 PSLeaf(VSOut i, out uint cov : SV_Coverage) : SV_Target
     l.ao     = i.nrm.w * lerp(0.75, 1.0, dat.b);
     l.sky    = saturate(i.nrm.w * 1.15) * lerp(0.5, 1.0, outer);
 
+    // Summer's gloss goes first: a leaf that has turned is paper. A lamp never makes one white.
+    if (isTwig(slice)) l.rough = max(l.rough, lerp(0.52, 0.72, l.turned));
     if (slice == SLICE_FLOWERS && dat.a > 0.5) l.rough = max(l.rough, 0.55);
+    if (isLying(slice)) { l.trans *= slice == SLICE_BED ? 0.0 : 0.12; l.sky = saturate(i.nrm.w * 1.1); l.N = normalize(l.N + l.Nf); }
     return float4(shadeLeaf(l, i.wpos, i.clip.xy), 1.0);
 }
 
@@ -450,6 +536,7 @@ struct ImpOut
     nointerpolation float3 toEye : TEXCOORD4;
     nointerpolation float4 mixf  : TEXCOORD5;   // x weight of the second view, y fade, z seed
     nointerpolation float4 leaf  : TEXCOORD6;   // w: fallen
+    nointerpolation float  kind  : TEXCOORD7;   // the kind + how far it has turned
 };
 
 struct ImpIn
@@ -457,7 +544,7 @@ struct ImpIn
     float4 i0 : TEXCOORD4;
     float4 i1 : TEXCOORD5;
     float4 i2 : TEXCOORD6;
-    float4 i3 : TEXCOORD7;     // x slice, y size in metres (unscaled), w fade
+    float4 i3 : TEXCOORD7;     // x slice, y size in metres (unscaled), z kind + turn, w fade
     float4 i4 : TEXCOORD8;
     uint   id : SV_VertexID;
 };
@@ -492,6 +579,7 @@ ImpOut VSImpostor(ImpIn v)
     o.toEye = float3(e.x, 0.0, e.y);
     o.mixf = float4(smoothstep(0.15, 0.85, f), v.i3.w, v.i2.w, size * v.i0.w);
     o.leaf = v.i4;
+    o.kind = v.i3.z;
     o.clip = mul(float4(p, 1.0), gViewProj);
     return o;
 }
@@ -544,7 +632,12 @@ float4 PSImpostor(ImpOut i, out uint cov : SV_Coverage) : SV_Target
     Leaf l;
     l.N = impNormal(i, uv);
     l.Nf = normalize(l.N + i.toEye);
-    l.albedo = c * lerp(1.0, i.leaf.rgb, d.a);
+    // no leaf can be told from here, but the patches of a turning crown can
+    float2 cell = uv.xy * float2(4.0, 2.0);
+    float2 spot = float2(weatherHash(floor(cell * 90.0) + i.mixf.z * 91.0), weatherHash(floor(cell * 23.0) + i.mixf.z * 47.0));
+    float2 mid = frac(cell) - float2(0.5, 0.45);
+    c *= lerp(1.0, i.leaf.rgb, d.a);
+    l.albedo = lerp(c, leafPaint(c, i.kind, spot.x, spot.y, saturate(length(mid) * 2.4), l.turned), d.a);
     l.rough = d.r;
     l.trans = d.g * d.a * 0.8;
     l.ao = d.b;

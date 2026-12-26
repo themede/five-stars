@@ -546,23 +546,31 @@ void Rules::national() {
 void Rules::leaves() {
     for (const Tree& t : s.trees) {
         const uint32_t h = mix(t.seed, 800);
-        if (chance(h, 1) < .75f) { p.any(); p.ask(placeOf(I::CrownLeaves, Z::Leaves, t.at, 0, Vec3(t.wide * .95f, t.high, 0), h), 0); }
+        if (chance(h, 1) < .75f) { p.any(); SeasonPlace foot = placeOf(I::CrownLeaves, Z::Leaves, t.at, 0, Vec3(t.wide * .95f, t.high, 0), h); foot.leaf = t.kind; p.ask(foot, 0); }
         if (t.kerb >= 0) {
             const Kerb& k = s.kerbs[(size_t)t.kerb];
             const float d = dot(t.at - k.from, k.along);
             if (chance(h, 9) < .85f) {
                 p.any();
-                p.ask(placeOf(I::LeafCarpet, Z::Leaves, t.at, 0, Vec3(std::min(1.0f + t.wide * .45f, 2.4f), 0, 0), h), BarBody);
+                SeasonPlace under = placeOf(I::LeafCarpet, Z::Leaves, t.at, k.yawIn(), Vec3(std::min(1.0f + t.wide * .45f, 2.4f), t.high, dot(t.at - k.from, k.in)), h);
+                under.leaf = t.kind;
+                // Only its pit has to be free: further out they lie about whatever stands there.
+                const SeasonRoom pit{ -.5f, .5f, 0, .20f, -.4f, .4f };
+                p.ask(under, BarBody, 0, &pit);
             }
             if (chance(h, 2) < .5f && d > 6 && d < k.len - 6) {
                 p.any();
-                p.ask(placeOf(I::LeafDrift, Z::Leaves, k.p(d + 1.5f, -.42f, .012f), k.yawIn(), Vec3(2.3f, .14f, .42f), h), BarCut);
-            } // in the gutter
+                SeasonPlace gutter = placeOf(I::LeafDrift, Z::Leaves, k.p(d + 1.5f, -.02f, .006f), k.yawIn(), Vec3(2.3f, .13f, -.42f), h);
+                gutter.leaf = t.kind;
+                p.ask(gutter, BarCut);
+            } // in the gutter, against the kerb
             else if (chance(h, 3) < .2f)
                 byKerb(k, I::LeafSacks, Z::Leaves, Vec3(.9f, 0, 0), d + 2, h);
         } else if (chance(h, 4) < .30f) {
             p.any();
-            p.ask(placeOf(I::LeafHeap, Z::Leaves, t.at + circle(TWO_PI * chance(h, 5), t.wide + .6f), 0, Vec3(.95f, .5f, 0), h), BarStanding);
+            SeasonPlace raked = placeOf(I::LeafHeap, Z::Leaves, t.at + circle(TWO_PI * chance(h, 5), t.wide + .6f), 0, Vec3(.95f, .5f, 0), h);
+            raked.leaf = t.kind;
+            p.ask(raked, BarStanding);
         }
     }
     walls(801, [&](const Wall& w, uint32_t h) {

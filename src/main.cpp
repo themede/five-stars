@@ -2624,7 +2624,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         trees.setTrueSize(newYork);
         if (!newYork) for (const Prop& p : props) if (p.mass <= 0.0f) trees.addWall(p.center, p.half);   // New York plants with room
         for (const RoadTreePit& pit : streetFloor.layout().pits) trees.addPit(pit.pos);
-        if (!trees.load(gfx, assetRoot + "\\city\\trees", err)) OutputDebugStringA((err + "\n").c_str());
+        // The trees with a number on every leaf, where the folder has them; else the older ones.
+        const bool firstPack = hasFlag(L"-firsttrees");                                                     // to compare
+        if ((firstPack || !trees.load(gfx, assetRoot + "\\city\\trees2", err)) && !trees.load(gfx, assetRoot + "\\city\\trees", err)) OutputDebugStringA((err + "\n").c_str());
+        if (trees.ready()) seasonsRender.setTrees(&trees);
+        for (const SeasonTree& k : seasonTrees) trees.setKind(k.at, treeKindOf(seasonPaint(k.seed), plants.at(k.at).height, plants.at(k.at).radius, k.seed));
     }
 
     ThirdPersonCamera cam;
@@ -2845,6 +2849,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // `-bench <n> -lightcost`: five kinds of light in turn within one run, 40 frames each, the first
     // 16 of them left out: other programs on the card weigh on all of them alike.
     const bool lightCost = benchFrames > 0 && hasFlag(L"-lightcost");
+    std::vector<float> treeMs[2];                      // without, with
     std::vector<float> lightMs[5][2];                  // before, signs alone, now, rays low, rays high; card, frame
     uint64_t peakDriverUsage = 0;
     LARGE_INTEGER benchPrev = {};
@@ -8994,7 +8999,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     for (const SeasonTree& k : seasonTrees) {
                         const SeasonCrown c = seasonCrown(day, k.seed);
                         plants.at(k.at).color = c.full < 0.12f ? Vec3(-1, 0, 0) : k.own * c.tint;
-                        trees.setSeason(k.at, c.tint, c.full);
+                        trees.setSeason(k.at, c.green, c.turned, c.full, c.tint);
                     }
                 }
                 // ---- the cars at the kerbs
@@ -10646,6 +10651,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (benchSeen >= 120 && benchSeen % 12 >= 5) tileMs[(benchSeen / 12) % 2].push_back((float)gfx.device()->lastGpuMs());
                 nycRender.plainTiles = ((benchSeen + 1) / 12) % 2 == 0;
             }
+            // `-treecost`: with the trees and the fallen leaves, and without, by turns.
+            static const bool treeCost = hasFlag(L"-treecost");
+            if (treeCost) {
+                if (benchSeen >= 120 && benchSeen % 12 >= 5) treeMs[(benchSeen / 12) % 2].push_back((float)gfx.device()->lastGpuMs());
+                trees.hidden = ((benchSeen + 1) / 12) % 2 == 0;
+            }
             if (++benchSeen > 120)
                 benchMs.push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) /
                                   (float)freq.QuadPart);
@@ -10679,6 +10690,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         for (auto& v : tileMs) std::sort(v.begin(), v.end());
                         auto at = [&](int own, float q) { return tileMs[own][(size_t)(q * (float)(tileMs[own].size() - 1))]; };
                         fprintf(bf, "tile_card_ms plain %.3f, own tiles +%.3f; lower quarter %.3f, +%.3f; calmest tenth %.3f, +%.3f\n", at(0, .5f), at(1, .5f) - at(0, .5f), at(0, .25f), at(1, .25f) - at(0, .25f), at(0, .1f), at(1, .1f) - at(0, .1f));
+                    }
+                    if (treeMs[0].size() > 8 && treeMs[1].size() > 8) {
+                        for (auto& v : treeMs) std::sort(v.begin(), v.end());
+                        auto at = [&](int with, float q) { return treeMs[with][(size_t)(q * (float)(treeMs[with].size() - 1))]; };
+                        fprintf(bf, "tree_card_ms without %.3f, trees +%.3f; lower quarter %.3f, +%.3f; calmest tenth %.3f, +%.3f; %d trees, %d draws\n", at(0, .5f), at(1, .5f) - at(0, .5f), at(0, .25f), at(1, .25f) - at(0, .25f), at(0, .1f), at(1, .1f) - at(0, .1f),
+                                (int)trees.stats().instances, (int)trees.stats().draws);
                     }
                     std::sort(cityMs.begin(), cityMs.end());
                     fprintf(bf, "city_draws %d, of them for having many kinds %d; all passes %d, on the processor %.3f ms, lower quarter %.3f\n", nycRender.stats().draws, nycRender.stats().asBases,

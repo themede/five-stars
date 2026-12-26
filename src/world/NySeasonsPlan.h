@@ -54,7 +54,7 @@ struct Kerb {
     float yawOut() const { return std::atan2(-in.x, -in.z); }
 };
 struct Post { Vec3 at; float high = 0; int kerb = -1; };
-struct Tree { Vec3 at; float high = 0, wide = 0; uint32_t seed = 1; int kerb = -1; bool park = false; };
+struct Tree { Vec3 at; float high = 0, wide = 0; uint32_t seed = 1; int kerb = -1; bool park = false; int8_t kind = -1; };      // kind: a TreeKind
 struct Parked { Vec3 at; float yaw = 0, high = 0, halfWide = 0, halfLong = 0; uint32_t seed = 1; };
 struct Yard {
     Vec3 at, out;

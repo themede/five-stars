@@ -49,6 +49,7 @@ public:
     SimpleMeshData& operator[](NySkin s) { return m_part->of(s); }
     SimpleMeshData& glow()  { return m_part->glow; }
     SimpleMeshData& paint() { return m_part->paint; }
+    NyLeaves&       leaves() { return m_part->leaves; }
     // The same things, seen from a frame of its own standing in this one.
     Kit in(float x, float y, float z, float yaw = 0.0f) const;
 

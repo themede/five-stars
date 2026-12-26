@@ -104,6 +104,16 @@ int main(int argc, char** argv) {
             auto grow = [&](const SimpleMeshData& m) { for (const SimpleVertex& v : m.verts) { lo = minV(lo, v.pos); hi = maxV(hi, v.pos); } };
             for (const SimpleMeshData& m : one.skin) grow(m);
             grow(one.glow);
+            // What the renderer of the trees draws: here it stands in as plain triangles.
+            SimpleMeshData lying;
+            for (const FallenVert& v : one.leaves.verts) {
+                SimpleVertex w = {};
+                w.pos = Vec3(v.pos[0], v.pos[1], v.pos[2]); w.nrm = Vec3((float)v.nrm[0], (float)v.nrm[1], (float)v.nrm[2]) * (1.0f / 127.0f);
+                w.col = Vec3((float)(v.r * v.r), (float)(v.g * v.g), (float)(v.b * v.b)) * (1.0f / 65025.0f);
+                lying.verts.push_back(w);
+            }
+            lying.idx = one.leaves.idx;
+            grow(lying);
             printf("%3d %-22s %5zu tris  is %5.2f..%5.2f %5.2f..%5.2f %5.2f..%5.2f%s\n", items[q], seasonMake(i).name, one.tris(), lo.x, hi.x, lo.y,
                    hi.y, lo.z, hi.z,
                    lo.x < r.x0 - .25f || hi.x > r.x1 + .25f || lo.y < r.y0 - .25f || hi.y > r.y1 + .25f || lo.z < r.z0 - .25f || hi.z > r.z1 + .25f
@@ -121,6 +131,7 @@ int main(int argc, char** argv) {
             };
             for (int k = 0; k < (int)NySkin::Count; ++k) add(part.skin[k], one.skin[k]);
             add(part.glow, one.glow);
+            add(part.skin[(int)NySkin::Plaster], lying);
             nymesh::box(part.of(NySkin::Pavement), to + Vec3(0, -.03f, 0), Vec3(1.4f, .02f, .9f), Vec3(.36f, .36f, .36f));
             nymesh::box(part.of(NySkin::Pavement), to + Vec3(0, 1.4f, -.95f), Vec3(1.45f, 1.45f, .02f), Vec3(.20f, .19f, .18f));
             x += 3; tall = std::max(tall, hi.y);

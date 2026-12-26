@@ -1,54 +1,90 @@
 // Autumn: what comes off the trees and what is done about it, and the week of the turkey.
-// The turning of the crowns themselves is a tint for the vegetation (seasonCrown).
-#include "NySeasonsKit.h"
+// The crowns themselves turn and thin in tree.hlsl, leaf by leaf (seasonCrown says how far);
+// what lies on the ground is made of the same leaves (NySeasonsLeaves.h).
+#include "NySeasonsLeaves.h"
 #include <algorithm>
 #include <cmath>
 
 namespace pm {
 namespace nyseason {
 namespace {
-Vec3 leafPaint(uint32_t& rng) { return kLeafy[dice(rng, 6)] * pick(rng, .75f, 1.25f); }
-// A leaf that lies: bent along its rib, so that light catches one half.
-void leaf(Kit& k, const Vec3& c, float s, float spin, const Vec3& tilt, const Vec3& col) {
-    SimpleMeshData& m = k[S::Plaster];
-    const Vec3 u(std::sin(spin) * s, tilt.x * s, std::cos(spin) * s), v(u.z * .58f, s * .22f + tilt.z * s, -u.x * .58f);
-    k.tri(m, Vec3(0, 1, 0), c - u, c + u, c + v, col); k.tri(m, Vec3(0, 1, 0), c - u, c + u, c + Vec3(-v.x, s * .22f, -v.z), col * .82f);
-}
 void leafDrift(Kit& k, const SeasonPlace& p, uint32_t& rng) {
-    // Along a kerb or a wall: a low bank underneath, whole leaves on top. x along it, size.z deep.
-    const float h = p.size.x, z = p.size.z, y = p.size.y; SimpleMeshData& m = k[S::Plaster];
-    lie(k, m, { -h * .94f, h * .94f, .02f, z * .8f, -.02f, y, .3f, .30f, .8f, 3, Vec3(.32f, .17f, .05f), 1 }, rng);
-    const int n = (int)(h * 2 * (26.0f + 60.0f * z));
+    // Along a kerb or a wall: swept there by the wind, steep against it and running out thin the
+    // other way, thick in places and gone in others. x along it, size.z deep.
+    // A depth below nought: it lies on the other side, towards -z.
+    const float h = p.size.x, z = std::fabs(p.size.z), way = p.size.z < 0 ? -1.0f : 1.0f, y = p.size.y, ox = pick(rng, 0, 90), oz = pick(rng, 0, 90);
+    auto bank = [&](float x, float in) {                                  // how high it lies
+        const float t = in / (z * (1.1f + .45f * drifting(x * .9f + ox, 3.0f))), end = 1.0f - sq(x / h);
+        const float swept = saturate(.62f + .75f * drifting(x * .75f + ox, oz)) * std::sqrt(saturate(end * 1.4f));
+        const float side = t < .16f ? .72f + 1.75f * t : saturate(1.0f - (t - .16f) / .84f);
+        return y * swept * side * side * (1.0f + .22f * drifting(x * 5 + ox, in * 7 + oz)) + .012f * drifting(x * 9, in * 9 + ox);
+    };
+    leafBank(k, p.leaf, k.rough ? 12 : 34, k.rough ? 4 : 9, [&](float u, float v) {
+        const float x = lerpf(-h, h, u), in = z * 1.5f * v * v;
+        return Vec3(x, std::max(bank(x, in) - .012f - .03f * saturate((v - .7f) * 3.3f), -.03f), in * way);
+    });
+    const int n = (int)(h * 2 * (34.0f + 70.0f * z) * (k.rough ? .30f : 1.0f));
     for (int i = 0; i < n; ++i) {
-        const float q = rnd(rng) * rnd(rng), zz = q * z * 1.7f, on = zz < z * .8f ? y * .8f * std::sin(PI * saturate(zz / (z * .8f))) : 0.0f;
-        leaf(k, Vec3(pick(rng, -h, h), .047f + on + .02f * rnd(rng), zz), pick(rng, .045f, .085f), rnd(rng) * 6.28f,
-             Vec3(pick(rng, -.3f, .3f), 0, pick(rng, -.2f, .2f)), leafPaint(rng));
+        const float x = h * (rnd(rng) + rnd(rng) - 1.0f + pick(rng, -.45f, .45f)) * .92f, in = z * 1.6f * std::pow(rnd(rng), 1.7f);
+        if (std::fabs(x) > h) continue;
+        const float on = std::max(bank(x, in), 0.0f), e = .04f;
+        const Vec3 up(bank(x - e, in) - bank(x + e, in), 2 * e, (bank(x, in - e) - bank(x, in + e)) * way);
+        layLeaf(k, Vec3(x, .010f + on + .012f * rnd(rng), in * way), up + Vec3(pick(rng, -.03f, .03f), 0, pick(rng, -.03f, .03f)), p.leaf, rng, k.rough ? 1.7f : 1.0f, .35f * rnd(rng));
     }
+    pressDown(k);
 }
 void leafCarpet(Kit& k, const SeasonPlace& p, uint32_t& rng) {
-    // What a street tree has dropped so far: thick round the stem and thinner outward, all of one
-    // tree's colours, trodden to a paste where people walk.
-    const float r = p.size.x;
-    const int n = (int)(r * r * (k.rough ? 12 : 44));
-    const float big = k.rough ? 1.7f : 1.0f;
-    SimpleMeshData& m = k[S::Plaster];
-    const Vec3 own = kLeafy[p.seed % 6u];
-    for (int i = 0; i < n; ++i) {
-        const Vec3 q = circle(rnd(rng) * TWO_PI, r * std::pow(rnd(rng), .72f));
-        const Vec3 col = rnd(rng) < .7f ? own * pick(rng, .7f, 1.3f) : leafPaint(rng);
-        const float s = pick(rng, .055f, .10f) * big, a = rnd(rng) * TWO_PI, y = .016f + .02f * rnd(rng);
-        const Vec3 u(std::sin(a) * s, 0, std::cos(a) * s), v(u.z * .6f, s * .18f, -u.x * .6f), c = q + Vec3(0, y, 0);
-        k.tri(m, Vec3(0, 1, 0), c - u, c + u, c + v, col); k.tri(m, Vec3(0, 1, 0), c - u, c + u, c + Vec3(-v.x, v.y, -v.z), col * .82f);
+    // What a street tree has dropped so far: a bank in the pit round its stem, then thinner
+    // outward in patches, and a line of them where the kerb stopped the wind. size.y is how
+    // tall the tree is, size.z how far behind the kerb it stands (0: not at a kerb).
+    const float r = p.size.x, ox = pick(rng, 0, 90), oz = pick(rng, 0, 90), kerb = p.size.z;
+    const bool  pit = p.size.y > 0;
+    auto ground = [&](float x, float z) { return pit ? std::max(moundAt(p.size.y, std::sqrt(x * x + z * z)), std::fabs(x) < .82f && std::fabs(z) < .56f ? .036f : 0.0f) : 0.0f; };
+    if (pit) {
+        auto rim = [&](float u) { return .60f + .17f * drifting(std::sin(u * TWO_PI) * 1.4f + ox, std::cos(u * TWO_PI) * 1.4f + oz); };
+        auto bank = [&](float u, float v) {
+            const float q = lerpf(.10f, rim(u), v), a = u * TWO_PI, x = q * std::sin(a), z = q * std::cos(a);
+            return Vec3(x, ground(x, z) + .060f * (1.0f - v * v) * (1.0f + .45f * drifting(x * 5 + ox, z * 5 + oz)) - .020f * v, z);
+        };
+        leafBank(k, p.leaf, k.rough ? 10 : 26, k.rough ? 2 : 5, bank, true);
+        for (int i = 0, n = k.rough ? 26 : 120; i < n; ++i) {
+            const float u = rnd(rng), v = std::sqrt(rnd(rng)) * 1.15f;
+            const Vec3 c = v < 1 ? bank(u, v) : Vec3(rim(u) * v * std::sin(u * TWO_PI), .02f, rim(u) * v * std::cos(u * TWO_PI));
+            layLeaf(k, Vec3(c.x, std::max(c.y, ground(c.x, c.z)) + .008f + .014f * rnd(rng), c.z), Vec3(pick(rng, -.35f, .35f), 1, pick(rng, -.35f, .35f)), p.leaf, rng, k.rough ? 1.6f : 1.0f, .3f * rnd(rng));
+        }
     }
+    const int n = (int)(r * r * (k.rough ? 17 : 58));
+    for (int i = 0; i < n; ++i) {
+        Vec3 q;
+        if (kerb > 0 && rnd(rng) < .28f) q = Vec3(pick(rng, -r, r), 0, -kerb + .06f * (rnd(rng) - rnd(rng)) - .05f);
+        else {
+            q = circle(rnd(rng) * TWO_PI, r * std::pow(rnd(rng), .66f));
+            if (rnd(rng) > .55f + .8f * drifting(q.x * 1.3f + ox, q.z * 1.3f + oz)) continue;
+        }
+        layLeaf(k, Vec3(q.x, ground(q.x, q.z) + .007f + .012f * rnd(rng), q.z), Vec3(pick(rng, -.10f, .10f), 1, pick(rng, -.10f, .10f)), p.leaf, rng, k.rough ? 1.6f : 1.0f, .25f * rnd(rng));
+    }
+    pressDown(k);
 }
 void leafHeap(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     // Raked, and about to be jumped into: a rake stands in it.
-    const float r = p.size.x, y = p.size.y; heap(k, k[S::Plaster], Vec3(0, -.02f, 0), r, r * .85f, y, Vec3(.36f, .18f, .05f), rng, 11, 4, .25f);
-    for (int i = 0; i < (int)(r * 190); ++i) {
-        const Vec3 q = circle(rnd(rng) * 6.28f, r * 1.25f * std::sqrt(rnd(rng)));
-        const float d = std::sqrt(sq(q.x / r) + sq(q.z / (r * .85f))), on = d < 1 ? y * std::cos(HALF_PI * d) : 0;
-        leaf(k, Vec3(q.x, .05f + on, q.z), pick(rng, .05f, .10f), rnd(rng) * 6.28f, Vec3(pick(rng, -.5f, .5f), 0, pick(rng, -.4f, .4f)),
-             leafPaint(rng));
+    const float r = p.size.x, y = p.size.y, ox = pick(rng, 0, 90), oz = pick(rng, 0, 90), wide = pick(rng, .78f, .92f);
+    auto heap_ = [&](float u, float v) {
+        const float a = u * TWO_PI, s = std::sin(a), c = std::cos(a), rim = r * (1.0f + .17f * drifting(s * 1.3f + ox, c * 1.3f + oz)), q = v * rim;
+        const float x = q * s, z = q * c * wide, up = y * (.5f + .5f * std::cos(PI * std::pow(v, .88f)));
+        return Vec3(x, up * (1.0f + .26f * drifting(x * 2.3f + oz, z * 2.3f + ox)) + .020f * drifting(x * 8, z * 8 + ox) * (1 - v) - .035f * v * v, z);
+    };
+    leafBank(k, p.leaf, k.rough ? 12 : 34, k.rough ? 4 : 11, heap_, true);
+    for (int i = 0, n = (int)(r * (k.rough ? 80 : 330)); i < n; ++i) {
+        const float u = rnd(rng), v = std::sqrt(rnd(rng)) * 1.35f, e = .03f;
+        if (v < 1) {
+            const Vec3 c = heap_(u, v);
+            Vec3 up = cross(heap_(u + e, v) - heap_(u - e, v), heap_(u, std::min(v + e, 1.0f)) - heap_(u, std::max(v - e, 0.0f)));
+            up = normalizeSafe(up.y < 0 ? up * -1.0f : up, Vec3(0, 1, 0));
+            layLeaf(k, c + up * (.004f + .020f * rnd(rng)), up + Vec3(pick(rng, -.55f, .55f), pick(rng, 0, .3f), pick(rng, -.55f, .55f)), p.leaf, rng, k.rough ? 1.7f : 1.05f, .3f * rnd(rng));
+        } else {
+            const Vec3 c(r * v * std::sin(u * TWO_PI), .008f + .012f * rnd(rng), r * v * wide * std::cos(u * TWO_PI));
+            if (rnd(rng) < 2.6f - 1.9f * v) layLeaf(k, c, Vec3(pick(rng, -.12f, .12f), 1, pick(rng, -.12f, .12f)), p.leaf, rng, k.rough ? 1.7f : 1.0f);
+        }
     }
     if (p.seed & 1) {
         const Vec3 a(r * .3f, y * .55f, r * .2f), b = a + Vec3(.35f, 1.15f, .12f);
@@ -56,36 +92,72 @@ void leafHeap(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         for (int i = -4; i <= 4; ++i)
             k.pipe(k[S::Metal], a, a + Vec3(.045f * (float)i, -.32f, .10f + .02f * (float)(i & 1)), .005f, Vec3(.12f, .30f, .12f), 3);
     }
+    pressDown(k);
+}
+// A paper sack that has been filled: flat sides that bulge, corners worn round, a crumpled neck.
+void sack(Kit& k, float y, bool open, const Vec3& col, uint32_t& rng) {
+    SimpleMeshData& m = k[S::Plaster];
+    const int       sides = k.rough ? 8 : 20, rings = k.rough ? 4 : 10;
+    const float     seed = pick(rng, 0, 90), lean = pick(rng, -.03f, .03f);
+    auto at = [&](float u, float v) {
+        const float a = u * TWO_PI, s = std::sin(a), c = std::cos(a), round = std::pow(std::pow(std::fabs(s), 3.4f) + std::pow(std::fabs(c), 3.4f), -1.0f / 3.4f);
+        const float belly = 1.0f + .10f * std::sin(PI * saturate(v * 1.15f)) - .05f * sq(1 - v), neck = saturate((v - .78f) / .22f), pinch = open ? 1.0f - .06f * neck : 1.0f - .78f * neck * neck * (3 - 2 * neck);
+        const float crease = 1.0f + (.030f + .05f * neck) * drifting(u * 13.0f + seed, v * 6.0f) * (v > .02f ? 1.0f : .3f);
+        return Vec3(s * round * .185f * belly * crease * (open ? 1.0f : 1.0f + .06f * neck) + lean * v, 2 * y * v, c * round * .135f * belly * crease * pinch);
+    };
+    const uint32_t from = (uint32_t)m.verts.size();
+    for (int j = 0; j <= rings; ++j) for (int i = 0; i <= sides; ++i) {
+        const float u = (float)i / (float)sides, v = (float)j / (float)rings, e = .02f;
+        auto wrap = [&](float q) { return at(q - std::floor(q), v); };
+        Vec3 n = cross(at(u >= 1 ? 0.0f : u, std::min(v + e, 1.0f)) - at(u >= 1 ? 0.0f : u, std::max(v - e, 0.0f)), wrap(u + e) - wrap(u - e));
+        const Vec3 q = wrap(u);
+        if (n.x * q.x + n.z * q.z < 0) n = n * -1.0f;
+        n = normalizeSafe(n, Vec3(0, 1, 0));
+        SimpleVertex w;
+        w.pos = k.at(q); w.nrm = k.f.dir(n.x, n.y, n.z); w.col = col * lerpf(.72f, 1.0f, saturate(v * 5)); w.uv[0] = u * 1.1f; w.uv[1] = v * 2 * y;
+        m.verts.push_back(w);
+    }
+    for (int j = 0; j < rings; ++j) for (int i = 0; i < sides; ++i) {
+        const uint32_t q = from + (uint32_t)(j * (sides + 1) + i), e = q + (uint32_t)sides + 1;
+        for (uint32_t z : { q, e, e + 1, q, e + 1, q + 1 }) m.idx.push_back(z);
+        if (open && j + 2 >= rings) for (uint32_t z : { q, e + 1, e, q, q + 1, e + 1 }) m.idx.push_back(z);      // the inside of the mouth
+    }
 }
 void leafSacks(Kit& k, const SeasonPlace& p, uint32_t& rng) {
-    // Paper sacks by the kerb, folded over or still open.
+    // Paper sacks by the kerb, rolled shut or still open, and what fell beside them.
     SimpleMeshData& m = k[S::Plaster]; const int n = std::max(2, (int)(p.size.x * 2 / .46f));
     for (int i = 0; i < n; ++i) {
         Kit q = k.in(-p.size.x + .23f + .46f * (float)i, 0, pick(rng, -.08f, .08f), pick(rng, -.35f, .35f));
         const float y = pick(rng, .36f, .44f);
         const bool open = dice(rng, 3) == 0;
         const Vec3 c = kCard * pick(rng, .9f, 1.2f);
-        q.box(m, 0, y, 0, .19f, y, .14f, c);
-        q.box(m, 0, y * 1.1f, .142f, .10f, .07f, .002f, Vec3(.08f, .24f, .10f), nystreet::Front);
-        q.pipe(m, Vec3(-.05f, y * 1.1f - .04f, .146f), Vec3(.05f, y * 1.1f + .05f, .146f), .006f, kWhite, 3);
-        if (open)
-            for (int j = 0; j < 16; ++j)
-                leaf(q, Vec3(pick(rng, -.17f, .17f), 2 * y + .03f * rnd(rng) + .02f, pick(rng, -.12f, .12f)), .075f, rnd(rng) * 6,
-                     Vec3(pick(rng, -.6f, .6f), 0, .3f), leafPaint(rng));
-        else {
-            q.box(m, 0, 2 * y + .035f, 0, .185f, .035f, .035f, c * .85f, nystreet::Whole);
-            q.pipe(m, Vec3(-.15f, 2 * y + .02f, .037f), Vec3(.15f, 2 * y + .02f, .037f), .006f, kWhite, 3);
-        }
+        sack(q, y, open, c, rng);
+        if (open) {
+            leafBank(q, p.leaf, 10, 3, [&](float u, float v) { const float a = u * TWO_PI; return Vec3(.165f * v * std::sin(a), 2 * y - .05f + .07f * (1 - v * v), .118f * v * std::cos(a)); }, true, true);
+            for (int j = 0; j < (k.rough ? 6 : 26); ++j) {
+                const Vec3 c2 = circle(rnd(rng) * TWO_PI, std::sqrt(rnd(rng)));
+                layLeaf(q, Vec3(c2.x * .16f, 2 * y + .03f - .05f * lengthSq(c2) + .02f * rnd(rng), c2.z * .11f), Vec3(pick(rng, -.7f, .7f), 1, pick(rng, -.7f, .7f)), p.leaf, rng, k.rough ? 1.5f : .9f, .2f * rnd(rng));
+            }
+        } else if (!k.rough)
+            for (int j = 0; j < 9; ++j) {                                 // the rolled neck, tied
+                const float x0 = -.17f + .038f * (float)j;
+                q.pipe(m, Vec3(x0, 2 * y + .008f * std::sin(j * 1.7f), 0), Vec3(x0 + .040f, 2 * y + .008f * std::sin(j * 1.7f + 1.7f), 0), .024f, c * .92f, 7);
+            }
     }
+    for (int i = 0; i < (k.rough ? 8 : 30); ++i)
+        layLeaf(k, Vec3(pick(rng, -p.size.x, p.size.x), .008f + .01f * rnd(rng), pick(rng, -.24f, .24f)), Vec3(pick(rng, -.1f, .1f), 1, pick(rng, -.1f, .1f)), p.leaf, rng, k.rough ? 1.5f : 1.0f);
     k.solid(0, .38f, 0, p.size.x, .38f, .17f, Surface::Wood);
+    pressDown(k);
 }
 void crownLeaves(Kit& k, const SeasonPlace& p, uint32_t& rng) {
-    // For a tree that stands in its last week: a few dozen leaves on bare boughs, and some
-    // on their way down.
-    tufts(k, k[S::Plaster], p.size.y, p.size.x * .95f, 26, 4, .12f, kLeafy, 6, rng, .25f);
-    for (int i = 0; i < 10; ++i)
-        fleck(k, k[S::Plaster], Vec3(pick(rng, -1, 1) * p.size.x, pick(rng, .1f, .45f) * p.size.y, pick(rng, -1, 1) * p.size.x),
-              Vec3(pick(rng, -1, 1), .7f, pick(rng, -1, 1)), .07f, rnd(rng) * 3, leafPaint(rng), true);
+    // A tree in its last week. The last leaves are on the tree itself (seasonCrown); here is what
+    // the weather makes of it: they catch in the bark at the foot, one over another.
+    const float s = clampf(p.size.y / 12.0f, .4f, 1.2f);
+    for (int i = 0, n = k.rough ? 8 : 34; i < n; ++i) {
+        const float a = rnd(rng) * TWO_PI, q = s * (.20f + .30f * rnd(rng) * rnd(rng)), on = moundAt(p.size.y, q);
+        layLeaf(k, circle(a, q) + Vec3(0, on + .035f + .05f * rnd(rng) * (1 - q / s), 0), Vec3(std::sin(a) * pick(rng, .2f, 1.6f), 1, std::cos(a) * pick(rng, .2f, 1.6f)), p.leaf, rng, k.rough ? 1.5f : 1.0f, .5f * rnd(rng));
+    }
+    pressDown(k);
 }
 void hayBale(Kit& k, float x, float y, float z, float yaw, uint32_t& rng) {
     Kit q = k.in(x, y, z, yaw);
@@ -145,10 +217,12 @@ void leafWreath(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     for (int i = 0; i < 14; ++i)
         k.pipe(m, Vec3(r * std::sin(.449f * (float)i), r * std::cos(.449f * (float)i), .05f),
                Vec3(r * std::sin(.449f * (float)(i + 1)), r * std::cos(.449f * (float)(i + 1)), .05f), r * .15f, Vec3(.22f, .13f, .06f), 5);
-    for (int i = 0; i < 58; ++i) {
-        const float a = rnd(rng) * 6.28f, q = r * pick(rng, .78f, 1.24f);
-        fleck(k, m, Vec3(q * std::sin(a), q * std::cos(a), pick(rng, .07f, .13f)), Vec3(std::sin(a) * .5f, std::cos(a) * .5f, 1),
-              r * pick(rng, .16f, .26f), rnd(rng) * 3, leafPaint(rng));
+    for (int i = 0; i < (k.rough ? 26 : 74); ++i) {
+        const float a = rnd(rng) * 6.28f, q = r * pick(rng, .78f, 1.18f);
+        static const TreeKind of[4] = { TreeKind::Oak, TreeKind::Pear, TreeKind::Plane, TreeKind::Elm };
+        const TreeKind t = of[dice(rng, 4)];
+        layLeaf(k, Vec3(q * std::sin(a), q * std::cos(a), pick(rng, .07f, .12f)), Vec3(std::sin(a) * .5f + pick(rng, -.3f, .3f), std::cos(a) * .5f + pick(rng, -.3f, .3f), 1), t, rng,
+                r * (k.rough ? .75f : .52f) / leafCells(t).size, .3f * rnd(rng));
     }
     for (int i = 0; i < 3; ++i) {
         const float a = 2.6f + .5f * (float)i;
@@ -223,12 +297,12 @@ void pieTable(Kit& k, const SeasonPlace& p, uint32_t& rng) {
 }
 
 const Maker table_[] = {
-    { SeasonItem::LeafCarpet, "carpet of leaves", SeasonLayer::Fallen, false, true, PM_ROOM(-s.x, s.x, 0, .08f, -s.x, s.x), leafCarpet },
-    { SeasonItem::LeafDrift, "drift of leaves", SeasonLayer::Fallen, false, true, PM_ROOM(-s.x, s.x, 0, s.y + .1f, 0, s.z * 1.7f), leafDrift },
+    { SeasonItem::LeafCarpet, "carpet of leaves", SeasonLayer::Fallen, false, true, PM_ROOM(-s.x, s.x, 0, .20f, -s.x, s.x), leafCarpet },
+    { SeasonItem::LeafDrift, "drift of leaves", SeasonLayer::Fallen, false, true, PM_ROOM(-s.x, s.x, 0, s.y + .1f, std::min(0.0f, s.z * 1.7f), std::max(0.0f, s.z * 1.7f)), leafDrift },
     { SeasonItem::LeafHeap, "heap of leaves", SeasonLayer::Fallen, false, false,
       PM_ROOM(-s.x * 1.25f, s.x * 1.25f, 0, s.y + 1.2f, -s.x * 1.25f, s.x * 1.25f), leafHeap },
     { SeasonItem::LeafSacks, "sacks of leaves", SeasonLayer::Small, true, false, PM_ROOM(-s.x, s.x, 0, .98f, -.25f, .25f), leafSacks },
-    { SeasonItem::CrownLeaves, "last leaves", SeasonLayer::Stand, false, false, PM_ROOM(-s.x, s.x, s.y * .1f, s.y, -s.x, s.x), crownLeaves },
+    { SeasonItem::CrownLeaves, "leaves at the foot", SeasonLayer::Fallen, false, false, PM_ROOM(-.65f, .65f, 0, .35f, -.65f, .65f), crownLeaves },
     { SeasonItem::HayBales, "bales of straw", SeasonLayer::Small, true, false, PM_ROOM(-1.2f, 1.12f, 0, 1.25f, -.32f, .65f), hayBales },
     { SeasonItem::CornSheaf, "sheaf of corn", SeasonLayer::Small, true, false, PM_ROOM(-.42f, .42f, 0, s.y * 1.1f, -.42f, .42f), cornSheaf },
     { SeasonItem::LeafWreath, "wreath of leaves", SeasonLayer::Small, false, false,
