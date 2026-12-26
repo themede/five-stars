@@ -719,7 +719,7 @@ void dash(Mesh& c,float cx) {
         return spline(p,v);
     };
     for(float s:{-1.f,1.f}) {
-        surf(c,34,28,-Z-Y,s<0?hard:hide,[&](float u,float v){return lowerFace(s*lerpf(.150f,wall-.006f,u),v);});
+        surf(c,34,28,-Z-Y,s<0?hard:hide,[&](float u,float v){return lowerFace(s*lerpf(.174f,wall-.006f,u),v);});
         surf(c,8,20,X*s,hard,[&](float u,float v){const Vec3 p=lowerFace(s*(wall-.006f),v);return lerp(p,Vec3(p.x,.60f,.79f),u);});
     }
     auto on=[&](float x,float v)->Spot {
@@ -743,7 +743,7 @@ void dash(Mesh& c,float cx) {
         slab(c,s,.0560f,.0300f,.0080f,-.010f,.0030f,.0010f,hollow);
         slab(c,s,.0545f,.0285f,.0075f,-.010f,.0080f,.0030f,keys,.0010f);
         slab(c,s.on(0,.0185f,.0080f),.0220f,.0040f,.0030f,-.002f,.0030f,.0010f,hard);
-        const Spot q=on(cx+.140f,.36f);
+        const Spot q=on(cx+.096f,.36f);
         for(int i=0;i<2;++i) {
             slab(c,q.on(-.020f+.038f*i,0),.0150f,.0110f,.0030f,-.010f,.0022f,.0008f,hollow);
             slab(c,q.on(-.020f+.038f*i,0),.0138f,.0098f,.0028f,-.010f,.0070f,.0016f,keys,.0008f);
@@ -767,6 +767,9 @@ void console(CarBody::CityModel& m,Mesh& c,Mesh& b,float lower) {
         return Vec3(x*(slopeHalf(p.z)+.004f),p.y-.003f*x*x,p.z);
     });
     for(float s:{-1.f,1.f}) {
+        // Where the band turns away from the face, a gusset fills the corner under the vents.
+        // (At the driver's side the pod and the foot of the brow are in it.)
+        if(s>0) surf(c,8,14,Y-Z,hide,[&](float u,float v){const Vec3 p=slope(.30f*v);return lerp(Vec3(s*(slopeHalf(p.z)-.002f),p.y,p.z),band(s,lerpf(.335f,.547f,v)),u);});
         // The sides, carpet to the height of the seat, leather above.
         auto side=[&](float u,float v) {
             const float t=lerpf(.40f,1.f,1-u);
@@ -776,7 +779,7 @@ void console(CarBody::CityModel& m,Mesh& c,Mesh& b,float lower) {
         surf(c,60,14,X*s,hide,[&](float u,float v){return side(u,.46f*v);});
         surf(c,60,10,X*s,carpet,[&](float u,float v){return side(u,.46f+.54f*v);});
         cord(c,60,.0016f,welt,[&](float t){return side(t,.46f)+X*(s*.0004f);});
-        surf(c,16,12,X*s,carpet,[&](float u,float v){return Vec3(s*lerpf(.171f,.178f,u),lerpf(.655f,.168f,v),lerpf(.420f,.800f,u));});
+        surf(c,16,12,X*s,carpet,[&](float u,float v){const float y=lerpf(.655f,.168f,v);return Vec3(s*lerpf(.171f,.178f,u),y,lerpf(.420f+.065f*smooth((y-.560f)/.080f),.800f,u));});
     }
     cord(c,30,.0019f,welt,[&](float t){const Vec3 p=slope(cut);const float x=2*t-1;return Vec3(x*(slopeHalf(p.z)+.002f),p.y-.003f*x*x+.0004f,p.z);});
     stitch(c,40,.0006f,[&](float t){const Vec3 p=slope(cut+.014f);const float x=1.9f*t-.95f;return Vec3(x*slopeHalf(p.z),p.y-.003f*x*x+.0007f,p.z);});
