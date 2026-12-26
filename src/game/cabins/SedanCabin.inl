@@ -240,6 +240,7 @@ struct Cab {
         for(float v:{0.f,1.f}) tube(metal,120,.0028f,chrome,[&](float u){return wood(X_(u),v)+Vec3(0,v?-.001f:.001f,-.0015f);},6);
         tube(glow,96,.0014f,warm*.55f,[&](float u){return wood(X_(u),1)+Vec3(0,-.0062f,.0010f);},4);
         skin(c,84,14,silk,[&](float u,float v){return under(X_(u),v);});
+        skin(c,84,1,plastic,[&](float u,float v){const float x=X_(u);return lerp(wood(x,1)+Vec3(0,.006f,.006f),under(x,.04f)+Vec3(0,-.004f,.012f),v);});
         skin(c,24,3,plastic,[&](float u,float v){const float x=X_(u);return lerp(under(x,1),at(x,.52f,.868f),v);});
         // Its ends, seen when a door is open.
         for(float s:{-1.f,1.f}) skin(c,3,30,espresso,[&](float u,float v){
@@ -875,7 +876,7 @@ struct Cab {
     // How far the card is drawn back: at the dash end in front, over the wheel behind.
     static float retreat(const Card& k,float z,float y) {
         if(k.front) return .046f*smooth((z-.340f)/.040f)*smooth((.952f-y)/.020f);
-        return -.082f*smooth((-1.130f-z)/.11f)*smooth((.800f-y)/.13f);
+        return -.091f*smooth((-1.130f-z)/.11f)*smooth((.800f-y)/.13f);
     }
     static Vec3 woodEdge(const Card& k,float z) {    // x: upper edge, y: lower
         if(k.front) {
@@ -892,12 +893,13 @@ struct Cab {
         const bool flip=s<0;
         const int n=int(len*42);
         // Roll of dark leather under the glass, down to the wood.
-        skin(m,n,10,espresso,[&](float u,float v){
-            const float z=zAt(u),b=beltY(z);
+        auto top=[&](float z,float v){
+            const float b=beltY(z);
             const Vec3 p[]={{.777f,b+.003f,0},{.748f,b-.001f,0},{.722f,b-.016f,0},{.714f,b-.045f,0},{.7165f,woodEdge(k,z).x,0}};
             const Vec3 q=through(p,v);
             return put(q.x,q.y,z);
-        },flip);
+        };
+        skin(m,n,10,espresso,[&](float u,float v){return top(zAt(u),v);},flip);
         stitches(m,n,normalize(Vec3(-s,.5f,0)),thread,[&](float t){
             const float z=zAt(.01f+.98f*t),b=beltY(z);
             return put(.7195f,b-.0185f,z)+Vec3(-s*.0012f,.0006f,0);
@@ -921,15 +923,26 @@ struct Cab {
         };
         skin(m,n,24,silk,[&](float u,float v){return lower(zAt(u),v);},flip);
         stitches(m,int(n*.8f),normalize(Vec3(-s*.6f,.8f,0)),thread,[&](float t){return lower(lerpf(k.arm0-.10f,k.arm1+.07f,t),.505f)+Vec3(-s*.0012f,.0012f,0);});
-        tube(m,n,.0022f,seam,[&](float u){return lower(zAt(u),1);},5);
+        // Behind, it ends before the wheel house.
+        tube(m,n,.0022f,seam,[&](float u){return lower(zAt(k.front?u:.79f*u),1);},5);
         // The foot: pocket with a lip, carpet at the bottom.
-        skin(m,n,14,espresso,[&](float u,float v){
-            const float z=zAt(u),a=smooth((k.arm0+(k.front?-.10f:.05f)-z)/.10f)*smooth((z-k.arm1+.02f)/.10f);
+        auto foot=[&](float z,float v){
+            const float a=smooth((k.arm0+(k.front?-.10f:.05f)-z)/.10f)*smooth((z-k.arm1+.02f)/.10f);
             const Vec3 p[]={{.7420f,.503f,0},{.7460f,.450f,0},{lerpf(.7480f,.7440f,a),.400f,0},{lerpf(.7500f,.6960f,a),lerpf(.375f,.396f,a),0},
                             {lerpf(.7510f,.6920f,a),lerpf(.350f,.378f,a),0},{lerpf(.7530f,.7080f,a),.320f,0},{.7560f,.264f,0}};
             const Vec3 q=through(p,v);
             return put(q.x,q.y,z);
-        },flip);
+        };
+        skin(m,n,14,espresso,[&](float u,float v){return foot(zAt(u),v);},flip);
+        // The ends of the card, from its face to the post behind it: one saw the street there.
+        for(float z:{k.z0,k.z1}) {
+            if(!k.front && z==k.z1) continue;
+            skin(m,1,40,plastic,[&](float u,float v){
+                const float q=v*4;
+                const Vec3 p=q<1?top(z,q):q<2?band(z,q-1):q<3?lower(z,q-2):foot(z,q-3);
+                return Vec3(s*lerpf(s*p.x,std::max(s*p.x,.750f+retreat(k,z,p.y-g)),u),p.y,p.z);
+            },(z==k.z0)==(s>0));
+        }
         // Seat-shaped switches in chrome high on the wood, the handle behind them.
         const Quat side=Quat::rotY(s*HALF_PI);
         auto on=[&](float z,float v){return band(z,v)+X*(-s*.0010f);};
@@ -1013,8 +1026,9 @@ struct Cab {
             // The corner before the glass carries the high speaker, a rose of metal.
             const Vec3 a=at(s*.7640f,.944f,.572f),b=at(s*.7540f,.950f,.352f),t=at(s*.7360f,1.050f,.352f);
             skin(card,8,8,espresso,[&](float u,float v){return lerp(lerp(a,b,u),t,v)-X*(s*.006f*std::sin(PI*u)*(1-v));},s>0);
-            const Vec3 n=normalize(Vec3(-s*.96f,.10f,-.24f)),r=normalize(cross(n,Y)),up=cross(r,n);
-            const Vec3 o=lerp(lerp(a,b,.72f),t,.32f)+n*.0045f;
+            skin(card,1,6,espresso,[&](float u,float v){const Vec3 p=lerp(b,t,v);return Vec3(s*lerpf(s*p.x,lerpf(.782f,.758f,v),u),p.y,p.z);},s>0);
+            const Vec3 n=normalize(Vec3(-s*.983f,-.177f,.040f)),r=normalize(cross(n,Y)),up=cross(r,n);
+            const Vec3 o=lerp(lerp(a,b,.72f),t,.32f)+n*.0062f;
             addCyl(card,o-n*.012f,o,.0220f,satin,32);
             sweepArc(o,n,r,up,.0212f,0,TWO_PI,32,.0020f,.0020f,chrome,card);
             disc(card,o+n*.0004f,n,.0200f,piano,30);
@@ -1028,11 +1042,18 @@ struct Cab {
             panel.verts.insert(panel.verts.end(),card.verts.begin(),card.verts.end());
             for(uint32_t i:card.idx) panel.idx.push_back(base+i);
             door(c,rear,s,metal);
+            // The roll under the glass runs on and dies away beside the shelf.
+            skin(c,5,8,espresso,[&](float u,float v){
+                const float z=lerpf(rear.z1+.002f,-1.410f,u),b=beltY(z);
+                const Vec3 p[]={{.777f,b+.003f,0},{.748f,b-.001f,0},{.722f,b-.016f,0},{.714f,b-.045f,0}};
+                const Vec3 q=through(p,v);
+                return at(s*(q.x+.036f*u*u),q.y,z);
+            },s<0);
             // Past the rear door the card meets the back of the bench.
             skin(c,2,16,espresso,[&](float u,float v){
                 const float y=lerpf(.990f,.300f,v),x=.735f+retreat(rear,rear.z1,y);
                 return at(s*lerpf(x+.005f,.560f,u),y,rear.z1+.004f);
-            },s>0);
+            },s<0);
         }
     }
 
@@ -1040,7 +1061,7 @@ struct Cab {
     void floor() {
         const float y=.205f;
         skin(c,18,18,carpet,[&](float u,float v){
-            const float x=(2*u-1)*.735f,z=lerpf(.630f,-.900f,v);
+            const float x=(2*u-1)*.735f,z=lerpf(.630f,-1.100f,v);
             return at(x,y+.055f*bell(x/.105f)*smooth((-.30f-z)/.15f),z);
         });
         // The toe board and the bulkhead behind the dash.
@@ -1140,12 +1161,26 @@ struct Cab {
     }
     void lineRoof() {
         skin(c,30,44,lining,[&](float u,float v){return roof(2*u-1,7+9*v);},true);
+        skin(c,30,1,lining,[&](float u,float v){return roof(2*u-1,7)+Vec3(0,-.006f,.022f)*(1-v);},true);
         for(float s:{-1.f,1.f}) {
             skin(c,76,6,lining,[&](float u,float v){
                 const float t=22*u;
                 const Vec3 a=side(s,t,false),b=side(s,t,true);
                 const Vec3 in=normalize(Vec3(-s*.8f,-.55f,0));
-                return lerp(a,b,v)+in*(.014f*std::sin(PI*v));
+                const float w=1.06f*v-.06f;
+                return lerp(a,b,w)+in*(.014f*std::sin(PI*std::max(w,0.f)));
+            },s<0);
+            // From the edge of the lining out to the pane behind the rear door, down to the shelf
+            // behind it, and down past the corner of the dash in front.
+            skin(c,20,1,plastic,[&](float u,float v){return side(s,12.4f+4.4f*u,true)+Vec3(s*.011f,.004f,0)*v;},s<0);
+            skin(c,24,1,espresso,[&](float u,float v){
+                Vec3 p=side(s,16.75f+4.05f*u,true)+Vec3(s*.003f,.006f,0);
+                p.y=std::min(p.y,g+1.006f+.040f*smooth((-1.335f-p.z)/.020f));
+                return lerp(p,at(s*std::min(s*p.x+.004f,.750f),.958f,p.z),v);
+            },s<0);
+            skin(c,12,1,espresso,[&](float u,float v){
+                const Vec3 p=u<.3f?lerp(side(s,0,false),side(s,0,true),u/.3f):side(s,(u-.3f)/.7f*2.2f,true);
+                return p+Vec3(s*.022f*smooth(u/.3f),-(.030f+.045f*u),.004f)*v;
             },s<0);
             tube(c,90,.0040f,plastic,[&](float u){return side(s,.8f+17.0f*u,true)+Vec3(-s*.002f,.001f,0);},6);
             // The post between the doors, narrow above, with the belt out of its slot.
@@ -1224,6 +1259,7 @@ struct Cab {
             return at(x*w,.972f+.012f*smooth(v*3)+.076f*std::pow(v,2.4f),z+pull);
         };
         skin(c,30,22,espresso,[&](float u,float v){return shelf(2*u-1,v);});
+        skin(c,30,1,plastic,[&](float u,float v){return shelf(2*u-1,1)+Vec3(0,.010f,-.050f)*v;});
         tube(c,60,.0013f,plastic,[&](float u){return shelf(.95f*(2*u-1),.16f)+Y*.0002f;},4);
         for(float v:{.135f,.185f}) stitches(c,96,Y,thread,[&](float t){return shelf(.95f*(2*t-1),v)+Y*.0008f;},.0012f);
         for(float s:{-1.f,1.f}) {
@@ -1240,7 +1276,7 @@ struct Cab {
         plate(c,at(0,1.056f,-1.900f),Quat::rotX(-.10f),.1500f,.0130f,.0060f,.030f,.003f,plastic);
         // Between the seats' backs and the shelf, and down behind the bench.
         skin(c,30,8,espresso,[&](float u,float v){
-            return at((2*u-1)*.740f,lerpf(.976f,.300f,v),lerpf(-1.262f,-1.090f,v));
+            return at((2*u-1)*.740f,lerpf(.976f,.200f,v),lerpf(-1.262f,-1.088f,v));
         },true);
     }
     void materials() {
@@ -1316,6 +1352,14 @@ void outside(Design& d) {
             return lineOn(roof,rail,u,q,j==1||(j==0)==(v>.5f)?.0045f:0.f);
         });
         patch(m.shell,n,2,Vec3(s*.6f,.6f,.5f),black,[&](float u,float v){return lineOn(pane,post,u,v,.003f*std::sin(PI*v)+.0010f);});
+        // The slits of the rear door and of the nose went right through: dark behind them.
+        static const Vec3 slit[]={{.899f,.268f,-1.127f},{.903f,.340f,-1.131f},{.906f,.440f,-1.149f},{.909f,.500f,-1.168f},{.916f,.600f,-1.223f},{.918f,.650f,-1.266f},{.918f,.700f,-1.315f},
+                                  {.913f,.750f,-1.376f},{.888f,.800f,-1.429f},{.862f,.850f,-1.474f},{.840f,.900f,-1.506f},{.820f,.930f,-1.514f},{.805f,.960f,-1.514f},{.788f,.992f,-1.508f}};
+        patch(m.shell,d.close?40:13,1,X*s,black,[&](float u,float v){
+            const Vec3 p=through(slit,u),k=normalize(through(slit,u+.02f)-through(slit,u-.02f));
+            return at(s,Vec3(p.x-.016f,p.y,p.z)+normalize(Vec3(0,-k.z,k.y))*(.018f*(2*v-1)));
+        });
+        patch(m.shell,1,1,X*s,black,[&](float u,float v){return at(s,Vec3(.908f,lerpf(.655f,.700f,v),lerpf(1.345f,1.410f,u)));});
         // The bright line round the side windows.
         static const Vec3 day[]={{.766f,1.050f,.396f},{.725f,1.155f,.257f},{.686f,1.225f,.118f},{.652f,1.297f,-.032f},{.632f,1.355f,-.194f},{.623f,1.367f,-.310f},{.613f,1.380f,-.438f},{.611f,1.380f,-.661f},
                                  {.628f,1.348f,-1.002f},{.671f,1.272f,-1.196f},{.706f,1.193f,-1.316f},{.735f,1.125f,-1.399f},{.763f,1.055f,-1.481f},{.787f,.999f,-1.512f}};
@@ -1330,7 +1374,7 @@ void outside(Design& d) {
             for(int i=0;i<steps;++i) {
                 const float a=lerpf(-.42f,PI+.42f,float(i)/steps),b=lerpf(-.42f,PI+.42f,float(i+1)/steps),c=.5f*(a+b);
                 patch(m.shell,1,1,Vec3(0,-std::sin(c),-std::cos(c)),shadow,[&](float u,float v){const float k=lerpf(a,b,u);return ring(k,r,lerpf(in,out(k),v));});
-                patch(m.shell,1,1,X*s,shadow,[&](float u,float v){return ring(lerpf(a,b,u),lerpf(.335f,r,v),in);});
+                patch(m.shell,1,1,X*s,shadow,[&](float u,float v){return ring(lerpf(a,b,u),lerpf(.225f,r,v),in);});
             }
         }
     }
