@@ -126,6 +126,7 @@ struct ChassisSpec {
     bool  tcs = true;             // cut drive on a spinning one
     bool  esc = true;             // yaw error -> a brake on one corner
     float absSlip = 0.18f;        // |slip ratio| that trips ABS
+    float absFine = 0.0f;         // how finely it holds the wheel there: 0 the factory's, 1 a racing one
     float tcsSlip = 0.20f;        // slip ratio that trips TCS
     float escYaw   = 0.18f;       // rad/s of yaw error before ESC bites
     float escBrake = 0.40f;       // extra brake, as a fraction of brakeTorque
@@ -320,6 +321,9 @@ class Vehicle {
 public:
     void init(CarKind k);
     void init(const PowertrainSpec& pt, const ChassisSpec& ch, bool running = true);
+    // Other parts in the same car, where it stands and as it runs: gear, revs, heat,
+    // damage and speed stay. For the same kind of car only.
+    void retune(const CarSetup& s);
     // Any vehicle, from what it is made of (VehicleDef.h): one to six axles,
     // each with its own tyres, springs, brakes and drive. False if this chassis
     // cannot carry it. The def of one of the game's own cars gives that car, to
@@ -629,7 +633,7 @@ private:
     // Per-corner hold 0..1: 0 = the pedal is what the driver asked, 1 = the
     // aid has dumped it. ABS dumps brake, TCS dumps drive, ESC adds brake.
     Vec3  m_stick[kMaxWheels];       // how far a parked tyre has wound up, along and across, m
-    float m_absHold[kMaxWheels] = {};
+    float m_absHold[kMaxWheels] = {}, m_absRace[kMaxWheels] = {};
     float m_tcsCut[kMaxWheels]  = {};
     float m_escBrake[kMaxWheels]= {};
     bool  m_absLit = false, m_tcsLit = false, m_escLit = false;

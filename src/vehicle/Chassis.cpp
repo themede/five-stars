@@ -216,6 +216,13 @@ void Vehicle::init(const PowertrainSpec& ptSpec, const ChassisSpec& ch, bool run
     place(Vec3(0, 0, 0), 0.0f);
 }
 
+void Vehicle::retune(const CarSetup& s) {
+    if (m_def) return;                       // a vehicle from a file has its own numbers
+    spec = s.ch;
+    m_pt.retune(s.pt);
+    rebuild();
+}
+
 // Everything derived from the spec sheet lives here, so a spec can be edited at
 // runtime and the car re-derived without touching the state. The seven cars
 // were tuned on this arithmetic: it is not shared with rebuildFromDef.
@@ -529,7 +536,7 @@ void Vehicle::place(const Vec3& groundPos, float yaw) {
     m_steer = m_rimPull = m_escCut = m_sideG = m_slideMeant = 0.0f;
     m_brake = m_airLine = 0.0f;
     for (int i = 0; i < m_wheelsN; ++i) {
-        m_absHold[i] = 0.0f;
+        m_absHold[i] = m_absRace[i] = 0.0f;
         m_tcsCut[i] = 0.0f;
         m_escBrake[i] = 0.0f;
         m_stick[i] = Vec3();
@@ -844,6 +851,23 @@ void Vehicle::updateAids(float dt, const CarInput& in) {
             m_absHold[i] = saturate(m_absHold[i] - dt * 11.0f);
         }
     }
+
+    // A racing one does not pump: it knows what stands on each wheel and what a
+    // corner already takes of its grip, and gives the pads what is left.
+    if (spec.abs && spec.absFine > 0.0f)
+        for (int i = 0; i < m_wheelsN; ++i) {
+            const WheelState& w = m_wheels[i];
+            const ChassisAxle& ax = m_axle[i / 2];
+            m_absRace[i] = 0.0f;
+            const float full = spec.brakeTorque * 0.5f * ax.brake * std::min(brake, m_faults.brakeLine[i]);
+            if (full < 1.0f || v < 2.4f || w.lost || !w.contact) continue;
+            const float most = tyre::friction(ax.tyre, m_grip, m_wheelGrip[i], lerpf(0.42f, 1.0f, w.inflation), w.load, ax.nominal) * w.load;
+            const float left = std::sqrt(std::max(sq(most) - sq(w.fy), sq(0.2f * most)));
+            const float peak = std::tan(HALF_PI / ax.tyre.Clong) / ax.tyre.Blong;
+            const float over = clampf((-w.slipRatio - 0.96f * peak) * 3.0f, -0.10f, 0.60f);
+            m_absRace[i] = saturate(1.0f - 0.98f * left * tyreRadius(i) / full + over);
+            m_absLit = m_absLit || m_absRace[i] > 0.05f;
+        }
 
     // EBD: if the rear is locking harder than the front, dump the rear first.
     // That is the whole of "the rear came around under braking" - the fronts
@@ -1181,7 +1205,7 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
 
         float bt = spec.brakeTorque * 0.5f *
                    ax.brake * std::min(brake, m_faults.brakeLine[i]) *
-                   (1.0f - m_absHold[i]);
+                   (1.0f - (spec.abs && spec.absFine > 0.0f ? lerpf(m_absHold[i], m_absRace[i], spec.absFine) : m_absHold[i]));
         // The aid does not lock what it brakes: a sliding front tyre steers nothing.
         bt += spec.brakeTorque * spec.escBrake * m_escBrake[i] * m_faults.brakeLine[i] * saturate((w.slipRatio + 0.22f) / 0.10f);
         if (ax.hand > 0.0f) bt += spec.handbrake * 0.5f * ax.hand * hand;   // never ABS'd

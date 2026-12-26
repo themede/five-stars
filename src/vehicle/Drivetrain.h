@@ -250,6 +250,7 @@ class Powertrain {
 public:
     void init(const PowertrainSpec& s, bool engineRunning = true);
     void init(CarKind k, bool engineRunning = true) { init(carSpec(k), engineRunning); }
+    void retune(const PowertrainSpec& s);   // other parts, the same gear and revs
 
     const PowertrainOut& update(float dt, const DriveInput& in, const AxleState& axle);
 

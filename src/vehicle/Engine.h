@@ -195,6 +195,7 @@ class Engine {
 public:
     void init(const EngineSpec& s, bool running = false);
     void init(EngineKind k, bool running = false) { init(engineSpec(k), running); }
+    void retune(const EngineSpec& s);   // other parts in it, as it runs
 
     // ---- driver ----
     void setIgnition(bool on);

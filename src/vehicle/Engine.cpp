@@ -198,6 +198,12 @@ void Engine::init(const EngineSpec& s, bool running) {
     m_audio = EngineAudio();
 }
 
+void Engine::retune(const EngineSpec& s) {
+    m_spec  = s;
+    m_curve = s.curve.empty() ? makeCurve(s) : s.curve;
+    m_boost = std::min(m_boost, s.boostMax);
+}
+
 void Engine::mend() {
     const float used = m_fuelUsed;
     init(EngineSpec(m_spec), true);

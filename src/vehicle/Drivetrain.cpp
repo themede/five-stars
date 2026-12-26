@@ -421,6 +421,13 @@ void Powertrain::init(const PowertrainSpec& s, bool engineRunning) {
     m_variatorLow = s.gearbox.ratios[1];
 }
 
+void Powertrain::retune(const PowertrainSpec& s) {
+    m_spec = s;
+    m_engine.retune(s.engine);
+    m_timedShift = s.gearbox.automatic;
+    m_variatorLow = s.gearbox.ratios[1];
+}
+
 // ------------------------------------------------------------- ratios -------
 float Powertrain::totalRatio(int gear) const {
     const GearboxSpec& gb = m_spec.gearbox;
