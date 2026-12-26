@@ -70,6 +70,7 @@ private:
 };
 
 struct Spot { float a, y; };
+float spline(float a, float b, float c, float d, float t) { return .5f * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t); }
 struct Ring { float y, grow, add, pleat = 0, front = 0; };        // of a hat: height over the crown; the head times and plus
 
 // ---- the sewing room --------------------------------------------------------------------------
@@ -113,6 +114,7 @@ private:
     void robe(const Robe& r);
     void sleeve(int side, float cuff, float top, const TfCurve& ease, int cloth, float band, int trim);
     void ribbon(const std::vector<Spot>& path, const TfCurve& wide, float lift, int cloth, float from = -1, float to = 1, float ripple = 0, float thick = .0015f);
+    void lay(const std::vector<Vec3>& path, const TfCurve& wide, float lift, int cloth, float from = -1, float to = 1, float ripple = 0, float thick = .0015f);      // the same, by points in space
     void belt(float y, float wide, float lift, int cloth) { std::vector<Spot> r; for (int k = 0; k <= 12; ++k) r.push_back({ PI + TWO_PI * k / 12, y }); ribbon(r, TfCurve{ { 0, wide }, { 1, wide } }, lift, cloth); }
     void patch(float x, float y, float w, float h, float lift, int cloth, float point = 0, int style = 4, bool back = false);
     void ball(const Vec3& c, const Vec3& r, int cloth, const TfHold& h, float box = 2, float yaw = 0);
@@ -317,12 +319,19 @@ Vec3 Atelier::settle(Vec3 p, float lift, Vec3* normal) const {
 }
 
 void Atelier::ribbon(const std::vector<Spot>& path, const TfCurve& wide, float lift, int cloth, float from, float to, float ripple, float thick) {
-    // The path in small even steps, rounded where it turns.
-    std::vector<Vec3> line; const int per = m_fine ? 9 : 4;
-    for (size_t k = 0; k + 1 < path.size(); ++k) for (int i = 0; i < per + (k + 2 == path.size() ? 1 : 0); ++i) {
-        const Spot p0 = path[k ? k - 1 : 0], p1 = path[k], p2 = path[k + 1], p3 = path[std::min(k + 2, path.size() - 1)]; const float t = (float)i / per;
-        auto cr = [t](float a, float b, float c, float d) { return .5f * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t); };
-        line.push_back(settle(at(m_outer, cr(p0.a, p1.a, p2.a, p3.a), cr(p0.y, p1.y, p2.y, p3.y)), lift));
+    // An angle goes on past a half turn, so the steps between are taken here and not in space.
+    std::vector<Vec3> p; for (size_t k = 0; k + 1 < path.size(); ++k) for (int i = 0; i < 3; ++i) {
+        const Spot p0 = path[k ? k - 1 : 0], p1 = path[k], p2 = path[k + 1], p3 = path[std::min(k + 2, path.size() - 1)]; p.push_back(at(m_outer, spline(p0.a, p1.a, p2.a, p3.a, i / 3.f), spline(p0.y, p1.y, p2.y, p3.y, i / 3.f)));
+    }
+    p.push_back(at(m_outer, path.back().a, path.back().y)); lay(p, wide, lift, cloth, from, to, ripple, thick);
+}
+
+void Atelier::lay(const std::vector<Vec3>& path, const TfCurve& wide, float lift, int cloth, float from, float to, float ripple, float thick) {
+    // Small even steps, rounded where it turns.
+    std::vector<Vec3> line; const float step = m_fine ? .016f : .034f;
+    for (size_t k = 0; k + 1 < path.size(); ++k) {
+        const Vec3 p0 = path[k ? k - 1 : 0], p1 = path[k], p2 = path[k + 1], p3 = path[std::min(k + 2, path.size() - 1)]; const int per = std::max(1, (int)std::lround(length(p2 - p1) / step));
+        for (int i = 0; i < per + (k + 2 == path.size() ? 1 : 0); ++i) { const float t = (float)i / per; line.push_back(settle(Vec3(spline(p0.x, p1.x, p2.x, p3.x, t), spline(p0.y, p1.y, p2.y, p3.y, t), spline(p0.z, p1.z, p2.z, p3.z, t)), lift)); }
     }
     for (int pass = 0; pass < 2; ++pass) { const std::vector<Vec3> was = line; for (size_t k = 1; k + 1 < line.size(); ++k) line[k] = lerp(was[k], (was[k - 1] + was[k + 1]) * .5f, .5f); }
     const int in = ripple > 0 && m_fine ? 9 : 3, C = in + 2; Grid g((int)line.size(), C); float along = 0;
@@ -464,9 +473,10 @@ void Atelier::straps() {
     }
     m_out.clothIdx.swap(keep); const int cloth = g * 6, web = mat(FAB_WEBBING, kBlack), clip = mat(FAB_PLASTIC, kBlack);
     for (float z : { -1.f, 1.f }) {
-        ribbon({ { z * 2.75f, 1.38f }, { z * 2.45f, 1.455f }, { z * 1.55f, 1.476f }, { z * .92f, 1.425f }, { z * .74f, 1.33f }, { z * .80f, 1.22f } }, TfCurve{ { 0, .050f }, { .5f, .058f }, { .9f, .052f }, { 1, .030f } }, .006f, cloth, -1, 1, 0, .007f);
-        ribbon({ { z * .79f, 1.235f }, { z * 1.05f, 1.13f }, { z * 1.75f, 1.05f }, { z * 2.5f, 1.02f } }, TfCurve{ { 0, .022f }, { 1, .022f } }, .005f, web);
-        const Vec3 p = settle(at(m_outer, z * .795f, 1.222f), .013f); ball(p, Vec3(.016f, .012f, .004f), clip, holdNear(p), 4, z * .8f);
+        auto on = [&](float x, float y, bool back) { const float a = angleAt(x, y); return at(m_outer, z * (back ? PI - a : a), y); }; auto top = [&](float x, float dz) { const float h = roof(z * x, dz); return Vec3(z * x, (h > 0 ? h : 1.45f) + .006f, dz); };
+        lay({ on(.070f, 1.36f, true), on(.080f, 1.42f, true), top(.092f, -.040f), top(.096f, .005f), on(.098f, 1.405f, false), on(.104f, 1.32f, false), on(.112f, 1.225f, false) }, TfCurve{ { 0, .046f }, { .45f, .056f }, { .9f, .050f }, { 1, .030f } }, .006f, cloth, -1, 1, 0, .007f);
+        const float a0 = angleAt(.112f, 1.235f); ribbon({ { z * a0, 1.235f }, { z * (a0 + .28f), 1.13f }, { z * 1.75f, 1.05f }, { z * 2.5f, 1.02f } }, TfCurve{ { 0, .022f }, { 1, .022f } }, .005f, web);
+        const Vec3 p = settle(on(.112f, 1.222f, false), .013f); ball(p, Vec3(.016f, .012f, .004f), clip, holdNear(p), 4, z * .8f);
     }
 }
 

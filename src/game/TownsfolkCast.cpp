@@ -721,15 +721,15 @@ void services(TfCastList& c) {
     put(c.man("a firefighter", 33, 1.03f, kFair, D::Short, kLightBrown, Br::Moustache, 0.1f, 0.8f), fire);
     put(c.man("a firefighter of the second truck", 44, 1.02f, kDeep, D::Buzz, kBlack, Br::None, 0.3f, 0.8f), fire);
     put(c.woman("a firefighter with a braid", 30, 0.99f, kTan, D::Bun, kEspresso, 0.0f), fire);
-    // ---- on wheels, and behind them ----
+    // ---- on wheels, and behind them; under a jacket something of its colour, for they sit bent and it shows at the seams ----
     put(c.man("on a motorcycle", 37, 1.00f, kFair, D::Buzz, kChestnut, Br::Short, 0.1f, 0.4f), TfWear(T::Tee, cBlack, L::Jeans, cRaw, S::Boots, cBlack).on(O::Biker, cBlack).gloved());
-    put(c.woman("on her motorcycle", 34, 0.97f, kOlive, D::Bun, kBlack), TfWear(T::Tee, cGrey, L::Slim, cBlack, S::Boots, cBlack).on(O::Biker, cWine));
-    put(c.man("with dinner on a scooter", 27, 0.98f, kTan, D::Short, kBlack, Br::None, -0.1f, 0.2f), TfWear(T::Tee, cGrey, L::Jeans, cDenim, S::Sneakers, cWhite).on(O::Bomber, cRed));
-    put(c.woman("with dinner on her scooter", 24, 0.95f, kEast, D::Bun, kBlack), TfWear(T::Tee, cWhite, L::Slim, cBlack, S::Sneakers, cWhite).on(O::Shell, cTeal));
+    put(c.woman("on her motorcycle", 34, 0.97f, kOlive, D::Bun, kBlack), TfWear(T::Tee, cWine, L::Slim, cBlack, S::Boots, cBlack).on(O::Biker, cWine));
+    put(c.man("with dinner on a scooter", 27, 0.98f, kTan, D::Short, kBlack, Br::None, -0.1f, 0.2f), TfWear(T::Tee, cRed, L::Jeans, cDenim, S::Sneakers, cWhite).on(O::Bomber, cRed));
+    put(c.woman("with dinner on her scooter", 24, 0.95f, kEast, D::Bun, kBlack), TfWear(T::Tee, cTeal, L::Slim, cBlack, S::Sneakers, cWhite).on(O::Shell, cTeal));
     put(c.man("a courier in the saddle", 26, 0.99f, kBrown, D::Buzz, kBlack, Br::Short, -0.3f, 0.3f), TfWear(T::LongTee, cYellow, L::Joggers, cBlack, S::Sneakers, cBlack));
     put(c.woman("in the saddle all day", 29, 0.97f, kFair, D::Bun, kRed, -0.3f), TfWear(T::LongTee, cSky, L::Leggings, cBlack, S::Sneakers, cGrey));
     put(c.man("pulling a pedicab", 31, 1.00f, kDeep, D::Buzz, kBlack, Br::Goatee, -0.2f, 0.5f), TfWear(T::Tee, cCream, L::Shorts, cKhaki, S::Sneakers, cGrey));
-    put(c.man("the coachman", 58, 0.99f, kPale, D::Short, kSilver, Br::Full, 0.3f, 0.3f), TfWear(T::Shirt, cWhite, L::Trousers, cBlack, S::Boots, cBlack).on(O::Overcoat, cNavy).round(N::Scarf, cWine).gloved());
+    put(c.man("the coachman", 58, 0.99f, kPale, D::Short, kSilver, Br::Full, 0.3f, 0.3f), TfWear(T::Turtleneck, cNavy, L::Trousers, cBlack, S::Boots, cBlack).on(O::Overcoat, cNavy).trim(cNavy).gloved());
     put(c.man("a dustman", 45, 1.00f, kDeep, D::Buzz, kBlack, Br::Moustache, 0.4f, 0.6f), TfWear(T::Hoodie, cGrey, L::Cargo, cNavy, S::WorkBoots, cBrown).on(O::HiVis, cOrange).gloved());
     put(c.man("another dustman", 33, 1.01f, kFair, D::Short, kLightBrown, Br::Short, 0.0f, 0.6f), TfWear(T::Hoodie, cForest, L::Cargo, cNavy, S::WorkBoots, cBrown).on(O::HiVis, cOrange).hatted(H::Beanie, cForest).gloved());
     put(c.man("at the hatch", 42, 0.98f, kTan, D::Short, kEspresso, Br::Moustache, 0.5f, 0.3f), TfWear(T::Tee, cWhite, L::Trousers, cBlack, S::Sneakers, cBlack).hatted(H::Cap, cRed).aproned(cRed));

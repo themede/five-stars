@@ -3427,6 +3427,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // single -shot run: loading is most of what a photograph costs. A view may
     // end in @H for its own hour, which holds until the next one says otherwise.
     const bool serviceCam = hasFlag(L"-servicecam");
+    // `-folkcam`: a view is "ahead,aside,eye,look,which,0[,fov]" metres before a walker on the pavement, the
+    // which-th from the player, and goes along with them.
+    const bool folkCam = hasFlag(L"-folkcam");
+    size_t folkCamView = (size_t)-1; uint32_t folkCamKey = 0;
     std::vector<std::string> camViews;
     {
         std::string all = flagText(L"-cam");
@@ -8202,6 +8206,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 folk.closed.clear();
                 if (games.playing() != CityGame::None) folk.closed.push_back({ hero.state().pos, 1.6f });
                 folk.update(ff, dt);
+                if (folkCam && camViewAt < camViews.size()) {
+                    float c[7] = {};
+                    const int got = sscanf_s(camViews[camViewAt].c_str(), "%f,%f,%f,%f,%f,%f,%f", &c[0], &c[1], &c[2], &c[3], &c[4], &c[5], &c[6]);
+                    const Folk::Person* who = nullptr;
+                    if (folkCamView == camViewAt) for (const auto& q : street.people()) if (q->key == folkCamKey) who = q.get();
+                    if (!who) {
+                        std::vector<const Folk::Person*> near_;
+                        for (const auto& q : street.people()) if (q->walks && q->town >= 0 && q->speed > 0.3f) near_.push_back(q.get());
+                        const Vec3 me = hero.state().pos;
+                        std::sort(near_.begin(), near_.end(), [&](const Folk::Person* a, const Folk::Person* b) { return lengthSq(a->pos - me) < lengthSq(b->pos - me); });
+                        if (!near_.empty()) { who = near_[(size_t)c[4] % near_.size()]; folkCamKey = who->key; folkCamView = camViewAt; }
+                    }
+                    if (who && got >= 6) {
+                        const Vec3 f(std::sin(who->yaw), 0, std::cos(who->yaw)), r(f.z, 0, -f.x);
+                        cam.setFixedView(who->pos + f * c[0] + r * c[1] + Vec3(0, c[2], 0), who->pos + Vec3(0, c[3], 0), got >= 7 ? c[6] * PI / 180.0f : 0.0f);
+                    }
+                }
                 street.cap = settings.share(Opt::People, nyc.cfg.streetFolk);
                 street.closed.clear();
                 for (const EventPerson& p : events.scene().people) street.closed.push_back({ p.pos, 0.6f });
