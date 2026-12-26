@@ -744,14 +744,14 @@ float4 PSReflections(VSOut i) : SV_Target
     if (N.y > 0.95 && metallic < 0.5)
     {
         // Wet ground is never a mirror: ripples draw a light out towards the eye, the
-        // longer the farther away it is from the ground it is seen in. Even steps of about
-        // three pixels and no noise: nothing after this pass would average it away.
+        // longer the farther away it is from the ground it is seen in. Even steps of two
+        // pixels at most and no noise: nothing after this pass would average it away.
         const float along = length(pos - P), path = along + length(P - gCamPosT.xyz);
         const float spread = min(along * (0.012 + 0.3 * roughness) / path, 0.02);
         float3 sum = 0.0; float all = 0.0;
-        [unroll] for (int t = -6; t <= 6; ++t)
+        [unroll] for (int t = -9; t <= 9; ++t)
         {
-            const float o = t / 6.0, w = 1.0 - 0.8 * abs(o);
+            const float o = t / 9.0, w = 1.0 - 0.8 * abs(o);
             sum += gSrc.SampleLevel(gLinear, hitUv + float2(0.0, o * spread), 0).rgb * w;
             all += w;
         }
