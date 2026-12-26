@@ -2789,7 +2789,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
     }
     const bool rtCycle = hasFlag(L"-rtcycle");
-    const bool signLightOff = hasFlag(L"-nosignlight");      // for pictures: signs that light nothing, as before
+    bool signLightOff = hasFlag(L"-nosignlight");      // for pictures: signs that light nothing, as before
     int rtCycleFrame = 0;
     int shotFrame = 0;
     const int sequenceEvery = std::max(1, (int)flagValue(L"-sequence", 2.0f));
@@ -2806,6 +2806,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const bool greenCost = hasFlag(L"-greencost");
     const int greenParts[4] = { 0, NyGreen::Ground, NyGreen::Ground | NyGreen::Grass, NyGreen::All };
     std::vector<float> greenMs[4][2];                  // card, frame
+    // `-bench <n> -lightcost`: four kinds of light in turn within one run, 40 frames each, the first
+    // 16 of them left out: other programs on the card weigh on all four alike.
+    const bool lightCost = benchFrames > 0 && hasFlag(L"-lightcost");
+    std::vector<float> lightMs[4][2];                  // before, now, rays low, rays high; card, frame
     uint64_t peakDriverUsage = 0;
     LARGE_INTEGER benchPrev = {};
     std::vector<float> benchMs;
@@ -8907,7 +8911,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
             nycFirst = false;
             // The signs come last (below, after the traffic): they take what room is left.
-            if (hasFlag(L"-nosignlight")) nycRender.addShopLight(gfx, cam.position(), lampDim);
+            if (signLightOff) nycRender.addShopLight(gfx, cam.position(), lampDim);
             roads.setSignalView(cam.position(), 260.0f);
         }
 
@@ -10269,6 +10273,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 g[0].push_back((float)gfx.device()->lastGpuMs());
                 g[1].push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) / (float)freq.QuadPart);
             }
+            if (lightCost) {
+                if (benchSeen >= 120 && benchSeen % 40 >= 16) {
+                    std::vector<float> (&g)[2] = lightMs[(benchSeen / 40) % 4];
+                    g[0].push_back((float)gfx.device()->lastGpuMs());
+                    g[1].push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) / (float)freq.QuadPart);
+                }
+                const int next = ((benchSeen + 1) / 40) % 4;
+                signLightOff = next == 0; gfx.lampHaze = next > 0;
+                if ((benchSeen + 1) % 40 == 0) applyRtPreset(next == 2 ? RtPreset::Low : next == 3 ? RtPreset::High : RtPreset::Off, gfx.rays());
+            }
             if (++benchSeen > 120)
                 benchMs.push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) /
                                   (float)freq.QuadPart);
@@ -10288,6 +10302,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                             gfx.device()->vk().props().deviceName, win.width(), win.height(),
                             gfx.postfx().sampleCount(), gfx.post().taa, gfx.post().ssr);
                     if (green.ready()) fprintf(bf, "%s\n", green.report().c_str());
+                    for (int i = 0; lightCost && i < 4; ++i) for (int k = 0; k < 2; ++k) {
+                        std::vector<float>& v = lightMs[i][k];
+                        if (v.empty()) continue;
+                        std::sort(v.begin(), v.end());
+                        static const char* const kinds[4] = { "before", "now", "rays_low", "rays_high" };
+                        fprintf(bf, "light_%s_%s_ms %.3f (quarter %.3f, %d frames)\n", kinds[i], k ? "frame" : "card", v[v.size() / 2], v[v.size() / 4], (int)v.size());
+                    }
                     if (greenCost && !greenMs[0][0].empty() && !greenMs[3][0].empty()) {
                         auto mid = [](std::vector<float>& v) { std::sort(v.begin(), v.end()); return v[v.size() / 2]; };
                         for (int k = 0; k < 2; ++k) {

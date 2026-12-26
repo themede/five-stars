@@ -458,6 +458,9 @@ int NewYorkRender::addSignLights(Renderer& gfx, const Vec3& eye, const Vec3& ahe
         l.position = s.pos + s.out * 0.12f;
         l.direction = s.out;
         l.color = s.light * (1.0f / top);
+        // An eye in coloured light takes much of the colour for white. The picture has no such eye.
+        const float grey = 0.2126f * l.color.x + 0.7152f * l.color.y + 0.0722f * l.color.z;
+        l.color = lerp(l.color, Vec3(grey, grey, grey), s.window ? 0.0f : 0.45f);
         l.intensity = top * (s.window ? SignLights::kWindow : SignLights::kGlow) * lampDim * k.share;
         l.range = SignLights::reach(s);
         l.sourceRadius = s.radius;

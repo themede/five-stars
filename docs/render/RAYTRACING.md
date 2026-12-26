@@ -5,14 +5,17 @@ occlusion and one bounce of light, each with its own switch. Off, the picture is
 as before it existed, pixel for pixel. On a card without ray queries the switches are
 greyed out and the game draws as it always did.
 
-**Turning it on.** The card «Трассировка лучей RTX» on the graphics page of the panel
-(`` ` ``), the same row in the launcher's settings, or the command line:
+**Turning it on.** "Ray tracing" on the display page of the game's settings (Off, Shadows and
+mirrors, All light), the card «Трассировка лучей RTX» on the graphics page of the panel
+(`` ` ``), the same row in the launcher's settings, or the command line. What the launcher or
+the command line chose holds until the player changes the setting:
 
 | | |
 |---|---|
 | `-rt off\|low\|high` | low: sun, lamps, reflections. high: occlusion and bounce as well |
 | `-rtfx sun,lamps,refl,ao,gi` | any of the effects, for measuring (`gi` brings `ao` with it) |
 | `-rtview 1..8` | what rays see: 1 shaded, 2 colour, 3 normals, 4 instances, 5 agreement with the depth prepass (green agrees, red is short, blue is long), 6 roughness, 7 a perfect mirror, 8 how far what hides the sun is |
+| `-cam "x,y,z,x,y,z@hour#high"` | the rays of that picture alone, so one run gives the same place with and without |
 | `-rtcycle` | every mixture of the effects in turn, for `-vkvalidate` |
 | `PM_GFX_NO_RAYS=1` | plays a card without rays |
 
@@ -53,6 +56,10 @@ on those grounds; a pipeline was not built to compare with.
 * *Lamps*: one lamp out of all that reach the pixel, chosen by its share of the light. The
   result is a ratio, light that arrives over light that was sent, so lamp shading is
   untouched. Lamp fittings are masked out: a lamp does not stand in its own light.
+* *Signs and shop windows* are lamps too since 2026-12-26 ([LIGHT.md](LIGHT.md)), so they cast
+  shadows here. Their glowing meshes carry `RayLamp`: the bounce does not count their glow a
+  second time, a mirror still shows it. Shop windows are left to the bounce, which finds the
+  lit room behind the glass by itself.
 * *Reflections*: by the roughness of the surface, up to 0.36. Rougher surfaces keep the
   environment map. Screen-space reflections are off meanwhile. The film on wet roads is
   smoother in this mode: it was authored for a mirror that ignored roughness.

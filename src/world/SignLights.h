@@ -35,8 +35,9 @@ class SignLights {
 public:
     static constexpr float kPatch = 3.0f;        // metres of wall to one lamp
     static constexpr float kLeast = 0.012f;      // square metres of white: less is a button, not a lamp
-    // The same emission the renderer gives them at full night.
-    static constexpr float kGlow = 26.0f, kWindow = 0.85f;
+    // What the renderer lets them emit at full night is 26 and 0.85. Judged by eye in the street:
+    // tubes stand in troughs and light a little less, a shop's lamps shine out past what is seen of it.
+    static constexpr float kGlow = 18.0f, kWindow = 1.25f;
 
     void clear() { m_all.clear(); m_cells.clear(); }
     // `known` are lamps the game lights already: what glows within `bulb` metres of one is its bulb.

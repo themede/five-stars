@@ -73,7 +73,10 @@ float4 PSMain(VSOut i) : SV_Target
             const float q = 1.0 + g * g - 2.0 * g * cosine;
             along += part * (1.0 - g * g) / (q * sqrt(q));
         }
-        sum += gLights[k].color.rgb * (gLights[k].color.w * along * 0.25 * (a1 - a0) / h);
+        // Right in front of a headlight the sum runs away: there the beam is thicker than one
+        // scattering, and the lens glares by itself. Each lamp is bent under a ceiling.
+        const float3 one = gLights[k].color.rgb * (gLights[k].color.w * along * 0.25 * (a1 - a0) / h * sigma * 0.9 / (4.0 * PM_PI));
+        sum += one / (1.0 + dot(one, float3(0.2126, 0.7152, 0.0722)) / 0.3);
     }
-    return float4(sum * (sigma * 0.9 / (4.0 * PM_PI)) * (1.0 - saturate(gWaterParams.z)), 1.0);
+    return float4(sum * (1.0 - saturate(gWaterParams.z)), 1.0);
 }
