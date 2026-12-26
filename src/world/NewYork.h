@@ -180,6 +180,8 @@ public:
     void build(const RoadNet& net, uint32_t seed = 0x4E59u);
 
     const std::vector<NyBlock>& blocks() const { return m_blocks; }
+    // The flat lawn over exactly this ground is not to be drawn: a grown one is.
+    void hideLawn(const NyRect& r);
     // The second borough's, kept apart: a part written for the first never sees them.
     const std::vector<NyBlock>& kings() const { return m_kings; }
     const std::vector<KingsHouse>& kingsHouses() const { return m_houses; }
