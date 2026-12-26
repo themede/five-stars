@@ -1316,19 +1316,19 @@ void outside(Design& d) {
             return lineOn(roof,rail,u,q,j==1||(j==0)==(v>.5f)?.0045f:0.f);
         });
         patch(m.shell,n,2,Vec3(s*.6f,.6f,.5f),black,[&](float u,float v){return lineOn(pane,post,u,v,.003f*std::sin(PI*v)+.0010f);});
-        if(!d.close) continue;
         // The bright line round the side windows.
         static const Vec3 day[]={{.766f,1.050f,.396f},{.725f,1.155f,.257f},{.686f,1.225f,.118f},{.652f,1.297f,-.032f},{.632f,1.355f,-.194f},{.623f,1.367f,-.310f},{.613f,1.380f,-.438f},{.611f,1.380f,-.661f},
                                  {.628f,1.348f,-1.002f},{.671f,1.272f,-1.196f},{.706f,1.193f,-1.316f},{.735f,1.125f,-1.399f},{.763f,1.055f,-1.481f},{.787f,.999f,-1.512f}};
-        tube(m.metal,52,.0034f,chrome,[&](float t){return at(s,through(day,t)+Vec3(.0010f,-.0030f,0));},6);
+        if(d.close) tube(m.metal,52,.0034f,chrome,[&](float t){return at(s,through(day,t)+Vec3(.0010f,-.0030f,0));},6);
         // Wheel houses: wider and deeper than the shared lip, or the cabin shows past the tyre.
         for(bool front:{true,false}) {
             const float z=d.axle(front),y=d.s.tyre.radius,r=.396f,in=.586f;
             // As far out as the lip of the wing reaches at that angle.
             auto out=[&](float a){return front?.866f+.054f*std::max(0.f,std::sin(a)):.884f+.058f*std::max(0.f,std::sin(a));};
             auto ring=[&](float a,float rr,float x){return at(s,{x,y+rr*std::sin(a),z+rr*std::cos(a)});};
-            for(int i=0;i<40;++i) {
-                const float a=lerpf(-.42f,PI+.42f,i/40.f),b=lerpf(-.42f,PI+.42f,(i+1)/40.f),c=.5f*(a+b);
+            const int steps=d.close?40:9;
+            for(int i=0;i<steps;++i) {
+                const float a=lerpf(-.42f,PI+.42f,float(i)/steps),b=lerpf(-.42f,PI+.42f,float(i+1)/steps),c=.5f*(a+b);
                 patch(m.shell,1,1,Vec3(0,-std::sin(c),-std::cos(c)),shadow,[&](float u,float v){const float k=lerpf(a,b,u);return ring(k,r,lerpf(in,out(k),v));});
                 patch(m.shell,1,1,X*s,shadow,[&](float u,float v){return ring(lerpf(a,b,u),lerpf(.335f,r,v),in);});
             }
