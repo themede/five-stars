@@ -45,7 +45,7 @@ enum class StaticKind : uint8_t { Box, OBox, Capsule, Tri };
 // PhysMaterial.h; the shapes only carry the index.
 struct StaticShape {
     // flags: bit 0 - switched off; bits 1..3 - the edge from corner k to the
-    // next is a seam of the mesh, not an edge (build() finds them).
+    // next is a seam of the mesh, not an edge (build() finds them); bit 4 - scenery().
     StaticKind kind = StaticKind::Box;
     uint8_t    material = 0;
     uint16_t   flags = 0;
@@ -94,6 +94,9 @@ public:
     // the list so indices do not move, and is never returned again.
     void disable(int shape);
     void enable(int shape);
+    // Walls and the like: a body with `noScenery` set goes through these and
+    // meets everything else.
+    void scenery(int shape) { m_shapes[(size_t)shape].flags |= 16u; }
     bool enabled(int shape) const { return (m_shapes[(size_t)shape].flags & 1u) == 0; }
     // Move a box that is not really static (a crate the game re-plants).
     void moveBox(int shape, const Vec3& c, const Vec3& h);

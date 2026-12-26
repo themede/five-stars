@@ -73,6 +73,10 @@ template<class Kind> void nyMoveTo(NyPart& p, NySkin from, Kind&& kind) {
     std::vector<uint32_t> at(m.verts.size(), ~0u), stay;
     std::vector<uint8_t> went(m.verts.size(), 0);                         // the kind a vertex was copied to
     stay.reserve(m.idx.size());
+    // Things that can be knocked out of the mesh remember their triangles: those move along.
+    bool known = false;
+    for (const NyPart::Own& o : p.owned) known = known || o.sheet == (int)from;
+    std::vector<std::pair<int, uint32_t>> put(known ? tris : 0);          // of every triangle: its sheet and its place there
     for (size_t t = 0; t < tris; ++t) {
         const uint32_t* i = &m.idx[3 * t];
         const Vec3 &a = m.verts[i[0]].pos, &b = m.verts[i[1]].pos, &c = m.verts[i[2]].pos;
@@ -88,6 +92,7 @@ template<class Kind> void nyMoveTo(NyPart& p, NySkin from, Kind&& kind) {
         }
         q.low = std::min(a.y, std::min(b.y, c.y));
         const NySkin k = kind(q);
+        if (known) put[t] = { (int)k, (uint32_t)(k == from ? stay.size() : p.skin[(int)k].idx.size()) };
         if (k == from) { stay.insert(stay.end(), i, i + 3); continue; }
         SimpleMeshData& to = p.skin[(int)k];
         for (int j = 0; j < 3; ++j) {
@@ -97,6 +102,20 @@ template<class Kind> void nyMoveTo(NyPart& p, NySkin from, Kind&& kind) {
         }
     }
     if (stay.size() == m.idx.size()) return;
+    if (known) {
+        std::vector<NyPart::Own> now;
+        for (const NyPart::Own& o : p.owned) {
+            if (o.sheet != (int)from) { now.push_back(o); continue; }
+            const size_t mine = now.size();
+            for (uint32_t t = o.first / 3; t < (o.first + o.count) / 3; ++t) {
+                size_t r = mine;
+                while (r < now.size() && !(now[r].sheet == put[t].first && now[r].first + now[r].count == put[t].second)) ++r;
+                if (r == now.size()) now.push_back({ o.foot, put[t].first, put[t].second, 0 });
+                now[r].count += 3;
+            }
+        }
+        p.owned.swap(now);
+    }
     // What is left keeps its order and loses the points nobody uses.
     SimpleMeshData left;
     std::fill(at.begin(), at.end(), ~0u);

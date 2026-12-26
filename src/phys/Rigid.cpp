@@ -508,7 +508,7 @@ void RigidSet::beginGroup(int g, const StaticWorld& world, float stepDt) {
         std::vector<int>& shapes = m_groupShapes[(size_t)g];
         shapes.clear();
         world.query(lo, hi, shapes);
-        for (int s : shapes) cand.push_back({ bi, s });
+        for (int s : shapes) if (!b.noScenery || !(world.shape(s).flags & 16u)) cand.push_back({ bi, s });
     }
 }
 

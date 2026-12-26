@@ -377,7 +377,8 @@ bool DevUI::createStates() {
     // Blend, depth and rasterizer state are plain values handed to the device
     // at the draw (see render()), so the sampler is the only object to make.
     // Point, because the glyphs are drawn at exactly the size they were
-    // rasterised: a filter here would only smear GDI's own antialiasing.
+    // rasterised: a filter here would only smear GDI's own antialiasing. The smooth
+    // one is for a frame with a page of smaller letters in it, see shrink().
     gpu::SamplerDesc sd;
     sd.filter = VK_FILTER_NEAREST;
     sd.mip = VK_SAMPLER_MIPMAP_MODE_NEAREST;
@@ -547,7 +548,7 @@ void DevUI::render(int width, int height) {
     m_dev->setCB(0, m_cb);
     m_dev->setTexture(0, m_fontTex->srv());
     m_dev->setTexture(1, m_glass ? m_blur[0]->srv() : nullptr);
-    m_dev->setSampler(0, m_samp);
+    m_dev->setSampler(0, m_fine ? m_smooth : m_samp);       // letters made smaller fall between the texels
     m_dev->setSampler(1, m_smooth);
     m_dev->draw((uint32_t)m_verts.size());
 
@@ -561,7 +562,7 @@ void DevUI::begin(int screenW, int screenH, const DevUIInput& in) {
     m_in = in;
     m_verts.clear();
     m_shown.clear();
-    m_glass = false;
+    m_glass = m_fine = false; m_shrink = 1.0f;
     for (float& d : m_dock) d = 0.0f;
     m_widgetId = 0;
     m_overPanel = false;
@@ -1361,13 +1362,14 @@ float DevUI::wide(UiFont f, const wchar_t* s) const {
         if (gi < 0) gi = glyphIndex(f, L'?');
         if (gi >= 0 && gi < (int)face.glyphs.size()) w += face.glyphs[(size_t)gi].advance;
     }
-    return w;
+    return w * m_shrink;
 }
 
 void DevUI::put(UiFont f, float x, float y, const wchar_t* s, const UiColor& colour, float edge) {
     if (!s || colour.a <= 0.0f) return;
     const UiColor c = tint(colour);
     const Face& face = m_face[(int)f];
+    const float k = m_shrink, rim = m_edge * k;
     x = std::floor(x + 0.5f); y = std::floor(y + 0.5f);
     // The edges first, all of them: one letter's must not lie on the letter before it.
     for (int pass = edge > 0.0f && m_edge > 0.0f && hasEdge(f) ? 0 : 1; pass < 2; ++pass) {
@@ -1378,15 +1380,15 @@ void DevUI::put(UiFont f, float x, float y, const wchar_t* s, const UiColor& col
             if (gi < 0 || gi >= (int)face.glyphs.size()) continue;
             const Glyph& g = face.glyphs[(size_t)gi];
             if (*p != L' ') {
-                if (pass == 1) glyphQuad(Rect{ at + g.off, y, g.w, face.height }, g, c);
+                if (pass == 1) glyphQuad(Rect{ at + g.off * k, y, g.w * k, face.height * k }, g, c);
                 else {
                     Glyph e = g;
                     e.u0 = g.su0; e.v0 = g.sv0; e.u1 = g.su1; e.v1 = g.sv1;
-                    glyphQuad(Rect{ at + g.off - m_edge, y - m_edge, g.w + 2.0f * m_edge, face.height + 2.0f * m_edge }, e,
+                    glyphQuad(Rect{ at + g.off * k - rim, y - rim, g.w * k + 2.0f * rim, face.height * k + 2.0f * rim }, e,
                               UiColor(0.0f, 0.0f, 0.0f, edge * c.a));
                 }
             }
-            at += g.advance;
+            at += g.advance * k;
         }
     }
 }

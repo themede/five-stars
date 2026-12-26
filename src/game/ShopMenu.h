@@ -59,6 +59,7 @@ private:
     bool   m_good = false;
     float  m_age = 99.0f;                            // of that word, and of the money counting to its new sum
     int    m_change = 0;
+    float  m_show = 0.0f;                            // since it was opened
 };
 
 } // namespace pm
