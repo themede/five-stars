@@ -19,8 +19,8 @@ const Vec3 green(.05f,.62f,.16f), amberLit(1.f,.43f,.05f), scarlet(1.f,.050f,.01
 struct Finish {Vec3 color; Cover cover;};
 const Finish finishes[]={
     {crash,Cover::Polymer},{stone,Cover::Polymer},{slate,Cover::Polymer},{pitch,Cover::Polymer},{tread,Cover::Polymer},
-    {vinyl,Cover::Hide},{cloth,Cover::Cloth},{piping,Cover::Hide},{lining,Cover::Suede},{sheet,Cover::Lacquer},
-    {steel,Cover::Brushed},{alloy,Cover::Brushed},{grip,Cover::Hide},{webbing,Cover::Cloth},{signal,Cover::Lacquer},{paper,Cover::Suede},{brown,Cover::Suede},{hiVis,Cover::Cloth}
+    {vinyl,Cover::Hide},{cloth,Cover::Cloth},{piping,Cover::Hide},{lining,Cover::Polymer},{sheet,Cover::Lacquer},
+    {steel,Cover::Brushed},{alloy,Cover::Brushed},{grip,Cover::Hide},{webbing,Cover::Cloth},{signal,Cover::Lacquer},{paper,Cover::Polymer},{brown,Cover::Polymer},{hiVis,Cover::Cloth}
 };
 // The doors are not trim of the cabin for the game, so their materials are told here.
 void dress(Mesh& m,size_t from) {
@@ -241,14 +241,16 @@ void body(const Cab& k) {
         const Vec3 in=X*-s;
         // Step inside the door with a riser and a grooved aluminium edge.
         patch(c,8,1,X*s,tread,[&](float u,float v){return at(s*.80f,.711f-.069f*v,lerpf(.832f,1.718f,u));});
-        patch(c,8,2,Y,tread,[&](float u,float v){return at(s*(.80f+.092f*v),.642f,lerpf(.832f,1.718f,u));});
+        patch(c,8,2,Y,tread,[&](float u,float v){return at(s*(.80f+.082f*v),.642f,lerpf(.832f,1.718f,u));});
         pad(c,at(s*.795f,.713f,1.275f),{.017f,.005f,.436f},.003f,alloy);
-        pad(c,at(s*.882f,.645f,1.275f),{.012f,.005f,.436f},.003f,alloy);
+        pad(c,at(s*.873f,.645f,1.275f),{.012f,.005f,.436f},.003f,alloy);
         for(int i=-9;i<=9;++i) addBox(c,at(s*.838f,.643f,1.275f+.046f*i),{.026f,.0022f,.0095f},flat,slate);
-        for(float z:{.832f,1.718f}) patch(c,4,14,Z*(z<1?1.f:-1.f),slate,[&](float u,float v){
+        for(float z:{.832f,1.718f}) patch(k.m.shell,4,14,Z*(z<1?1.f:-1.f),Vec3(1),[&](float u,float v){
             const float y=lerpf(.640f,1.345f,v);
             return at(s*lerpf(std::min(.79f,trimX(y)-.001f),skin(y)-.013f,u),y,z);
         });
+        // The corner of the cab at the back has an open seam in the model: a strip of the same paint behind it.
+        patch(k.m.shell,6,8,-Z,Vec3(1),[&](float u,float v){return at(s*lerpf(.54f,.74f,u),lerpf(.68f,1.33f,v),.3490f);});
         // Rubber lip that closes the gap behind the edges of the door.
         for(float z:{.844f,1.708f}) patch(c,1,14,in,pitch,[&](float u,float v){const float y=lerpf(.650f,1.350f,v);return at(s*(trimX(y)+.014f),y,z+.016f*(2*u-1));});
         patch(c,4,10,in,stone,[&](float u,float v){return at(s*.804f,lerpf(.64f,1.39f,v),lerpf(1.716f,1.815f,u));});
@@ -1186,8 +1188,8 @@ void door(const Cab& k,float s) {
         return at(trimX(y)-belly,y,z);
     };
     patch(p,26,40,in,stone,[&](float u,float v){return liner(lerpf(.655f,1.285f,v),lerpf(z0,z1,u));});
-    for(float z:{z0,z1}) patch(p,3,20,Z*(z<1?-1.f:1.f),slate,[&](float u,float v){const float y=lerpf(.655f,1.285f,v);return lerp(liner(y,z),at(skin(y)-.006f,y,z),u);});
-    patch(p,20,3,-Y,slate,[&](float u,float v){const float z=lerpf(z0,z1,u);return lerp(liner(.655f,z),at(.892f,.650f,z),v);});
+    for(float z:{z0,z1}) patch(p,3,20,Z*(z<1?-1.f:1.f),slate,[&](float u,float v){const float y=lerpf(.655f,1.285f,v);return lerp(liner(y,z),at(skin(y)-.015f,y,z),u);});
+    patch(p,20,3,-Y,slate,[&](float u,float v){const float z=lerpf(z0,z1,u);return lerp(liner(.655f,z),at(.878f,.656f,z),v);});
     auto cap=[&](float z,float v){return bend(at(trimX(1.285f)-.004f,1.278f,z),at(.744f,1.366f,z),at(.7935f,1.357f,z),v);};
     patch(p,30,12,in+Y*.8f,crash,[&](float u,float v){return cap(lerpf(z0,z1,u),v);});
     patch(p,30,2,-Y,pitch,[&](float u,float v){const float z=lerpf(z0,z1,u);return lerp(cap(z,0),liner(1.279f,z),v);});
