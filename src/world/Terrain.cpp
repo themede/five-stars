@@ -894,6 +894,37 @@ void CityTerrain::bind(Renderer& r) const {
     dev->setCB(11, m_gpu->cb);
 }
 
+gpu::ConstantBuffer* CityTerrain::windowConstants(Renderer& r, const Window& w) const {
+    if (!m_gpu) return nullptr;
+    gpu::ConstantBuffer* cb = r.device()->createConstantBuffer(sizeof(CBTerrain));
+    refresh(cb, w);
+    return cb;
+}
+
+void CityTerrain::refresh(gpu::ConstantBuffer* cb, const Window& w) const {
+    if (!m_gpu || !cb) return;
+    CBTerrain c = m_gpu->data;
+    c.map[0] = 1.0f / w.span;
+    c.plaza[1] = 0.0f;
+    c.area[0] = c.area[1] = 0.0f; c.area[2] = 1.0f;
+    c.season[0] = m_litter; c.season[1] = m_straw; c.season[2] = w.height; c.season[3] = m_leaves;
+    cb->update(&c, sizeof(c));
+}
+
+void CityTerrain::bindOther(Renderer& r, gpu::Texture* c0, gpu::Texture* c1, gpu::Texture* leaf, gpu::Sampler* repeat, gpu::ConstantBuffer* cb) const {
+    if (!m_gpu) return;
+    gpu::Device* dev = r.device();
+    dev->setTexture(10, m_gpu->albedo->srv());
+    dev->setTexture(11, m_gpu->surf->srv());
+    dev->setTexture(12, c0->srv());
+    dev->setTexture(13, c1->srv());
+    dev->setTexture(14, m_gpu->noise->srv());
+    dev->setTexture(17, leaf->srv());
+    dev->setSampler(4, m_gpu->wrap);
+    dev->setSampler(5, repeat);
+    dev->setCB(11, cb);
+}
+
 void CityTerrain::draw(Renderer& r) const {
     if (!m_gpu || !m_gpu->mesh.vb) return;
     if (r.pass() == RenderPass::Rays) {

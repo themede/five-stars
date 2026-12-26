@@ -63,6 +63,9 @@ props.hlsl    PSShadowCut       ps
 terrain.hlsl  VSMain            vs
 terrain.hlsl  PSMain            ps
 terrain.hlsl  PSPrepass         ps
+lawn.hlsl     VSLawn            vs
+lawn.hlsl     PSMain            ps
+lawn.hlsl     PSPrepass         ps
 grass.hlsl    VSBlade           vs
 grass.hlsl    PSBlade           ps
 grass.hlsl    VSBladePre        vs

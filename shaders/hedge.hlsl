@@ -1,10 +1,11 @@
 // =============================================================================
-//  hedge.hlsl - clipped hedges, made of leaves.
+//  hedge.hlsl - clipped hedges and shrubs, made of leaves.
 //
 //  A hedge is cut into two metre lengths and a length is one instance. Two things
 //  are made out of the vertex number: a dark hull, lumpy, wavy on top, thin at the
 //  foot and holed here and there; and the leaves that stand out of it. Both ask
-//  hedgeSkin() where the surface is, so there is nothing to keep in step.
+//  hedgeSkin() where the surface is, so there is nothing to keep in step. A shrub is
+//  an instance too, of the same leaves on an egg (shrubSkin).
 //
 //  Further away a length draws fewer leaves, always the first so many of the same
 //  sequence and each larger, the way grass.hlsl thins its blades. Past the last of
@@ -25,6 +26,9 @@ struct HedgeIn
     float4 at   : TEXCOORD0;    // x, z of the near end, unit direction along
     float4 size : TEXCOORD1;    // length, half width, height, metres from the hedge's beginning
     float4 ends : TEXCOORD2;    // 1 where this end is the hedge's own, ground height, a seed
+    float4 own  : TEXCOORD3;    // the colour of its leaves, a multiplier; how wild it grows
+    // A shrub says 2 for the first end. at: its middle and the way of its length; size: half its
+    // length, breadth and height, its share of the leaves; ends.y: the middle over the ground.
 };
 
 struct Skin
@@ -86,6 +90,47 @@ Skin hedgeSkin(HedgeIn h, float u, float s)
     return o;
 }
 
+bool isShrub(HedgeIn h) { return h.ends.x > 1.5; }
+
+// Round it by `u` 0..1, from the crown down to the ground by `s` 0..1; even in both.
+Skin shrubSkin(HedgeIn h, float u, float s)
+{
+    const float3 T = float3(h.at.z, 0, h.at.w), R = float3(-h.at.w, 0, h.at.z), E = h.size.xzy;      // along, up, across
+    const float2 o = h.ends.w * float2(17.3, 9.1);
+    const float deep = saturate(h.ends.y / E.y);                  // how much of the lower half there is
+    const float loose = h.own.w, high = h.ends.y + E.y;
+    float c = 1.0 - s * (1.0 + deep), r = sqrt(saturate(1.0 - c * c));
+    float a = u * 6.2831853;
+    float3 d = float3(r * cos(a), c, r * sin(a));
+    float3 q = d * E, w = d * d;
+    // It has no corner where a pattern could be turned over, so it is looked at from three sides.
+    float3 lump = gTerNoise.SampleLevel(gTerWrap, q.xz * 0.55 + o, 0).rgb * w.y + gTerNoise.SampleLevel(gTerWrap, q.zy * 0.55 + o.yx, 0).rgb * w.x + gTerNoise.SampleLevel(gTerWrap, q.xy * 0.55 + o + 0.37, 0).rgb * w.z;
+    float3 fine = gTerNoise.SampleLevel(gTerWrap, q.xz * 1.60 + o, 0).rgb * w.y + gTerNoise.SampleLevel(gTerWrap, q.zy * 1.60 + o.yx, 0).rgb * w.x + gTerNoise.SampleLevel(gTerWrap, q.xy * 1.60 + o + 0.61, 0).rgb * w.z;
+    const float small = min(E.x, min(E.y, E.z));
+    Skin k;
+    k.hole = smoothstep(0.62, 0.78, lump.b) * lerp(0.35, 1.0, loose);
+    float out_ = ((lump.r - 0.5) * lerp(0.42, 1.25, loose) + (lump.g - 0.5) * lerp(0.25, 0.70, loose) + (fine.r - 0.5) * 0.24 - k.hole * 0.20) * small;
+    // Drawn in at the foot: it stands on stems.
+    float up = max(h.ends.y + q.y, 0.0);
+    float tuck = 1.0 - 0.26 * (1.0 - smoothstep(0.0, 0.30, up / max(high, 0.01)));
+    float3 n = normalize(d / E);
+    q = q * float3(tuck, 1.0, tuck) + n * out_;
+    q.y = max(q.y, 0.03 * high - h.ends.y);
+    n = normalize(n + float3(lump.g - 0.5, (fine.g - 0.5) * 0.8, lump.r - 0.5) * lerp(0.7, 1.5, loose));
+    k.p = float3(h.at.x, h.ends.z + h.ends.y, h.at.y) + T * q.x + float3(0, q.y, 0) + R * q.z;
+    k.n = T * n.x + float3(0, n.y, 0) + R * n.z;
+    k.up = (h.ends.y + q.y) * max(1.0, 0.85 / max(high, 0.05));    // the shade under a low one is lower
+    k.noise = fine;
+    return k;
+}
+
+// Along and round either of them, 0..1.
+Skin greenSkin(HedgeIn h, float u, float s)
+{
+    [branch] if (isShrub(h)) return shrubSkin(h, u, s);
+    return hedgeSkin(h, u * h.size.x, s);
+}
+
 float hedgeKeep(float dist) { return saturate(pow(HEDGE_FULL / max(dist, HEDGE_FULL), HEDGE_FALL)); }
 
 // The mean of what the leaves wear, for the hull once they are gone.
@@ -121,12 +166,12 @@ LeafOut makeLeaf(uint vid, HedgeIn h, uniform bool full)
     float3 rnd = frac(sin(float3(dot(uv, float2(127.1, 311.7)), dot(uv, float2(269.5, 183.3)), dot(uv, float2(419.2, 371.9))) + th.xyx * 31.0) * 43758.5453);
     float3 rn2 = frac(rnd.yzx * 57.31 + rnd * 13.7);
 
-    Skin k = hedgeSkin(h, uv.x * h.size.x, uv.y);
+    Skin k = greenSkin(h, uv.x, uv.y);
     if (rnd.z < k.hole * 0.75 + (1.0 - smoothstep(0.08, 0.34, k.up)) * 0.55) return noLeaf();
 
     float dist = distance(gCamPos.xyz, k.p) * gGrB.w;
     float keep = hedgeKeep(dist);
-    float rank = ((float)leaf + 0.5) / HEDGE_LEAVES;
+    float rank = ((float)leaf + 0.5) / (HEDGE_LEAVES * (isShrub(h) ? h.size.w : 1.0));
     float stay = saturate((keep - rank) / max(keep * 0.22, 1e-4)) * saturate((HEDGE_REACH - dist) / (HEDGE_REACH * 0.3));
     if (stay <= 0.02) return noLeaf();
 
@@ -170,7 +215,7 @@ LeafOut makeLeaf(uint vid, HedgeIn h, uniform bool full)
         float3 col = tone * lerp(0.62, 1.55, rnd.y * rnd.y) * lerp(float3(1.12, 1.0, 0.8), float3(0.9, 1.0, 1.1), rn2.y);
         col = lerp(col, float3(0.110, 0.150, 0.034), saturate(shoot * 11.0) * 0.75);        // young leaf
         if (rn2.x > 0.985) col = float3(0.120, 0.062, 0.026);                               // and a dead one
-        col *= corner == 0 ? 0.72 : 1.0;
+        col *= h.own.rgb * (corner == 0 ? 0.72 : 1.0);
         float snow = terSnow(k.p.xz) * saturate(k.n.y * 1.6 - 0.2);
         col = lerp(col, float3(0.70, 0.74, 0.80), saturate(snow * 1.25 - rnd.z * 0.4));
         col *= lerp(1.0, 0.72, saturate(gWet.x));
@@ -211,6 +256,7 @@ struct HullOut
     float3 nrm  : TEXCOORD1;
     float4 ex   : TEXCOORD2;     // metres along, metres up, hole, seed
     float3 lamps: TEXCOORD3;
+    nointerpolation float3 tint : TEXCOORD4;
 };
 
 // The grid is (gridU + 1) x (gridS + 1); base vertex numbers say which of the two.
@@ -225,15 +271,18 @@ HullOut makeHull(uint vid, HedgeIn h, uniform bool full, uniform bool shadow)
     const bool near = vid < HULL_V0;
     const uint nu = near ? HULL_U0 : HULL_U1, ns = near ? HULL_S0 : HULL_S1;
     const uint v = near ? vid : vid - HULL_V0;
-    float u = (float)(v % (nu + 1)) / (float)nu * h.size.x, s = (float)(v / (nu + 1)) / (float)ns;
-    Skin k = hedgeSkin(h, u, s);
+    float u = (float)(v % (nu + 1)) / (float)nu, s = (float)(v / (nu + 1)) / (float)ns;
+    if (isShrub(h)) s = 0.5 - 0.5 * cos(s * 3.1415926);              // rows as close at the crown as at the girth
+    Skin k = greenSkin(h, u, s);
     HullOut o;
     // Inside the leaves while there are any, out to where they were when not.
     float far = saturate((distance(gCamPos.xyz, k.p) * gGrB.w - HEDGE_REACH * 0.35) / (HEDGE_REACH * 0.5));
-    o.wpos = k.p + k.n * (shadow ? 0.0 : lerp(-0.035, 0.005, far));
+    float sink = isShrub(h) ? min(0.035, 0.09 * min(h.size.x, h.size.y)) : 0.035;
+    o.wpos = k.p + k.n * (shadow ? 0.0 : lerp(-sink, 0.005, far));
     o.clip = mul(float4(o.wpos, 1.0), shadow ? gShadowViewProj : gViewProj);
     o.nrm = k.n;
-    o.ex = float4(h.size.w + u, k.up, k.hole, h.ends.w);
+    o.ex = float4(isShrub(h) ? dot(o.wpos.xz, float2(0.8, 0.6)) : h.size.w + u * h.size.x, k.up, k.hole, h.ends.w);
+    o.tint = h.own.rgb;
     o.lamps = full && gLightCount.x > 0.5 ? grassLamps(o.wpos, k.n) : 0.0;
     return o;
 }
@@ -251,7 +300,7 @@ float4 PSHedgeHull(HullOut i) : SV_Target
     float2 at = float2(i.ex.x, i.ex.y + dot(i.wpos.xz, float2(0.61, 0.37))) + i.ex.w;
     float3 a = gTerNoise.Sample(gTerWrap, at * 2.3).rgb, b = gTerNoise.Sample(gTerWrap, at * 7.1).rgb;
     float leafy = saturate((a.g - 0.5) * 1.8 + (b.r - 0.5) * 2.2 + 0.5);
-    float3 col = hedgeTone(i.wpos.xz, i.ex.w) * lerp(lerp(0.32, 1.10, leafy), 0.95 + 0.35 * (a.r - 0.5), far);
+    float3 col = hedgeTone(i.wpos.xz, i.ex.w) * i.tint * lerp(lerp(0.32, 1.10, leafy), 0.95 + 0.35 * (a.r - 0.5), far);
     float snow = terSnow(i.wpos.xz) * saturate(i.nrm.y * 1.6 - 0.2);
     col = lerp(col, float3(0.70, 0.74, 0.80), snow * far);
     col *= lerp(1.0, 0.72, saturate(gWet.x));

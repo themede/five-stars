@@ -32,6 +32,7 @@
 namespace pm {
 
 class Renderer;
+namespace gpu { class Texture; struct Sampler; class ConstantBuffer; }
 class Water;
 class Ground;
 
@@ -116,6 +117,12 @@ public:
     // In the prepass and in the scene pass. A flat plane casts nothing, so in
     // the shadow passes this draws nothing either.
     void draw(Renderer& r) const;
+    // For ground laid somewhere else with the same soil and grass (NyLawnField): its
+    // constants say so, bindOther() binds the sets with that ground's own masks.
+    struct Window { float span, height; };                      // metres its masks repeat after; metres one unit of height is
+    gpu::ConstantBuffer* windowConstants(Renderer& r, const Window& w) const;
+    void refresh(gpu::ConstantBuffer* cb, const Window& w) const;        // after the season has moved
+    void bindOther(Renderer& r, gpu::Texture* c0, gpu::Texture* c1, gpu::Texture* leaf, gpu::Sampler* repeat, gpu::ConstantBuffer* cb) const;
 
     // Textures t10-t14, samplers s4 and s5, constants b11: for Grass too, which
     // reads the same masks in its vertex shader.

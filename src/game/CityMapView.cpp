@@ -151,13 +151,18 @@ bool CityMapView::create(Renderer& gfx, const NewYorkRender& city, const NewYork
     m_compare = dev->sampler(sd);
 
     auto up = [&](GpuMesh& to, const SimpleMeshData& from) { to = gfx.createSimpleMesh(from.verts, from.idx); };
-    SimpleMeshData sea, land, trees, roads[4];
+    SimpleMeshData sea, land, lawns, trees, roads[4];
     sheet(sea, -14000, -14000, 16000, 14000, -2.0f);
     for (const NyRect& r : NewYork::land()) sheet(land, r.x0, r.z0, r.x1, r.z1, -.06f);
     for (const NyBlock* b : plan.allBlocks()) for (const NyTree& t : b->trees) crown(trees, t);
+    // The park is grown by NyGreen and has no sheet of its own any more: here it needs one.
+    for (const NyBlock* b : plan.allBlocks())
+        for (const NyBox& x : b->boxes)
+            if (x.skin == NySkin::Grass && !x.drawn) sheet(lawns, x.center.x - x.half.x, x.center.z - x.half.z, x.center.x + x.half.x, x.center.z + x.half.z, x.center.y + x.half.y);
     for (const NyTree& t : moreTrees) crown(trees, t);
     for (int i = 0; i < net.linkCount(); ++i) road(roads[(int)net.link(i).cls], net, net.link(i));
     up(m_sea, sea); up(m_land, land); up(m_trees, trees);
+    if (!lawns.idx.empty()) up(m_lawns, lawns);
     for (int i = 0; i < 4; ++i) up(m_roads[i], roads[i]);
     if (!m_cbView || !m_cbThing || !m_sea.vb || !m_land.vb) { m_err = "city map: no room for its meshes"; release(); return false; }
     m_city = &city;
@@ -201,7 +206,7 @@ void CityMapView::tint(const NewYork& plan) {
 
 void CityMapView::release() {
     m_city = nullptr;
-    for (GpuMesh* m : { &m_sea, &m_land, &m_trees, &m_roads[0], &m_roads[1], &m_roads[2], &m_roads[3] }) m->release();
+    for (GpuMesh* m : { &m_sea, &m_land, &m_lawns, &m_trees, &m_roads[0], &m_roads[1], &m_roads[2], &m_roads[3] }) m->release();
     for (gpu::Texture** t : { &m_color, &m_depth, &m_shadow, &m_reveal }) if (*t) { (*t)->release(); *t = nullptr; }
     for (gpu::ConstantBuffer** c : { &m_cbView, &m_cbThing }) if (*c) { (*c)->release(); *c = nullptr; }
     m_tints.clear(); m_wears.clear();
@@ -284,6 +289,7 @@ void CityMapView::casters(const Mat4& viewProj, const Vec3& eye, bool shadow) {
         m_stats.chunks = (int)seen.size();
         wear(kSea); put(m_sea);
         wear(kLand); put(m_land);
+        wear(kGreen); put(m_lawns);
         for (int i = 0; i < 4; ++i) { wear(kRoad[i]); put(m_roads[i]); }
     }
     for (int s = 0; s < (int)NySkin::Count; ++s) {

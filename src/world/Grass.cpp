@@ -788,37 +788,45 @@ void GrassField::cull(const Vec3& cam, const Vec3& fwd, float fovY, float aspect
     m_tileInst.clear();
     m_lastBlades = 0;
     if (settings.blades) {
-        struct Vis { float x, z, d; int cls; };
+        struct Vis { float x, z, d; int cls; bool more; };
         std::vector<Vis> vis;
         vis.reserve(1200);
         const float maxR = std::min(reach, 190.0f);
         const int i0 = std::max(0, (int)((cam.x - maxR - X0) / m_tileSize)), i1 = std::min(m_tileN - 1, (int)((cam.x + maxR - X0) / m_tileSize));
         const int j0 = std::max(0, (int)((cam.z - maxR - Z0) / m_tileSize)), j1 = std::min(m_tileN - 1, (int)((cam.z + maxR - Z0) / m_tileSize));
         const float half = m_tileSize * 0.5f, rad = half * 1.45f + 0.25f;
+        auto put = [&](float x, float y, float z, bool more) {
+            const Vec3 c(x + half, y + 0.12f, z + half);
+            if (!sees(c, rad)) return;
+            const float d = std::max(0.0f, length(c - cam) - rad) * m_zoom;
+            if (d > settings.drawDistance) return;
+            // which class: how far down the density has come at the NEAREST corner
+            const float keep = d <= settings.fullDistance ? 1.0f : std::pow(settings.fullDistance / d, settings.falloff);
+            const int cls = std::min(kClasses - 1, (int)std::floor(std::log(std::max(keep, 1e-4f)) / std::log(0.68f)));
+            vis.push_back(Vis{ x, z, d, cls, more });
+        };
         for (int j = j0; j <= j1; ++j)
             for (int i = i0; i <= i1; ++i) {
                 const int k = m_tileAt[(size_t)j * m_tileN + i];
-                if (k < 0) continue;
-                const Tile& t = m_tiles[(size_t)k];
-                const Vec3 c(t.x + half, 0.12f, t.z + half);
-                if (!sees(c, rad)) continue;
-                const float d = std::max(0.0f, length(c - cam) - rad) * m_zoom;
-                if (d > settings.drawDistance) continue;
-                // which class: how far down the density has come at the NEAREST corner
-                const float keep = d <= settings.fullDistance ? 1.0f : std::pow(settings.fullDistance / d, settings.falloff);
-                const int cls = std::min(kClasses - 1, (int)std::floor(std::log(std::max(keep, 1e-4f)) / std::log(0.68f)));
-                vis.push_back(Vis{ t.x, t.z, d, cls });
+                if (k >= 0) put(m_tiles[(size_t)k].x, 0.0f, m_tiles[(size_t)k].z, false);
             }
-        std::sort(vis.begin(), vis.end(), [](const Vis& a, const Vis& b) { return a.cls != b.cls ? a.cls < b.cls : a.d < b.d; });
+        if (m_more) {
+            std::vector<GrassGround::Tile> other;
+            m_more->tiles(cam, maxR, other);
+            for (const GrassGround::Tile& t : other) put(t.x, t.y, t.z, true);
+        }
+        std::sort(vis.begin(), vis.end(), [](const Vis& a, const Vis& b) { return a.more != b.more ? b.more : a.cls != b.cls ? a.cls < b.cls : a.d < b.d; });
         for (size_t k = 0; k < vis.size();) {
             const int cls = vis[k].cls;
+            const bool more = vis[k].more;
             Draw dr;
             dr.segs = cls <= 2 ? 4 : cls <= 4 ? 3 : cls <= 7 ? 2 : 1;
             dr.blades = std::min(kBladesPerTile, (int)std::ceil((float)kBladesPerTile * saturate(settings.density) * std::pow(0.68f, (float)cls)));
             dr.first = (uint32_t)(m_tileInst.size() / 4);
             dr.count = 0;
             dr.nearby = false;
-            for (; k < vis.size() && vis[k].cls == cls; ++k) {
+            dr.more = more;
+            for (; k < vis.size() && vis[k].cls == cls && vis[k].more == more; ++k) {
                 const float q[4] = { vis[k].x, vis[k].z, (float)dr.segs, vis[k].d };
                 m_tileInst.insert(m_tileInst.end(), q, q + 4);
                 ++dr.count;
@@ -941,7 +949,9 @@ void GrassField::draw(Renderer& r) {
         m_gpu->data.d[2] = m_gpu->data.d[3] = 0.0f;
         m_gpu->cb->update(&m_gpu->data, sizeof(CBGrass));
         dev->setInstanceBuffer(m_gpu->tileVB, 16);
+        bool away = false;
         for (const Draw& d : m_draws) {
+            if (d.more != away) { away = d.more; if (away) m_more->bind(r); else m_terrain->bind(r); }
             uint32_t count = d.count;
             if (pass == RenderPass::Prepass) {
                 // Sorted by distance inside a class, so the near ones are a prefix.
@@ -953,6 +963,7 @@ void GrassField::draw(Renderer& r) {
             dev->setIndexBuffer(m_gpu->ib[d.segs]);
             dev->drawIndexedInstanced((uint32_t)(d.blades * d.segs * 6), count, 0, 0, d.first);
         }
+        if (away) m_terrain->bind(r);
     }
     drawScatter(r, !camera);
     r.endProgram();

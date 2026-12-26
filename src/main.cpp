@@ -3388,7 +3388,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         else if (hasFlag(L"-dirt")) nycRender.dirt = flagValue(L"-dirt", 1.0f);
         if (!nycDetail.greens.empty() && !hasFlag(L"-oldground")) {      // the park's ground, grown
             std::string why;
-            if (green.create(gfx, nyc, nycDetail.greens[0], nycDetail.hedges, assetRoot + "\\city\\ground", !hasFlag(L"-noveg"), why)) nyc.hideLawn(green.lawn());
+            green.patient = hasFlag(L"-shot");
+            if (green.create(gfx, nyc, nycDetail, assetRoot + "\\city\\ground", !hasFlag(L"-noveg"), why)) nyc.hideLawn(green.lawn());
             if (!why.empty()) OutputDebugStringA((why + "\n").c_str());
         }
         if (!nycRender.create(gfx, nyc, roads, t, nycDetail)) {
