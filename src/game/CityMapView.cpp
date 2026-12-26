@@ -35,7 +35,7 @@ const Look kRoad[4] = {
 const float kHaze[3] = { .12f, .26f, .36f };
 
 const Look& lookOf(NySkin s) {
-    switch (s) {
+    switch (nyBase(s)) {
     case NySkin::Metal:    return kMetal;
     case NySkin::Pavement: return kPaved;
     case NySkin::Asphalt:  return kDeck;
@@ -287,7 +287,8 @@ void CityMapView::casters(const Mat4& viewProj, const Vec3& eye, bool shadow) {
         for (int i = 0; i < 4; ++i) { wear(kRoad[i]); put(m_roads[i]); }
     }
     for (int s = 0; s < (int)NySkin::Count; ++s) {
-        const bool flat = s == (int)NySkin::Pavement || s == (int)NySkin::Grass;
+        const NySkin under = nyBase((NySkin)s);
+        const bool flat = under == NySkin::Pavement || under == NySkin::Grass;
         if (shadow && flat) continue;
         const Look& look = lookOf((NySkin)s);
         const float much = &look == &kHouse ? 1.0f : &look == &kMetal ? .35f : 0.0f;
