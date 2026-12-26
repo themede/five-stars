@@ -1158,6 +1158,10 @@ template<> struct OwnCabin<CarKind::Cuneo> {
         otherSide(chin,{{0,.12f,1.90f},{.860f,.325f,2.27f},Y,.22f},g,still);
         patch(chin,1,1,Z,coal,[&](float u,float v){return Vec3((2*u-1)*.480f,g+lerpf(.130f,.375f,v),2.130f);});
         for(float side:{-1.f,1.f}) patch(chin,1,1,Z,coal,[&](float u,float v){return Vec3(side*lerpf(.440f,.785f,u),g+lerpf(.262f,.440f,v),2.050f);});
+        // The strip round the side glass and the bars that split it are black, not bright metal.
+        for(Mesh* m:{&d.m.panel[PanelDoorL],&d.m.panel[PanelDoorR],&d.m.shell}) for(auto& v:m->verts)
+            if(v.col.x>.50f && v.col.x<.60f && v.col.z>.55f && v.pos.y>g+.88f && std::fabs(v.pos.x)>.50f && v.pos.z>-.16f && v.pos.z<1.06f)
+                v.col=Vec3(.032f,.036f,.042f);
         // A radiator behind the duct in each flank: one had seen the road through it.
         for(float side:{-1.f,1.f}) patch(d.m.shell,1,1,Z,coal,[&](float u,float v){return Vec3(side*lerpf(.520f,.940f,u),g+lerpf(.560f,.885f,v),-.620f);});
         closeHoles(d.m.shell,{{.860f,.50f,-1.62f},{1.10f,.74f,-.75f},Y,0},g);
