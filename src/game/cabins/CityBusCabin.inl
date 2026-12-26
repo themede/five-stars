@@ -365,7 +365,9 @@ void Cab::ground() {
         const float a=smooth(v*1.4f);
         return at(lerpf(.300f,1.015f,u),lerpf(.788f,1.405f,v),lerpf(2.905f,3.030f,a)+.045f*v*v);
     },[](float,float){return Y*.4f-Z;});
-    for(float y:{.985f,1.185f})hose(c,bend({at(.330f,y,2.996f+.1f*(y-.985f)),at(1.000f,y,2.996f+.1f*(y-.985f))},.01f,2),.0045f,black,8);
+    // The wall goes on past the panel to the front.
+    skin(c,6,4,cream,[&](float u,float v){const float z=lerpf(2.870f,3.095f,u);return at(1.021f-.1425f*(z-2.5f),lerpf(.790f,1.480f,v),z);},[](float,float){return -X;});
+    for(float y:{.985f,1.185f})hose(c,bend({at(.330f,y,2.996f+.1f*(y-.985f)),at(.948f,y,2.996f+.1f*(y-.985f))},.01f,2),.0045f,black,8);
     // The board: a sloped riser, the top and the toe board up to the front wall.
     patch(c,2,3,Y-Z,mat,[&](float u,float v){const float z=lerpf(left-.01f,left+.045f,v);return at(lerpf(edge(-1,z),-.20f,u),lerpf(floorY,podium,v),z);});
     patch(c,2,3,Y,mat,[&](float u,float v){const float z=lerpf(left+.045f,2.985f,v);return at(lerpf(edge(-1,z),-.20f,u),podium,z);});
@@ -689,7 +691,7 @@ void Cab::cowl() {
     auto lip=[&](float x){return 2.885f-.050f*sq((x-.10f)/.86f);};
     auto roll=[&](float x,float v){
         const float a=PI*(.62f*v);
-        return at(x,1.527f+.045f*std::sin(a*.97f+.02f)*(v<.81f?1.f:1.f),lip(x)+.045f*(1-std::cos(a))-.012f);
+        return at(x,1.527f+.045f*std::sin(a),lip(x)+.045f*(1-std::cos(a))-.012f);
     };
     skin(c,48,10,desk,[&](float u,float v){return roll(X0(u),v);},[](float,float v){return Y*v-Z*(1-v);});
     skin(c,48,10,desk,[&](float u,float v){
@@ -1041,6 +1043,13 @@ void Cab::gate() {
     hose(m.metal,frame,.0125f,aluminium,10);
     slab(c,at(.5f*(x0+x1),1.135f,z+.0135f),Quat::rotY(PI),w-.030f,.062f,.012f,.004f,black,.001f);
     slab(c,at(.5f*(x0+x1),1.420f,z+.0140f),Quat::rotY(PI),w-.050f,.120f,.030f,.005f,cloth*.8f,.0015f);
+    // The passengers' side: a kick plate, a pressed field and a clip with the timetable.
+    slab(c,at(.5f*(x0+x1),1.135f,z-.0135f),flat,w-.030f,.062f,.012f,.004f,black,.001f);
+    slab(c,at(.5f*(x0+x1),1.415f,z-.0130f),flat,w-.050f,.150f,.030f,.004f,cream,.0015f);
+    slab(c,at(.5f*(x0+x1)-.110f,1.425f,z-.0165f),flat,.082f,.110f,.004f,.004f,{.60f,.61f,.58f},.0008f);
+    for(int i=0;i<9;++i)addBox(b,at(.5f*(x0+x1)-.110f-(i%3)*.006f,1.495f-.017f*i,z-.0168f),{.056f-(i%3)*.006f,.0014f,.0003f},flat,i?dusk*2.f:cloth);
+    pad(m.metal,at(.5f*(x0+x1)-.110f,1.532f,z-.0190f),{.030f,.0085f,.0040f},.003f,steel);
+    for(float x:{x0+.036f,x1-.036f})for(float y:{1.090f,1.180f})screw(m.metal,at(x,y,z-.0137f),-Z,.0045f);
     // Hinges on the partition, a bolt with a ring on the free side.
     for(float y:{1.160f,1.500f}) {
         addCyl(m.metal,at(x0-.018f,y-.040f,z+.012f),at(x0-.018f,y+.040f,z+.012f),.0085f,steel,16);
@@ -1269,13 +1278,20 @@ void Cab::overhead() {
     const Vec3 box=at(-.500f,3.050f,2.420f);
     pad(c,at(-.500f,3.090f,2.420f),{.310f,.0850f,.105f},.022f,desk);
     const Vec3 s1=box+Vec3(-.200f,-.0455f,0);
-    slab(c,s1,Quat::rotX(-HALF_PI)*Quat::rotY(PI),.070f,.070f,.066f,.004f,low,.001f);
+    const Quat under=Quat::rotX(-HALF_PI);
+    slab(c,s1,under,.070f,.070f,.066f,.004f,low,.001f);
+    sweepArc(s1-Y*.0006f,Y*-1.f,X,Z,.0665f,0,TWO_PI,40,.0018f,.0022f,black,c);
     for(int i=-6;i<=6;++i) {
         const float a=i*.0092f;
         addBox(c,s1+Vec3(a,-.0006f,0),{.0022f,.0006f,std::sqrt(std::max(0.f,.0036f-a*a))},flat,black);
     }
-    slab(c,box+Vec3(.020f,-.0455f,0),Quat::rotX(-HALF_PI)*Quat::rotY(PI),.058f,.038f,.010f,.004f,black,.001f);
-    slab(b,box+Vec3(.020f,-.0462f,0),Quat::rotX(-HALF_PI)*Quat::rotY(PI),.048f,.028f,.008f,.001f,{.46f,.44f,.38f},.0003f);
+    slab(c,box+Vec3(.020f,-.0455f,0),under,.058f,.038f,.010f,.004f,black,.001f);
+    slab(b,box+Vec3(.020f,-.0462f,0),under,.048f,.028f,.008f,.001f,{.46f,.44f,.38f},.0003f);
+    // Seams of the lid and two screws.
+    for(float s:{-1.f,1.f}) {
+        addBox(c,box+Vec3(s*.268f,-.0450f,0),{.0012f,.0008f,.082f},flat,black);
+        for(float zz:{-.070f,.070f})screw(m.metal,box+Vec3(s*.286f,-.0452f,zz),Y*-1.f,.0042f);
+    }
     for(int i=0;i<3;++i)rocker(box+Vec3(.135f+.036f*i,-.0440f,0),Quat::rotX(-HALF_PI),6+i,i?Vec3(.05f,.055f,.055f):Vec3(.06f,.55f,.18f));
     // The fan: clamp, stem, motor, four blades in a wire cage.
     const Vec3 post=at(-.905f,2.080f,2.905f),f=at(-.800f,2.170f,2.800f);
