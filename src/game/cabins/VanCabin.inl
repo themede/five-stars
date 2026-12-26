@@ -933,6 +933,16 @@ void doorSide(Cab& k,float s) {
     // Handle one closes the door with: the lower branch of the same moulding.
     const auto pull=spline({at(.862f,1.040f,.440f),at(.838f,.985f,.400f),at(.826f,.930f,.300f),at(.826f,.900f,.170f),at(.834f,.892f,.040f),at(.850f,.905f,-.080f)},7);
     bar(w,pull,in,coal,14,[&](float t){const float e=(.75f+.5f*std::sin(PI*t))*tips(t,.09f); return std::make_pair(.0125f*e,.0150f*e);});
+    { // the two are one moulding: a dark shield fills the space between them
+        auto high=[&](const std::vector<Vec3>& l,float z) {
+            for(size_t i=0;i+1<l.size();i++) if((l[i].z>=z)!=(l[i+1].z>=z)) return lerpf(l[i].y,l[i+1].y,(z-l[i].z)/(l[i+1].z-l[i].z))-k.g;
+            return z>l[0].z?l[0].y-k.g:l.back().y-k.g;
+        };
+        patch(w,26,6,in,pitch,[&](float u,float v){
+            const float z=lerpf(-.100f,.438f,u),h=lerpf(high(pull,std::max(z,-.078f)),high(path,z),v);
+            return at(cardAt(z,(1.196f-h)/.596f)-.0040f,h,z);
+        });
+    }
     // Release: a dished plate with a satin lever.
     const Vec3 rel=at(.8815f,.985f,.215f);
     boss(w,rel,q,.066f,.030f,.022f,{{.006f,-.004f},{.005f,.0035f},{.002f,.0045f},{-.002f,-.0100f}},pitch,true,5);
