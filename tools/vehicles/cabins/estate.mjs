@@ -22,8 +22,8 @@ const inside = [
   119, 398, 399, 400, 385, 389, 799, 800, 734, 735, 736, 911, 912, 961, 1030, 1031, 318, 327, 349, 350,
   649, 733, 554, 489, 495, 493, 512, 361, 364, 574, 575, 857, 516, 541, 788, 856, 858, 677, 748, 919,
   485, 486, 173,
-  // Red splinters in the housing of the mirror.
-  714, 749, 980, 1085,
+  // The mirror inside, a bare box with red splinters in it: the cabin brings its own.
+  714, 749, 980, 1085, 405, 396, 657, 789,
 ];
 
 // Material 2 is one the converter leaves out for this car.

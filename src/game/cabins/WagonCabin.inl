@@ -12,7 +12,7 @@ using dialPrint::dialNumber;
 const Vec3 hide(.030f,.031f,.035f), plastic(.021f,.0225f,.026f), piano(.0045f,.005f,.0062f);
 const Vec3 cognac(.300f,.118f,.049f), comb(.286f,.110f,.044f), thread(.50f,.45f,.38f), punched(.025f,.026f,.0295f);
 const Vec3 twill(.036f,.039f,.044f), alloy(.52f,.545f,.58f), dusk(.25f,.265f,.29f);
-const Vec3 steel(.50f,.52f,.55f), shade(.088f,.093f,.102f), cord(.275f,.248f,.209f);
+const Vec3 steel(.50f,.52f,.55f), shade(.088f,.093f,.102f), cord(.275f,.248f,.209f), dark(.010f,.0105f,.012f);
 const Vec3 felt(.050f,.051f,.056f), carpet(.026f,.027f,.031f), web(.034f,.035f,.040f);
 const Vec3 pit(.006f,.0065f,.0075f), glassy(.012f,.014f,.018f), signal(.62f,.018f,.012f);
 // Light of the screens.
@@ -25,7 +25,7 @@ void dress(CabinLive& live) {
     for(Vec3 c:{hide,cognac})is(c,Cover::Hide);
     for(Vec3 c:{piano,glassy})is(c,Cover::Lacquer);
     for(Vec3 c:{alloy,dusk,shade})is(c,Cover::Brushed);
-    for(Vec3 c:{carpet,web,thread,cord,signal})is(c,Cover::Cloth);
+    for(Vec3 c:{carpet,web,thread,cord,signal,dark})is(c,Cover::Cloth);
     for(Vec3 c:{plastic,pit})is(c,Cover::Polymer);
     is(comb,Cover::Perforated); is(punched,Cover::Perforated); is(twill,Cover::Carbon); is(felt,Cover::Suede);
 }
@@ -561,12 +561,12 @@ void console(const Cab& k) {
             const Vec3 p=lerp(round,square,v);
             return up(ridge(cupX+p.x,q+p.z));
         });
-        hull(c,40,3,plastic,[&](float u,float v){
+        hull(c,40,3,web,[&](float u,float v){
             const float t=TWO_PI*u,rr=cupR-.0035f*v;
             const Vec3 p=ridge(cupX+rr*std::cos(t),q+rr*std::sin(t));
             return up(p)-Y*(.0580f*v);
         },false,false,true);
-        disc(c,k.at(cupX,curve(spineY,q)-.0560f,q),Y,cupR,pit,36);
+        disc(c,k.at(cupX,curve(spineY,q)-.0560f,q),Y,cupR,dark,36);
     }
     for(float s:{-1.f,1.f}) {
         auto edge=[&](float t,float in,float h){const float q=z(t);return up(ridge(s*(curve(spineX,q)-in),q))+Y*h;};
@@ -1341,6 +1341,29 @@ void roof(const Cab& k) {
     }
 }
 
+// The mirror without a frame, on a slim housing that lies along the glass.
+void mirror(const Cab& k) {
+    Mesh& c=k.c;
+    hull(c,28,10,plastic,[&](float u,float v){
+        const float end=std::sqrt(std::max(0.f,1-sq(sq(sq(2*v-1)))));
+        const Vec3 o=oval(u,lerpf(.064f,.036f,v)*(.55f+.45f*end),lerpf(.0290f,.0130f,v)*(.35f+.65f*end),3.2f);
+        return k.at(o.x,lerpf(1.3350f,1.2600f,v)+o.y,lerpf(.060f,.365f,v));
+    });
+    rod(c,8,12,.0085f,plastic,[&](float t){return k.at(-.004f*t,lerpf(1.2620f,1.2220f,t),lerpf(.3380f,.3120f,t)-.006f*wave(t));});
+    // Turned half way from the tail to the driver's eye.
+    const Vec3 n=normalize(Vec3(-.70f,-.22f,-1.68f));
+    const Frame f(k.at(-.004f,1.2150f,.2960f),Vec3(1.68f,0,-.70f),Y-n*n.y);
+    auto rim=[&](float u,float s,float z){const Vec3 p=oval(u,.1180f*s,.0325f*s,4.2f);return f(p.x,p.y+.0025f*(1-sq(p.x/.118f)),z);};
+    hull(c,56,5,plastic,[&](float u,float v){
+        static const float s[]={.45f,.80f,.95f,.995f,1.f,.985f},h[]={-.0250f,-.0225f,-.0160f,-.0060f,-.0008f,.0006f};
+        const int j=int(v*5+.5f);
+        return rim(u,s[j],h[j]);
+    },true,false);
+    // The one finish that mirrors lives in the shell. A trace of a curve, so that it holds
+    // a piece of the street and not one flat tone.
+    hull(k.d.m.shell,56,4,{.39f,.52f,.63f},[&](float u,float v){const float s=.985f*(1-.70f*v);return rim(u,s,.0006f+.0040f*(1-s*s));},false,true);
+}
+
 // Behind the bench: a flat carpeted room between the wheel housings, two rails, the cover rolled up.
 void luggage(const Cab& k) {
     Mesh& c=k.c;
@@ -1418,6 +1441,7 @@ void build(Design& d) {
     bench(k);
     room(k);
     roof(k);
+    mirror(k);
     luggage(k);
     for(float s:{-1.f,1.f}){
         Mesh& m=d.m.panel[s<0?PanelDoorL:PanelDoorR];
