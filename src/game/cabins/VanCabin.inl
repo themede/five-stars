@@ -1267,7 +1267,7 @@ void loadSpace(Cab& k) {
         return r;
     };
     loft(c,merged(steps(za,zb,14),{-1.150f,-1.360f,-2.290f,-2.45f,-2.55f,-2.65f}),-1,false,1,[&](float z){Line l; for(Vec3 p:shell(z,0)) l.push_back({p,0,&sheet}); return l;},
-        [&](const Vec3& p){const float h=p.y-k.g; return std::fabs(p.x)>.8f && ((p.z>-1.150f && h>1.20f && h<1.90f) || (h<.70f && p.z>-2.29f && p.z<-1.36f));});
+        [&](const Vec3& p){const float h=p.y-k.g; return std::fabs(p.x)>.8f && ((p.x<0 && p.z>-1.150f && h>1.20f && h<1.90f) || (h<.70f && p.z>-2.29f && p.z<-1.36f));});
     auto hoop=[&](std::vector<std::pair<float,float>> s) { // (z, how far in)
         std::vector<std::vector<Vec3>> rows;
         for(auto& a:s) rows.push_back(shell(a.first,a.second));
@@ -1322,6 +1322,14 @@ void loadSpace(Cab& k) {
             const float zm=.5f*(o.a+o.b),hw=.5f*(o.b-o.a)-.004f,hh=.5f*(1.115f-o.h);
             plate(c,k.at(s*(wallX(.95f,zm)-.030f),o.h+hh,zm),doorTurn(s),hw,hh,.010f,{},card);
             for(float x:{-1.f,1.f}) for(float y:{-1.f,1.f}) knob(c,k.at(s*(wallX(.95f,zm)-.030f),o.h+hh+y*(hh-.022f),zm+x*(hw-.022f)),in,.0075f,.0025f,zinc,14);
+        }
+        if(s>0) { // the right wall is closed: two pressed fields where the window would be
+            for(int i=0;i<2;i++) {
+                const float z=-.72f-.265f*i,h=1.545f;
+                const Quat lean=doorTurn(s)*Quat::rotX(-.125f);
+                boss(c,k.at(wallX(h,z)-.0135f,h,z),lean,.105f,.270f,.040f,{{.010f,-.002f},{0,.007f},{-.006f,.008f}},sheet,true,5);
+            }
+            continue;
         }
         // Inside handle of the sliding door.
         const Vec3 p=k.at(s*(wallX(.95f,-.60f)-.030f),1.010f,-.560f);
