@@ -182,7 +182,7 @@ void bolster(Mesh& m,Vec3 a,Vec3 b,float rz,float ry,Vec3 col) {
     const uint32_t base=uint32_t(m.verts.size());
     for(int i=0;i<2*cap;++i) {
         const float t=HALF_PI*(i<cap?float(i)/(cap-1):float(2*cap-1-i)/(cap-1));
-        const float k=std::max(.02f,std::sin(t)),off=bow*(1-std::cos(HALF_PI-t))*0+bow*(1-std::sqrt(std::max(0.f,1-sq(1-k)))) ;
+        const float k=std::max(.02f,std::sin(t)),off=bow*(1-std::cos(t));
         const Vec3 o=i<cap?a+X*off:b-X*off;
         for(int j=0;j<seg;++j) {
             const float w=TWO_PI*j/seg;
@@ -454,7 +454,8 @@ void Room::binnacle() {
     const Quat q=Quat::rotX(rake);
     const Vec3 up=rotate(q,Y),out=rotate(q,-Z),mid=at(x0,1.196f,.470f);
     auto p=[&](float x,float y,float z=0){return mid+X*x+up*y+out*z;};
-    // Housing: one round-cornered box, a brow over the glass, a step where the ledge begins.
+    // Housing: one round-cornered box, a brow over the glass. It sits flat on the ledge.
+    const size_t first=c.verts.size();
     const float hw=.158f,hh=.074f;
     pillow(c,p(0,.002f,-.062f),{hw,hh+.004f,.058f},.022f,q,plastic,{8,4,4},[](Vec3){return Vec3();});
     patch(c,30,8,Y,plastic,[&](float u,float v) {
@@ -476,6 +477,7 @@ void Room::binnacle() {
         screw(trim,p(s*(hw-.014f),-hh+.016f,-.0035f),out,.0040f);
         screw(trim,p(s*(hw-.014f),hh-.020f,-.0035f),out,.0040f);
     }
+    for(size_t i=first;i<c.verts.size();++i) c.verts[i].pos.y=std::max(c.verts[i].pos.y,g+1.1185f);
     const float R=.0535f,sweep=2.30f,maxRpm=5000.f,maxMph=90.f;
     const float limit=carSpec(CarKind::SUV).engine.redlineRpm/maxRpm;
     for(int i=0;i<2;++i) {
