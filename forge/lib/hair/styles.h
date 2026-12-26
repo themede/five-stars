@@ -103,7 +103,7 @@ inline Style bob(const Head& h) {
     s.firm = [](const Root&) { return .035f; }; s.stand = .9f; s.turn = .26f; s.lockSize = .017f; s.lock = .55f; s.uneven = .06f; s.wave = .0030f; s.waveLong = .098f; s.curl = .0045f; s.curlLong = .088f; s.apart = .22f; s.feather = .18f; s.keep0 = .35f; s.keep1 = .88f; s.wild = .035f; return s;
 }
 inline Style waves(const Head& h) {
-    const Place P(h); const float part = P.m.side*.14f, end = P.m.chin.y - .175f; Style s = common(h, "waves"); s.guides = 1700; s.hairs = 60000; s.points = 41; s.width = 1.05f;
+    const Place P(h); const float part = P.m.side*.14f, end = P.m.chin.y - .175f; Style s = common(h, "waves"); s.guides = 1700; s.hairs = 36000; s.points = 41; s.width = 1.39f;
     s.length = [](const Root&) { return .62f; }; s.side = [P, part](const Root& r) { return r.p.z > P.crown.z + .020f ? (r.p.x >= part ? 1 : 2) : 0; };
     s.flow = [P, part](const Vec3& q, const Root& r, float) { Vec3 d = parted(P, q, r, part, .35f); const float sg = r.p.x > 0 ? 1.f : -1.f; if (q.y < P.m.ear.y) d = unit(Vec3(sg*.10f, -1, q.z > P.m.ear.z - .02f ? -.30f : -.04f)); return d + stir(r.p, 24.f, .12f); };
     s.height = [P](const Root& r, float s_, float) { const float top = ramp(-10, 65, P.rise(r.p)); return .005f + .018f*top*std::sin(std::min(1.f, s_/.10f)*1.57f); };
@@ -152,7 +152,7 @@ inline Style pixie(const Head& h) {
     s.firm = [](const Root&) { return .055f; }; s.stand = 1.f; s.turn = .36f; s.lockSize = .0105f; s.lock = .72f; s.uneven = .20f; s.wave = .0018f; s.waveLong = .05f; s.keep0 = .30f; s.keep1 = .93f; s.wild = .04f; return s;
 }
 inline Style ringlets(const Head& h) {
-    const Place P(h); const float part = P.m.side*.20f, end = P.m.chin.y - .055f; Style s = common(h, "ringlets"); s.guides = 1700; s.hairs = 54000; s.points = 49; s.width = 1.f;
+    const Place P(h); const float part = P.m.side*.20f, end = P.m.chin.y - .055f; Style s = common(h, "ringlets"); s.guides = 1700; s.hairs = 34000; s.points = 49; s.width = 1.32f;
     s.length = [](const Root&) { return .40f; }; s.side = [P, part](const Root& r) { return r.p.z > P.crown.z + .020f ? (r.p.x >= part ? 1 : 2) : 0; };
     s.flow = [P, part](const Vec3& q, const Root& r, float) { return parted(P, q, r, part, .25f) + stir(r.p, 40.f, .35f); };
     s.height = [P](const Root& r, float s_, float) { return .006f + .026f*ramp(-10, 60, P.rise(r.p))*std::sin(std::min(1.f, s_/.09f)*1.57f); };

@@ -1,11 +1,10 @@
 # Strand hair
 
-Session anat-hair, 25 December 2026. Step 6 of `PLAN.md` section 7. Every hair is a thin curve, moved and drawn on the
+Sessions anat-hair (25 December 2026) and people-hair (26 December 2026). Step 6 of `PLAN.md` section 7. Every hair is a thin curve, moved and drawn on the
 graphics card by our own code. The techniques are published ones (sources in section 9); no code or data was taken.
 
-It replaces `src/anim/HairMotion.h` (one offset for the whole head), the cards of `forge/lib/portrait/groom.inl` and the
-painted tile of `forge/lib/materials/organic_hair.h`. Those stay in the game until the new hair is better in its frames.
-Kept from `HairMotion`: a jump of the head (respawn, cut into a car) is a reset and not a blow.
+The player wears it since 26 December: hair, brows, lashes, beard. The old cards (`forge/lib/portrait/groom.inl`, moved by
+`src/anim/HairMotion.h`) are what is seen from far away, and everywhere with `-nostrands`. Kept from `HairMotion`: a jump of the head (respawn, cut into a car) is a reset and not a blow.
 
 ## 1. In one picture
 
@@ -18,19 +17,34 @@ game, every pass:              shadow maps, prepass, scene draw the same points
 | File | What |
 | --- | --- |
 | `src/hair/HairAsset.h/.cpp` | the format, reading and writing, roots laid on a mesh |
-| `src/hair/HairSolid.h/.cpp` | head and trunk as distance grids, made from a mesh |
+| `src/hair/HairKernel.h` | makes C++ out of the motion below |
+| `src/hair/HairCards.h/.cpp` | the same styles as cards, three levels, for crowds |
 | `shaders/hair_sim.hlsli` | **the motion, one text for both sides**: the shader and the C++ test compile the same file |
 | `shaders/hair_cs.hlsl` | compute: motion, hairs from guides, light grid |
 | `shaders/hair.hlsl` | drawing and hair light |
-| `src/render/StrandHair.h/.cpp` | buffers, dispatches, draws, timing |
-| `forge/lib/hair/grow.h` | hair line, parting, growth, locks, the style that holds itself |
+| `shaders/hair_face.hlsl` | compute: brows, lashes and beard ride on the moving face |
+| `src/render/StrandHair.h/.cpp` | buffers, dispatches, draws, timing, the colours |
+| `src/game/HeadHair.h/.cpp` | all the hair of one head: what is worn, hat, wet, near or far; used by the game and the viewer |
+| `forge/lib/hair/head.h` | reads a finished head, finds its marks |
+| `forge/lib/hair/grow.h` | growth, locks, the style that holds itself |
+| `forge/lib/hair/styles.h` | the styles, as short directions |
 | `tools/hair/grow.cpp`, `tools/hair/look.cpp`, `tools/hair/hair.bat` | grow a style; look at it in the engine |
-| `tests/hair_strands.cpp` | the test of the motion |
+| `tests/hair_strands.cpp` | the test of the motion, over all styles |
+| `tests/hair_cards.cpp`, `tools/hair/cards.bat` | the test of the cards |
+| `tools/hair/game.ps1` | many pictures of the player's hair from one run of the game |
+
+**In the game.** Clothes page (Tab): H style, J beard, K colour; kept in the save. Flags: `-hairstyle`, `-haircolour`, `-beard`
+(`none` for a shaved one), `-nostrands`. `-turns 0,90:0.5,180:0.7:22` with `-front` and `-shot`: a picture for every
+"degrees[:metres[:hour]]" in one run.
+
+**Styles.** Men: crop, quiff, buzz, swept, curls. Women: bob, waves, ponytail, pixie, ringlets. Both: brows, lashes. Men: stubble, beard,
+moustache. Eleven colours. They live in `assets/character/<who>/hair/`. To add one: a function in `styles.h`, its name in `styleList()`.
+**After any change of a head: `hair.bat build grow`, `hair.bat grow`** (20 s for everything).
 
 ## 2. Data
 
-* **Root** = triangle of the skin mesh + place in it. The mesh of anat-skin has the same numbering for every person, so a root
-  finds its place on any head. Nothing is kept in fixed coordinates.
+* **Root** = triangle of the skin mesh + place in it. Styles are measured from the marks of the head
+  (eyes, ears, crown, chin, hair line), never from fixed coordinates.
 * **Guide**: 16 points, evenly spaced, in the space of the head bone. About 2000. Only guides are simulated.
 * **Hair**: 32 bytes: root, three guides and their shares, length, tint, how far it keeps to its lock. Order is shuffled, so the
   first n hairs are an even sample of the head: that is what the levels of detail rest on.
@@ -47,6 +61,11 @@ One step for one guide, root to tip:
    position of the head); a weaker pull to the rest place, strong at the root and nearly nothing at the tip;
 3. **solids**: hard at the skin, soft up to the thickness of the hair lying below, so the style keeps its volume;
 4. **length**: all segments of a guide at once (a tridiagonal system, two rounds), then one sweep that makes it exact.
+
+5. **shoulders**: hair lying on cloth is held by friction, or it would tremble there for ever.
+
+Afterwards locks are kept from passing through each other: the forge writes down for every point two points of other locks, and it stays on the
+side of them it was drawn on. A hat is a field of distances round the head (`Wardrobe::hatField`); hair is pressed under it.
 
 All stiffness is given as compliance (XPBD), so the look does not change with the frame rate. Nothing is an explicit spring.
 
@@ -67,51 +86,45 @@ with the drawing, corrects the rest directions and repeats.
 
 ## 5. Levels of detail
 
-The number of hairs falls smoothly with distance and their width grows so that the covered area stays. No steps, no swap.
-Measured budget and the far shape: stage 2.
+* The further the head, the fewer and thicker the hairs: 61 thousand of a full style at 0.75 m, 30 at 2 m, 12 at 5 m, 5 at 12 m. Very far away the player has the old cards.
+* The two longest styles, waves and ringlets, have about 40 % fewer hairs, each thicker, to stay inside the budget.
+* **Crowds**: `makeHairCards(asset, level, headBind, headBone, out)` makes ordinary skinned cards out of the same style file:
+  about 3000, 750 or 225 triangles in 2 to 18 ms, no card time of their own. Nothing in the game calls it yet; the street people belong to another stream.
 
-## 6. Budget for stage 1
+## 6. Budget
 
-One head filling a third of a 1080p screen: at most 2.0 ms on the RTX 5070 for everything together. Measured with timestamps round
-the hair alone; the result is in section 8.
+`hair_look time -gpulog`, 1920 x 1061, 4x multisampling, strands against the old cards, 26 December 2026. Compute, shadow maps, prepass and scene together, ms:
+
+| Style | 0.75 m (a third of the screen) | 2 m | 5 m | 12 m |
+| --- | --- | --- | --- | --- |
+| crop | 1.0 | 0.5 | 0.1 | 0.1 |
+| quiff and beard | 1.0 | 0.4 | 0.1 | 0.0 |
+| bob | 1.5 | 0.5 | 0.3 | 0.2 |
+| waves | 1.7 | 0.6 | 0.3 | 0.2 |
+| ringlets | 1.9 | 0.8 | 0.3 | 0.2 |
+
+The target was 2.0. Stage 1 (one bob) took 2.1. In the game (waves, 0.55 m) the drawing passes went from 2.5 to 3.4 ms, compute not counted.
+Memory on the card: 24 to 31 MB a head. The other styles were not timed.
 
 ## 7. Tests
 
-`tests/hair_strands.cpp` runs the shared text on the processor: length kept, no NaN, 15, 30, 60 and 144 fps, a jerked head, a teleport, wind of
-25 m/s, 8 km from the origin, nothing inside the head, rest pose holds. `hair_look.exe check` runs the same on the card and compares.
+* `hair_strands`: every style standing, turning, running and stopping, in wind of 25 m/s, falling and landing, jumping across the map, 10 km from the
+  origin, at 15 to 144 frames a second: 187 good. Limits are by share of the guides: up to 3 % may be deeper than 4 mm in the head or 8 mm in the trunk.
+* `hair_cards`: outline of the cards against the strands from four sides. Waves and ringlets have limits of their own, a little wider:
+  their ends are ragged and cards cannot follow that (longer and shorter cards were measured, both are worse).
+* `hair_look check`: the card's motion against the processor's. Styles that touch nothing agree within a few mm for 90 frames. Long hair that slides off a shoulder does
+  not: a rounding decides to which side it falls. Waves agree exactly for 3 frames, 14 % of the points are apart after 90. So waves and ringlets are compared over 25.
+* `-vkvalidate`: no messages, in the viewer and in the game.
 
-## 8. Results
+## 8. Results and what is weak
 
-Stage 1, 2026-12-25. Pictures from the engine in `proof/hair/`: `sheet` (standing, eight views), `close`, `turn`, `run`, `wind`.
+Pictures from the running game are in `proof/hair/game_*.jpg`. Looked at: all ten styles by day, New York by day and at night, standing, walking, running, storm, cap and beanie, inside a car.
 
-* The bob: 1943 guides, 65,536 hairs, 16 to 351 mm; no guide point inside the head, roots at most 1.4 mm off the skin; 32 MB on the card.
-* `hair_strands`: 34 good, 0 bad. At rest 1.1 mm from the drawn style; 0.1 mm between 15, 30, 60 and 144 fps; 10 km from the origin the same.
-* Card against processor after 90 frames: 0.006 mm on average, 1.66 mm at most. No validation messages.
-* The same file laid on another woman's head (seed 5): roots at most 1.3 mm off, nothing inside. Measured only, not photographed.
-
-Time on the RTX 5070, 1920x1080, 4x multisampling, one head, milliseconds. Other sessions held the card at about 47 % just before the first run,
-so these are upper figures. The share of hairs was set by hand: distance does not lower it yet.
-
-| distance | hairs | compute | shadow maps | prepass | scene | hair together |
-|---|---|---|---|---|---|---|
-| 0.75 m | 65,536 | 0.51 | 0.33 | 0.69 | 0.57 | 2.10 |
-| 2 m | 65,536 | 0.51 | 0.30 | 0.63 | 0.56 | 2.00 |
-| 5 m | 65,536 | 0.51 | 0.17 | 0.53 | 0.50 | 1.71 |
-| 0.75 m | 26,214 | 0.34 | 0.13 | 0.28 | 0.22 | 0.97 |
-| 5 m | 26,214 | 0.34 | 0.07 | 0.22 | 0.20 | 0.83 |
-
-At the budget distance it is 0.1 ms over the 2.0 ms of section 6.
-
-Still wrong:
-
-* side and back are too smooth and flat, locks hardly show; the shadow side is nearly black outdoors;
-* a straight, heavy cut; the ends look fuzzy, not like single hairs; front ends reach below the chin;
-* a small tip at the crown and a step at the parting; no fine hairs along the forehead;
-* in side wind, hair over the face looks like a see-through veil; the lee side holds together as one sheet;
-* hair does not push other hair: only the head, neck and shoulders are solid, so crossing locks pass through each other;
-* fast motion leaves a faint trail: the engine's TAA knows the motion of the camera only;
-* not in the game. The viewer poses the body on the processor and draws it as a plain mesh, because `skinned.hlsl` reshapes the face for the old head.
-
+* Waves after a hard run may lie up to 3 cm inside the shoulders for a moment (1.6 % of the guides).
+* Hats press hair down as a field round the head; hoods that are up were not tried.
+* The stubble painted on the man's face stays when he shaves or wears a moustache only: it is part of the skin map.
+* Ends on the forehead of very light hair, and the edge of a buzz cut, are harder than real ones.
+* Wet hair is darker and heavier, but does not drip or stick to the skin.
 
 ## 9. Sources
 

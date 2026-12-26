@@ -234,7 +234,10 @@ void hairStep(HairMove m, HAIR_ARRAY(float3, p), HAIR_ARRAY(float3, v), HAIR_ARR
         {
             float4 a = hairSolid(m.head, hairUnturn(r1, p[i])), b = hairSolid(m.trunk, hairUnturn(tr, p[i] - tp));
             if (a.w >= 0.0005f && b.w >= 0.0005f) break;
-            d = p[i] + hairTurn(r1, float3(a.x, a.y, a.z))*max(0.0005f - a.w, 0.0f) + hairTurn(tr, float3(b.x, b.y, b.z))*max(0.0005f - b.w, 0.0f) - p[i - 1]; l = length(d);
+            d = p[i] + hairTurn(r1, float3(a.x, a.y, a.z))*max(0.0005f - a.w, 0.0f) + hairTurn(tr, float3(b.x, b.y, b.z))*max(0.0005f - b.w, 0.0f) - p[i - 1];
+            // One that points straight at the surface would come back to where it was: it lies down, off the shoulder or down the head.
+            float flat_ = 1.0f/max(sqrt(p[i].x*p[i].x + p[i].z*p[i].z), 1e-3f);
+            d = d + float3(p[i].x*flat_, 0.0f, p[i].z*flat_)*max(0.0005f - b.w, 0.0f) - float3(0.0f, 1.0f, 0.0f)*(0.5f*max(0.0005f - a.w, 0.0f)); l = length(d);
             if (l > 1e-6f) p[i] = p[i - 1] + d*(seg/l);
         }
     }
