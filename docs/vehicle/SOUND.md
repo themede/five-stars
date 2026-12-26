@@ -55,11 +55,10 @@ Anything outside the fleet (motorcycles, lorries) is read off its `EngineSpec`.
 
 ## The engine you hear and the engine that drives
 
-The physics have six engines for thirty two cars: most of the supercars drive with one turbo
-six whose limiter is at 7000. The sound uses the engine that car really has (twelve, ten, sixteen
-cylinders), at the revs of the physics, so it agrees with the tachometer. A twelve therefore
-sings no higher than 700 Hz where a real one would reach 850. Raise `limiterRpm` in `carSpec`
-and the sound follows.
+The physics know seven kinds of engine; `kOwnEngines` (below) gives each car of the fleet its
+own cylinders and revs on top of them. The sound uses the engine that car really has, at the
+revs of the physics, so it agrees with the tachometer. Raise the limiter there and the sound
+follows.
 
 ## What is measured
 
@@ -75,3 +74,14 @@ of an octave), one engine costs under 0.5 % of a core.
 - The balance against tyres, wind, city and music in the game.
 - There is no sound of tyres rolling, so at speed an electric car is quieter than it should be.
 - Other cars on the street are not made by this: they have voices of their own in `CityVoicesRoad`.
+
+## The engine under the voice
+
+A car of the fleet used to run on its base's engine: every supercar was a twin turbo V6
+that stopped at 7000. `kOwnEngines` in `src/vehicle/Drivetrain.cpp` now gives seventeen of
+them their own cylinders and rev limit. Power is kept (gears, friction and flywheel are
+scaled with the revs), so top speed is what it was; the ones that breathe by themselves
+have no turbo to wait for and pull best at 70% of their revs, which takes about a second
+off their sprint. `autoGear` lets an engine that lives above 7000 up there before it
+changes gear. Check with `tests/veh_handling.cpp`, `tests/car_tuning.cpp`: a very strong
+rear drive car needed a softer bar at the back to stay catchable.

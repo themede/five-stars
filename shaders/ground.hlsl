@@ -328,10 +328,11 @@ void cabinFinish(int id, float3 p, float3 view, inout float3 n, inout float3 bas
         rough=id==22 ? .30+.16*scratch : .171;
         base*=1+.34*scratch;
     } else if (id==19 || id==21 || id==25) {
-        float2 twill=float2(q.x+q.y,q.x-q.y)*(id==21 ? 123 : 210);
+        // Carbon tows are eight millimetres wide, a thread of cloth less than two.
+        float2 twill=float2(q.x+q.y,q.x-q.y)*(id==21 ? 123 : id==25 ? 460 : 690);
         float rib=sin(3.14159*twill.x)*sin(3.14159*twill.y);
         float a=1-smoothstep(.35,.88,max(fwidth(twill.x),fwidth(twill.y)));
-        base*=1+.58*rib*a+.24*macro;
+        base*=1+(id==21 ? .58 : .40)*rib*a+(id==21 ? .24 : .09)*macro;
         rough=id==21 ? .295+.065*rib*a : .79;
         metal=id==21 ? .23 : 0;
         if (id==25) {
@@ -340,10 +341,10 @@ void cabinFinish(int id, float3 p, float3 view, inout float3 n, inout float3 bas
             base+=.037*(1-smoothstep(.02,.044,min(check.x,check.y)));
         }
     } else {
-        base*=1+.17*macro+.37*grain;
+        base*=1+.07*macro+.27*grain;
         rough+=.15*grain;
         if (id==17) {
-            base*=.92+.46*grazing+.33*macro;
+            base*=.92+.46*grazing+.12*macro;
             rough=.84;
         } else if (id==18) {
             float2 cell=q*184;
