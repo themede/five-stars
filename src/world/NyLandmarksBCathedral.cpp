@@ -360,7 +360,7 @@ struct Church {
             ball(m, p + kUp * 0.55f, Vec3(.24f, .20f, .04f), kVerdigris * 0.8f, 2, 4);
             ball(m, p + kUp * 0.98f, Vec3(.08f, .13f, .08f), kVerdigris * 0.8f, 2, 4);
         }
-        beam(s.big(NySkin::Metal), s.at(a0, 0, peak), s.at(a1, 0, peak), .14f, kVerdigris * 0.8f);
+        beam(s.big(NySkin::Patina), s.at(a0, 0, peak), s.at(a1, 0, peak), .14f, kVerdigris * 0.8f);
     }
 
     void transept(float side) {
@@ -665,7 +665,7 @@ struct Church {
             s.fence(s.at(s.len - .5f, e), s.at(s.len - .5f, q * 3.0f), 1.9f);
             for (float a : { 94.5f, 107.5f, 163.0f, 170.0f }) {   // gate piers
                 const Vec3 p = s.at(a, e);
-                pinnacle(s.midAt(p, NySkin::Stone), p, .34f, 2.1f, 1.3f, kMarble);
+                pinnacle(s.midAt(p, NySkin::Marble), p, .34f, 2.1f, 1.3f, kMarble);
                 s.solid(a - .34f, a + .34f, e - .34f, e + .34f, 0, 2.6f);
             }
             s.lawn(188, 218, std::min(q * 15.5f, q * 28.4f), std::max(q * 15.5f, q * 28.4f));

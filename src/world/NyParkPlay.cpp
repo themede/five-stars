@@ -355,7 +355,7 @@ void buildZoo(Lawn& l) {
         }
     }
     box(m, c + Vec3(12.5f, 2.95f, 0), Vec3(.02f, .31f, 2.3f), kGreen);
-    text(l.small(c, NySkin::Metal), c + Vec3(12.55f, 2.7f, 0), Vec3(1, 0, 0), .5f, "MENAGERIE", kGilt, .03f);
+    text(l.small(c, NySkin::GoldLeaf), c + Vec3(12.55f, 2.7f, 0), Vec3(1, 0, 0), .5f, "MENAGERIE", kGilt, .03f);
     for (float s : { -1.0f, 1.0f }) { const Vec3 g = c + Vec3(12.5f, 0, s * 2.6f); box(p.of(NySkin::Brick), g + kUp * 1.5f, Vec3(.35f, 1.5f, .35f), brick); box(st, g + kUp * 3.05f, Vec3(.45f, .07f, .45f), kStone); ball(st, g + kUp * 3.35f, Vec3(.25f, .25f, .25f), kStone, 6, 10); l.d.solid(g + kUp * 1.5f, Vec3(.35f, 1.5f, .35f)); }
     for (float y : { 2.62f, 3.28f }) beam(m, c + Vec3(12.5f, y, -2.3f), c + Vec3(12.5f, y, 2.3f), .03f, kIron);
     for (float s : { -4.0f, 4.0f }) bench(l.d, l.fine.at(c), c + Vec3(10.9f, 0, s), -HALF_PI, kOak, kIron);
@@ -371,7 +371,7 @@ void buildStatues(Lawn& l) {
         box(s, at + kUp * (.46f + 2 * h.y), Vec3(h.x + .12f, .08f, h.z + .12f), kStone * 1.08f);
         l.d.solid(at + kUp * (.27f + h.y), Vec3(h.x + .18f, .27f + h.y, h.z + .18f));
         const float w = std::fabs(out.x) * h.x + std::fabs(out.z) * h.z;
-        text(l.small(at, NySkin::Metal), at + out * (w + .012f) + kUp * (.30f + h.y), out, std::min(.15f, 1.8f * w / ((float)std::strlen(name) * .95f)), name, kBronze * 1.5f);
+        text(l.small(at, NySkin::Bronze), at + out * (w + .012f) + kUp * (.30f + h.y), out, std::min(.15f, 1.8f * w / ((float)std::strlen(name) * .95f)), name, kBronze * 1.5f);
         return at + kUp * (.54f + 2 * h.y);
     };
     struct Figure { float x, z; int stance; float yaw; const char* name; };

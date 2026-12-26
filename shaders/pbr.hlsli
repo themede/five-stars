@@ -180,7 +180,7 @@ float3 directLight(Surface s, float3 L, float3 lightColor, float shadow)
 }
 
 // ---------------------------------------------------------------- lights ----
-#define PM_MAX_LIGHTS 32
+#define PM_MAX_LIGHTS 64            // kMaxLights in Renderer.h
 
 struct PunctualGPU
 {
@@ -492,83 +492,123 @@ float finishFbm(float2 p)
 }
 
 // The road between its kerbs. `road` is what RoadsRender put in the vertex
-// colour: metres from the centre line, and the lane width (0 on a junction).
+// colour: metres from the centre line, the lane width (0 on a junction), and in the tens of
+// the third which way it runs.
 // Returns how much of a crack is here, for the paint that lies over it.
-float wanderLine(float2 q, float freq, float widthM)
+// A crust breaks into pieces with straight sides. How far `q` is from the nearest gap, in
+// metres; `piece` is the size of a piece along both axes.
+float crustGap(float2 q, float2 piece)
 {
-    // Where a noise crosses its middle is a line that wanders; dividing by the
-    // slope makes it one width all the way instead of pooling where it is flat.
-    const float e = 0.12;
-    float n = finishNoise(q * freq);
-    float2 g = float2(finishNoise((q + float2(e, 0)) * freq) - n,
-                      finishNoise((q + float2(0, e)) * freq) - n) / e;
-    float d = abs(n - 0.5) / max(length(g), 0.50 * freq);
-    return 1.0 - smoothstep(widthM * 0.5, widthM * 1.3, d);
+    q /= piece;
+    float2 c = floor(q), f = q - c, a = 9.0, b = 9.0;
+    float da = 99.0, db = 99.0;
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x)
+        {
+            float2 g = float2(x, y), k = c + g;
+            float2 r = g + 0.5 + 0.84 * (float2(weatherHash(k + 3.1), weatherHash(k + 47.7)) - 0.5) - f;
+            float d = dot(r, r);
+            if (d < da) { db = da; b = a; da = d; a = r; }
+            else if (d < db) { db = d; b = r; }
+        }
+    float2 n = normalize(b - a);
+    return dot(0.5 * (a + b), n) / length(n / piece);
 }
 
-float roadWear(float3 wpos, float2 road, inout float3 base, inout float roughness, inout float ao)
+float roadWear(float3 wpos, float3 road, inout float3 base, inout float roughness, inout float ao)
 {
     float2 p = wpos.xz;
+    float dist = distance(gCamPos.xyz, wpos);
+    // x across the road, y along it.
+    bool turned = frac(road.z * 0.1) > 0.45;
+    float2 q = turned ? p.yx : p;
     base = lerp(dot(base, float3(0.3, 0.5, 0.2)).xxx, base, 0.35) * float3(1.23, 1.18, 1.12);
 
-    float broad = finishFbm(p * 0.09 + 5.0);
-    base *= lerp(1.04, 0.94, smoothstep(0.28, 0.72, broad));
+    float fine = saturate(1.0 - dist / 26.0), near = saturate(1.0 - dist / 75.0);
+    float2 shake = 0.0;
+    if (near > 0.0)
+        shake = (float2(finishNoise(p * 1.9), finishNoise(p * 1.9 + 37.0)) - 0.5) * 0.20
+              + (float2(finishNoise(p * 8.0), finishNoise(p * 8.0 + 19.0)) - 0.5) * 0.06;
 
+    // A street is laid in lengths, each in its own year: the new mix is black and whole, the
+    // old one grey, open and cracked. Where two lengths meet a saw has cut across.
+    float age = 0.62, seam = 9.0;
     if (road.y > 0.5)
     {
-        // Tyres polish two tracks in every lane. What engines drip between them
-        // is not the road's: see grime.hlsl.
+        float street = floor((q.x - road.x) * 0.25 + 0.5);
+        float at = q.y / 71.0 + weatherHash(float2(street, 7.0));
+        float length0 = floor(at);
+        age = weatherHash(float2(length0, street * 1.7 + 3.0));
+        age = age < 0.16 ? age : 0.35 + 0.65 * age;
+        seam = min(frac(at), 1.0 - frac(at)) * 71.0;
+    }
+    base *= lerp(0.66, 1.10, age);
+    base *= lerp(1.05, 0.95, smoothstep(0.30, 0.70, finishFbm(float2(q.x * 0.35, q.y * 0.06) + 5.0)));
+
+    float track = 0.0, joint = 0.0;
+    if (road.y > 0.5)
+    {
+        // Tyres rub two tracks in every lane down to the stone. What engines drip between
+        // them is not the road's: see grime.hlsl.
         float lane = frac(road.x / road.y + 100.0);
         float off = abs(lane - 0.5) * road.y;
-        float wobble = (finishNoise(p * 0.21) - 0.5) * 0.35;
-        float t = (off - 0.86 + wobble * 0.4) / 0.30;
-        float track = exp(-t * t) * (0.55 + 0.7 * finishNoise(p * 0.37 + 9.0));
-        base *= 1.0 + 0.20 * track;
-        roughness -= 0.10 * track;
+        float t = (off - 0.86 + (finishNoise(float2(q.x * 0.2, q.y * 0.11)) - 0.5) * 0.22) / 0.34;
+        track = exp(-t * t) * (0.60 + 0.55 * finishNoise(float2(q.x * 0.9, q.y * 0.17) + 9.0));
+        base *= 1.0 + 0.24 * track * (0.4 + 0.6 * age);
+        roughness -= 0.11 * track;
+        // The paver goes down the street once for every lane; the edge it leaves opens first.
+        float edge = (0.5 - abs(lane - 0.5)) * road.y;
+        float open = smoothstep(0.40, 0.62, finishNoise(float2(q.x * 0.1, q.y * 0.23) + 51.0)) * smoothstep(0.30, 0.55, age);
+        joint = (1.0 - smoothstep(0.004, 0.013 + dist * 0.0010, abs(edge + shake.x * 0.22 - 0.03))) * open * near;
     }
 
-    // Trenches cut and filled again: a rectangle of newer, darker mix with a
-    // bead of tar round it.
-    float2 cell = floor(p / float2(7.3, 9.1));
+    // Trenches cut and filled again: longer along the street than across it.
+    float2 size0 = float2(6.1, 11.7);
+    float2 cell = floor(q / size0);
     float h = weatherHash(cell + 71.0);
-    if (h > 0.66)
+    float cut = 0.0;
+    if (h > 0.70)
     {
-        float2 size = float2(0.7 + 1.9 * weatherHash(cell + 13.0), 0.8 + 2.6 * weatherHash(cell + 29.0));
-        float2 at = (frac(p / float2(7.3, 9.1)) - 0.5) * float2(7.3, 9.1)
-                  - (float2(weatherHash(cell + 5.0), weatherHash(cell + 41.0)) - 0.5) * 1.6;
-        float2 q = abs(at) - size * 0.5 + (finishNoise(p * 3.1) - 0.5) * 0.05;
-        float edge = max(q.x, q.y);
-        float inside = 1.0 - smoothstep(-0.02, 0.0, edge);
-        base *= lerp(1.0, lerp(0.62, 0.84, weatherHash(cell + 97.0)), inside);
-        roughness += 0.05 * inside;
-        float bead = 1.0 - smoothstep(0.018, 0.040, abs(edge));
-        base = lerp(base, float3(0.020, 0.020, 0.022), bead * 0.8);
-        roughness = lerp(roughness, 0.42, bead * 0.8);
+        float2 size = float2(0.6 + 1.5 * weatherHash(cell + 13.0), 0.9 + 4.8 * weatherHash(cell + 29.0));
+        float2 at = (frac(q / size0) - 0.5) * size0 - (float2(weatherHash(cell + 5.0), weatherHash(cell + 41.0)) - 0.5) * 1.6;
+        float2 e = abs(at) - size * 0.5 + shake * 0.10;
+        float edge = max(e.x, e.y);
+        cut = 1.0 - smoothstep(-0.02, 0.0, edge);
+        base *= lerp(1.0, lerp(0.66, 0.92, weatherHash(cell + 97.0)), cut);
+        roughness += 0.05 * cut;
+        seam = min(seam, abs(edge) + 0.012);
     }
+    // Tar runs along every cut; it was poured by hand and is not one width.
+    float bead = 1.0 - smoothstep(0.016, 0.030 + dist * 0.0006, seam + (finishNoise(p * 5.3) - 0.5) * 0.024);
+    bead *= 0.55 + 0.45 * smoothstep(0.30, 0.45, finishNoise(q * float2(0.9, 0.9) + 63.0));
 
-    // Cracks wander where a noise crosses its middle; the wide ones have been
-    // sealed with tar, which shines.
-    float dist = distance(gCamPos.xyz, wpos);
-    float crack = 0.0, thin = 0.0;
-    float field = smoothstep(0.42, 0.60, finishNoise(p * 0.07 + 20.0)) * saturate(1.0 - dist / 70.0);
+    // The crust breaks on across the street and along it. Wide cracks have been filled with
+    // tar, a band a hand wide; the rest stand open.
+    float crack = 0.0, tar = bead, thin = 0.0;
+    float field = smoothstep(0.34, 0.56, finishNoise(p * 0.041 + 20.0)) * near * (1.0 - cut) * smoothstep(0.25, 0.60, age);
     if (field > 0.01)
     {
-        float2 q = p + (float2(finishNoise(p * 1.7), finishNoise(p * 1.7 + 37.0)) - 0.5) * 0.24
-                     + (float2(finishNoise(p * 7.0), finishNoise(p * 7.0 + 19.0)) - 0.5) * 0.07;
-        crack = wanderLine(q + 60.0, 0.31, 0.013 + dist * 0.0011) * field;
-        base = lerp(base, float3(0.030, 0.030, 0.032), crack * 0.70);
-        roughness = lerp(roughness, 0.48, crack * 0.7);
+        float gap = crustGap(q + shake + 60.0, float2(4.3, 7.9));
+        float filled = smoothstep(0.50, 0.56, finishNoise(p * 0.029 + 131.0));
+        float wide = 0.026 + 0.016 * finishNoise(p * 2.3 + 11.0);
+        tar = max(tar, filled * field * (1.0 - smoothstep(wide, wide + 0.010 + dist * 0.0008, gap)));
+        // Only pieces of it have opened.
+        float live = smoothstep(0.36, 0.52, finishNoise(p * 0.31 + 17.0));
+        crack = (1.0 - filled) * live * field * (1.0 - smoothstep(0.003, 0.011 + dist * 0.0009, gap));
     }
-    float worn = smoothstep(0.48, 0.66, finishNoise(p * 0.19 + 77.0)) * saturate(1.0 - dist / 24.0);
-    if (worn > 0.01)
+    // Under the wheels an old street goes to scales, like the back of an alligator.
+    float tired = fine * age * (1.0 - cut) * smoothstep(0.55, 0.72, finishNoise(float2(q.x * 0.33, q.y * 0.10) + 77.0)) * (road.y > 0.5 ? saturate(0.25 + track) : 0.5);
+    if (tired > 0.02)
     {
-        float2 q = p + (float2(finishNoise(p * 9.0), finishNoise(p * 9.0 + 37.0)) - 0.5) * 0.09;
-        thin = max(wanderLine(q + 11.0, 1.1, 0.005 + dist * 0.0006),
-                   wanderLine(q + 83.0, 1.9, 0.004 + dist * 0.0006)) * worn;
-        base *= 1.0 - 0.60 * thin;
-        ao *= 1.0 - 0.35 * thin;
+        float gap = crustGap(p + shake * 0.35 + 11.0, 0.17);
+        thin = tired * (1.0 - smoothstep(0.0015, 0.0055 + dist * 0.0006, gap));
     }
-    return max(crack, thin * 0.8);
+    crack = max(crack, joint);
+    base *= (1.0 - 0.68 * crack) * (1.0 - 0.52 * thin);
+    ao *= 1.0 - 0.45 * max(crack, thin);
+    base = lerp(base, float3(0.017, 0.017, 0.018), tar * 0.80);
+    roughness = lerp(roughness, 0.46, tar * 0.75);
+    return max(max(crack, tar), thin * 0.8);
 }
 
 // How much of a road marking is still there. Traffic takes it off the high

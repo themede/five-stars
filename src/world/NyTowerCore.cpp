@@ -174,7 +174,7 @@ void Storey::stairs(const RoomLook& l) {
                         well.s.solid(a, c, h1 - rise - .16f, h1, std::min(p, e), std::max(p, e));
                     }
                     facing(m, back, well.h.at(a, h0, p), well.h.at(c, h0, p), well.h.at(c, h1, p), well.h.at(a, h1, p), riser);
-                    bar(q.of(K::Metal), { well.h.at(a, 0, p), t.plan.r, back, half }, 0, half, h1 - .025f, h1 + .003f, 0, .014f, kBrass * .7f, 0);
+                    bar(q.of(K::Bronze), { well.h.at(a, 0, p), t.plan.r, back, half }, 0, half, h1 - .025f, h1 + .003f, 0, .014f, kBrass * .7f, 0);
                 }
                 // Underneath: one slope, and the string along the open side.
                 const float e1 = from + dir * tr * (float)(steps_ - 1), y0_ = foot - .16f, y1_ = foot + rise * (float)(steps_ - 1) - .16f;
@@ -203,7 +203,7 @@ void Storey::stairs(const RoomLook& l) {
             const Face f = inner(t.plan, b, which ? 3 : 1);
             char text[8];
             if (n == 0) std::snprintf(text, sizeof text, "G"); else std::snprintf(text, sizeof text, "%d", n + 1);
-            print(q.of(K::Metal), f, along(b, which ? 3 : 1, v0 + s * .95f) - .22f, y + 1.45f, .46f, text, .012f, kRed * .8f);
+            print(q.of(K::Enamel), f, along(b, which ? 3 : 1, v0 + s * .95f) - .22f, y + 1.45f, .46f, text, .012f, kRed * .8f);
             well.h.lamp(well.h.at(um, y + 2.35f, v0 + s * .8f), 30, 6.5f, kCool);
         }
         well.h.room({ u0, u1, yb, hi, cv - kInV, cv + kInV }, .16f, .9f, which ? "Stair B" : "Stair A");

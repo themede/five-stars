@@ -134,7 +134,7 @@ void lobby(Inside& h) {
     // Desk, couches, the mobile, the model.
     const Face d = h.stand(20.6f, kDeck, 52.3f, kToFront);
     counter(h, d, -2.8f, 2.8f, 1.08f, .7f, NySkin::Stone, kTravDark, kLeather * 1.5f, 0);
-    bar(h.thing(d.o).of(NySkin::Metal), d, -2.8f, 2.8f, .86f, .92f, 0, .02f, kBronze * 2, 0);
+    bar(h.thing(d.o).of(NySkin::Bronze), d, -2.8f, 2.8f, .86f, .92f, 0, .02f, kBronze * 2, 0);
     { const Face k{ d.at(-1.6f, 1.08f, -.3f), d.r, d.n, 0 }; NyPart& t = h.thing(d.o); lathe(t.of(NySkin::Plaster), k.o, { { .10f, 0 }, { .16f, .18f }, { .07f, .34f }, { .09f, .40f } }, kChalk, 12); for (int i = 0; i < 9; ++i) { const float a = TWO_PI * (float)i / 9.0f; beam(t.of(NySkin::Plaster), k.at(0, .36f, 0), k.at(.26f * std::cos(a), .80f + .12f * (float)(i % 3), .26f * std::sin(a)), .010f, Vec3(.14f, .22f, .08f)); lathe(t.of(NySkin::Plaster), k.at(.26f * std::cos(a), .80f + .12f * (float)(i % 3), .26f * std::sin(a)), { { .05f, 0 }, { .06f, .04f }, { 0, .07f } }, i % 2 ? kSignal : kChalk, 6); } }
     h.place(NyUse::Look, 20.6f, kDeck, 51.0f, kToBack, "Building desk");
     for (float u : { 37.6f, 41.4f }) for (float v : { 47.6f, 51.0f }) daybed(h, h.stand(u, kDeck + .03f, v, v < 49 ? kToBack : kToFront), 1.8f, kLeather);
@@ -175,7 +175,7 @@ void plinth(Inside& h, float u, float v, float high, int kind) {
 void spot(Inside& h, float u, float v, const Vec3& to) {            // a can on the ceiling track, turned to a picture
     const Vec3 o = h.at(u, kShow.y1 - .30f, v), d = normalize(to - o);
     NyPart& q = h.thing(o);
-    rod(q.of(NySkin::Metal), o + kUp * .22f, o, .015f, .015f, kBlack, 5);
+    rod(q.of(NySkin::Enamel), o + kUp * .22f, o, .015f, .015f, kBlack, 5);
     rod(q.of(NySkin::Metal), o - d * .12f, o + d * .12f, .07f, .085f, kFrame, 10);
     const Vec3 x = normalize(cross(kUp, d)) * .055f, y = cross(d, x);
     facing(q.glow, d, o + d * .125f - x - y, o + d * .125f + x - y, o + d * .125f + x + y, o + d * .125f - x + y, kWarm * .9f);
@@ -206,7 +206,7 @@ void exhibition(Inside& h) {
         if (w == 2) { reveal(m, f, g[0], .6f, kFrame); casing(m, f, g[0], .08f, .05f, kFrame); sign(h, f, .5f * (g[0].x0 + g[0].x1), 3.32f, .22f, "TO THE BIRCH ROOM", kChalk * .9f, kFrame, false); }
     }
     flat(h, pl, b.u0, b.u1, b.v0, b.v1, b.y1, false, kChalk * .75f);
-    for (int k = 0; k < 24; ++k) { const float v = b.v0 + (b.v1 - b.v0) * (float)k / 24.0f, n = b.v0 + (b.v1 - b.v0) * (float)(k + 1) / 24.0f; for (int i = 0; i < 4; ++i) { const float s = k & 1 ? 3.4f : 0.0f, u0 = std::max(b.u0, b.u0 + 6.92f * (float)i - s), u1 = std::min(b.u1, b.u0 + 6.92f * (float)(i + 1) - s + (i == 3 ? s : 0)); flat(h, q.of(NySkin::Wood), u0, u1, v, n, kDeck + .03f, true, kOak * (.92f + .07f * (float)((i * 3 + k * 5) % 4))); } }
+    for (int k = 0; k < 24; ++k) { const float v = b.v0 + (b.v1 - b.v0) * (float)k / 24.0f, n = b.v0 + (b.v1 - b.v0) * (float)(k + 1) / 24.0f; for (int i = 0; i < 4; ++i) { const float s = k & 1 ? 3.4f : 0.0f, u0 = std::max(b.u0, b.u0 + 6.92f * (float)i - s), u1 = std::min(b.u1, b.u0 + 6.92f * (float)(i + 1) - s + (i == 3 ? s : 0)); flat(h, q.of(NySkin::Planks), u0, u1, v, n, kDeck + .03f, true, kOak * (.92f + .07f * (float)((i * 3 + k * 5) % 4))); } }
     for (float v : { 69.0f, 74.0f }) h.s.box(m, b.u0 + .8f, b.u1 - .8f, b.y1 - .10f, b.y1 - .05f, v - .03f, v + .03f, kFrame);
     // Two walls stand free in the room, so that it is walked round and not across.
     struct Work { float x, w, high; Picture kind; };
@@ -227,7 +227,7 @@ void exhibition(Inside& h) {
         hang(h, f, k.x, 1.25f, k.w, k.high, k.kind, w ? kFrame : kOak);
         const Vec3 c = f.at(k.x + .5f * k.w, 2.4f, 0), t = inPlan(h.p, f.at(k.x + .5f * k.w, 0, 2.55f));
         spot(h, t.x, w ? 74.0f : 69.0f, c);
-        panel(h.thing(c).of(NySkin::Plaster), f, k.x + k.w + .18f, k.x + k.w + .42f, 1.40f, 1.58f, .012f, kLinen);        // its label
+        panel(h.thing(c).of(NySkin::Linen), f, k.x + k.w + .18f, k.x + k.w + .42f, 1.40f, 1.58f, .012f, kLinen);        // its label
     }
     for (int w : { 1, 3 }) { const Face f = inner(h.p, b, w); hang(h, f, 2.4f, 1.2f, 5.3f, 3.2f, w == 1 ? Picture::Discs : Picture::Fields, kFrame); }
     plinth(h, 18.7f, 68.6f, 1.0f, 0); plinth(h, 26.0f, 74.4f, .8f, 1); plinth(h, 34.8f, 69.0f, .7f, 2); plinth(h, 41.4f, 74.2f, .9f, 3);
@@ -320,13 +320,13 @@ void birchRoom(Inside& h) {
     for (int i = 0; i < 3; ++i) lathe(h.thing(kMid, 91).of(NySkin::Metal), h.at(kMid - 1.6f + 1.6f * (float)i, .405f, 91 + .7f * (float)(i % 2)), { { .5f, 0 }, { .46f, .012f }, { .30f, .004f }, { .27f, .012f }, { .10f, .002f } }, Vec3(.20f, .28f, .28f), 18);
     // The bar at the left end: a square of walnut, rods of brass hung over it.
     const Face k = h.stand(12.6f, 0, 91, kToRight);
-    counter(h, k, -5.2f, 5.2f, 1.1f, .7f, NySkin::Wood, kWalnut * 1.5f, kLeather * 1.6f, 0);
-    for (int i = 0; i < 21; ++i) bar(h.thing(k.o).of(NySkin::Metal), k, -5.05f + .50f * (float)i, -4.99f + .50f * (float)i, .14f, 1.0f, 0, .02f, kBrass, 0);
+    counter(h, k, -5.2f, 5.2f, 1.1f, .7f, NySkin::Varnished, kWalnut * 1.5f, kLeather * 1.6f, 0);
+    for (int i = 0; i < 21; ++i) bar(h.thing(k.o).of(NySkin::Bronze), k, -5.05f + .50f * (float)i, -4.99f + .50f * (float)i, .14f, 1.0f, 0, .02f, kBrass, 0);
     for (int i = 0; i < 9; ++i) chair(h.thing(k.at(-4.6f + 1.15f * (float)i, 0, .6f)), { k.at(-4.6f + 1.15f * (float)i, y, .6f), k.r, -k.n, 0 }, Seat::Stool, kSignal * .7f);
     const Face w = h.stand(8.4f, 0, 91, kToRight);
-    crate(q.of(NySkin::Wood), w, -5.6f, 5.6f, 0, 3.3f, -.9f, 0, kWalnut * 1.4f, 0);
+    crate(q.of(NySkin::Varnished), w, -5.6f, 5.6f, 0, 3.3f, -.9f, 0, kWalnut * 1.4f, 0);
     solidOn(h.s, w, -5.6f, 5.6f, 0, 3.3f, -.9f, .45f, Surface::Wood);
-    crate(h.thing(w.o).of(NySkin::Wood), w, -5.5f, 5.5f, 0, .92f, 0, .45f, kWalnut * 1.2f, 0);
+    crate(h.thing(w.o).of(NySkin::Varnished), w, -5.5f, 5.5f, 0, .92f, 0, .45f, kWalnut * 1.2f, 0);
     panel(q.glow, w, -5.3f, 5.3f, 1.15f, 2.9f, .015f, Vec3(.36f, .25f, .10f));
     for (int i = 0; i < 4; ++i) stock(h, w, -5.3f + 2.68f * (float)i, -2.74f + 2.68f * (float)i, 1.15f, 3, .52f, .28f, i == 2 ? Goods::Tins : Goods::Bottles, kWalnut * 1.7f);
     till(h.thing(k.at(4.4f, 0, 0)), k, 4.4f, 1.1f, -.35f);

@@ -30,9 +30,10 @@ const Vec3 kPaintYellow(0.72f, 0.60f, 0.22f);
 
 // The road's own colour comes from its texture, so the vertex colour is free to
 // say where on the road a point is: metres from the centre line, lane width,
-// and 100 to mark it. Paint is its colour plus 200. See roadWear in pbr.hlsli.
-Vec3 roadData(float across, float lane) { return Vec3(across, lane, 100.0f); }
-Vec3 roadPaint(const Vec3& c) { return c + Vec3(200.0f, 200.0f, 200.0f); }
+// and 100 to mark it. Paint is its colour plus 200. Five more in the third where the
+// road runs along x rather than along z. See roadWear in pbr.hlsli.
+float turned(const RoadLink& L) { return std::fabs(L.dir.x) > std::fabs(L.dir.z) ? 5.0f : 0.0f; }
+Vec3 roadData(float across, float lane, float turn) { return Vec3(across, lane, 100.0f + turn); }
 
 // A flat quad, wound the way the ground mesh is wound: the ring runs along the
 // surface right vector first, then along its forward.
@@ -117,8 +118,8 @@ bool RoadNet::createMeshes(Renderer& r) {
         addQuad(road, a0 - side, a0 + side, b0 + side, b0 - side, kAsphalt);
         const size_t v0 = road.verts.size() - 4;
         const float w = L.halfWidth();
-        road.verts[v0 + 0].col = road.verts[v0 + 3].col = roadData(-w, L.laneWidth);
-        road.verts[v0 + 1].col = road.verts[v0 + 2].col = roadData( w, L.laneWidth);
+        road.verts[v0 + 0].col = road.verts[v0 + 3].col = roadData(-w, L.laneWidth, turned(L));
+        road.verts[v0 + 1].col = road.verts[v0 + 2].col = roadData( w, L.laneWidth, turned(L));
         // Two strips with world UVs. Keep them below the asphalt so the
         // adjoining street naturally cuts through them at intersections.
         for (float sign : {-1.f, 1.f}) {
@@ -136,13 +137,14 @@ bool RoadNet::createMeshes(Renderer& r) {
         for (int i = 0; i < N.legs; ++i) half = std::max(half, m_links[N.leg[i]].halfWidth());
         const Vec3 c(N.pos.x, kRoadY, N.pos.z);
         addQuad(road, c + Vec3(-half, 0, -half), c + Vec3(half, 0, -half),
-                      c + Vec3(half, 0, half),   c + Vec3(-half, 0, half), roadData(0.0f, 0.0f));
+                      c + Vec3(half, 0, half),   c + Vec3(-half, 0, half), roadData(0.0f, 0.0f, 0.0f));
     }
 
     // ---- the paint ----------------------------------------------------------
     for (int li = 0; li < (int)m_links.size(); ++li) {
         const RoadLink& L = m_links[li];
         if (L.fast()) continue;
+        const size_t first = paint.verts.size();
         const Vec3 from = m_nodes[L.a].pos + L.dir * L.trim[0];
         const Vec3 to   = m_nodes[L.b].pos - L.dir * L.trim[1];
 
@@ -191,9 +193,9 @@ bool RoadNet::createMeshes(Renderer& r) {
             addStripe(paint, at + side * (L.laneWidth * 0.5f), inner, 0.18f,
                       kPaintWhite, kPaintY);
         }
+        for (size_t i = first; i < paint.verts.size(); ++i) paint.verts[i].col += Vec3(200.0f, 200.0f, 200.0f + turned(L));
     }
 
-    for (SimpleVertex& v : paint.verts) v.col = roadPaint(v.col);
     m_asphalt = r.createSimpleMesh(road.verts, road.idx);
     m_sidewalk = r.createSimpleMesh(sidewalk.verts, sidewalk.idx);
     m_markings = r.createSimpleMesh(paint.verts, paint.idx);

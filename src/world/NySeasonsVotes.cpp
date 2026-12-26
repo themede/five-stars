@@ -123,7 +123,7 @@ void yardSigns(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     const int n = p.size.x > .7f ? 2 : 1;
     for (int i = 0; i < n; ++i) {
         Kit q = k.in(n > 1 ? -.45f + .9f * (float)i : 0.0f, 0, pick(rng, -.05f, .05f), pick(rng, -.25f, .25f));
-        for (float e : { -.22f, .22f }) q.pipe(q[S::Metal], Vec3(e, 0, 0), Vec3(e, .55f, 0), .005f, kSteel, 3);
+        for (float e : { -.22f, .22f }) q.pipe(q[S::Brushed], Vec3(e, 0, 0), Vec3(e, .55f, 0), .005f, kSteel, 3);
         sheetOf(q, Vec3(0, .58f, .004f), .32f, .22f, standing(p.seed + (uint32_t)i), 1);
         Kit b = q.in(0, 0, 0, PI);
         sheetOf(b, Vec3(0, .58f, .004f), .32f, .22f, standing(p.seed + (uint32_t)i), 1);
@@ -207,7 +207,7 @@ void teamPost(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     const bool tall = p.size.y > 5.5f;
     const float y = tall ? 5.35f : 3.75f, w = tall ? .68f : .48f, drop = tall ? 1.8f : 1.10f;
     SimpleMeshData& m = k[S::Plaster];
-    for (float yy : { y, y - drop }) k.pipe(k[S::Metal], Vec3(.05f, yy, 0), Vec3(.16f + w, yy, 0), .014f, kIron, 4);
+    for (float yy : { y, y - drop }) k.pipe(k[S::Ironwork], Vec3(.05f, yy, 0), Vec3(.16f + w, yy, 0), .014f, kIron, 4);
     k.box(m, .12f + .5f * w, y - .5f * drop, 0, .5f * w, .5f * drop - .02f, .004f, kTeam[0], nystreet::Whole);
     for (float e : { 1.0f, -1.0f }) {
         Kit q = k.in(.12f + .5f * w, y - .5f * drop, 0, e > 0 ? 0.0f : PI);
@@ -289,8 +289,8 @@ void scarfStall(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     // Scarves on a rail, caps in towers, foam hands: whoever sells them was here last year too.
     SimpleMeshData& m = k[S::Plaster];
     table(k, 0, 0, .95f, .36f, .80f, &kTeam[0]);
-    for (float e : { -.95f, .95f }) k.pipe(k[S::Metal], Vec3(e, 0, -.34f), Vec3(e, 2.05f, -.34f), .017f, kIron, 5);
-    k.pipe(k[S::Metal], Vec3(-.95f, 2.03f, -.34f), Vec3(.95f, 2.03f, -.34f), .015f, kIron, 5);
+    for (float e : { -.95f, .95f }) k.pipe(k[S::Ironwork], Vec3(e, 0, -.34f), Vec3(e, 2.05f, -.34f), .017f, kIron, 5);
+    k.pipe(k[S::Ironwork], Vec3(-.95f, 2.03f, -.34f), Vec3(.95f, 2.03f, -.34f), .015f, kIron, 5);
     for (int i = 0; i < 8; ++i) {
         const float x = -.80f + .22f * (float)i, y = 2.05f;
         for (int j = 0; j < 6; ++j) k.box(m, x, y - .09f - .17f * (float)j, -.31f, .070f, .084f, .010f, kTeam[(i + j) & 1], nystreet::Whole);

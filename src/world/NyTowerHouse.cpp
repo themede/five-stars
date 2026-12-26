@@ -17,7 +17,7 @@ void reception(Storey& k, const Face& f, float wide, const Vec3& body, const Vec
     const Face back = turnedBack(shifted(f, 0, -.62f, .76f));
     monitorOn(k.w, back, .30f * a, .10f, .46f, .06f, 0);
     papers(q.of(K::Plaster), f, -.4f * a, .765f, -.75f, 4, 91);
-    lathe(q.of(K::Metal), f.at(.6f * a, 1.06f, -.12f), { { .045f, 0 }, { .04f, .02f }, { 0, .045f } }, kBrass, 9);       // a bell
+    lathe(q.of(K::Bronze), f.at(.6f * a, 1.06f, -.12f), { { .045f, 0 }, { .04f, .02f }, { 0, .045f } }, kBrass, 9);       // a bell
     const int n = wide > 3.4f ? 2 : 1;
     for (int i = 0; i < n; ++i) {
         const float x = n > 1 ? (i ? .45f : -.45f) * a : 0.0f;
@@ -76,7 +76,7 @@ void newsstand(Storey& k, const Face& f, float x0, float x1) {
     counter(k.w.h, shifted(f, 0, 1.75f), x0, x1, .98f, .55f, NySkin::Wood, kWalnut * 1.2f, kBlack, 3);
     stock(k.w.h, f, x0, x1, .5f, 4, .36f, .30f, Goods::Papers, kWalnut);
     NyPart& q = k.part(shifted(f, c));
-    for (int i = 0; i < 6; ++i) crate(q.of(K::Plaster), shifted(f, 0, 1.6f), lerpf(x0 + .2f, x1 - .5f, (float)i / 5.0f), lerpf(x0 + .2f, x1 - .5f, (float)i / 5.0f) + .24f, .98f, 1.03f + .02f * (float)(i % 3), -.36f, -.04f, i % 2 ? kPaper : Vec3(.50f, .12f, .08f), 0);
+    for (int i = 0; i < 6; ++i) crate(q.of(K::Paper), shifted(f, 0, 1.6f), lerpf(x0 + .2f, x1 - .5f, (float)i / 5.0f), lerpf(x0 + .2f, x1 - .5f, (float)i / 5.0f) + .24f, .98f, 1.03f + .02f * (float)(i % 3), -.36f, -.04f, i % 2 ? kPaper : Vec3(.50f, .12f, .08f), 0);
     till(q, shifted(f, 0, 1.6f), x1 - .3f, .98f, -.2f);
     signOver(k.w, f, c, 2.45f, .20f, "NEWS  TOBACCO  SWEETS", kRed * .6f, kPaper, true);
     TowerSpot& s = k.spot(f, c, .75f, FolkAct::Counter, TowerUse::Work, "newsagent");
@@ -229,7 +229,7 @@ void plantRoom(Storey& k, int room, int way) {
         const Face f = longU ? k.at(b.u0 + s, b.v0 + c, kToFront) : k.at(b.u0 + c, b.v0 + s, kToRight);
         NyPart& q = k.part(f);
         Mesh& m = q.of(K::Metal);
-        crate(q.of(K::Stone), f, -.95f, .95f, 0, .14f, -.62f, .62f, kConcrete, kNoFoot);
+        crate(q.of(K::BoardConcrete), f, -.95f, .95f, 0, .14f, -.62f, .62f, kConcrete, kNoFoot);
         if (i & 1) {                                            // a pump
             rod(m, f.at(-.75f, .55f, 0), f.at(.1f, .55f, 0), .28f, .28f, kSage * 1.4f, 14);
             rod(m, f.at(.1f, .55f, 0), f.at(.55f, .55f, 0), .16f, .16f, kSteel, 10);
@@ -294,15 +294,15 @@ void canteen(Storey& k, int room, int way, bool kitchen) {
     if (kitchen) {                                              // the line: trays, hot plates, the till
         const Face c = shifted(f, 0, 2.05f);
         const float x0 = .4f, x1 = f.len - 1.3f;
-        buffet(k.w, c, x0, x1, .92f, .70f, K::Metal, kSteel, kSteel * 1.1f, std::max(3, (int)((x1 - x0) / 1.1f)));
+        buffet(k.w, c, x0, x1, .92f, .70f, K::Brushed, kSteel, kSteel * 1.1f, std::max(3, (int)((x1 - x0) / 1.1f)));
         NyPart& q = k.part(shifted(c, .5f * f.len));
         for (float x = x0 + .4f; x < x1 - .5f; x += .55f) {
-            crate(q.of(K::Metal), c, x, x + .46f, .92f, .95f, -.58f, -.14f, kSteel * .6f, 0);
+            crate(q.of(K::Brushed), c, x, x + .46f, .92f, .95f, -.58f, -.14f, kSteel * .6f, 0);
             crate(q.of(K::Plaster), c, x + .03f, x + .43f, .94f, .965f, -.55f, -.17f, lerp(Vec3(.52f, .22f, .05f), Vec3(.22f, .34f, .07f), k.g.f()), 0);
         }
         pipeRun(k.w, { c.at(x0, .82f, .22f), c.at(x1, .82f, .22f) }, .018f, kChrome);
         till(q, c, x1 - .3f, .92f, -.3f);
-        buffet(k.w, shifted(f, 0, .62f), x0, x1, .90f, .60f, K::Metal, kSteel * .9f, kSteel, 4);
+        buffet(k.w, shifted(f, 0, .62f), x0, x1, .90f, .60f, K::Brushed, kSteel * .9f, kSteel, 4);
         for (float x : { lerpf(x0, x1, .25f), lerpf(x0, x1, .7f) }) { TowerSpot& s = k.spot(c, x, -1.02f, FolkAct::Cook, TowerUse::Work, "cook"); s.from = 6.5f; s.to = 15.5f; s.table = .92f; }
         k.act(c, lerpf(x0, x1, .5f), .6f, TowerAct::Vend, "Take a tray", 3, 1.2f);
         k.act(turnedBack(c), -(x0 + .5f * (x1 - x0)), 1.02f, TowerAct::Cook, "Work the hot plates", 0, .8f);
@@ -317,8 +317,8 @@ void canteen(Storey& k, int room, int way, bool kitchen) {
         if (y1 - y0 < 1.6f) continue;
         const Face t = shifted(w, x, d);
         NyPart& q = k.part(t);
-        crate(q.of(K::Plaster), t, -.60f, .60f, .71f, .745f, -.38f, .38f, kPaper, 0);
-        rod(q.of(K::Metal), t.at(0, 0, 0), t.at(0, .71f, 0), .04f, .04f, kSteel, 8);
+        crate(q.of(K::Paper), t, -.60f, .60f, .71f, .745f, -.38f, .38f, kPaper, 0);
+        rod(q.of(K::Brushed), t.at(0, 0, 0), t.at(0, .71f, 0), .04f, .04f, kSteel, 8);
         k.solid(t, -.56f, .56f, 0, .745f, -.34f, .34f);
         spotsAround(k, t, .60f, .38f, 2, false, Seat::Shell, j & 1 ? Vec3(.48f, .16f, .06f) : kSage, FolkAct::SitEat, TowerUse::Lunch, "at lunch");
     }

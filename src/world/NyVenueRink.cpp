@@ -44,8 +44,8 @@ void skate(NyPart& q, const Vec3& o, const Vec3& r, const Vec3& n, const Vec3& c
     Mesh& p = q.of(K::Plaster);
     blob(p, o + kUp * (.085f * s) + n * (.03f * s), r * (.042f * s), kUp * (.045f * s), n * (.125f * s), col, 5, 8);
     rod(p, o + kUp * (.09f * s) - n * (.05f * s), o + kUp * (.24f * s) - n * (.065f * s), .045f * s, .05f * s, col, 8);
-    beam(q.of(K::Metal), o + n * (.15f * s) + kUp * .008f, o - n * (.11f * s) + kUp * .008f, .005f, kChrome);
-    for (float e : { -.07f, .08f }) beam(q.of(K::Metal), o + n * (e * s) + kUp * .01f, o + n * (e * s) + kUp * (.05f * s), .006f, kChrome);
+    beam(q.of(K::Chrome), o + n * (.15f * s) + kUp * .008f, o - n * (.11f * s) + kUp * .008f, .005f, kChrome);
+    for (float e : { -.07f, .08f }) beam(q.of(K::Chrome), o + n * (e * s) + kUp * .01f, o + n * (e * s) + kUp * (.05f * s), .006f, kChrome);
     for (int i = 0; i < 3; ++i)
         beam(p, o + r * (.028f * s) + n * ((.045f - .04f * (float)i) * s) + kUp * ((.13f + .035f * (float)i) * s),
              o - r * (.028f * s) + n * ((.045f - .04f * (float)i) * s) + kUp * ((.13f + .035f * (float)i) * s), .005f * s, kPaper);
@@ -71,7 +71,7 @@ void penguin(VenueHouse& w, float u, float v, float turn) {        // stands on 
 void foyer(VenueHouse& w, int room) {
     const Face r = w.wallOf(room, 1), l = w.wallOf(room, 3), b = w.wallOf(room, 2);
     const Face t = shifted(l, w.x(room, 3, 4.4f), 1.6f);           // hire: a long counter, behind it every size there is
-    buffet(w, t, -2.6f, 2.6f, 1.05f, .55f, K::Wood, kNavy * 1.8f, kPine2, 6);
+    buffet(w, t, -2.6f, 2.6f, 1.05f, .55f, K::SignBoard, kNavy * 1.8f, kPine2, 6);
     till(w.thing(t), turnedBack(t), 1.6f, 1.05f, .28f);
     const Face s = shifted(l, w.x(room, 3, 4.4f), .05f);
     for (int k = 0; k < 6; ++k) crate(w.thing(s).of(K::Wood), s, -2.6f, 2.6f, .22f + .36f * (float)k, .25f + .36f * (float)k, 0, .34f, kPine2, 0);
@@ -126,7 +126,7 @@ void chocolate(VenueHouse& w, int room) {                          // the warm s
         lathe(w.of3(u, K::Metal), u,
               { { .16f, 0 }, { .16f, .06f }, { .14f, .10f }, { .17f, .42f }, { .10f, .52f }, { .02f, .55f }, { .02f, .60f }, { 0, .61f } },
               i ? kChrome : kBrass * 1.3f, 13);
-        beam(w.of3(u, K::Metal), u + c.n * .15f + kUp * .15f, u + c.n * .24f + kUp * .15f, .014f, kChrome);
+        beam(w.of3(u, K::Chrome), u + c.n * .15f + kUp * .15f, u + c.n * .24f + kUp * .15f, .014f, kChrome);
     }
     const Face s = shifted(r, w.x(room, 1, 4.6f), .05f);
     for (int k = 0; k < 3; ++k) {
@@ -255,7 +255,7 @@ void hallOfIce(VenueHouse& w, int room) {
         tri(w.h.form(1, 14 + 5.4f * (float)i).of(K::Plaster), l.n, p - l.r * .9f - kUp * 2.4f, p + l.r * .9f - kUp * 2.4f, p - kUp * 3.0f,
             i & 1 ? kCherry : kNavy * 2);
         static const char* const year[5] = { "SPINS", "WALTZ", "SPRINT", "PAIRS", "FALLS" };
-        written(w.h.form(1, 14 + 5.4f * (float)i).of(K::Plaster), l, w.x(room, 3, 15.4f + 5.4f * (float)i), 5.1f, .34f, 1.5f, year[i], .108f, kPaper);
+        written(w.h.form(1, 14 + 5.4f * (float)i).of(K::Paper), l, w.x(room, 3, 15.4f + 5.4f * (float)i), 5.1f, .34f, 1.5f, year[i], .108f, kPaper);
     }
     static const char* const skater[9] = { "gliding backwards, apologising",
                                            "arms out like a scarecrow",
@@ -276,11 +276,11 @@ void hallOfIce(VenueHouse& w, int room) {
     w.person(22.6f, kFoot, 13.2f, kToBack, Act::Stand, "a marshal with a whistle he is saving");
     // The board over the ice: four faces; the time is the mover's. The mirror ball under it is too.
     const Face c = w.stand(kIceU, kFoot, kIceV, kToFront);
-    crate(w.h.form(kIceU, kIceV).of(K::Metal), c, -1.5f, 1.5f, 7.5f, 8.35f, -1.5f, 1.5f, kBlack * 1.6f, 0);
+    crate(w.h.form(kIceU, kIceV).of(K::Enamel), c, -1.5f, 1.5f, 7.5f, 8.35f, -1.5f, 1.5f, kBlack * 1.6f, 0);
     for (float t : { kToFront, kToBack, kToLeft, kToRight }) {
         const Face f = w.stand(kIceU, kFoot, kIceV, t);
         neonBox(w.h.form(kIceU, kIceV), f, -1.44f, 1.44f, 7.56f, 8.29f, 1.51f, kNeonCyan, .014f);
-        written(w.h.form(kIceU, kIceV).of(K::Plaster), f, 0, 8.08f, .13f, 2.6f, "NEXT NEW ICE IN", 1.505f, kPaper);
+        written(w.h.form(kIceU, kIceV).of(K::Paper), f, 0, 8.08f, .13f, 2.6f, "NEXT NEW ICE IN", 1.505f, kPaper);
     }
     for (int i = 0; i < 4; ++i) {
         const float t = HALF_PI * (float)i + .785f, u = kIceU + 5.5f * std::cos(t), v = kIceV + 5.5f * std::sin(t);
@@ -293,7 +293,7 @@ void hallOfIce(VenueHouse& w, int room) {
             if (u == 20.0f && v > 20 && v < 35) continue;
             dish(w, u, kHigh, v, 150, kNavy * 1.4f, 1.6f);
         }
-    named(w.h.form(18, 43).of(K::Plaster), b, w.x(room, 2, 29.0f), 5.2f, .9f, 12.0f, "BEND YOUR KNEES", .03f, kNavy * 2);
+    named(w.h.form(18, 43).of(K::Moulded), b, w.x(room, 2, 29.0f), 5.2f, .9f, 12.0f, "BEND YOUR KNEES", .03f, kNavy * 2);
     named(w.h.form(18, 43).of(K::Plaster), b, w.x(room, 2, 8.4f), 5.2f, .9f, 12.0f, "FALL WELL", .03f, kCherry);
     signOver(w, a, w.x(room, 0, 14.4f), 3.05f, .22f, "BOOTS OFF THIS WAY", kNavy, kPaper);
     clockOn(w, b, w.x(room, 2, kIceU), 4.6f, .55f);
@@ -320,7 +320,7 @@ void garage(VenueHouse& w, int room) {                             // where the 
     for (int i = 0; i < 4; ++i) {
         const float x = w.x(room, 2, 22.6f + .5f * (float)i);
         beam(w.h.things.at(b.at(x, 0, 0)).of(K::Wood), b.at(x, .1f, .25f), b.at(x, 1.7f, .08f), .018f, kPine2);
-        crate(w.h.things.at(b.at(x, 0, 0)).of(K::Metal), b, x - .20f, x + .20f, .02f, .30f, .22f, .27f, i & 1 ? kCherry : kSteel, 0);
+        crate(w.h.things.at(b.at(x, 0, 0)).of(K::Brushed), b, x - .20f, x + .20f, .02f, .30f, .22f, .27f, i & 1 ? kCherry : kSteel, 0);
     }
     named(w.h.form(20, 47).of(K::Plaster), b, w.x(room, 2, 19.4f), 2.7f, .4f, 5.0f, "BERTHA SLEEPS HERE", .03f, kCherry);
     w.person(24.6f, kFoot, 45.6f, kToLeft, Act::Work, "waiting with a hose, talking to her engine");
@@ -413,7 +413,7 @@ void iceRink(const Plan& plan, NyDetail& out) {
     }
     course(w, o, 0, W, 4.55f, .4f, .3f, kLimeDark);
     named(q.glow, o, 18, 10.6f, 1.5f, 14.0f, "COLD FEET", .12f, kNeonCyan);
-    written(q.of(K::Plaster), o, 18, 4.63f, .24f, 15.0f, "ICE EVERY DAY  WARM SOCKS EXTRA", .305f, kNavy * 2);
+    written(q.of(K::Moulded), o, 18, 4.63f, .24f, 15.0f, "ICE EVERY DAY  WARM SOCKS EXTRA", .305f, kNavy * 2);
     {
         const Vec3 k = o.at(18, 6.4f, .55f);
         skate(q, k - kUp * .9f, o.n, o.r, kCherry, 9.0f);

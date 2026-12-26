@@ -53,7 +53,7 @@ void tank(Kit& k, float x, float y, float z) {
     for (float a : { -1.0f, 1.0f }) { k.pipe(m, Vec3(x - 1.2f, y + .3f, z + a * 1.2f), Vec3(x + 1.1f, y + 2.8f, z + a * 1.1f), .03f, kIron * 1.8f,
         3); k.pipe(m, Vec3(x + a * 1.2f, y + .3f, z + 1.2f), Vec3(x + a * 1.1f, y + 2.8f, z - 1.1f), .03f, kIron * 1.8f, 3); }
     slab(k, m, x - 1.4f, x + 1.4f, y + 3.05f, y + 3.2f, z - 1.4f, z + 1.4f, kIron * 2.0f, Whole);
-    k.lathe(k[S::Wood], x, y + 3.2f, z, { { 1.55f, 0 }, { 1.45f, 2.9f }, { 1.62f, 2.9f }, { 0, 4.0f } }, Vec3(.27f, .19f, .13f), 10);
+    k.lathe(k[S::Staves], x, y + 3.2f, z, { { 1.55f, 0 }, { 1.45f, 2.9f }, { 1.62f, 2.9f }, { 0, 4.0f } }, Vec3(.27f, .19f, .13f), 10);
 }
 } // namespace
 
@@ -71,7 +71,7 @@ void flats(const Plot& p) {
     else { slab(r, r[S::Stone], -3.0f, 3.0f, 3.7f, 3.95f, 0, .55f, stone, kOnWall); for (float s : { -2.3f, 2.3f }) k.lathe(k[S::Stone], s, 3.95f,
         .30f, { { .14f, 0 }, { .10f, .12f }, { .24f, .42f }, { .06f, .62f }, { 0, .8f } }, stone, 7); }
     face(b, b[S::Metal], -1.35f, 1.35f, .16f, 2.95f, .315f, kPane * 1.4f);
-    slab(b, b[S::Stone], -2.0f, 2.0f, 0, .16f, .30f, 1.4f, kGranite);
+    slab(b, b[S::Granite], -2.0f, 2.0f, 0, .16f, .30f, 1.4f, kGranite);
     p.out.solid(b.f.at(0, .08f, .85f), h.out.x != 0 ? Vec3(.55f, .08f, 2.0f) : Vec3(2.0f, .08f, .55f));
     const Vec3 brass(.46f, .33f, .12f);
     for (float x : { -1.35f, 0.0f, 1.35f }) k.box(k[S::Metal], x, 1.55f, .34f, .05f, 1.40f, .035f, brass, kFace3);
@@ -79,8 +79,8 @@ void flats(const Plot& p) {
     for (float s : { -.12f, .12f }) k.pipe(k[S::Metal], Vec3(s, .95f, .42f), Vec3(s, 1.55f, .42f), .02f, brass, 4);
     for (float s : { -2.0f, 2.0f }) {
         k.lathe(k.glow(), s, 2.0f, .48f, { { .07f, 0 }, { .13f, .38f } }, kWarm * .8f, 6);
-        k.lathe(k[S::Metal], s, 2.38f, .48f, { { .17f, 0 }, { .03f, .18f }, { 0, .3f } }, kIron, 6);
-        k.box(k[S::Metal], s, 1.94f, .40f, .06f, .05f, .12f, kIron, Whole);
+        k.lathe(k[S::Ironwork], s, 2.38f, .48f, { { .17f, 0 }, { .03f, .18f }, { 0, .3f } }, kIron, 6);
+        k.box(k[S::Ironwork], s, 1.94f, .40f, .06f, .05f, .12f, kIron, Whole);
         slab(k, k[S::Stone], s - .3f, s + .3f, 0, 3.55f, .30f, .38f, stone * 1.06f, kFace3);
     }
     slab(k, k[S::Metal], -2.42f + .0f, -1.62f, 1.0f, 1.65f, .38f, .42f, brass * .9f, kOnWall);      // the bells, one to a flat
@@ -88,8 +88,8 @@ void flats(const Plot& p) {
         1.15f + .2f * (float)(i / 4), .435f, kWhite);
     p.out.lamps.push_back({ b.f.at(0, 3.1f, 1.9f), kWarm, 110, 11, 66, 30 });
     const char* name = kNames[(h.look + (int)h.at.x0) % (int)(sizeof(kNames) / sizeof(kNames[0]))];
-    const float size = std::min(.42f, .42f * 3.3f / std::max(.1f, r.text(r[S::Metal], name, Vec3(), Vec3(-1, 0, 0), kUp, .42f, kIron, .15f, true)));
-    b.text(b[S::Metal], name, Vec3(0, 3.36f, .315f), Vec3(-1, 0, 0), kUp, size, kIron, .15f);
+    const float size = std::min(.42f, .42f * 3.3f / std::max(.1f, r.text(r[S::Ironwork], name, Vec3(), Vec3(-1, 0, 0), kUp, .42f, kIron, .15f, true)));
+    b.text(b[S::Ironwork], name, Vec3(0, 3.36f, .315f), Vec3(-1, 0, 0), kUp, size, kIron, .15f);
 
     // Canvas on brass from the door to the kerb, where nothing grows in its way.
     const float far_ = p.open ? p.front + 3.3f : p.front - .2f;
@@ -142,7 +142,7 @@ void flats(const Plot& p) {
             if (f == 0 && std::fabs(w.x(i)) < 5.15f) continue;
             const float x = w.x(i), y = w.y(f) - w.h, c = p.f01();
             if (c < .08f) slab(b, b[S::Metal], x - .31f, x + .31f, y, y + .38f, .05f, .42f, kVinyl * .9f, kFace3 | Top);
-            else if (c < .13f) { slab(k, k[S::Wood], x - w.w, x + w.w, y - .02f, y + .16f, .20f, .40f, kPine * .7f, kFace3 | Top);
+            else if (c < .13f) { slab(k, k[S::Softwood], x - w.w, x + w.w, y - .02f, y + .16f, .20f, .40f, kPine * .7f, kFace3 | Top);
                 for (int q = 0; q < 3; ++q) k.lathe(k[S::Plaster], x + w.w * (-.66f + .66f * (float)q), y + .16f, .30f, { { .17f, 0 }, { 0, .16f } },
                 kBloom[(h.look + f) % 7], 5); }
             // a rug, airing
@@ -156,8 +156,8 @@ void flats(const Plot& p) {
         const float end = std::min(p.room, 14.0f);
     if (end > 3.0f && h.out.x == 0) {
         q.flat(q[S::Stone], -H, 1.6f, H, end - .1f, .040f, kDrive * .8f);
-        slab(q, q[S::Plaster], -.8f, .8f, 0, 2.5f, 0, .26f, kWhite * .75f, kFace3 | Top);
-        face(q, q[S::Metal], -.55f, .55f, .02f, 2.3f, .275f, kIron * 2);
+        slab(q, q[S::Moulded], -.8f, .8f, 0, 2.5f, 0, .26f, kWhite * .75f, kFace3 | Top);
+        face(q, q[S::Ironwork], -.55f, .55f, .02f, 2.3f, .275f, kIron * 2);
         for (int i = 0; i < 2; ++i) bin(q, 2.0f + .72f * (float)i, .6f, i % 2 ? kCloth[0] : kIron * 2);
         const float cz = .5f * (1.6f + end);
         if (end > 6) {
@@ -169,7 +169,7 @@ void flats(const Plot& p) {
         } else hoop(q, -.5f * H, .1f, 3.05f, false);
         for (float x : { -.8f }) { seat(p, q.in(x * H, 0, end - .7f, PI)); }
         const Vec3 a(-.9f * H, 3.6f, .1f), c(-.9f * H, 3.4f, end - .4f);
-        q.pipe(q[S::Metal], Vec3(c.x, 0, c.z), c, .05f, kIron * 1.5f, 4);
+        q.pipe(q[S::Ironwork], Vec3(c.x, 0, c.z), c, .05f, kIron * 1.5f, 4);
         washing(q, a, c, g);
         p.out.trees.push_back({ q.f.at(.62f * H, 0, end - 1.8f), p.in(8, 12), p.in(2.2f, 3.2f), p.n(1000) });
     }
@@ -179,11 +179,11 @@ void flats(const Plot& p) {
     const float lx = (h.look & 1 ? -.75f : .25f) * H;
     for (int i = 0; i < 1; ++i) {
         const Vec3 a(lx, y + 1.95f, -.75f * p.deep + 1.6f * (float)i), c(lx + .5f * H, y + 1.95f, a.z);
-        for (const Vec3& e : { a, c }) b.pipe(b[S::Metal], Vec3(e.x, y, e.z), e, .035f, kIron * 1.6f, 3);
+        for (const Vec3& e : { a, c }) b.pipe(b[S::Ironwork], Vec3(e.x, y, e.z), e, .035f, kIron * 1.6f, 3);
         washing(b, a, c, g);
     }
     for (int i = 0; i < 1; ++i) { const float x = p.in(-.85f, .85f) * H, z = -p.in(.1f, .35f) * p.deep;
-        b.pipe(r[S::Metal], Vec3(x, y, z), Vec3(x, y + 2.6f, z), .02f, kZinc, 3); for (int j = 0; j < 3; ++j) b.pipe(r[S::Metal],
+        b.pipe(r[S::ZincSheet], Vec3(x, y, z), Vec3(x, y + 2.6f, z), .02f, kZinc, 3); for (int j = 0; j < 3; ++j) b.pipe(r[S::ZincSheet],
         Vec3(x - .5f + .1f * (float)j, y + 2.5f - .22f * (float)j, z), Vec3(x + .5f - .1f * (float)j, y + 2.5f - .22f * (float)j, z), .012f, kZinc,
         3); }
 }
@@ -264,8 +264,8 @@ void beyond(NyDetail& out) {
             { h * .35f, high + 8 }, { h * .35f, high + 11 }, { .1f, high + 15 }, { 0, high + 15.2f } }
                                    : std::vector<Ring>{ { h * 1.35f, high + .4f }, { h * .82f, high + 5 }, { .10f, high + 27 },
                                        { 0, high + 27.2f } }, roof, 8);
-        beam(q.of(S::Metal), o + kUp * (high + (i ? 15 : 27)), o + kUp * (high + (i ? 17.4f : 29.6f)), .09f, kGilt);
-        beam(q.of(S::Metal), o + Vec3(0, high + (i ? 16.5f : 28.7f), -.7f), o + Vec3(0, high + (i ? 16.5f : 28.7f), .7f), .09f, kGilt);
+        beam(q.of(S::GoldLeaf), o + kUp * (high + (i ? 15 : 27)), o + kUp * (high + (i ? 17.4f : 29.6f)), .09f, kGilt);
+        beam(q.of(S::GoldLeaf), o + Vec3(0, high + (i ? 16.5f : 28.7f), -.7f), o + Vec3(0, high + (i ? 16.5f : 28.7f), .7f), .09f, kGilt);
         Kit k(q, out, Frame::facing(o - Vec3(h, 0, 0), Vec3(-1, 0, 0)));
         for (float s : { -1.2f, 1.2f }) { slab(k, q.of(S::Stone), s - .7f, s + .7f, high - 8, high - 2.4f, 0, .06f, kIron, Front); }
         k.disc(q.of(S::Metal), Vec3(0, high - 11, .08f), Vec3(0, 0, 1), 1.3f, kVinyl, 12);

@@ -140,16 +140,16 @@ struct Ware {
         bit(m, f, 0, 1.02f, 0, 1.95f, .06f, .66f, kSnow * 1.05f);
         for (int i = 0; i < 5; ++i) {                        // five niches of gold on its front
             const Open o{ -1.32f + .66f * (float)i, .15f, .6f, .22f, 1.0f };
-            infill(s.midAt(c, NySkin::Metal), f, o, .53f, i == 2 ? kGilt * 1.3f : Vec3(.10f, .16f, .34f), 3);
+            infill(s.midAt(c, NySkin::GoldLeaf), f, o, .53f, i == 2 ? kGilt * 1.3f : Vec3(.10f, .16f, .34f), 3);
             surround(m, f, o, 0, .06f, .52f, .58f, kGilt, 3);
-            if (i != 2) figure(s.midAt(c, NySkin::Metal), f.at(o.u, .15f, .56f), kWest, .62f, kGilt, Pose::Blessing, 0);
+            if (i != 2) figure(s.midAt(c, NySkin::GoldLeaf), f.at(o.u, .15f, .56f), kWest, .62f, kGilt, Pose::Blessing, 0);
         }
         bit(s.midAt(c, NySkin::Plaster), f, 0, 1.09f, 0, 1.8f, .012f, .5f, kCloth);
-        bit(s.midAt(c, NySkin::Metal), f, 0, 1.33f, -.32f, .32f, .25f, .2f, kGilt);
-        stoneCross(s.midAt(c, NySkin::Metal), f.at(0, 1.58f, -.32f), kNorth, 1.1f, kGilt * 1.3f);
+        bit(s.midAt(c, NySkin::GoldLeaf), f, 0, 1.33f, -.32f, .32f, .25f, .2f, kGilt);
+        stoneCross(s.midAt(c, NySkin::GoldLeaf), f.at(0, 1.58f, -.32f), kNorth, 1.1f, kGilt * 1.3f);
         for (float q : { -1.0f, 1.0f }) for (int i = 0; i < 3; ++i) {
             const Vec3 p = f.at(q * (.62f + .42f * (float)i), 1.1f, -.3f);
-            lathe(s.tinyAt(c, NySkin::Metal), p, { { .1f, 0 }, { .03f, .06f }, { .05f, .25f }, { .025f, .3f }, { .06f, .48f } }, kGilt, 7);
+            lathe(s.tinyAt(c, NySkin::GoldLeaf), p, { { .1f, 0 }, { .03f, .06f }, { .05f, .25f }, { .025f, .3f }, { .06f, .48f } }, kGilt, 7);
             s.candle(p + kUpY * .48f, .42f, .025f);
         }
         s.solid(f, -1.95f, 1.95f, 0, 1.1f, -.6f, .6f);
@@ -157,8 +157,8 @@ struct Ware {
         for (float q : { -1.0f, 1.0f }) for (float d : { -1.0f, 1.0f }) {
             const Vec3 p = f.at(q * 2.75f, 0, d * 1.75f);
             lathe(s.fineAt(c, S), p, { { .32f, 0 }, { .32f, .18f }, { .22f, .3f }, { .2f, .4f }, { .17f, 4.4f } }, kRedStone * 1.6f, 10);
-            lathe(s.midAt(c, NySkin::Metal), p, { { .18f, 4.4f }, { .22f, 4.46f }, { .2f, 4.55f }, { .34f, 4.9f }, { .36f, 5.0f } }, kGilt, 8);
-            pinnacle(s.midAt(c, NySkin::Metal), p + kUpY * 5.0f, .17f, 1.2f, 1.3f, kGilt);
+            lathe(s.midAt(c, NySkin::GoldLeaf), p, { { .18f, 4.4f }, { .22f, 4.46f }, { .2f, 4.55f }, { .34f, 4.9f }, { .36f, 5.0f } }, kGilt, 8);
+            pinnacle(s.midAt(c, NySkin::GoldLeaf), p + kUpY * 5.0f, .17f, 1.2f, 1.3f, kGilt);
             s.out.solid(p + kUpY * 2.5f, Vec3(.26f, 2.5f, .26f));
         }
         const Face sides[4] = { f.by(0, 0, 1.75f), Face(f.at(0, 0, -1.75f), -f.n), Face(f.at(2.75f, 0), f.u), Face(f.at(-2.75f, 0), -f.u) };
@@ -172,8 +172,8 @@ struct Ware {
             ring(g, sides[i], 0, 5.3f + .62f * (peak - 5.3f), .2f, .34f, -.05f, .1f, kGilt, 10);
             panel(s.midAt(c, S), sides[i], -.5f * hw, .5f * hw, 5.05f + o.rise() + .1f, 5.3f + .5f * (peak - 5.3f), -.05f, Vec3(.07f, .12f, .28f));
         }
-        lathe(s.fineAt(c, NySkin::Metal), c + kUpY * 6.2f, { { 1.55f, 0 }, { 1.2f, .5f }, { .9f, 1.1f }, { .9f, 2.0f }, { 1.0f, 2.1f } }, kGilt * .8f, 8);
-        spire(s.fineAt(c, NySkin::Metal), c + kUpY * 8.3f, .95f, 4.2f, 8, kGilt, 2);
+        lathe(s.fineAt(c, NySkin::GoldLeaf), c + kUpY * 6.2f, { { 1.55f, 0 }, { 1.2f, .5f }, { .9f, 1.1f }, { .9f, 2.0f }, { 1.0f, 2.1f } }, kGilt * .8f, 8);
+        spire(s.fineAt(c, NySkin::GoldLeaf), c + kUpY * 8.3f, .95f, 4.2f, 8, kGilt, 2);
         hollow(s.midAt(c, NySkin::Plaster), c + kUpY * 5.0f, { { 3.2f, 0 }, { 2.4f, .8f }, { 1.3f, 1.2f }, { 0, 1.3f } }, Vec3(.07f, .12f, .28f), 8);
         s.lamp(f.at(0, 4.3f, 1.0f), 160, 13);
         s.lamp(s.at(117.0f, 0, 8.0f), 190, 16);
@@ -185,8 +185,8 @@ struct Ware {
         s.sofa(t.o, kSouth, .5f, Vec3(.30f, .04f, .04f));
         s.table(s.at(124.4f, -5.9f, kSanctuary), kNorth, .8f, .3f, .85f, kDarkOak * 1.4f);
         const Vec3 lampAt = s.at(122.8f, 0, 9.2f);
-        rod(s.midAt(lampAt, NySkin::Metal), lampAt, lampAt + kUpY * 20.0f, .015f, .015f, kIron, 4);
-        lathe(s.midAt(lampAt, NySkin::Metal), lampAt - kUpY * .5f, { { 0, -.15f }, { .16f, .05f }, { .2f, .25f }, { .12f, .4f }, { 0, .6f } }, kGilt, 8);
+        rod(s.midAt(lampAt, NySkin::Ironwork), lampAt, lampAt + kUpY * 20.0f, .015f, .015f, kIron, 4);
+        lathe(s.midAt(lampAt, NySkin::GoldLeaf), lampAt - kUpY * .5f, { { 0, -.15f }, { .16f, .05f }, { .2f, .25f }, { .12f, .4f }, { 0, .6f } }, kGilt, 8);
         ball(s.mid.at(lampAt).glow, lampAt + kUpY * .02f, Vec3(.12f, .16f, .12f), Vec3(.9f, .08f, .04f), 4, 8);
         s.look(s.at(123.6f, 0, kSanctuary), kEast, "The high altar");
         s.look(s.at(120.6f, 1.6f, kChoir), kSouth, "The choir stalls, sixty saints and one cat");
@@ -217,12 +217,12 @@ struct Ware {
         s.solid(up, -.45f, .45f, 0, 1.9f, .8f, 3.15f);
         s.out.solid(c + kUpY * 1.6f, Vec3(.85f, 1.6f, .85f));
         const Vec3 l = s.at(92.0f, -4.6f, kFloor);           // the lectern across from it: a bird with a book on its back
-        lathe(s.midAt(l, NySkin::Metal), l, { { .34f, 0 }, { .3f, .08f }, { .08f, .16f }, { .11f, .5f }, { .06f, .6f }, { .1f, .95f }, { .16f, 1.0f }, { .05f, 1.06f } }, kBrass, 8);
-        ball(s.midAt(l, NySkin::Metal), l + kUpY * 1.2f, Vec3(.13f, .17f, .15f), kBrass * 1.2f, 5, 8);
-        ball(s.midAt(l, NySkin::Metal), l + Vec3(-.1f, 1.42f, 0), Vec3(.07f, .07f, .06f), kBrass * 1.2f, 4, 6);
+        lathe(s.midAt(l, NySkin::Bronze), l, { { .34f, 0 }, { .3f, .08f }, { .08f, .16f }, { .11f, .5f }, { .06f, .6f }, { .1f, .95f }, { .16f, 1.0f }, { .05f, 1.06f } }, kBrass, 8);
+        ball(s.midAt(l, NySkin::Bronze), l + kUpY * 1.2f, Vec3(.13f, .17f, .15f), kBrass * 1.2f, 5, 8);
+        ball(s.midAt(l, NySkin::Bronze), l + Vec3(-.1f, 1.42f, 0), Vec3(.07f, .07f, .06f), kBrass * 1.2f, 4, 6);
         const Face b(l, kWest);
-        for (float q : { -1.0f, 1.0f }) { const Vec3 p0 = l + Vec3(-.10f, 1.22f, 0), p1 = l + Vec3(-.14f, 1.32f, q * .36f), p2 = l + Vec3(.2f, 1.58f, q * .36f), p3 = l + Vec3(.2f, 1.5f, 0); facing(s.midAt(l, NySkin::Metal), kUpY + kEast * -.2f, p0, p1, p2, p3, kBrass); facing(s.midAt(l, NySkin::Metal), -kUpY, p0, p1, p2, p3, kBrass * .8f); }
-        for (float q : { -1.0f, 1.0f }) facing(s.tinyAt(l, NySkin::Plaster), kUpY, l + Vec3(-.08f, 1.33f, 0), l + Vec3(-.08f, 1.37f, q * .24f), l + Vec3(.18f, 1.60f, q * .24f), l + Vec3(.18f, 1.56f, 0), kPaper);
+        for (float q : { -1.0f, 1.0f }) { const Vec3 p0 = l + Vec3(-.10f, 1.22f, 0), p1 = l + Vec3(-.14f, 1.32f, q * .36f), p2 = l + Vec3(.2f, 1.58f, q * .36f), p3 = l + Vec3(.2f, 1.5f, 0); facing(s.midAt(l, NySkin::Bronze), kUpY + kEast * -.2f, p0, p1, p2, p3, kBrass); facing(s.midAt(l, NySkin::Bronze), -kUpY, p0, p1, p2, p3, kBrass * .8f); }
+        for (float q : { -1.0f, 1.0f }) facing(s.tinyAt(l, NySkin::Paper), kUpY, l + Vec3(-.08f, 1.33f, 0), l + Vec3(-.08f, 1.37f, q * .24f), l + Vec3(.18f, 1.60f, q * .24f), l + Vec3(.18f, 1.56f, 0), kPaper);
         s.out.solid(l + kUpY * .8f, Vec3(.32f, .8f, .32f), Surface::Metal);
         s.look(l + Vec3(1.1f, 0, 0), kWest, "The lectern: the day's reading");
     }
@@ -235,7 +235,7 @@ struct Ware {
         slab(m, f, -1.1f, 1.1f, .15f, 1.1f, 0, .8f, kSnow);
         slab(m, f, -1.2f, 1.2f, 1.1f, 1.2f, 0, .9f, kSnow * 1.05f);
         slab(m, f, -.95f, .95f, .3f, .95f, .8f, .82f, col);
-        disc(s.midAt(f.o, NySkin::Metal), f, 0, .62f, .2f, .835f, kGilt, 10);
+        disc(s.midAt(f.o, NySkin::GoldLeaf), f, 0, .62f, .2f, .835f, kGilt, 10);
         slab(m, f, -1.2f, 1.2f, 1.2f, 1.45f, 0, .3f, col);
         for (float q : { -1.0f, 1.0f }) { rod(m, f.at(q * .85f, 1.45f, .22f), f.at(q * .85f, 2.75f, .22f), .07f, .06f, col, 8); bit(m, f, q * .85f, 2.8f, .2f, .12f, .06f, .14f, kGilt); }
         const Open o{ 0, 1.45f, 2.5f, .62f, who & 1 ? 1.0f : 0.0f };
@@ -291,8 +291,8 @@ struct Ware {
         const Open arch{ 0, 1.06f, 1.9f, 1.2f, .3f };
         infill(m, f, arch, .015f, Vec3(.30f, .27f, .22f), 6);
         surround(m, f, arch, 0, .2f, 0, .24f, kRib, 6);
-        text(s.tinyAt(f.o, NySkin::Metal), f, 0, 2.35f, .15f, who & 1 ? "BISHOP HALE" : "DEAN ORRERY", kGilt * 1.2f, .02f, .04f);
-        text(s.tinyAt(f.o, NySkin::Metal), f, 0, 2.08f, .11f, who & 1 ? "1822 - 1897" : "1846 - 1919", kGilt * 1.2f, .02f, .04f);
+        text(s.tinyAt(f.o, NySkin::GoldLeaf), f, 0, 2.35f, .15f, who & 1 ? "BISHOP HALE" : "DEAN ORRERY", kGilt * 1.2f, .02f, .04f);
+        text(s.tinyAt(f.o, NySkin::GoldLeaf), f, 0, 2.08f, .11f, who & 1 ? "1822 - 1897" : "1846 - 1919", kGilt * 1.2f, .02f, .04f);
         s.solid(f, -1.35f, 1.35f, 0, 1.3f, 0, 1.2f);
     }
     void memorial(const Face& f) {
@@ -300,8 +300,8 @@ struct Ware {
         slab(m, f, -1.5f, 1.5f, .9f, 3.4f, 0, .12f, kSnow * .9f);
         slab(m, f, -1.65f, 1.65f, 3.4f, 3.6f, 0, .25f, kRib);
         slab(m, f, -1.65f, 1.65f, .7f, .9f, 0, .3f, kRib);
-        text(s.tinyAt(f.o, NySkin::Metal), f, 0, 2.95f, .2f, "THEY WENT OUT", kBlack * 2, .12f, .13f);
-        for (int c = 0; c < 3; ++c) for (int r = 0; r < 13; ++r) { const float w = .2f + .16f * s.rnd(); panel(s.tinyAt(f.o, NySkin::Metal), f, -1.35f + .95f * (float)c, -1.35f + .95f * (float)c + 2 * w, 1.05f + .135f * (float)r, 1.10f + .135f * (float)r, .128f, kBlack * 3); }
+        text(s.tinyAt(f.o, NySkin::Enamel), f, 0, 2.95f, .2f, "THEY WENT OUT", kBlack * 2, .12f, .13f);
+        for (int c = 0; c < 3; ++c) for (int r = 0; r < 13; ++r) { const float w = .2f + .16f * s.rnd(); panel(s.tinyAt(f.o, NySkin::Enamel), f, -1.35f + .95f * (float)c, -1.35f + .95f * (float)c + 2 * w, 1.05f + .135f * (float)r, 1.10f + .135f * (float)r, .128f, kBlack * 3); }
         const Vec3 cloth[2] = { { .06f, .10f, .28f }, { .40f, .05f, .05f } };
         for (int q = 0; q < 2; ++q) {
             const float u = q ? 1.9f : -1.9f;
@@ -383,7 +383,7 @@ struct Ware {
             const float a = 30.0f + 14.0f * (float)i;
             const Vec3 r = s.at(a, q * 7.25f, 15.9f), t = s.at(a, q * 5.6f, 16.5f);
             Mesh& p = s.midAt(r, NySkin::Plaster);
-            rod(s.midAt(r, NySkin::Metal), r, t, .025f, .025f, kGilt, 5);
+            rod(s.midAt(r, NySkin::GoldLeaf), r, t, .025f, .025f, kGilt, 5);
             const Vec3 a0 = lerp(r, t, .12f), a1 = lerp(r, t, .95f), col = cloth[(i * 2 + (q > 0 ? 1 : 0)) % 5];
             const Vec3 b0 = a0 - kUpY * 3.2f, b1 = a1 - kUpY * 3.2f, tip = (b0 + b1) * .5f - kUpY * .7f;
             for (const Vec3& side : { kEast, kWest }) {
@@ -407,7 +407,7 @@ struct Ware {
         const Face n(s.at(18.8f, -7.22f, kFloor), kNorth);
         slab(s.midAt(n.o, NySkin::Wood), n, -1.3f, 1.3f, 1.0f, 2.3f, 0, .06f, kPewOak);
         slab(s.tinyAt(n.o, NySkin::Plaster), n, -1.2f, 1.2f, 1.1f, 2.2f, .06f, .07f, kLeatherGreen * 1.5f);
-        for (int i = 0; i < 9; ++i) { const float u = -1.0f + .25f * (float)i, y = 1.25f + .42f * (float)(i % 2) + .1f * s.rnd(); slab(s.tinyAt(n.o, NySkin::Plaster), n, u - .1f, u + .1f, y, y + .28f, .07f, .08f, i % 4 == 2 ? Vec3(.62f, .50f, .22f) : kPaper); }
+        for (int i = 0; i < 9; ++i) { const float u = -1.0f + .25f * (float)i, y = 1.25f + .42f * (float)(i % 2) + .1f * s.rnd(); slab(s.tinyAt(n.o, NySkin::Paper), n, u - .1f, u + .1f, y, y + .28f, .07f, .08f, i % 4 == 2 ? Vec3(.62f, .50f, .22f) : kPaper); }
         s.look(n.at(0, 0, 1.1f), kSouth, "Notices: bells on Thursday, soup every day");
         s.lamp(s.at(19.0f, 0, 8.8f), 130, 12);
         s.pendant(s.at(19.0f, 0, 12.8f), 3.5f, .28f, kBrass);

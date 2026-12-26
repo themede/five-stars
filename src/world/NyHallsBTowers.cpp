@@ -87,7 +87,7 @@ struct Towers {
             for (int k = 0; k < 3; ++k) bit(s.tinyAt(f.o, NySkin::Plaster), f, -.16f + .28f * (float)(i % 3), 1.10f + .06f * (float)k, -.2f - .08f * (float)k, .10f, .07f, .004f, Vec3(.3f + .1f * (float)k, .2f + .1f * (float)i, .45f - .1f * (float)k));
         }
         s.sign(Face(f.at(0, 0, -1.2f), kNorth), 0, 2.45f, .16f, "CANDLES AND CARDS", kOldOak, kGilt);
-        for (float u : { -1.3f, 1.3f }) rod(s.tinyAt(f.o, NySkin::Metal), f.at(u, 2.6f, -1.17f), f.at(u, 3.6f, -1.17f), .01f, .01f, kIron, 4);
+        for (float u : { -1.3f, 1.3f }) rod(s.tinyAt(f.o, NySkin::Ironwork), f.at(u, 2.6f, -1.17f), f.at(u, 3.6f, -1.17f), .01f, .01f, kIron, 4);
         s.place(NyUse::Shop, f.at(0, 0, .55f), kSouth, "Candles and cards");
     }
     void landing(float x0, float x1, float w0, float w1, float y) {
@@ -106,7 +106,7 @@ struct Towers {
             const float n = std::max(std::fabs(x) / 4.19f, std::fabs(z) / 4.5f), over = std::min(std::fabs(x) / 4.19f, std::fabs(z) / 4.5f), k = n - over < .05f ? 0.0f : over;
             if (k == 0.0f || n > .92f) continue;
             const float y = 8.6f + 4.6f * std::sqrt(std::max(2.25f - (over + .5f) * (over + .5f), 0.0f)) / 1.41421f - .16f;
-            ball(s.midAt(s.at(18, 14), NySkin::Metal), s.at(18.01f + x, 13.9f + z, y), Vec3(.07f, .02f, .07f), kGilt * 1.3f, 2, 5);
+            ball(s.midAt(s.at(18, 14), NySkin::GoldLeaf), s.at(18.01f + x, 13.9f + z, y), Vec3(.07f, .02f, .07f), kGilt * 1.3f, 2, 5);
         }
         // The font: three steps, eight sides, a spire of oak hung over it on a chain.
         const Vec3 c = s.at(17.6f, 14.4f, kFloor);
@@ -114,12 +114,12 @@ struct Towers {
         const Vec3 b = c + kUpY * .45f;
         lathe(s.midAt(c, S), b, { { .5f, 0 }, { .32f, .15f }, { .28f, .5f }, { .62f, .74f }, { .70f, .80f }, { .70f, 1.12f }, { .56f, 1.14f }, { .5f, .95f } }, kRib, 8);
         annulus(s.midAt(c, NySkin::Metal), b + kUpY * 1.02f, 0, .53f, kWaterTint * 1.5f, kWaterTint * 1.7f, 12);
-        for (int i = 0; i < 8; ++i) { const Vec3 d = turned(TWO_PI * (float)i / 8.0f + PI / 8.0f); disc(s.tinyAt(c, NySkin::Metal), Face(b + d * .655f + kUpY * .96f, d), 0, 0, .1f, .01f, kGilt, 8); }
+        for (int i = 0; i < 8; ++i) { const Vec3 d = turned(TWO_PI * (float)i / 8.0f + PI / 8.0f); disc(s.tinyAt(c, NySkin::GoldLeaf), Face(b + d * .655f + kUpY * .96f, d), 0, 0, .1f, .01f, kGilt, 8); }
         s.out.solid(b + kUpY * .55f, Vec3(.55f, .55f, .55f));
         const Vec3 cover = b + kUpY * 3.1f;
         spire(s.midAt(c, NySkin::Wood), cover, .62f, 2.6f, 8, kOldOak * 1.3f, 5);
         lathe(s.midAt(c, NySkin::Wood), cover, { { 0, -.12f }, { .60f, -.10f }, { .66f, .02f }, { .6f, .08f } }, kGilt, 8);
-        rod(s.midAt(c, NySkin::Metal), cover + kUpY * 2.55f, s.at(17.6f, 14.4f, 12.6f), .018f, .018f, kIron, 5);
+        rod(s.midAt(c, NySkin::Ironwork), cover + kUpY * 2.55f, s.at(17.6f, 14.4f, 12.6f), .018f, .018f, kIron, 5);
         s.lamp(s.at(18.9f, 13.0f, 5.6f), 150, 11);
         s.pendant(s.at(18.9f, 13.0f, 12.6f), 6.4f, .22f, kBrass);
         const Wall outer = s.alongA(kInTowerW1, kSouth);
@@ -149,7 +149,7 @@ struct Towers {
         const char* const peals[4][3] = { { "1889", "5040 CHANGES", "3 H 11 M" }, { "1907", "A NEW TENOR", "2 TONS 4" }, { "1919", "HALF MUFFLED", "FOR THE LOST" }, { "1931", "5088 CHANGES", "3 H 24 M" } };
         for (int i = 0; i < 4; ++i) {                        // what they rang, on painted boards
             const Face f = i < 2 ? outer.face(15.6f + 3.6f * (float)i, kLoft) : west.face(11.6f + 4.2f * (float)(i - 2), kLoft);
-            slab(s.midAt(f.o, NySkin::Wood), f, -1.05f, 1.05f, 1.5f, 3.1f, 0, .06f, kBlack * 1.5f);
+            slab(s.midAt(f.o, NySkin::SignBoard), f, -1.05f, 1.05f, 1.5f, 3.1f, 0, .06f, kBlack * 1.5f);
             surround(s.midAt(f.o, NySkin::Wood), f, Open{ 0, 1.5f, 3.1f, 1.05f, -1 }, 0, .08f, 0, .09f, kGilt * .7f);
             for (int k = 0; k < 3; ++k) text(s.tinyAt(f.o, NySkin::Plaster), f, 0, 2.62f - .46f * (float)k, k ? .17f : .26f, peals[i][k], kGilt * 1.2f, .06f, .07f);
         }
@@ -196,10 +196,10 @@ struct Towers {
         bit(w, c, 0, .6f, -.55f, .95f, .6f, .35f, kOldOak * 1.4f);
         bit(w, c, 0, 1.35f, -.72f, .95f, .22f, .1f, kOldOak * 1.4f);
         for (int r = 0; r < 3; ++r) {
-            bit(s.tinyAt(c.o, NySkin::Plaster), c, 0, .86f + .09f * (float)r, -.12f - .12f * (float)r, .5f, .018f, .07f, kPaper);
-            for (int i = 0; i < 24; ++i) if (i % 7 != 2 && i % 7 != 6) bit(s.tinyAt(c.o, NySkin::Plaster), c, -.48f + .04f * (float)i, .885f + .09f * (float)r, -.14f - .12f * (float)r, .009f, .012f, .045f, kBlack);
+            bit(s.tinyAt(c.o, NySkin::Paper), c, 0, .86f + .09f * (float)r, -.12f - .12f * (float)r, .5f, .018f, .07f, kPaper);
+            for (int i = 0; i < 24; ++i) if (i % 7 != 2 && i % 7 != 6) bit(s.tinyAt(c.o, NySkin::Moulded), c, -.48f + .04f * (float)i, .885f + .09f * (float)r, -.14f - .12f * (float)r, .009f, .012f, .045f, kBlack);
         }
-        for (float q : { -.75f, .75f }) for (int i = 0; i < 12; ++i) rod(s.tinyAt(c.o, NySkin::Plaster), c.at(q + .09f * (float)(i % 3 - 1), .9f + .1f * (float)(i / 3), -.2f), c.at(q + .09f * (float)(i % 3 - 1), .9f + .1f * (float)(i / 3), -.13f), .018f, .02f, kPaper, 6);
+        for (float q : { -.75f, .75f }) for (int i = 0; i < 12; ++i) rod(s.tinyAt(c.o, NySkin::Paper), c.at(q + .09f * (float)(i % 3 - 1), .9f + .1f * (float)(i / 3), -.2f), c.at(q + .09f * (float)(i % 3 - 1), .9f + .1f * (float)(i / 3), -.13f), .018f, .02f, kPaper, 6);
         s.papers(c.at(-.15f, 1.38f, -.55f), 1.57f, 2);
         s.solid(c, -.95f, .95f, 0, 1.55f, -.9f, -.1f, Surface::Wood);
         s.bench(c.at(0, 0, .45f), kEast, .6f, kLeather);

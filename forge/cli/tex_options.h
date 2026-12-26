@@ -30,11 +30,24 @@ struct Options {
 
 struct Family { const char* name; std::vector<TileRecipe> tiles; };
 inline std::vector<Family> families() {
-    std::vector<Family> f = { { "walls", {} }, { "ground", {} }, { "organic", {} }, { "floors", {} } };
+    std::vector<Family> f = { { "walls", {} }, { "ground", {} }, { "organic", {} }, { "floors", {} }, { "bricks", {} }, { "stones", {} }, { "walks", {} }, { "timber", {} }, { "metals", {} }, { "works", {} }, { "rooms", {} }, { "goods", {} }, { "street", {} }, { "coats", {} }, { "halls", {} }, { "lofts", {} }, { "outer", {} } };
     materials::addWalls(f[0].tiles);
     materials::addGround(f[1].tiles);
     materials::addOrganic(f[2].tiles);
     materials::addFloors(f[3].tiles);
+    materials::addBricks(f[4].tiles);
+    materials::addStones(f[5].tiles);
+    materials::addWalks(f[6].tiles);
+    materials::addTimber(f[7].tiles);
+    materials::addMetals(f[8].tiles);
+    materials::addWorks(f[9].tiles);
+    materials::addRooms(f[10].tiles);
+    materials::addGoods(f[11].tiles);
+    materials::addStreet(f[12].tiles);
+    materials::addCoats(f[13].tiles);
+    materials::addHalls(f[14].tiles);
+    materials::addLofts(f[15].tiles);
+    materials::addOuter(f[16].tiles);
     return f;
 }
 

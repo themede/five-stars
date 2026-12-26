@@ -99,7 +99,7 @@ struct Court {
         for (int i = 0; i < 7; ++i) for (int k = 0; k < 2; ++k) {     // coffers
             const float u = pitch * ((float)i - 3.0f), d = -2.0f - 3.6f * (float)k;
             for (int e = 0; e < 4; ++e) { const Vec3 c = front.at(u, kTopY + .2f, d); const Vec3 x = e & 1 ? Vec3(1.3f, 0, 0) : Vec3(0, 0, 1.3f), o = (e & 1 ? Vec3(0, 0, 1.3f) : Vec3(1.3f, 0, 0)) * (e > 1 ? 1.0f : -1.0f); beam(fine(c), c + o - x, c + o + x, .1f, kGran); }
-            if (k == 0 && i % 3 == 0) { const Vec3 c = front.at(u, kTopY - 3.0f, -4.0f); rod(s.midAt(c, NySkin::Metal), c + kUp * .5f, c + kUp * 3.3f, .025f, .025f, kBronze, 5); lathe(s.mid.at(c).glow, c, { { .2f, -.4f }, { .42f, -.1f }, { .42f, .3f }, { .1f, .5f } }, kLampWarm, 10); s.light(c - kUp * .6f, 260, 19); }
+            if (k == 0 && i % 3 == 0) { const Vec3 c = front.at(u, kTopY - 3.0f, -4.0f); rod(s.midAt(c, NySkin::Bronze), c + kUp * .5f, c + kUp * 3.3f, .025f, .025f, kBronze, 5); lathe(s.mid.at(c).glow, c, { { .2f, -.4f }, { .42f, -.1f }, { .42f, .3f }, { .1f, .5f } }, kLampWarm, 10); s.light(c - kUp * .6f, 260, 19); }
         }
         text(fine(front.at(0, 19)), front, 0, kTopY + 1.12f, .7f, "LET EVERY CAUSE BE HEARD", Vec3(.24f, .22f, .19f), .72f, .78f);
         blocks(fine(front.at(-7, 20)), front, -hw + .4f, 0, kTopY + 2.0f, kTopY + 2.32f, .72f, 1.0f, .24f, .5f, kGranDim);
@@ -233,7 +233,7 @@ struct Court {
             const float a = TWO_PI * (float)i / 24.0f;
             const P2 r[6] = { { 12.0f, 0 }, { 11.4f, 1.5f }, { 10.0f, 2.9f }, { 7.9f, 4.1f }, { 5.2f, 5.0f }, { 2.4f, 5.4f } };
             const Vec3 d(std::sin(a), 0, std::cos(a));
-            for (int k = 0; k < 5; ++k) beam(s.fineAt(c, NySkin::Metal), c + d * r[k].x + kUp * (y1 + 2.0f + r[k].y), c + d * r[k + 1].x + kUp * (y1 + 2.0f + r[k + 1].y), .07f, kVerdigris * .8f);
+            for (int k = 0; k < 5; ++k) beam(s.fineAt(c, NySkin::Patina), c + d * r[k].x + kUp * (y1 + 2.0f + r[k].y), c + d * r[k + 1].x + kUp * (y1 + 2.0f + r[k + 1].y), .07f, kVerdigris * .8f);
         }
         const Vec3 top = c + kUp * (y1 + 7.3f);
         lathe(metal, top, { { 2.5f, 0 }, { 2.5f, .5f }, { 2.0f, .6f }, { 2.0f, 2.6f }, { 2.5f, 2.9f }, { 2.5f, 3.1f }, { 1.7f, 3.9f }, { .5f, 4.5f }, { .2f, 5.4f }, { 0, 6.6f } }, kVerdigris, 16);
@@ -331,9 +331,9 @@ struct Court {
         }
         for (int i = 0; i < 3; ++i) {                   // a stepped round, low enough to walk up
             const float r = 3.9f - .5f * (float)i;
-            lathe(s.midAt(c, NySkin::Stone), c, { { r, .18f * (float)i }, { r, .18f * (float)(i + 1) }, { r - .5f, .18f * (float)(i + 1) } }, kGranDim, 24);
+            lathe(s.midAt(c, NySkin::Granite), c, { { r, .18f * (float)i }, { r, .18f * (float)(i + 1) }, { r - .5f, .18f * (float)(i + 1) } }, kGranDim, 24);
         }
-        lathe(s.midAt(c, NySkin::Stone), c, { { 2.5f, .54f }, { 0, .545f } }, kGranDim, 24);
+        lathe(s.midAt(c, NySkin::Granite), c, { { 2.5f, .54f }, { 0, .545f } }, kGranDim, 24);
         for (int i = 0; i < 3; ++i) s.out.solid(c + kUp * (.09f + .18f * (float)i), Vec3((3.9f - .5f * (float)i) * .82f, .09f, (3.9f - .5f * (float)i) * .82f));
         s.statue(c + kUp * .54f, kWest, 3.0f, 4.2f, Pose::Scales, kBronze, "JUSTICE");
         station(s.at(7.0f, -21.0f));
@@ -376,7 +376,7 @@ struct Court {
                     for (float k : { -1.0f, 1.0f }) { s.wallLantern(f, u + k * 2.55f, 2.9f, .1f, .9f, k > 0); column(m, f.at(u + k * 1.75f, 0, .75f), .3f, 5.2f, Order::Doric, kGran, 0); s.solid(f, u + k * 1.75f - .4f, u + k * 1.75f + .4f, 0, 5.2f, .3f, 1.15f); }
                     slab(stone, f, u - 2.3f, u + 2.3f, 5.2f, 5.8f, 0, 1.25f, kGran);
                     balustrade(m, f, u - 2.2f, u + 2.2f, 5.8f, 1.05f, kGran, .95f);
-                    if (e == 1 || e == 3) text(s.midAt(f.o, NySkin::Metal), f, u, 5.3f, .34f, "HALL OF RECORDS", kGold, 1.25f, 1.30f);
+                    if (e == 1 || e == 3) text(s.midAt(f.o, NySkin::GoldLeaf), f, u, 5.3f, .34f, "HALL OF RECORDS", kGold, 1.25f, 1.30f);
                 } else sashes(f, ground, .46f, 2, 2, s.rnd() < .3f);
                 for (int c = 0; c < 5; ++c) for (float k : { -1.0f, 1.0f })
                     slab(m, f, k < 0 ? u0 + .02f : u + 1.22f, k < 0 ? u - 1.22f : u1 - .02f, .6f + .85f * (float)c, .6f + .85f * (float)c + .78f, 0, .1f, kGranDim);
@@ -401,7 +401,7 @@ struct Court {
                     for (float k : { -1.0f, 1.0f }) {
                         const Vec3 sideN = d.u * k;
                         facing(stone, sideN, d.at(k * .95f, 0), d.at(k * .95f, 3.0f), d.at(k * .95f, 3.0f, -2.2f), d.at(k * .95f, 0, -2.2f), kGranDim);
-                        facing(metal, kUp, d.at(k * 1.15f, 3.05f, .1f), d.at(0, 3.8f, .1f), d.at(0, 3.8f, -2.4f), d.at(k * 1.15f, 3.05f, -2.4f), kSlates);
+                        facing(s.midAt(f.o, NySkin::SlateRoof), kUp, d.at(k * 1.15f, 3.05f, .1f), d.at(0, 3.8f, .1f), d.at(0, 3.8f, -2.4f), d.at(k * 1.15f, 3.05f, -2.4f), kSlates);
                     }
                 }
             }
@@ -409,7 +409,7 @@ struct Court {
         sweep(stone, plan, true, 0, { { .3f, 0 }, { .3f, .45f }, { .1f, .55f } }, kGranDim);
         sweep(stone, plan, true, 4.95f, { { 0, 0 }, { .35f, .1f }, { .35f, .35f }, { 0, .45f } }, kGran);
         sweep(stone, plan, true, 17.9f, { { 0, 0 }, { .32f, 0 }, { .32f, .55f }, { .45f, .7f }, { .95f, .85f }, { 1.1f, 1.35f }, { 1.1f, 1.5f }, { -.3f, 1.55f } }, kGran);
-        sweep(metal, plan, true, eave + .05f, { { -.3f, 0 }, { -.55f, .8f }, { -1.6f, 3.6f }, { -2.2f, 4.6f }, { -2.1f, 4.7f }, { -2.4f, 4.9f } }, kSlates);
+        sweep(s.big(NySkin::SlateRoof), plan, true, eave + .05f, { { -.3f, 0 }, { -.55f, .8f }, { -1.6f, 3.6f }, { -2.2f, 4.6f }, { -2.1f, 4.7f }, { -2.4f, 4.9f } }, kSlates);
         lid(stone, offset(plan, true, -2.4f), eave + 4.9f, kRoofDark);
         for (float a : { 150.0f, 170.0f, 194.0f, 214.0f }) for (float q : { -1.0f, 1.0f }) {
             const Vec3 p = s.at(a, q * 15.0f, eave + 3.5f);
@@ -419,7 +419,7 @@ struct Court {
         const Vec3 sky = s.at(182, 0, eave + 4.9f);
         for (float q : { -1.0f, 1.0f }) { facing(metal, kUp + kNorth * q, sky + Vec3(-14, .8f, q * 5), sky + Vec3(14, .8f, q * 5), sky + Vec3(14, 3.2f, 0), sky + Vec3(-14, 3.2f, 0), kGlass); panel(metal, Face(sky + kNorth * (5.0f * q), kNorth * q), -14, 14, 0, .8f, 0, kIron * 2); }
         for (float q : { -1.0f, 1.0f }) { const Face g(sky + kEast * (14.0f * q), kEast * q); panel(metal, g, -5, 5, 0, .8f, 0, kIron * 2); gable(metal, g, -5, 5, .8f, 3.2f, 0, kGlass); }
-        for (float x = -14; x < 14.1f; x += 2.0f) for (float q : { -1.0f, 1.0f }) beam(s.fineAt(sky, NySkin::Metal), sky + Vec3(x, .85f, q * 5), sky + Vec3(x, 3.25f, 0), .05f, kIron * 3);
+        for (float x = -14; x < 14.1f; x += 2.0f) for (float q : { -1.0f, 1.0f }) beam(s.fineAt(sky, NySkin::Ironwork), sky + Vec3(x, .85f, q * 5), sky + Vec3(x, 3.25f, 0), .05f, kIron * 3);
         s.solid(a0, a1, -w, w, 0, eave + 3.0f);
     }
 

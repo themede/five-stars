@@ -296,7 +296,7 @@ struct CivicMover final : NyMover {
                 const Face f{ Vec3(0, 0, 0), Vec3(std::cos(a), 0, std::sin(a)), Vec3(std::sin(a), 0, -std::cos(a)), 0 };
                 for (float x : { .09f, .86f }) crate(m, f, x, x + .07f, .06f, 2.46f, -.022f, .022f, kBrass, 0);
                 for (float y : { .06f, 2.36f }) crate(m, f, .16f, .86f, y, y + .10f, -.020f, .020f, kBrass, 0);
-                crate(q.of(K::Wood), f, .16f, .86f, .16f, .62f, -.014f, .014f, kWalnut * 1.6f, 0);
+                crate(q.of(K::Varnished), f, .16f, .86f, .16f, .62f, -.014f, .014f, kWalnut * 1.6f, 0);
                 rod(m, f.at(.16f, 1.05f, .05f), f.at(.86f, 1.05f, .05f), .016f, .016f, kBrass * 1.2f, 7);
             }
             m_door = add(std::move(q), 60, false);

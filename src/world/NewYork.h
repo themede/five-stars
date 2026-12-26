@@ -117,15 +117,53 @@ constexpr NySiteAt kSites[(int)NySite::Count] = {
 // What a wall is made of. Each is one mesh per block. The first eight are always
 // there; what comes after has a tile of its own to bake, and see nyBase without it.
 enum class NySkin : int { Brick = 0, Stone, Plaster, Metal, Wood, Pavement, Asphalt, Grass,
-                          Terrazzo, Carpet, Lino, WallTile, Roofing, Brownstone, FaceBrick, Hexes, Sand, Soil, Count };
+                          Terrazzo, Carpet, Lino, WallTile, Roofing, Brownstone, FaceBrick, Hexes, Sand, Soil,
+                          BrickBurnt, BrickOrange, BrickWhite, BrickIron, BrickRoman,
+                          Granite, RedGranite, RockFace, Marble, Travertine, Terracotta, BoardConcrete, Pebbled,
+                          WalkOld, WalkDark, Bluestone,
+                          Clapboard, Shingles, Vinyl, Planks, Staves,
+                          Ironwork, Patina, Bronze, Spangled, ZincSheet, TreadPlate,
+                          KerbStone, SilverRoof, Ballast, Stucco, CinderBlock, Hoarding,
+                          AwningCloth, Enamel, SignBoard, SheetLino, Herringbone, PressedTin, DropCeiling, HexMosaic,
+                          Varnished, Softwood, Brushed, Chrome, GoldLeaf, Paper, Linen, Hide,
+                          RoofShingle, BrickPave, Moulded,
+                          SteelPaint, WallPaint, StripePaper, Damask, Rust, Velvet, SlateRoof, PierTimber, RoadSlab, WetSand,
+                          Setts, RollGate,
+                          Screed, BlackMarble, GreenMarble, QuarryTile, FigureCarpet, BrightCopper, BlackRubber, Wicker, Wainscot, DressedStone, BrushPaint,
+                          FloorStrip, RugField, Baize, SlateBoard, Burlap, SienaMarble, RoseMarble, PlySheet, Tarpaulin,
+                          Woods, RivetPlate, QuiltSteel, BlackBag, Pavers, Gravel, Corrugated, Count };
 // Which of the first eight stands in where the tile was not baked.
 constexpr NySkin nyBase(NySkin s) {
     switch (s) {
     case NySkin::Terrazzo: case NySkin::Lino:                               return NySkin::Stone;
+    case NySkin::KerbStone: case NySkin::SheetLino:                         return NySkin::Stone;
+    case NySkin::Hoarding: case NySkin::SignBoard: case NySkin::Herringbone: case NySkin::Varnished: case NySkin::Softwood: return NySkin::Wood;
+    case NySkin::RivetPlate: case NySkin::QuiltSteel: case NySkin::Corrugated: return NySkin::Metal;
+    case NySkin::Pavers: case NySkin::Gravel:                               return NySkin::Pavement;
+    case NySkin::Woods:                                                     return NySkin::Grass;
+    case NySkin::Brushed: case NySkin::Chrome: case NySkin::GoldLeaf:       return NySkin::Metal;
+    case NySkin::SteelPaint: case NySkin::Rust: case NySkin::RollGate:      return NySkin::Metal;
+    case NySkin::Setts:                                                     return NySkin::Stone;
+    case NySkin::PierTimber: case NySkin::Wainscot: case NySkin::BrushPaint: case NySkin::FloorStrip: case NySkin::PlySheet: return NySkin::Wood;
+    case NySkin::Screed:                                                    return NySkin::Pavement;
+    case NySkin::SienaMarble: case NySkin::RoseMarble: case NySkin::DressedStone: case NySkin::BlackMarble: case NySkin::GreenMarble: case NySkin::QuarryTile: return NySkin::Stone;
+    case NySkin::BrightCopper:                                              return NySkin::Metal;
+    case NySkin::RugField: case NySkin::Baize: case NySkin::SlateBoard: case NySkin::Burlap: case NySkin::Tarpaulin: case NySkin::BlackBag:
+    case NySkin::FigureCarpet: case NySkin::BlackRubber: case NySkin::Wicker: return NySkin::Plaster;
+    case NySkin::RoadSlab:                                                  return NySkin::Asphalt;
+    case NySkin::WallPaint: case NySkin::StripePaper: case NySkin::Damask: case NySkin::Velvet: case NySkin::SlateRoof: case NySkin::WetSand:
+    case NySkin::Paper: case NySkin::Linen: case NySkin::Hide: case NySkin::RoofShingle: case NySkin::Moulded: return NySkin::Plaster;
+    case NySkin::SilverRoof: case NySkin::Ballast: case NySkin::Stucco: case NySkin::CinderBlock: case NySkin::AwningCloth:
+    case NySkin::Enamel: case NySkin::PressedTin: case NySkin::DropCeiling: case NySkin::HexMosaic:
     case NySkin::Carpet: case NySkin::WallTile: case NySkin::Roofing: case NySkin::Brownstone:
     case NySkin::Sand: case NySkin::Soil:                                   return NySkin::Plaster;
-    case NySkin::FaceBrick:                                                 return NySkin::Brick;
-    case NySkin::Hexes:                                                     return NySkin::Pavement;
+    case NySkin::FaceBrick: case NySkin::BrickBurnt: case NySkin::BrickOrange: case NySkin::BrickWhite:
+    case NySkin::BrickIron: case NySkin::BrickRoman:                        return NySkin::Brick;
+    case NySkin::Granite: case NySkin::RedGranite: case NySkin::RockFace: case NySkin::Marble: case NySkin::Travertine:
+    case NySkin::Terracotta: case NySkin::BoardConcrete: case NySkin::Pebbled: return NySkin::Stone;
+    case NySkin::Hexes: case NySkin::WalkOld: case NySkin::WalkDark: case NySkin::Bluestone: case NySkin::BrickPave: return NySkin::Pavement;
+    case NySkin::Clapboard: case NySkin::Shingles: case NySkin::Vinyl: case NySkin::Planks: case NySkin::Staves: return NySkin::Wood;
+    case NySkin::Ironwork: case NySkin::Patina: case NySkin::Bronze: case NySkin::Spangled: case NySkin::ZincSheet: case NySkin::TreadPlate: return NySkin::Metal;
     default:                                                                return s;
     }
 }
@@ -179,6 +217,7 @@ struct KingsHouse {
     Vec3   tint;
     int    look;                  // a number to choose by, 0..9999
     bool   corner;
+    NySkin skin;                  // what its walls are of
 };
 
 class NewYork {

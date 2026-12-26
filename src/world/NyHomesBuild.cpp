@@ -13,7 +13,7 @@ const Vec3 kIron(.07f, .072f, .078f);
 void side(Pen& p, float x0, float x1, float y0, float y1, float z, float to, const Face_& f) {
     if (x1 - x0 < .004f || y1 - y0 < .004f) return;
     const float split = some(f.low) ? clampf(f.lowTo, y0, y1) : y0;
-    if (split - y0 > .004f) p.face(p.of(f.skin), x0, x1, y0, split, z, f.low, to);
+    if (split - y0 > .004f) p.face(p.of(f.lowSkin == NySkin::Count ? f.skin : f.lowSkin), x0, x1, y0, split, z, f.low, to);
     if (y1 - split > .004f) p.face(p.of(f.skin), x0, x1, split, y1, z, f.col, to);
 }
 }
@@ -63,7 +63,7 @@ void Builder::joinery(Pen p, Pen q, const Gap& w, float h, int inside) {
     p.sheet(p.of(skin), Vec3(-1, 0, 0), Vec3(b, y0, -h), Vec3(b, y0, h), Vec3(b, y1, h), Vec3(b, y1, -h), lining);
     p.sheet(p.of(skin), Vec3(0, -1, 0), Vec3(a, y1, -h), Vec3(b, y1, -h), Vec3(b, y1, h), Vec3(a, y1, h), lining * .8f);
     if (window) p.sheet(p.of(skin), Vec3(0, 1, 0), Vec3(a, y0, -h), Vec3(b, y0, -h), Vec3(b, y0, h), Vec3(a, y0, h), lining * 1.05f);
-    else q.floor(K::Wood, a, b, -h, h, .002f, ink::walnut);
+    else q.floor(K::Varnished, a, b, -h, h, .002f, ink::walnut);
 
     auto casing = [&](float s) {                                   // boards round the hole on the side s
         const float z0 = s > 0 ? h : -h - .022f, z1 = z0 + .022f, c = .085f, foot = window ? y0 : 0.0f;
@@ -95,8 +95,8 @@ void Builder::joinery(Pen p, Pen q, const Gap& w, float h, int inside) {
     }
     case Hole::Steel: {
         const int nx = std::max(2, (int)std::lround((b - a) / .62f)), ny = std::max(2, (int)std::lround((y1 - y0) / .55f));
-        for (int i = 0; i <= nx; ++i) { const float x = clampf(lerpf(a, b, (float)i / (float)nx), a + .02f, b - .02f), r = i % 2 == 0 ? .020f : .012f; q.slab(K::Metal, x - r, x + r, y0, y1, -.02f, .02f, kIron, Left | Right | Front | Back); }
-        for (int j = 0; j <= ny; ++j) { const float y = clampf(lerpf(y0, y1, (float)j / (float)ny), y0 + .02f, y1 - .02f); q.slab(K::Metal, a, b, y - .013f, y + .013f, -.018f, .018f, kIron, Top | Under | Front | Back); }
+        for (int i = 0; i <= nx; ++i) { const float x = clampf(lerpf(a, b, (float)i / (float)nx), a + .02f, b - .02f), r = i % 2 == 0 ? .020f : .012f; q.slab(K::Ironwork, x - r, x + r, y0, y1, -.02f, .02f, kIron, Left | Right | Front | Back); }
+        for (int j = 0; j <= ny; ++j) { const float y = clampf(lerpf(y0, y1, (float)j / (float)ny), y0 + .02f, y1 - .02f); q.slab(K::Ironwork, a, b, y - .013f, y + .013f, -.018f, .018f, kIron, Top | Under | Front | Back); }
         // One leaf tips open, on a stay.
         const float z = inside < 0 ? -1.0f : 1.0f; const float x0 = lerpf(a, b, 1.0f / (float)nx), x1 = lerpf(a, b, 2.0f / (float)nx), v0 = lerpf(y0, y1, 1.0f / (float)ny), v1 = lerpf(y0, y1, 2.0f / (float)ny);
         for (float x : { x0 + .02f, x1 - .02f }) bar(q, Vec3(x, v0, -z * .16f), Vec3(x, v1, -z * .02f), .012f, kIron); bar(q, Vec3(x0 + .02f, v0, -z * .16f), Vec3(x1 - .02f, v0, -z * .16f), .012f, kIron);
@@ -115,7 +115,7 @@ void Builder::joinery(Pen p, Pen q, const Gap& w, float h, int inside) {
             for (float z : { z0, z1 - .10f }) q.slab(K::Wood, x0, x1, .29f, y1 - .14f, z, z + .10f, col, Left | Right | Front | Back);
             if (w.kind == Hole::Leaf) q.slab(K::Wood, x0 + .008f, x1 - .008f, .29f, 1.05f, z0 + .10f, z1 - .10f, col * .85f, Left | Right | Top);
             q.slab(K::Wood, x0 + .008f, x1 - .008f, 1.18f, 1.21f, z0 + .10f, z1 - .10f, col, Whole);
-            q.ball(K::Metal, x0 - .02f, 1.0f, o > 0 ? z1 - .05f : z0 + .05f, .022f, .022f, .022f, ink::brass, 3, 6); q.ball(K::Metal, x1 + .02f, 1.0f, o > 0 ? z1 - .05f : z0 + .05f, .022f, .022f, .022f, ink::brass, 3, 6);
+            q.ball(K::Bronze, x0 - .02f, 1.0f, o > 0 ? z1 - .05f : z0 + .05f, .022f, .022f, .022f, ink::brass, 3, 6); q.ball(K::Bronze, x1 + .02f, 1.0f, o > 0 ? z1 - .05f : z0 + .05f, .022f, .022f, .022f, ink::brass, 3, 6);
             p.solid(x0, x1, 0, y1, z0, z1);
         }
         break;
@@ -125,7 +125,7 @@ void Builder::joinery(Pen p, Pen q, const Gap& w, float h, int inside) {
     // A curtain gathered to each side, in from the wall by a hand's breadth.
     if (some(curtain) && inside && window && w.kind != Hole::Steel) {
         Pen c = q; const float z = inside > 0 ? h + .05f : -h - .05f, d = inside > 0 ? .035f : -.035f, top = y1 + .13f, low = std::max(.08f, y0 - .30f);
-        bar(c, Vec3(a - .22f, top, z), Vec3(b + .22f, top, z), .011f, ink::brass, K::Metal, 6);
+        bar(c, Vec3(a - .22f, top, z), Vec3(b + .22f, top, z), .011f, ink::brass, K::Bronze, 6);
         for (float s : { -1.0f, 1.0f }) for (int i = 0; i < 5; ++i) {
             const float x0 = (s < 0 ? a - .20f : b + .20f) - s * .062f * (float)i, x1 = x0 - s * .062f, z0 = z + (i % 2 ? d : 0), z1 = z + (i % 2 ? 0 : d);
             c.sheet(c.of(K::Plaster), Vec3(0, 0, inside > 0 ? 1.0f : -1.0f), Vec3(x0, low, z0), Vec3(x1, low, z1), Vec3(x1, top - .015f, z1), Vec3(x0, top - .015f, z0), curtain * (i % 2 ? .78f : 1.0f), true);
@@ -164,21 +164,15 @@ void Builder::floor(float x0, float x1, float z0, float z1, Boards k, const Vec3
     }
     case Boards::Herring: {                                        // blocks laid as a zigzag, cut at the border
         p.floor(K::Wood, x0, x1, z0, z1, -.002f, b * .8f);
-        const float m = .20f; const Vec3 u(.5f, 0, .5f), v(-.5f, 0, .5f);
-        const float X0 = x0 + m, X1 = x1 - m, Z0 = z0 + m, Z1 = z1 - m, s = .55f;
-        for (int j = -1; (float)j * s * .5f < Z1 - Z0 + s; ++j) for (int i = 0; (float)i * s < X1 - X0; ++i) for (int e = 0; e < 2; ++e) {
-            const Vec3 o(X0 + ((float)i + (e ? 1.0f : 0.0f)) * s, 0, Z0 + (float)j * s * .5f), l = (e ? v : u) * s, t(0, 0, s * .5f - .008f);
-            Vec3 c[4] = { o, o + l, o + l + t, o + t }; bool in = true;
-            for (Vec3& q : c) { if (q.x < X0 - .001f || q.x > X1 + .001f) in = false; q.z = clampf(q.z, Z0, Z1); }
-            if (!in || (c[2].z <= Z0 && c[3].z <= Z0) || (c[0].z >= Z1 && c[1].z >= Z1)) continue;
-            p.sheet(p.of(K::Wood), Vec3(0, 1, 0), c[0], c[1], c[2], c[3], lerp(a, b, g.f()));
-        }
+        const float m = .20f;
+        p.floor(K::Herringbone, x0 + m, x1 - m, z0 + m, z1 - m, 0, lerp(a, b, .5f));
         break;
     }
+    case Boards::Tiles: p.floor(K::HexMosaic, x0, x1, z0, z1, 0, a); break;
     default: {
-        const float each = k == Boards::Checks ? .42f : .24f; const int nx = std::max(1, (int)std::lround(w / each)), nz = std::max(1, (int)std::lround(d / each));
+        const float each = .42f; const int nx = std::max(1, (int)std::lround(w / each)), nz = std::max(1, (int)std::lround(d / each));
         for (int j = 0; j < nz; ++j) for (int i = 0; i < nx; ++i)
-            p.floor(K::Lino, x0 + w * (float)i / (float)nx, x0 + w * (float)(i + 1) / (float)nx, z0 + d * (float)j / (float)nz, z0 + d * (float)(j + 1) / (float)nz, 0, k == Boards::Tiles ? ((i % 4 == 0 && j % 4 == 0) ? b : a * g.in(.92f, 1.04f)) : (i + j) % 2 ? a : b);
+            p.floor(K::Lino, x0 + w * (float)i / (float)nx, x0 + w * (float)(i + 1) / (float)nx, z0 + d * (float)j / (float)nz, z0 + d * (float)(j + 1) / (float)nz, 0, (i + j) % 2 ? a : b);
     } }
 }
 

@@ -74,7 +74,7 @@ void craneBase(NyPart& p) {
 }
 
 void track(NyPart& p) {
-    for (float x : { -.31f, .31f }) rod(p.of(NySkin::Metal), Vec3(x, .055f, -3), Vec3(x, .055f, 3), .022f, .022f, kSteel * 1.5f, 7);
+    for (float x : { -.31f, .31f }) rod(p.of(NySkin::Brushed), Vec3(x, .055f, -3), Vec3(x, .055f, 3), .022f, .022f, kSteel * 1.5f, 7);
     for (int i = 0; i < 7; ++i) box(p.of(NySkin::Wood), Vec3(0, .02f, -2.85f + .95f * (float)i), Vec3(.42f, .02f, .06f), kWood);
 }
 
@@ -86,8 +86,8 @@ void foldChair(NyPart& p) {
         beam(w, Vec3(x, .60f, -.22f), Vec3(x, .98f, -.24f), .013f, kWood);
         beam(w, Vec3(x, .62f, -.24f), Vec3(x, .62f, .24f), .018f, kWood);
     }
-    cloth(p.of(NySkin::Plaster), Vec3(-.27f, .46f, -.18f), Vec3(.27f, .46f, -.18f), Vec3(.27f, .47f, .20f), Vec3(-.27f, .47f, .20f), kBlack * 1.5f);
-    cloth(p.of(NySkin::Plaster), Vec3(-.27f, .78f, -.235f), Vec3(.27f, .78f, -.235f), Vec3(.27f, .97f, -.24f), Vec3(-.27f, .97f, -.24f), kBlack * 1.5f);
+    cloth(p.of(NySkin::Moulded), Vec3(-.27f, .46f, -.18f), Vec3(.27f, .46f, -.18f), Vec3(.27f, .47f, .20f), Vec3(-.27f, .47f, .20f), kBlack * 1.5f);
+    cloth(p.of(NySkin::Moulded), Vec3(-.27f, .78f, -.235f), Vec3(.27f, .78f, -.235f), Vec3(.27f, .97f, -.24f), Vec3(-.27f, .97f, -.24f), kBlack * 1.5f);
 }
 
 // ---- the street's insides ----------------------------------------------------------
@@ -176,7 +176,7 @@ void relayBox(NyPart& p) {
     box(m, Vec3(0, 1.58f, -.02f), Vec3(.46f, .03f, .27f), grey * .8f);
     box(m, Vec3(0, .85f, .152f), Vec3(.36f, .62f, .004f), kBlack * 1.4f);
     for (int i = 0; i < 6; ++i) rod(p.of(NySkin::Plaster), Vec3(-.25f + .10f * (float)i, 1.05f, .15f), Vec3(-.25f + .10f * (float)i, 1.33f, .16f), .024f, .024f, kGay[1] * .8f, 7);
-    box(p.of(NySkin::Plaster), Vec3(.02f, .72f, .165f), Vec3(.13f, .16f, .012f), kWhite);
+    box(p.of(NySkin::Moulded), Vec3(.02f, .72f, .165f), Vec3(.13f, .16f, .012f), kWhite);
     beam(m, Vec3(.02f, .72f, .18f), Vec3(.02f, .60f, .27f), .018f, kGay[0]);
 }
 void relayDoor(NyPart& p) {
@@ -299,9 +299,9 @@ void waterTank(NyPart& p) {
         facing(p.of(NySkin::Wood), u + v, c + u, c + v, c + v + kUp * 2.9f, c + u + kUp * 2.9f, cedar * (.85f + .3f * (float)((i * 7) % 5) / 5));
         tri(p.of(NySkin::Wood), -kUp, c, c + u, c + v, cedar * .6f);
     }
-    for (float y : { .2f, .8f, 1.5f, 2.2f, 2.75f }) lathe(p.of(NySkin::Metal), c, { { 1.515f, y }, { 1.53f, y + .02f }, { 1.515f, y + .05f } }, kBlack * 2.0f, n);
+    for (float y : { .2f, .8f, 1.5f, 2.2f, 2.75f }) lathe(p.of(NySkin::Enamel), c, { { 1.515f, y }, { 1.53f, y + .02f }, { 1.515f, y + .05f } }, kBlack * 2.0f, n);
     lathe(p.of(NySkin::Metal), c, { { 1.72f, 2.88f }, { 1.70f, 2.96f }, { .10f, 4.0f }, { 0, 4.02f } }, Vec3(.13f, .12f, .11f), n);
-    for (int i = 0; i < 4; ++i) { const float a = TWO_PI * ((float)i + .5f) / 4; beam(p.of(NySkin::Metal), c + Vec3(1.6f * std::sin(a), 2.8f, 1.6f * std::cos(a)), Vec3(0, -.05f, 0), .015f, kSteel); }
+    for (int i = 0; i < 4; ++i) { const float a = TWO_PI * ((float)i + .5f) / 4; beam(p.of(NySkin::Brushed), c + Vec3(1.6f * std::sin(a), 2.8f, 1.6f * std::cos(a)), Vec3(0, -.05f, 0), .015f, kSteel); }
 }
 }
 
@@ -312,8 +312,8 @@ void buildWorks(std::vector<NyModel>& all) {
         NyPart& p = slot(all, EventThing::Reflector, 110);
         tripod(p.of(NySkin::Metal), 1.3f, .5f);
         const Vec3 f = normalize(Vec3(0, .35f, 1)), u = normalize(Vec3(0, 1, -.35f));
-        block(p.of(NySkin::Plaster), Vec3(0, 1.55f, 0), Vec3(.75f, 0, 0), u * .75f, f * .015f, kWhite * 1.1f);
-        for (float s : { -1.0f, 1.0f }) block(p.of(NySkin::Metal), Vec3(s * .77f, 1.55f, 0), Vec3(.02f, 0, 0), u * .78f, f * .025f, kSteel);
+        block(p.of(NySkin::Moulded), Vec3(0, 1.55f, 0), Vec3(.75f, 0, 0), u * .75f, f * .015f, kWhite * 1.1f);
+        for (float s : { -1.0f, 1.0f }) block(p.of(NySkin::Brushed), Vec3(s * .77f, 1.55f, 0), Vec3(.02f, 0, 0), u * .78f, f * .025f, kSteel);
     }
     filmCamera(slot(all, EventThing::FilmCamera, 110));
     craneBase(slot(all, EventThing::CraneBase, 170));
@@ -322,9 +322,9 @@ void buildWorks(std::vector<NyModel>& all) {
     foldChair(slot(all, EventThing::FoldChair, 70));
     {
         NyPart& p = slot(all, EventThing::BoomPole, 90);              // held at the origin, the microphone at the far end
-        rod(p.of(NySkin::Metal), Vec3(0, 0, -.6f), Vec3(0, 0, 2.6f), .014f, .010f, kBlack * 2.0f, 6);
-        rod(p.of(NySkin::Plaster), Vec3(0, -.12f, 2.42f), Vec3(0, -.12f, 2.80f), .05f, .05f, kBlack * 3.0f, 9);
-        beam(p.of(NySkin::Metal), Vec3(0, 0, 2.6f), Vec3(0, -.12f, 2.6f), .008f, kBlack);
+        rod(p.of(NySkin::Enamel), Vec3(0, 0, -.6f), Vec3(0, 0, 2.6f), .014f, .010f, kBlack * 2.0f, 6);
+        rod(p.of(NySkin::Moulded), Vec3(0, -.12f, 2.42f), Vec3(0, -.12f, 2.80f), .05f, .05f, kBlack * 3.0f, 9);
+        beam(p.of(NySkin::Enamel), Vec3(0, 0, 2.6f), Vec3(0, -.12f, 2.6f), .008f, kBlack);
     }
     pit(slot(all, EventThing::Pit, 130));
     heap(slot(all, EventThing::SpoilHeap, 130));
@@ -333,7 +333,7 @@ void buildWorks(std::vector<NyModel>& all) {
         NyPart& p = slot(all, EventThing::PipeLength, 110);
         rod(p.of(NySkin::Metal), Vec3(0, .27f, -1.8f), Vec3(0, .27f, 1.8f), .24f, .24f, kPipe, 16);
         rod(p.of(NySkin::Metal), Vec3(0, .27f, 1.62f), Vec3(0, .27f, 1.95f), .27f, .27f, kPipe * 1.1f, 16);
-        rod(p.of(NySkin::Metal), Vec3(0, .27f, 1.951f), Vec3(0, .27f, 1.956f), .21f, .21f, kBlack * .5f, 16);
+        rod(p.of(NySkin::Enamel), Vec3(0, .27f, 1.951f), Vec3(0, .27f, 1.956f), .21f, .21f, kBlack * .5f, 16);
         for (float z : { -1.1f, 1.1f }) box(p.of(NySkin::Wood), Vec3(0, .03f, z), Vec3(.45f, .03f, .07f), kWood);
     }
     steamStack(slot(all, EventThing::SteamStack, 220));
@@ -345,7 +345,7 @@ void buildWorks(std::vector<NyModel>& all) {
     relayDoor(slot(all, EventThing::RelayDoor, 80));
     {
         NyPart& p = slot(all, EventThing::Candle, 80);
-        lathe(p.of(NySkin::Plaster), Vec3(), { { .06f, 0 }, { .07f, .015f }, { .022f, .02f }, { .020f, .15f }, { 0, .155f } }, kWhite, 8);
+        lathe(p.of(NySkin::Moulded), Vec3(), { { .06f, 0 }, { .07f, .015f }, { .022f, .02f }, { .020f, .15f }, { 0, .155f } }, kWhite, 8);
         lathe(p.glow, Vec3(), { { .006f, .155f }, { .016f, .175f }, { .010f, .205f }, { 0, .23f } }, Vec3(1.0f, .66f, .22f), 6);
         p.lit = true;
     }
@@ -365,7 +365,7 @@ void buildWorks(std::vector<NyModel>& all) {
     {
         NyPart& p = slot(all, EventThing::LandingMark, 160);           // a cross of tape, a finger over the road
         for (float s : { -1.0f, 1.0f }) block(p.of(NySkin::Plaster), Vec3(0, .02f, 0), Vec3(1.2f, 0, s * 1.2f), Vec3(0, .008f + .002f * s, 0), Vec3(-s * .07f, 0, .07f), kOrange);
-        lathe(p.of(NySkin::Plaster), Vec3(), { { 1.9f, .012f }, { 1.78f, .016f } }, kWhite, 28);
+        lathe(p.of(NySkin::Moulded), Vec3(), { { 1.9f, .012f }, { 1.78f, .016f } }, kWhite, 28);
     }
 }
 }

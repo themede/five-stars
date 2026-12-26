@@ -30,7 +30,7 @@ struct Stop {
     NyPart& close(const Vec3& a) const { return k.close.at(a); }
 
     void fence(const Vec3& a, const Vec3& b, bool solid = true) const {
-        railing(fine(a).of(NySkin::Metal), a, b, 1.05f, 1.5f, kPaint, 2, .02f);
+        railing(fine(a).of(NySkin::Enamel), a, b, 1.05f, 1.5f, kPaint, 2, .02f);
         const int n = std::max(1, (int)std::lround(length(b - a) / .17f));
         for (int i = 1; i < n; ++i) { const Vec3 c = lerp(a, b, (float)i / (float)n); strap(close(a).of(NySkin::Metal), c + Y * .06f, c + Y * .52f,
             normalizeSafe(b - a, X) * .009f, kPaintDark); }
@@ -57,7 +57,7 @@ struct Stop {
         for (float o : { kStair0 - .07f, kStair1 + .07f }) {
             if (o < kStair1 && !inner) continue;
             const Vec3 at(0, 0, side * o), u = Vec3(a.x, a.y, kElZ) + at, v = Vec3(b.x, b.y, kElZ) + at;
-            bar(base(u).of(NySkin::Metal), u - Y * .06f, v - Y * .06f, Z * .035f, Y * .19f, kPaint);
+            bar(base(u).of(NySkin::Enamel), u - Y * .06f, v - Y * .06f, Z * .035f, Y * .19f, kPaint);
             fence(u, v);
         }
         if (!roof) return;
@@ -83,7 +83,7 @@ struct Stop {
         for (int i = 0; i <= posts; ++i)
             for (float o : { kStair0 - .07f, kStair1 + .07f }) {
                 const Vec3 e = at(lerp(a, b, (float)i / (float)posts), o, 0);
-                bar(fine(e).of(NySkin::Metal), e + Y * 1.0f, e + Y * (h + .02f), X * .028f, Z * .028f, kPaint);
+                bar(fine(e).of(NySkin::Enamel), e + Y * 1.0f, e + Y * (h + .02f), X * .028f, Z * .028f, kPaint);
             }
     }
     // A floor outside the columns: planks, two joists, a post at each outer corner down to the pavement.
@@ -105,14 +105,14 @@ struct Stop {
         const Vec3 at = hook - Y * drop;
         rod(c.of(NySkin::Metal), at + Y * .12f, hook, .012f, .012f, kPaintDark, 4);
         lathe(c.of(NySkin::Metal), at, { { .25f, 0 }, { .20f, .06f }, { .07f, .12f }, { .05f, .18f } }, kEnamel, 9);
-        lathe(c.of(NySkin::Metal), at, { { .18f, .058f }, { .245f, 0 } }, kWhite, 9);
+        lathe(c.of(NySkin::Enamel), at, { { .18f, .058f }, { .245f, 0 } }, kWhite, 9);
         ball(c.glow, at - Y * .02f, Vec3(.085f, .10f, .085f), kLamp, 4, 7);
         if (light) k.out.lamps.push_back({ at - Y * .15f, Vec3(1.0f, .76f, .48f), 125.0f, 13.0f, 66.0f, 0.0f });
     }
     void board(const Vec3& c, const Vec3& out, float high, const char* words, float backing = .02f) const {
         const Vec3 r = cross(Y, out);
         const float w = .5f * textWidth(words, high) + .5f * high;
-        block(fine(c).of(NySkin::Metal), c, r * (w + .06f), Y * (high * .95f), out * backing, kCream);
+        block(fine(c).of(NySkin::Enamel), c, r * (w + .06f), Y * (high * .95f), out * backing, kCream);
         SimpleMeshData& m = fine(c).of(NySkin::Metal);
         const Vec3 f = c + out * (backing + .012f);
         facing(m, out, f - r * w - Y * (high * .85f), f + r * w - Y * (high * .85f), f + r * w + Y * (high * .85f), f - r * w + Y * (high * .85f),
@@ -179,14 +179,14 @@ void Stop::screen(float u0, float u1, int first) const {
     const int n = std::max(1, (int)std::lround((u1 - u0) / 2.4f));
     const float y = kElFloorY, o = kBack - .02f, w = (u1 - u0) / (float)n, dado = .95f, mid = 1.96f, top = 2.62f;
     slabSolid(k.out, q(u0, y, o - .05f), q(u1, y + top, o + .05f), Surface::Wood);
-    slab(base(q(u0, 0, o)).of(NySkin::Wood), q(u0, y - .25f, o - .04f), q(u1, y + dado, o + .04f), kPaint);
+    slab(base(q(u0, 0, o)).of(NySkin::SignBoard), q(u0, y - .25f, o - .04f), q(u1, y + dado, o + .04f), kPaint);
     slab(base(q(u0, 0, o)).of(NySkin::Metal), q(u0, y + dado, o - .012f), q(u1, y + mid, o + .012f), Vec3(.075f, .10f, .105f));
     for (float v : { dado + .03f, mid, top }) slab(fine(q(u0, 0, o)).of(NySkin::Wood), q(u0, y + v - .035f, o - .06f),
         q(u1, y + v + .035f, o + .06f), kCream);
     const Vec3* glass = kGlass[s.i];
     for (int i = 0; i <= n; ++i) {
         const float u = u0 + w * (float)i;
-        bar(fine(q(u, 0, o)).of(NySkin::Wood), q(u, y - .2f, o), q(u, y + top + .03f, o), X * .055f, Z * .075f, kCream);
+        bar(fine(q(u, 0, o)).of(NySkin::SignBoard), q(u, y - .2f, o), q(u, y + top + .03f, o), X * .055f, Z * .075f, kCream);
         if (i == n) break;
         NyPart &f = fine(q(u, 0, o)), &c = close(q(u, 0, o));
         const float m = u + .5f * w;
@@ -237,10 +237,10 @@ void Stop::canopy() const {
         for (float d : { -1.0f, 1.0f }) {
             const Vec3 out = Z * (side * d);
             auto at = [&](float u, float v) { return q(a + .16f + u, y + v, o0 - .06f + d * .015f); };
-            facing(f.of(NySkin::Wood), out, at(-.16f, 0), at(.16f, 0), at(.16f, .20f), at(-.16f, .20f), kCream);
+            facing(f.of(NySkin::SignBoard), out, at(-.16f, 0), at(.16f, 0), at(.16f, .20f), at(-.16f, .20f), kCream);
             for (int j = 0; j < 4; ++j) {
                 const float b = PI * (float)j / 4.0f, c = PI * (float)(j + 1) / 4.0f;
-                tri(f.of(NySkin::Wood), out, at(0, 0), at(-r * std::cos(b), -r * std::sin(b)), at(-r * std::cos(c), -r * std::sin(c)), kCream);
+                tri(f.of(NySkin::SignBoard), out, at(0, 0), at(-r * std::cos(b), -r * std::sin(b)), at(-r * std::cos(c), -r * std::sin(c)), kCream);
             }
             const Vec3 c = at(0, -.02f) + out * .012f;
             facing(close(q(a, 0, o0)).of(NySkin::Wood), out, c - X * .035f, c - Y * .05f, c + X * .035f, c + Y * .05f, kOxblood);
@@ -293,7 +293,7 @@ void Stop::platform() const {
     const float d0 = s.x - queensel::kStationX[s.i] + s.w * (s.topB() + .12f), d1 = d0 + s.w * 1.36f, a = std::min(d0, d1), b = std::max(d0, d1);
     screen(-kCanopy, a, 0);
     screen(b, kCanopy, 1);
-    slab(fine(q(a, 0, 7)).of(NySkin::Wood), q(a, y + 2.36f, kBack - .08f), q(b, y + 2.65f, kBack + .04f), kCream);
+    slab(fine(q(a, 0, 7)).of(NySkin::SignBoard), q(a, y + 2.36f, kBack - .08f), q(b, y + 2.65f, kBack + .04f), kCream);
     text(close(q(a, 0, 7)).of(NySkin::Metal), q(.5f * (a + b), y + 2.43f, kBack - .10f), in(), .13f, "TO STREET", kOxblood);
     for (float e : { -1.0f, 1.0f }) {
         fence(q(e * kCanopy, y, kBack - .02f), q(e * (L - .04f), y, kBack - .02f));
@@ -384,14 +384,14 @@ static void ticketHouse(const ElStop& s, Layers& k) {
         const Vec3 n = cross(r, Y);
         for (float x : { h.x0, h.x1 }) block(f.of(NySkin::Wood), at + r * x + Y * (.5f * (h.y0 + h.y1)), r * .045f, Y * (.5f * (h.y1 - h.y0) + .05f),
             n * .085f, kCream);
-        block(f.of(NySkin::Wood), at + r * (.5f * (h.x0 + h.x1)) + Y * (h.y1 + .02f), r * (.5f * (h.x1 - h.x0) + .10f), Y * .055f, n * .10f, kCream);
+        block(f.of(NySkin::SignBoard), at + r * (.5f * (h.x0 + h.x1)) + Y * (h.y1 + .02f), r * (.5f * (h.x1 - h.x0) + .10f), Y * .055f, n * .10f, kCream);
         if (door) return;
-        block(f.of(NySkin::Wood), at + r * (.5f * (h.x0 + h.x1)) + Y * (h.y0 - .02f), r * (.5f * (h.x1 - h.x0) + .10f), Y * .04f, n * .13f, kCream);
+        block(f.of(NySkin::SignBoard), at + r * (.5f * (h.x0 + h.x1)) + Y * (h.y0 - .02f), r * (.5f * (h.x1 - h.x0) + .10f), Y * .04f, n * .13f, kCream);
         const int cols = std::max(2, (int)std::lround((h.x1 - h.x0) / .55f));
         const float bar_ = h.y1 - .30f;
         for (int i = 1; i < cols; ++i) block(c.of(NySkin::Wood), at + r * lerpf(h.x0, h.x1, (float)i / (float)cols) + Y * (.5f * (h.y0 + h.y1)),
             r * .018f, Y * (.5f * (h.y1 - h.y0)), n * .03f, kCream);
-        block(c.of(NySkin::Wood), at + r * (.5f * (h.x0 + h.x1)) + Y * bar_, r * (.5f * (h.x1 - h.x0)), Y * .018f, n * .028f, kCream);
+        block(c.of(NySkin::SignBoard), at + r * (.5f * (h.x0 + h.x1)) + Y * bar_, r * (.5f * (h.x1 - h.x0)), Y * .018f, n * .028f, kCream);
         for (int i = 0; i < cols; ++i) for (float d : { -1.0f, 1.0f }) {
             const Vec3 a = at + r * (lerpf(h.x0, h.x1, (float)i / (float)cols) + .02f) + n * (d * .006f),
                 e = at + r * (lerpf(h.x0, h.x1, (float)(i + 1) / (float)cols) - .02f) + n * (d * .006f);
@@ -406,7 +406,7 @@ static void ticketHouse(const ElStop& s, Layers& k) {
         std::sort(holes.begin(), holes.end(), [](const Hole& a, const Hole& e) { return a.x0 < e.x0; });
         wall(k.out, w, at, X, 2 * H, high - .02f, .11f, holes, kPaint, Surface::Wood);
         const Vec3 out = Z * o;
-        text(f.of(NySkin::Metal), Vec3(s.x, y + .34f, kElZ + o * (W + .07f)), out, .34f, queensel::stationName(s.i), kCream);
+        text(f.of(NySkin::Enamel), Vec3(s.x, y + .34f, kElZ + o * (W + .07f)), out, .34f, queensel::stationName(s.i), kCream);
         const Vec3 start(o < 0 ? s.x - H + .055f : s.x + H - .055f, y, kElZ - W + .055f);
         std::vector<Hole> side{ { .7f, 3.1f, .95f, 1.98f }, { 4.0f, 6.4f, .95f, 1.98f }, { 7.5f, 9.9f, .95f, 1.98f }, { 10.8f, 13.2f, .95f, 1.98f } };
         for (const Hole& h : side) dress(start, Z, h, false);
@@ -416,7 +416,7 @@ static void ticketHouse(const ElStop& s, Layers& k) {
     const float t0 = -.5f, t1 = 1.9f, bw = 1.65f;
     slabSolid(k.out, p(t0, 0, -bw), p(t1, 2.2f, bw), Surface::Wood);
     slab(f.of(NySkin::Wood), p(t0, 0, -bw), p(t1, 1.02f, bw), kOxblood);
-    slab(f.of(NySkin::Wood), p(t0 - .16f, 1.02f, -bw - .1f), p(t1, 1.07f, bw + .1f), kCream);
+    slab(f.of(NySkin::SignBoard), p(t0 - .16f, 1.02f, -bw - .1f), p(t1, 1.07f, bw + .1f), kCream);
     slab(f.of(NySkin::Wood), p(t0 - .06f, 1.98f, -bw - .06f), p(t1, 2.2f, bw + .06f), kOxblood);
     slab(f.glow, p(t0 + .04f, 1.07f, -bw + .04f), p(t1 - .04f, 1.98f, bw - .04f), Vec3(.62f, .47f, .26f));
     for (int i = 0; i <= 6; ++i) for (float t : { t0 + .02f, t1 - .02f }) bar(c.of(NySkin::Wood),

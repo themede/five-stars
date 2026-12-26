@@ -129,9 +129,9 @@ private:
             if (ribs)
                 for (int k = 0; k <= w.cols; k += 2) {
                     const float x = clampf(w.pier(k), -s.half + .20f, s.half - .20f);
-                    crate(fine.of(NySkin::Brick), s.f, x, .5f * (w.base + .1f + s.high - .3f), .07f, .17f, .5f * (s.high - .4f - w.base), .10f, t.tint * .93f, Cheeks);
+                    crate(fine.of(t.skin), s.f, x, .5f * (w.base + .1f + s.high - .3f), .07f, .17f, .5f * (s.high - .4f - w.base), .10f, t.tint * .93f, Cheeks);
                 }
-            crate(bulk.of(NySkin::Brick), s.f, 0, s.high + .30f, .10f, s.half - .01f, .30f, .14f, t.tint * 1.08f, Front | Top | Bottom);
+            crate(bulk.of(t.skin), s.f, 0, s.high + .30f, .10f, s.half - .01f, .30f, .14f, t.tint * 1.08f, Front | Top | Bottom);
             if (!ribs && g.chance(.5f))
                 for (int k = 1; k < w.cols; k += 4) star(fine.metal(), s.f, w.pier(k), w.y(1), .035f, .16f, kIron);
             if (g.chance(.25f)) downpipe(fine.metal(), s.f, (s.half - .55f) * (g.chance(.5f) ? 1.0f : -1.0f), .22f, s.high - .9f, kIron * 1.5f);
@@ -144,7 +144,7 @@ private:
     // ---- flats and offices --------------------------------------------------
     void heads(const House& h, size_t tier, int look, Pen& bulk, Pen& fine, Dice& g) {
         const Tier& t = h.tiers[tier];
-        const bool stone = t.skin == NySkin::Stone;
+        const bool stone = nyBase(t.skin) == NySkin::Stone;
         const Vec3 col = stone ? t.tint * 1.05f : lerp(t.tint, Vec3(.56f, .51f, .43f), .75f);
         const Side s[4] = { m_town.side(h, tier, 0), m_town.side(h, tier, 1), m_town.side(h, tier, 2), m_town.side(h, tier, 3) };
         for (int i = 0; i < 4; ++i) {

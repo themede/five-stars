@@ -150,7 +150,7 @@ void bagels(const nya::Plan& plan, NyDetail& out) {
     // A bagel a yard across, over the door: nobody has ever asked for the address.
     const Face f = w.outer(v, 0);
     for (float d : { .05f, .75f })
-        rod(w.h.form(W - 1.2f, 0).of(K::Metal), f.at(W - 1.2f, 4.95f, 0), f.at(W - 1.2f, 4.62f, d + .1f), .015f, .015f, kIron, 5);
+        rod(w.h.form(W - 1.2f, 0).of(K::Ironwork), f.at(W - 1.2f, 4.95f, 0), f.at(W - 1.2f, 4.62f, d + .1f), .015f, .015f, kIron, 5);
     ringOf(w.h.form(W - 1.2f, 0).of(K::Plaster), f.at(W - 1.2f, 4.12f, .82f), f.r, .33f, .17f, kCrust * 1.15f, 18);
     for (int i = 0; i < 30; ++i) {
         const float a = 2.4f * (float)i, s = i & 1 ? 1.0f : -1.0f;
@@ -167,11 +167,11 @@ void bagels(const nya::Plan& plan, NyDetail& out) {
     const Face B = w.wallAt(front, 1, 4.3f);
     NyPart& bq = w.thing(B);
     for (int k = 0; k < 2; ++k) {
-        crate(bq.of(K::Wood), B, -3.0f, 1.6f, .95f + .55f * (float)k, .98f + .55f * (float)k, .02f, .46f, kPine, 0);
+        crate(bq.of(K::Softwood), B, -3.0f, 1.6f, .95f + .55f * (float)k, .98f + .55f * (float)k, .02f, .46f, kPine, 0);
         for (int i = 0; i < 9; ++i)
             basketOf(w, B, -2.72f + .50f * (float)i, .98f + .55f * (float)k, .24f, top[(i + 3 * k) % 7], kinds[(i + 3 * k) % 7], i + 9 * k);
     }
-    crate(bq.of(K::Wood), B, -3.0f, 1.6f, 0, .95f, .02f, .42f, kPine * .8f, kNoFoot);
+    crate(bq.of(K::Softwood), B, -3.0f, 1.6f, 0, .95f, .02f, .42f, kPine * .8f, kNoFoot);
     solidOn(w.s, B, -3.0f, 1.6f, 0, .98f, 0, .46f);
     fridge(w, B, 2.3f, kChrome);
     menu(w, B, -.7f, 2.18f, 3.4f, .92f, "SCHMEAR & FISH", kSlate, kPaper);
@@ -186,7 +186,7 @@ void bagels(const nya::Plan& plan, NyDetail& out) {
                      : kFoam,
             4, 8);
     }
-    crate(cq.of(K::Wood), C, -.75f, -.05f, 1.0f, 1.025f, -.46f, -.18f, kPine * 1.1f, 0);
+    crate(cq.of(K::Softwood), C, -.75f, -.05f, 1.0f, 1.025f, -.46f, -.18f, kPine * 1.1f, 0);
     for (int i = 0; i < 7; ++i)
         block(cq.of(K::Plaster), C.at(-.66f + .085f * (float)i, 1.040f + .003f * (float)i, -.32f), C.r * .055f + kUp * .012f, kUp * .004f, C.n * .10f,
             Vec3(.68f, .27f, .14f) * (i & 1 ? 1.0f : .88f));
@@ -204,7 +204,7 @@ void bagels(const nya::Plan& plan, NyDetail& out) {
             true);
     // The other wall: a ledge with stools, photographs of the first shop, the numbers.
     const Face L = w.wallAt(front, 3, 5.4f);
-    crate(w.thing(L).of(K::Wood), L, -2.3f, 2.3f, .98f, 1.03f, .0f, .36f, kPine * .9f, 0);
+    crate(w.thing(L).of(K::Softwood), L, -2.3f, 2.3f, .98f, 1.03f, .0f, .36f, kPine * .9f, 0);
     solidOn(w.s, L, -2.3f, 2.3f, .9f, 1.03f, .0f, .36f);
     stoolRow(w, L, -2.2f, 2.2f, 5, .58f, kNavy * 2.5f);
     sit(w, turnedBack(shifted(L, -.88f, .58f)), 0, 0, "Eat it while it is warm");
@@ -233,7 +233,7 @@ void bagels(const nya::Plan& plan, NyDetail& out) {
         ringOf(kq.of(K::Plaster), K1.o + kUp * .81f + Vec3(std::sin(a) * r, 0, std::cos(a) * r), kUp, .05f, .026f, kDough, 7);
     }
     solidOn(w.s, K1, -.55f, .55f, 0, .92f, -.55f, .55f, Surface::Metal);
-    rod(kq.of(K::Wood), K1.at(.45f, .85f, .1f), K1.at(1.0f, 1.45f, -.2f), .014f, .014f, kPine, 6);
+    rod(kq.of(K::Softwood), K1.at(.45f, .85f, .1f), K1.at(1.0f, 1.45f, -.2f), .014f, .014f, kPine, 6);
     w.moves(Mv::Steam, shifted(K1, 0, 0, .95f), .5f, 1.5f);
     w.person(K1, 0, -1.05f, Act::Work, "turns them in the kettle with a stick", true);
     const Face T = w.free(6.0f, 12.6f, kToFront, kFoot);    // the bench where they are rolled
@@ -305,8 +305,8 @@ void pizzeria(const nya::Plan& plan, NyDetail& out) {
         const Face e = facingTo(O.at(s * 2.0f, 0, .875f), O.r * s);
         panel(tile_, e, -.875f, .875f, .98f, 2.55f, 0, kTileWhite * .94f);
     }
-    archRing(oq.of(K::Metal), OF, mouth, .10f, 0, .05f, kBlack * 1.4f, 14);
-    crate(oq.of(K::Metal), OF, -.60f, .60f, .90f, .98f, 0, .28f, kBlack * 1.4f, 0);
+    archRing(oq.of(K::Enamel), OF, mouth, .10f, 0, .05f, kBlack * 1.4f, 14);
+    crate(oq.of(K::Enamel), OF, -.60f, .60f, .90f, .98f, 0, .28f, kBlack * 1.4f, 0);
     panel(oq.of(K::Brick), OF, -.48f, .48f, .98f, 1.44f, -.9f, kBrickDark * .5f);
     facing(
         oq.of(K::Brick), kUp, OF.at(-.48f, .985f, -.9f), OF.at(.48f, .985f, -.9f), OF.at(.48f, .985f, 0), OF.at(-.48f, .985f, 0), kBrickDark * .8f);
@@ -324,12 +324,12 @@ void pizzeria(const nya::Plan& plan, NyDetail& out) {
     solidOn(w.s, O, -2.0f, 2.0f, 0, 2.62f, 0, 1.75f, Surface::Stone);
     for (int i = 0; i < 2; ++i) {    // peels against the tile
         const Vec3 a = OF.at(1.15f + .28f * (float)i, .02f, .25f), b = OF.at(1.15f + .28f * (float)i, 2.15f, .04f), d = normalize(b - a);
-        rod(oq.of(K::Wood), a, b - d * .45f, .015f, .015f, kPine, 6);
-        block(oq.of(K::Wood), b - d * .22f, OF.r * .17f, d * .23f, normalize(cross(OF.r, d)) * .008f, kPine * 1.1f);
+        rod(oq.of(K::Softwood), a, b - d * .45f, .015f, .015f, kPine, 6);
+        block(oq.of(K::Softwood), b - d * .22f, OF.r * .17f, d * .23f, normalize(cross(OF.r, d)) * .008f, kPine * 1.1f);
     }
     // ---- the marble in front of it
     const Face M = w.free(6.6f, 9.7f, kToFront, kFoot);
-    buffet(w, M, -1.6f, 1.6f, .94f, .75f, K::Stone, kTileWhite * .95f, kMarble, 4);
+    buffet(w, M, -1.6f, 1.6f, .94f, .75f, K::Marble, kTileWhite * .95f, kMarble, 4);
     NyPart& mq = w.thing(M);
     pie(mq, M.at(-1.0f, .945f, -.36f), .23f, 0, 1);
     lathe(mq.of(K::Plaster), M.at(-.35f, .942f, -.36f), { { .21f, 0 }, { .21f, .012f }, { 0, .014f } }, kDough, 14);
@@ -337,7 +337,7 @@ void pizzeria(const nya::Plan& plan, NyDetail& out) {
         ball(mq.of(K::Plaster), M.at(.25f + .17f * (float)(i % 3), .985f, -.52f + .20f * (float)(i / 3)), Vec3(.075f, .045f, .075f),
             kDough * w.g.in(.95f, 1.06f), 4, 8);
     for (int i = 0; i < 3; ++i) {
-        lathe(mq.of(K::Metal), M.at(1.0f + .20f * (float)i, .94f, -.22f), { { .07f, 0 }, { .085f, .10f }, { .07f, .10f }, { 0, .07f } }, kSteel, 9);
+        lathe(mq.of(K::Brushed), M.at(1.0f + .20f * (float)i, .94f, -.22f), { { .07f, 0 }, { .085f, .10f }, { .07f, .10f }, { 0, .07f } }, kSteel, 9);
         ball(mq.of(K::Plaster), M.at(1.0f + .20f * (float)i, 1.015f, -.22f), Vec3(.065f, .025f, .065f),
             i == 0   ? kSauce
             : i == 1 ? kFoam
@@ -349,7 +349,7 @@ void pizzeria(const nya::Plan& plan, NyDetail& out) {
     look(w, M, -.9f, .8f, "The marble: every pie since 1924");
     // ---- the till by the door, with boxes to the ceiling
     const Face T = w.free(8.1f, 1.95f, kToLeft, kFoot);
-    counterTop(w, T, -.85f, .85f, 1.0f, .5f, K::Wood, Vec3(.26f, .06f, .035f), kWalnut);
+    counterTop(w, T, -.85f, .85f, 1.0f, .5f, K::Varnished, Vec3(.26f, .06f, .035f), kWalnut);
     serve(w, T, -.2f, .85f, NyUse::Shop, 2, "Salvo's Coal Oven");
     w.person(T, 0, -.75f, Act::Work, "answers two telephones", true);
     NyPart& xq = w.thing(w.wallAt(hall, 1, 3.6f));
@@ -388,7 +388,7 @@ void pizzeria(const nya::Plan& plan, NyDetail& out) {
             }
         lathe(q.of(K::Metal), f.at(.36f, .758f, -.30f), { { .05f, 0 }, { .065f, .06f }, { .05f, .13f }, { .016f, .17f }, { .015f, .24f } },
             n % 2 ? kMustard * .8f : Vec3(.05f, .12f, .05f), 9);
-        rod(q.of(K::Plaster), f.at(.36f, .99f, -.30f), f.at(.36f, 1.07f, -.30f), .011f, .010f, kPaper, 6);
+        rod(q.of(K::Paper), f.at(.36f, .99f, -.30f), f.at(.36f, 1.07f, -.30f), .011f, .010f, kPaper, 6);
         ball(q.glow, f.at(.36f, 1.095f, -.30f), Vec3(.008f, .018f, .008f), Vec3(1, .62f, .22f), 3, 5);
         if (n % 2 == 0 || s.gone) {
             lathe(q.of(K::Metal), f.at(-.08f, .757f, 0),
@@ -412,7 +412,7 @@ void pizzeria(const nya::Plan& plan, NyDetail& out) {
     pictures(w, w.wallAt(hall, 1, 6.9f), -1.9f, 1.9f, 1.95f, 9, 23);
     menu(w, w.wallAt(hall, 1, 1.75f), 0, 1.55f, 1.7f, 1.2f, "PIES", kSlate, kPaper);
     const Face S = w.wallAt(hall, 2, 3.6f);
-    crate(w.thing(S).of(K::Wood), S, -1.0f, 1.0f, 2.5f, 2.54f, 0, .28f, kWalnut, 0);
+    crate(w.thing(S).of(K::Varnished), S, -1.0f, 1.0f, 2.5f, 2.54f, 0, .28f, kWalnut, 0);
     nyshop::Pen sp = w.pen(S);
     nyshop::goods(sp, w.g, Stock::Cans, -.98f, .98f, 2.54f, .26f, .22f, .34f);
     hangCoats(w, S, -.8f, .8f, 5);
@@ -425,17 +425,17 @@ void pizzeria(const nya::Plan& plan, NyDetail& out) {
     ceilingFan(w, 3.7f, 3.5f, 4.0f, .65f);
     ceilingFan(w, 3.7f, 3.5f, 9.6f, .65f);
     // ---- the prep room: tomatoes, cheeses hung from a pole, a table for the family
-    shelving(w, w.wallAt(back, 1, 16.2f), -1.9f, 1.9f, 2.1f, .40f, 5, Stock::Cans, Stock::Jars, kSteel, K::Metal);
+    shelving(w, w.wallAt(back, 1, 16.2f), -1.9f, 1.9f, 2.1f, .40f, 5, Stock::Cans, Stock::Jars, kSteel, K::Brushed);
     sinkUnit(w, w.wallAt(back, 3, 16.9f), -1.1f, 1.1f, kSteel);
     fridge(w, w.wallAt(back, 2, 2.2f), 0, kChrome);
     squareTable(w, w.free(4.7f, 16.4f, kToFront, kFoot), 1.9f, .9f, kPine, 6);
     for (float x : { 3.7f, 5.7f }) chair(w.h.thing(x, 16.4f), w.free(x, 16.4f, x < 5 ? kToRight : kToLeft, kFoot), Seat::Slat, kOak);
     w.person(w.free(5.72f, 16.4f, kToLeft, kFoot), 0, 0, Act::Sit, "does the accounts in pencil", true);
     w.person(w.wallAt(back, 3, 16.9f), 0, .9f, Act::Work, "crushes tomatoes by hand");
-    rod(w.h.thing(4, 14.6f).of(K::Wood), w.h.at(2.6f, 2.62f, 14.5f), w.h.at(7.6f, 2.62f, 14.5f), .02f, .02f, kPine, 6);
+    rod(w.h.thing(4, 14.6f).of(K::Softwood), w.h.at(2.6f, 2.62f, 14.5f), w.h.at(7.6f, 2.62f, 14.5f), .02f, .02f, kPine, 6);
     for (int i = 0; i < 11; ++i) {
         const float u = 2.9f + .44f * (float)i, l = .10f + .06f * (float)(i % 3);
-        rod(w.h.thing(u, 14.5f).of(K::Plaster), w.h.at(u, 2.62f - l, 14.5f), w.h.at(u, 2.62f, 14.5f), .004f, .004f, kPaper, 3);
+        rod(w.h.thing(u, 14.5f).of(K::Paper), w.h.at(u, 2.62f - l, 14.5f), w.h.at(u, 2.62f, 14.5f), .004f, .004f, kPaper, 3);
         if (i % 3 == 2)
             rod(w.h.thing(u, 14.5f).of(K::Plaster), w.h.at(u, 2.62f - l - .42f, 14.5f), w.h.at(u, 2.62f - l, 14.5f), .035f, .03f,
                 Vec3(.34f, .07f, .05f), 8);
@@ -448,13 +448,13 @@ void pizzeria(const nya::Plan& plan, NyDetail& out) {
         const int high = 6 - s;
         for (int k = 0; k < high; ++k) {
             const float y = .10f + .135f * (float)k;
-            crate(q.of(K::Plaster), f, -.32f, .32f, y, y + .125f, -.26f, .26f, (k + s) % 3 ? kPaper * .85f : kMustard * .8f, 0);
+            crate(q.of(K::Paper), f, -.32f, .32f, y, y + .125f, -.26f, .26f, (k + s) % 3 ? kPaper * .85f : kMustard * .8f, 0);
             if (k + 1 < high) continue;
             for (int i = 0; i < 6; ++i)
                 ball(q.of(K::Plaster), f.at(-.20f + .20f * (float)(i % 3), y + .115f, -.12f + .24f * (float)(i / 3)), Vec3(.082f, .045f, .082f),
                     kDough * w.g.in(.95f, 1.06f), 4, 8);
         }
-        for (float x : { -.25f, .25f }) ball(q.of(K::Metal), f.at(x, .05f, .18f), Vec3(.03f, .05f, .05f), kBlack, 3, 6);
+        for (float x : { -.25f, .25f }) ball(q.of(K::Enamel), f.at(x, .05f, .18f), Vec3(.03f, .05f, .05f), kBlack, 3, 6);
         solidOn(w.s, f, -.32f, .32f, 0, .10f + .135f * (float)high, -.26f, .26f, Surface::Wood);
     }
     flourSacks(w, w.wallAt(back, 3, 14.9f), 8);
@@ -462,8 +462,8 @@ void pizzeria(const nya::Plan& plan, NyDetail& out) {
     for (int k = 0; k < 6; ++k) {    // plum tomatoes, straight off the lorry
         const Face c = shifted(B, -.34f + .68f * (float)(k % 2), 0, .30f * (float)(k / 2));
         NyPart& q = w.thing(c);
-        crate(q.of(K::Wood), c, -.32f, .32f, .01f, .28f, -.24f, .24f, kPine * w.g.in(.8f, 1.1f), 0);
-        panel(q.of(K::Plaster), c, -.20f, .20f, .08f, .21f, .245f, k % 2 ? kRed * .9f : Vec3(.07f, .23f, .13f));
+        crate(q.of(K::Softwood), c, -.32f, .32f, .01f, .28f, -.24f, .24f, kPine * w.g.in(.8f, 1.1f), 0);
+        panel(q.of(K::Moulded), c, -.20f, .20f, .08f, .21f, .245f, k % 2 ? kRed * .9f : Vec3(.07f, .23f, .13f));
         if (k < 4) continue;
         for (int i = 0; i < 20; ++i)
             ball(q.of(K::Plaster),

@@ -40,8 +40,8 @@ void Site::done() {
 }
 
 // ================================= ground ====================================
-void Site::paving(float a0, float a1, float w0, float w1, const Vec3& col, float y) {
-    lid(big(NySkin::Pavement), rect(at(a0, w0), at(a1, w1)), y, col);
+void Site::paving(float a0, float a1, float w0, float w1, const Vec3& col, float y, NySkin skin) {
+    lid(big(skin), rect(at(a0, w0), at(a1, w1)), y, col);
 }
 void Site::joints(float a0, float a1, float w0, float w1, float pitch, const Vec3& col) {
     for (float a = a0 + pitch; a < a1 - 0.1f; a += pitch) lid(tinyAt(at(a, 0.5f * (w0 + w1)), NySkin::Pavement), rect(at(a - .09f, w0), at(a + .09f, w1)), 0.05f, col);
@@ -245,7 +245,7 @@ void Site::bollards(const Vec3& p, const Vec3& q, float pitch) {
     const int n = std::max(1, (int)std::lround(run / pitch));
     for (int i = 0; i <= n; ++i) {
         const Vec3 c = lerp(p, q, (float)i / (float)n);
-        lathe(tinyAt(c, NySkin::Metal), c, { { .13f, 0 }, { .13f, .08f }, { .085f, .14f }, { .085f, .72f }, { .11f, .76f }, { .11f, .8f }, { 0, .92f } }, kIron, 6);
+        lathe(tinyAt(c, NySkin::Ironwork), c, { { .13f, 0 }, { .13f, .08f }, { .085f, .14f }, { .085f, .72f }, { .11f, .76f }, { .11f, .8f }, { 0, .92f } }, kIron, 6);
         out.solid(c + kUp * .45f, Vec3(.1f, .45f, .1f), Surface::Metal);
     }
 }

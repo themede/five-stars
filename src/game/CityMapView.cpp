@@ -263,7 +263,7 @@ void CityMapView::casters(const Mat4& viewProj, const Vec3& eye, bool shadow) {
         if (!m.vb || !m.ib) return;
         dev->setVertexBuffer(m.vb, m.stride);
         dev->setIndexBuffer(m.ib);
-        dev->drawIndexed(m.indexCount);
+        dev->drawIndexed(m.indexCount, m.first);
         tris += m.indexCount / 3;
     };
     static thread_local std::vector<const NewYorkRender::Chunk*> seen;

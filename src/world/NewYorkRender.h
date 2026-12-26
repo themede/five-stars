@@ -20,6 +20,7 @@
 #include "CityRender.h"
 #include "NewYork.h"
 #include "NyDetail.h"
+#include "SignLights.h"
 
 namespace pm {
 
@@ -55,11 +56,16 @@ public:
     void update(Renderer& gfx, const Vec3& eye, bool wait = false);
     void draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float lampDim);
     void addShopLight(Renderer& gfx, const Vec3& eye, float lampDim) const;
+    // The signs and shop windows round the eye, as lamps: `most` of them. Returns how many.
+    int  addSignLights(Renderer& gfx, const Vec3& eye, const Vec3& ahead, float lampDim, int most) const;
+    const SignLights& signLights() const { return m_signs; }
     void release();
 
     float dirt = 1.0f;                     // how much of the dirt is shown: 0 a city just washed
+    bool  plainTiles = false;              // -tilecost: each kind in the tile of its stand-in (nyBase)
 
-    struct Stats { int chunks = 0, drawn = 0, nearBlocks = 0, draws = 0; size_t farTris = 0, nearTris = 0; };
+    struct Stats { int chunks = 0, drawn = 0, nearBlocks = 0, draws = 0, asBases = 0; size_t farTris = 0, nearTris = 0;
+                   int passDraws = 0; double cpuMs = 0; };      // of all the passes of the frame before: draws of chunks, and what draw() took
     const Stats& stats() const { return m_stats; }
     struct Chunk;
     // The far halves, for the map: the same meshes under other colours.
@@ -70,6 +76,9 @@ public:
         Vec3 lo = Vec3(1e9f, 1e9f, 1e9f), hi = Vec3(-1e9f, -1e9f, -1e9f);
         SimpleMeshData dirt;                   // NyGrime.h
         GpuMesh mesh[(int)NySkin::Count], panes, lines, lenses, grime;
+        std::vector<uint8_t> worn;             // which of them there are: a handful out of a hundred
+        GpuMesh whole;                         // all of `mesh` in one draw, for the depth and the shadows; it holds their buffers
+        uint32_t standing = 0;                 // its indices before the pavements and lawns, which cast nothing
         void bound();
     };
 
@@ -101,6 +110,9 @@ private:
     std::vector<std::thread> m_threads;
     bool m_quit = false;
     Stats m_stats;
+    int m_passDraws = 0;
+    double m_cpuMs = 0;
+    SignLights m_signs;
 };
 
 // HighwayRender.cpp: decks, girders, columns, parapets and paint, in pieces.

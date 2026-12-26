@@ -134,9 +134,10 @@ float4 PSMain(VSOut i) : SV_Target
     float fadeCoarse = saturate(1.0 - (dist - 35.0) / 90.0);
 
     float3 base = i.col;
-    // RoadsRender marks its own vertices: 100 the road, 200 the paint on it.
+    // RoadsRender marks its own vertices: 100 the road, 200 the paint on it, and 5 more
+    // where the road runs along x.
     const bool paint = i.col.z > 150.0, road = i.col.z > 50.0 && !paint;
-    if (paint) base = i.col - 200.0;
+    if (paint) base = i.col - float3(200.0, 200.0, frac(i.col.z * 0.1) > 0.45 ? 205.0 : 200.0);
     if (road)  base = float3(0.085, 0.088, 0.095);
     const float3 marking = base;
 
@@ -245,7 +246,7 @@ float4 PSMain(VSOut i) : SV_Target
     {
         N = applySurface(N, i.tan.xyz, i.tan.w, i.uv, gx, gy, i.wpos, base, roughness, metallic, ao);
         float crack = 0.0;
-        if (road || paint) crack = roadWear(i.wpos, road ? i.col.xy : 0.0, base, roughness, ao);
+        if (road || paint) crack = roadWear(i.wpos, float3(road ? i.col.xy : 0.0, i.col.z), base, roughness, ao);
         if (paint)
         {
             float left = paintLeft(i.wpos) * (1.0 - 0.85 * smoothstep(0.70, 1.0, crack));

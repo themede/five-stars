@@ -261,7 +261,7 @@ void awning(VenueHouse& w, const Face& f, float x0, float x1, float y, float out
         }
     }
     for (float x : { x0 + .03f, x1 - .03f }) {
-        beam(q.of(K::Metal), f.at(x, y - drop, .02f), f.at(x, y - drop - .02f, out), .012f, kIron);
+        beam(q.of(K::Ironwork), f.at(x, y - drop, .02f), f.at(x, y - drop - .02f, out), .012f, kIron);
         for (float s : { 1.0f, -1.0f }) tri(m, f.r * s, f.at(x, y, .02f), f.at(x, y - drop, .02f), f.at(x, y - drop, out), a * .8f);
     }
 }
@@ -295,9 +295,9 @@ void stringLights(VenueHouse& w, const Vec3& a, const Vec3& b, float sag, int n,
     auto at = [&](float t) { return lerp(a, b, t) - kUp * (4 * sag * t * (1 - t)); };
     for (int i = 0; i < n; ++i) {
         const Vec3 p = at((float)i / (float)n), r = at((float)(i + 1) / (float)n);
-        beam(q.of(K::Plaster), p, r, .007f, kBlack);
+        beam(q.of(K::Moulded), p, r, .007f, kBlack);
         if (i) {
-            rod(q.of(K::Metal), p - kUp * .06f, p, .016f, .016f, kBlack, 5);
+            rod(q.of(K::Enamel), p - kUp * .06f, p, .016f, .016f, kBlack, 5);
             ball(q.glow, p - kUp * .10f, Vec3(.035f, .045f, .035f), col, 3, 6);
         }
     }
@@ -457,7 +457,7 @@ void pipeRun(VenueHouse& w, const std::vector<Vec3>& way, float r, const Vec3& c
 }
 void gauge(NyPart& q, const Face& f, float x, float y, float d, float r) {
     const Vec3 c = f.at(x, y, d);
-    rod(q.of(K::Metal), c - f.n * .05f, c, r, r, kBrass, 12);
+    rod(q.of(K::Bronze), c - f.n * .05f, c, r, r, kBrass, 12);
     Mesh& p = q.of(K::Plaster);
     for (int i = 0; i < 12; ++i) {
         const float a = TWO_PI * (float)i / 12.0f, b = TWO_PI * (float)(i + 1) / 12.0f;
@@ -479,12 +479,12 @@ void mirrorOn(VenueHouse& w, const Face& f, float x0, float x1, float y0, float 
 }
 void speaker(VenueHouse& w, const Face& f, float x, float y, float wide, float high, float deep, int cones) {
     NyPart& q = w.h.things.at(f.at(x, 0, 0));
-    crate(q.of(K::Wood), f, x - .5f * wide, x + .5f * wide, y, y + high, 0, deep, kBlack * 1.3f, 0);
+    crate(q.of(K::SignBoard), f, x - .5f * wide, x + .5f * wide, y, y + high, 0, deep, kBlack * 1.3f, 0);
     for (int i = 0; i < cones; ++i) {
         const float r = std::min(.42f * wide, .42f * high / (float)cones), cy = y + high * ((float)i + .5f) / (float)cones;
         const Vec3 c = f.at(x, cy, deep);
         rod(q.of(K::Metal), c, c + f.n * .012f, r, r, kSteelDark, 14);
-        rod(q.of(K::Plaster), c + f.n * .012f, c + f.n * .018f, .84f * r, .84f * r, kBlack * .7f, 14);
+        rod(q.of(K::Moulded), c + f.n * .012f, c + f.n * .018f, .84f * r, .84f * r, kBlack * .7f, 14);
         ball(q.of(K::Metal), c + f.n * .02f, Vec3(.3f * r, .3f * r, .3f * r), kSteelDark * 1.4f, 4, 8);
     }
     if (y < .6f) solidOn(w.s, f, x - .5f * wide, x + .5f * wide, y, y + high, 0, deep);
@@ -506,8 +506,8 @@ void carInto(NyPart& q, int kind, const Vec3& paint) {
 }
 void tyre(NyPart& q, const Vec3& c, const Vec3& axis, float r, float wide) {
     const Vec3 a = normalize(axis) * (.5f * wide);
-    rod(q.of(K::Plaster), c - a, c + a, r, r, kRubber, 14);
-    for (float e : { -1.02f, 1.02f }) rod(q.of(K::Metal), c + a * (e * .98f), c + a * e, .60f * r, .58f * r, kSteel, 10);
+    rod(q.of(K::Moulded), c - a, c + a, r, r, kRubber, 14);
+    for (float e : { -1.02f, 1.02f }) rod(q.of(K::Brushed), c + a * (e * .98f), c + a * e, .60f * r, .58f * r, kSteel, 10);
 }
 
 // -------------------------------------------------------------------- fish ---
@@ -540,9 +540,9 @@ void aquarium(VenueHouse& w, const Face& f, const Tank& t, uint32_t seed, const 
         ball(c, f.at(r.in(t.x0 + .1f, t.x1 - .1f), t.y0 + .06f, r.in(d0 + .06f, d1 - .08f)),
              Vec3(r.in(.04f, .10f), r.in(.03f, .08f), r.in(.04f, .07f)), kGranite * r.in(.7f, 1.5f), 4, 7);
     if (stand && t.y0 > .3f) {
-        crate(q.of(K::Wood), f, t.x0, t.x1, .05f, t.y0 - .05f, d0, d1, kWalnut * 1.4f, kNoTop | kNoFoot);
+        crate(q.of(K::Varnished), f, t.x0, t.x1, .05f, t.y0 - .05f, d0, d1, kWalnut * 1.4f, kNoTop | kNoFoot);
         for (float x : { t.x0 + .25f * wide, t.x0 + .75f * wide })
-            bar(q.of(K::Wood), f, x - .23f * wide, x + .23f * wide, .12f, t.y0 - .12f, d1, d1 + .015f, kWalnut * 1.8f, 0);
+            bar(q.of(K::Varnished), f, x - .23f * wide, x + .23f * wide, .12f, t.y0 - .12f, d1, d1 + .015f, kWalnut * 1.8f, 0);
     }
     solidOn(w.s, f, t.x0, t.x1, stand ? 0.0f : t.y0, t.y1 + .09f, 0, d1, Surface::Glass);
 }

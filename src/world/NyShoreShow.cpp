@@ -49,17 +49,17 @@ void sideshow(Sheets& s) {
             // The figure, cut out of board: head, body, arms at what they do.
             const Vec3 coat = paintOf(i * 3 + 1);
             g.orb(S::Plaster, x, y + .75f, .2f, .22f, .27f, .05f, hue::skin * 1.15f, 6, 10);
-            g.orb(S::Plaster, x, y + .93f, .22f, .24f, .14f, .05f, i & 1 ? hue::black * 2 : hue::rust, 5, 9);
+            g.orb(S::Moulded, x, y + .93f, .22f, .24f, .14f, .05f, i & 1 ? hue::black * 2 : hue::rust, 5, 9);
             g.orb(S::Plaster, x, y + .05f, .2f, .36f, .55f, .06f, coat, 6, 11);
             for (float e : { -.16f, .16f }) g.bar(S::Plaster, Vec3(x + e, y - .4f, .2f), Vec3(x + e * 1.7f, y - 1.35f, .2f), .10f, hue::navy);
             const float up = i == 1 || i == 4 ? 1.0f : i == 3 ? .5f : .1f;
             for (float e : { -1.0f, 1.0f })
                 g.bar(S::Plaster, Vec3(x + e * .3f, y + .35f, .22f), Vec3(x + e * .95f, y + .35f + up * .9f, .22f), .08f, coat);
             if (i == 0) {
-                g.bar(S::Metal, Vec3(x - 1.9f, y - 1.4f, .2f), Vec3(x + 1.9f, y - 1.4f, .2f), .02f, hue::iron);
-                g.bar(S::Wood, Vec3(x - 1.5f, y + .5f, .26f), Vec3(x + 1.5f, y + .38f, .26f), .025f, hue::timber);
+                g.bar(S::Ironwork, Vec3(x - 1.9f, y - 1.4f, .2f), Vec3(x + 1.9f, y - 1.4f, .2f), .02f, hue::iron);
+                g.bar(S::Planks, Vec3(x - 1.5f, y + .5f, .26f), Vec3(x + 1.5f, y + .38f, .26f), .025f, hue::timber);
             }
-            if (i == 1) g.bar(S::Metal, Vec3(x, y + 1.0f, .28f), Vec3(x, y + 1.75f, .28f), .03f, hue::steel);
+            if (i == 1) g.bar(S::Brushed, Vec3(x, y + 1.0f, .28f), Vec3(x, y + 1.75f, .28f), .03f, hue::steel);
             if (i == 2)
                 for (float e : { -1.0f, 1.0f })
                     for (int k = 0; k < 4; ++k)
@@ -71,10 +71,10 @@ void sideshow(Sheets& s) {
                     g.orb(S::Plaster, x + 1.1f * std::sin(a), y + .8f + .75f * std::cos(a), .25f, .11f, .11f, .04f, paintOf(k), 4, 8);
                 }
             if (i == 4)
-                for (float e : { -.95f, .95f }) g.orb(S::Plaster, x + e, y + 1.45f, .25f, .36f, .07f, .05f, hue::white, 4, 10);
+                for (float e : { -.95f, .95f }) g.orb(S::Moulded, x + e, y + 1.45f, .25f, .36f, .07f, .05f, hue::white, 4, 10);
             if (i == 5) {
-                g.box(S::Plaster, x, y + 1.22f, .26f, .24f, .22f, .04f, hue::black * 2);
-                g.box(S::Plaster, x, y + 1.02f, .26f, .38f, .03f, .05f, hue::black * 2);
+                g.box(S::Moulded, x, y + 1.22f, .26f, .24f, .22f, .04f, hue::black * 2);
+                g.box(S::Moulded, x, y + 1.02f, .26f, .38f, .03f, .05f, hue::black * 2);
             }
             g.words(act[i], x, y + 1.98f, .16f, std::min(.32f, 3.5f / textWidth(act[i], 1.0f)), hue::navy);
             g.words(does[i], x, y - 2.2f, .16f, std::min(.25f, 3.6f / textWidth(does[i], 1.0f)), hue::red);
@@ -84,9 +84,9 @@ void sideshow(Sheets& s) {
     }
     // The bally: a platform by the door for the talker, with a rope and a till.
     Hand t(s, s.mid, h.f);
-    t.wall(S::Wood, 3.4f, .4f, 1.5f, 1.3f, .4f, .8f, hue::red);
-    for (int i = 0; i < 2; ++i) t.wall(S::Wood, 1.95f - .0f + .0f * (float)i, .13f + .0f, 1.5f, .15f, .13f, .6f, hue::plank);
-    for (float x : { 2.2f, 4.6f }) { t.pole(S::Metal, Vec3(x, .8f, 2.2f), Vec3(x, 1.75f, 2.2f), .03f, hue::gold, 7); }
+    t.wall(S::SignBoard, 3.4f, .4f, 1.5f, 1.3f, .4f, .8f, hue::red);
+    for (int i = 0; i < 2; ++i) t.wall(S::Planks, 1.95f - .0f + .0f * (float)i, .13f + .0f, 1.5f, .15f, .13f, .6f, hue::plank);
+    for (float x : { 2.2f, 4.6f }) { t.pole(S::GoldLeaf, Vec3(x, .8f, 2.2f), Vec3(x, 1.75f, 2.2f), .03f, hue::gold, 7); }
     for (int i = 0; i < 6; ++i) {
         const float a = (float)i / 6, c = (float)(i + 1) / 6;
         t.bar(S::Plaster, Vec3(2.2f + 2.4f * a, 1.7f - .5f * a * (1 - a) * 1.6f, 2.2f), Vec3(2.2f + 2.4f * c, 1.7f - .5f * c * (1 - c) * 1.6f, 2.2f),
@@ -102,9 +102,9 @@ void sideshow(Sheets& s) {
                 const Vec3 at = h.f.p(e * (3.4f + 4.3f * (float)i), 0, -10.5f - 2.4f * (float)row);
                 bench(s.out, s.fine.at(at), at, 0 + PI, hue::plank * 1.1f, hue::iron);
             }
-    q.wall(S::Wood, 0, .5f * kStageY, -.5f * (31.0f + d), w - .4f, .5f * kStageY, .5f * (d - 31.0f) - .3f, hue::timber * 1.4f);
-    q.floor(S::Wood, -w + .4f, -d + .3f, w - .4f, -31.0f, kStageY + .012f, hue::plank);
-    stairs(s.out, q.of(S::Wood), h.f.p(-12.0f, 0, -29.4f), -h.f.f, 1.6f, kStageY, 1.6f, 5, hue::plank, 0, Surface::Wood);
+    q.wall(S::Planks, 0, .5f * kStageY, -.5f * (31.0f + d), w - .4f, .5f * kStageY, .5f * (d - 31.0f) - .3f, hue::timber * 1.4f);
+    q.floor(S::Planks, -w + .4f, -d + .3f, w - .4f, -31.0f, kStageY + .012f, hue::plank);
+    stairs(s.out, q.of(S::Planks), h.f.p(-12.0f, 0, -29.4f), -h.f.f, 1.6f, kStageY, 1.6f, 5, hue::plank, 0, Surface::Wood);
     for (int i = 0; i < 40; ++i) {
         const float x = lerpf(-w + .6f, w - .6f, ((float)i + .5f) / 40);
         q.pole(S::Plaster, Vec3(x, kStageY, -39.5f + .12f * (float)(i % 2)), Vec3(x, 6.3f, -39.5f + .12f * (float)(i % 2)), .24f,
@@ -119,7 +119,7 @@ void sideshow(Sheets& s) {
     q.string(Vec3(-12, 5.55f, -31.0f), Vec3(12, 5.55f, -31.0f), .34f, 0);
     for (int i = 0; i < 9; ++i) {
         const float x = -8.0f + 2.0f * (float)i;
-        q.turned(S::Metal, x, kStageY, -31.25f, { { .10f, 0 }, { .13f, .08f }, { .10f, .16f }, { 0, .17f } }, hue::gold, 8);
+        q.turned(S::GoldLeaf, x, kStageY, -31.25f, { { .10f, 0 }, { .13f, .08f }, { .10f, .16f }, { 0, .17f } }, hue::gold, 8);
         block(q.glow(), q.f.p(x, kStageY + .1f, -31.4f), q.f.r * .06f, kUp * .05f, q.f.f * .02f, hue::warm * .9f);
     }
     for (float x : { -7.0f, 0.0f, 7.0f }) q.lamp(x, 5.4f, -32.4f, x == 0 ? hue::warm : hue::rose, 240, 10, true);
@@ -127,7 +127,7 @@ void sideshow(Sheets& s) {
     for (int e = 0; e < 2; ++e)
         for (int k = 0; k < 3; ++k) {
             Hand c = q.in(e ? w - .5f : -w + .5f, 0, -4.0f - 4.2f * (float)k, e ? -HALF_PI : HALF_PI);
-            c.box(S::Wood, 0, .5f, 0, 1.3f, .5f, .28f, hue::timber * 1.6f);
+            c.box(S::Planks, 0, .5f, 0, 1.3f, .5f, .28f, hue::timber * 1.6f);
             c.solid(0, 1.0f, 0, 1.3f, 1.0f, .28f);
             for (int i = 0; i < 5; ++i) {
                 const float x = -1.0f + .5f * (float)i;
@@ -142,24 +142,24 @@ void showMoves(Moves& m) {
     // Performers are of painted wood here only when far; near by they are movers of balls, plates and sparks round a doll.
     NyPart a;
     doll(a, Mat4::identity(), hue::red, hue::navy, hue::skin, hue::black * 2, false, .35f);
-    block(a.of(S::Plaster), Vec3(0, .95f, 0), Vec3(.11f, 0, 0), Vec3(0, .10f, 0), Vec3(0, 0, .11f), hue::black * 2);
+    block(a.of(S::Moulded), Vec3(0, .95f, 0), Vec3(.11f, 0, 0), Vec3(0, .10f, 0), Vec3(0, 0, .11f), hue::black * 2);
     const int man = m.add(std::move(a), 60);
     NyPart b;
     doll(b, Mat4::identity(), hue::teal, hue::plum, hue::skin * .7f, hue::rust, false, 1.0f);
     const int high = m.add(std::move(b), 60);
     NyPart c;
-    ball(c.of(S::Plaster), Vec3(), Vec3(.075f, .075f, .075f), hue::yellow, 6, 9);
+    ball(c.of(S::Moulded), Vec3(), Vec3(.075f, .075f, .075f), hue::yellow, 6, 9);
     const int toss = m.add(std::move(c), 60);
     NyPart e;
-    lathe(e.of(S::Plaster), Vec3(), { { .05f, 0 }, { .19f, .03f }, { .20f, .045f }, { 0, .02f } }, hue::white, 14);
-    ball(e.of(S::Plaster), Vec3(.12f, .035f, 0), Vec3(.03f, .008f, .03f), hue::blue, 3, 6);
+    lathe(e.of(S::Moulded), Vec3(), { { .05f, 0 }, { .19f, .03f }, { .20f, .045f }, { 0, .02f } }, hue::white, 14);
+    ball(e.of(S::Moulded), Vec3(.12f, .035f, 0), Vec3(.03f, .008f, .03f), hue::blue, 3, 6);
     const int plate = m.add(std::move(e), 60);
     NyPart st;
-    beam(st.of(S::Wood), Vec3(0, 0, 0), Vec3(0, 1.5f, 0), .012f, hue::plank * 1.4f);
+    beam(st.of(S::Planks), Vec3(0, 0, 0), Vec3(0, 1.5f, 0), .012f, hue::plank * 1.4f);
     const int stick = m.add(std::move(st), 60);
     NyPart sw;
-    block(sw.of(S::Metal), Vec3(0, -.32f, 0), Vec3(.022f, 0, 0), Vec3(0, .34f, 0), Vec3(0, 0, .006f), hue::steel * 1.5f);
-    block(sw.of(S::Metal), Vec3(0, .03f, 0), Vec3(.13f, 0, 0), Vec3(0, .015f, 0), Vec3(0, 0, .02f), hue::gold);
+    block(sw.of(S::Brushed), Vec3(0, -.32f, 0), Vec3(.022f, 0, 0), Vec3(0, .34f, 0), Vec3(0, 0, .006f), hue::steel * 1.5f);
+    block(sw.of(S::GoldLeaf), Vec3(0, .03f, 0), Vec3(.13f, 0, 0), Vec3(0, .015f, 0), Vec3(0, 0, .02f), hue::gold);
     beam(sw.of(S::Metal), Vec3(0, .03f, 0), Vec3(0, .20f, 0), .018f, hue::black * 2);
     const int sword = m.add(std::move(sw), 60);
     const Frame f = doorway();

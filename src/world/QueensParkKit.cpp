@@ -42,7 +42,7 @@ void Grounds::walk(const std::vector<Vec3>& q, float half, const Vec3& col, bool
         for (float s : { -1.0f, 1.0f }) {
             const Vec3 a = l[i] + r0 * (s * half), b = l[i + 1] + r1 * (s * half), o = r0 * (s * .16f);
             if (toWalk((a + b) * .5f) < .1f || toWalk(a) < .1f || toWalk(b) < .1f || taken((a + b) * .5f, .1f)) continue;
-            facing(fine(a, S::Stone), kUp, a + kUp * .052f, b + kUp * .052f, b + o + kUp * .052f, a + o + kUp * .052f, kGranite * .8f);
+            facing(fine(a, S::Granite), kUp, a + kUp * .052f, b + kUp * .052f, b + o + kUp * .052f, a + o + kUp * .052f, kGranite * .8f);
         }
     }
     walks.push_back(std::move(w));

@@ -37,15 +37,15 @@ struct Bench {
         s.solid(a0, a1, -w - .6f, -w, y, 17.0f);
         for (const Wall& side : { north, south }) for (float a : { 61.4f, 64.9f, 68.4f }) pilaster(s.midAt(side.on(a, y), S), side.face(a), 0, y, 9.9f, .38f, .18f, kGranDim, true);
         s.cornice(S, a0, a1, -w, w, 9.9f, { { .06f, 0 }, { .2f, .25f }, { .4f, .45f }, { .46f, .7f } }, kGranDim);
-        s.coffers(NySkin::Plaster, a0, a1, -w, w, top, 4, 6, .3f, .12f, kPale, kBlue * 1.6f);
+        s.coffers(NySkin::Moulded, a0, a1, -w, w, top, 4, 6, .3f, .12f, kPale, kBlue * 1.6f);
         s.solid(a0, a1, -w, w, top, kGallery);
         s.sign(north.face(70.4f), 0, 7.55f, .2f, "TO THE GALLERY", kBlack, kBrass);
         // The board of who sits where, and the man who has to be asked anyway.
         const Face b = south.face(66.7f, y);
-        slab(s.midAt(b.o, NySkin::Wood), b, -1.2f, 1.2f, 1.0f, 3.3f, 0, .08f, kWalnut);
-        panel(s.midAt(b.o, NySkin::Plaster), b, -1.1f, 1.1f, 1.1f, 3.2f, .09f, kBlack);
+        slab(s.midAt(b.o, NySkin::Varnished), b, -1.2f, 1.2f, 1.0f, 3.3f, 0, .08f, kWalnut);
+        panel(s.midAt(b.o, NySkin::Moulded), b, -1.1f, 1.1f, 1.1f, 3.2f, .09f, kBlack);
         const char* const lines[] = { "PART I   JUDGE ORME", "CLERK    NORTH SIDE", "JURY     NORTH SIDE", "LIBRARY  EAST", "RECORDS  ASK" };
-        for (int i = 0; i < 5; ++i) text(s.tinyAt(b.o, NySkin::Plaster), b, 0, 2.75f - .36f * (float)i, .15f, lines[i], kPaper, .095f, .10f);
+        for (int i = 0; i < 5; ++i) text(s.tinyAt(b.o, NySkin::Paper), b, 0, 2.75f - .36f * (float)i, .15f, lines[i], kPaper, .095f, .10f);
         s.desk(s.at(63.2f, -6.6f, y), kNorth, .8f, kWalnut); s.chair(s.at(63.2f, -7.6f, y), kNorth, kWalnut, kLeather, true);
         s.deskLamp(s.at(63.8f, -6.5f, y + .77f), kNorth, kLeatherGreen * 2.0f); s.telephone(s.at(62.7f, -6.6f, y + .77f), kSouth); s.papers(s.at(63.2f, -6.5f, y + .775f), .2f, 4);
         s.bench(s.at(63.2f, 7.9f, y), kSouth, 1.3f, kLeather); s.bench(s.at(66.7f, 7.9f, y), kSouth, 1.3f, kLeather);
@@ -106,9 +106,9 @@ struct Bench {
         for (int i = 0; i < n; ++i) {
             const float t0 = TWO_PI * (float)i / (float)n, t1 = TWO_PI * (float)(i + 1) / (float)n;
             const Vec3 o = s.at(kMidA, 0, g), p = o + turned(t0) * (in + .1f), q = o + turned(t1) * (in + .1f), m = (p + q) * .5f;
-            rod(s.midAt(m, NySkin::Metal), p + kUpY * 1.05f, q + kUpY * 1.05f, .035f, .035f, kBrass, 5);
+            rod(s.midAt(m, NySkin::Bronze), p + kUpY * 1.05f, q + kUpY * 1.05f, .035f, .035f, kBrass, 5);
             for (int k = 0; k < 4; ++k) { const Vec3 b = lerp(p, q, (float)k / 4.0f); beam(s.tinyAt(m, NySkin::Metal), b, b + kUpY * 1.03f, k ? .012f : .03f, k ? kIron * 1.5f : kBrass); }
-            for (float h : { .12f, .8f }) beam(s.tinyAt(m, NySkin::Metal), p + kUpY * h, q + kUpY * h, .014f, kIron * 1.5f);
+            for (float h : { .12f, .8f }) beam(s.tinyAt(m, NySkin::Ironwork), p + kUpY * h, q + kUpY * h, .014f, kIron * 1.5f);
             s.out.solid(m + kUpY * .53f, Vec3(.5f * std::fabs(q.x - p.x) + .05f, .53f, .5f * std::fabs(q.z - p.z) + .05f), Surface::Metal);
         }
         for (int i = 0; i < 10; ++i) {                       // the gallery to stand on
@@ -126,7 +126,7 @@ struct Bench {
         s.roundHole(NySkin::Plaster, a0, a1, -r, r, sky, 9.7f, kPale * .95f, 24, false);
         const char* const words = "NO ONE SO SMALL THAT THE LAW DOES NOT SEE HIM - NO ONE SO GREAT THAT IT LOOKS AWAY - ";
         const int count = 86;
-        for (int i = 0; i < count; ++i) { const char one[2] = { words[i % 86], 0 }; if (one[0] == ' ' || !one[0]) continue; const Vec3 d = turned(-TWO_PI * (float)i / (float)count); text(s.midAt(o + d * 8.6f + kUpY * sky, NySkin::Metal), Face(o + d * 8.63f, -d), 0, sky - .32f, .27f, one, kGilt, .0f, .03f); }
+        for (int i = 0; i < count; ++i) { const char one[2] = { words[i % 86], 0 }; if (one[0] == ' ' || !one[0]) continue; const Vec3 d = turned(-TWO_PI * (float)i / (float)count); text(s.midAt(o + d * 8.6f + kUpY * sky, NySkin::GoldLeaf), Face(o + d * 8.63f, -d), 0, sky - .32f, .27f, one, kGilt, .0f, .03f); }
         const float R = 11.3f, spring = 33.4f;
         for (int i = 0; i < 24; ++i) {
             const float a = TWO_PI * (float)i / 24.0f, b = TWO_PI * (float)(i + 1) / 24.0f;
@@ -209,7 +209,7 @@ struct Bench {
         s.wall(NySkin::Plaster, west, w0, w1, y, top, {}, 0, kOlive);
         s.partition(NySkin::Plaster, east, .6f, w0, w1, y, top, { cell }, kOlive, kGranDim);
         s.solid(a0 - .6f, a0, w0, w1, y, top); s.solid(a0 - .6f, a1 + .6f, w0, w1, top, top + .4f);
-        for (const Open& o : tall) { Open n = o; n.u = 0; const Face f = south.face(o.u); infill(s.fine.at(f.o).glow, f, n, -.28f, Vec3(.62f, .62f, .50f), 6); for (float u : { -.4f, .4f }) slab(s.midAt(f.at(0, 9), NySkin::Metal), f, u - .03f, u + .03f, 8.3f, 11.9f, -.27f, -.2f, kIron); for (float h : { 9.2f, 10.1f, 11.0f }) slab(s.midAt(f.at(0, 9), NySkin::Metal), f, -1.15f, 1.15f, h - .03f, h + .03f, -.27f, -.21f, kIron); surround(s.midAt(f.at(0, 9), NySkin::Wood), f, n, 0, .2f, 0, .1f, kOakPanel, 6); }
+        for (const Open& o : tall) { Open n = o; n.u = 0; const Face f = south.face(o.u); infill(s.fine.at(f.o).glow, f, n, -.28f, Vec3(.62f, .62f, .50f), 6); for (float u : { -.4f, .4f }) slab(s.midAt(f.at(0, 9), NySkin::Ironwork), f, u - .03f, u + .03f, 8.3f, 11.9f, -.27f, -.2f, kIron); for (float h : { 9.2f, 10.1f, 11.0f }) slab(s.midAt(f.at(0, 9), NySkin::Ironwork), f, -1.15f, 1.15f, h - .03f, h + .03f, -.27f, -.21f, kIron); surround(s.midAt(f.at(0, 9), NySkin::Wood), f, n, 0, .2f, 0, .1f, kOakPanel, 6); }
         const Wall* const walls[4] = { &north, &south, &west, &east };
         for (int i = 0; i < 4; ++i) { const bool alongA_ = i < 2; s.dado(NySkin::Wood, *walls[i], alongA_ ? a0 : w0, alongA_ ? a1 : w1, y, y + 3.4f, 1.5f, kOakPanel, i == 0 ? std::vector<Open>{ in } : i == 3 ? std::vector<Open>{ cell } : std::vector<Open>{}); }
         s.doorCase(NySkin::Wood, north.face(in.u), Open{ 0, y, 7.6f, 1.1f, -1 }, .24f, .14f, kOakPanel * 1.3f);
@@ -235,8 +235,8 @@ struct Bench {
             const Face f = Face::between(p, q);
             const float len = length(q - p);
             slab(s.midAt(mid, NySkin::Wood), f, 0, len, 0, 1.1f, -.04f, .04f, kOakPanel * 1.2f); panel(s.midAt(mid, NySkin::Wood), Face(f.at(0, 0, -.04f), -f.n), -len, 0, 0, 1.1f, 0, kOakPanel);
-            for (float u = .08f; u < len; u += .16f) lathe(s.tinyAt(mid, NySkin::Metal), f.at(u, 1.1f), { { .012f, 0 }, { .012f, .38f }, { .03f, .42f }, { 0, .55f } }, kIron * 1.5f, 4);
-            bar(s.tinyAt(mid, NySkin::Metal), f, 0, 1.4f, len, 1.4f, .015f, -.015f, .015f, kIron * 1.5f);
+            for (float u = .08f; u < len; u += .16f) lathe(s.tinyAt(mid, NySkin::Ironwork), f.at(u, 1.1f), { { .012f, 0 }, { .012f, .38f }, { .03f, .42f }, { 0, .55f } }, kIron * 1.5f, 4);
+            bar(s.tinyAt(mid, NySkin::Ironwork), f, 0, 1.4f, len, 1.4f, .015f, -.015f, .015f, kIron * 1.5f);
             s.solid(f, 0, len, 0, 1.6f, -.08f, .08f, Surface::Wood);
         }
         s.chair(s.at(87.4f, -13.1f, y), kSouth, kOakPanel, kOakPanel);
@@ -257,7 +257,7 @@ struct Bench {
         const Face f(s.at(a0, wm, y), kWest);                // its front, seen from the floor
         slab(wood, f, -hw, hw, 0, 1.55f, -.6f, 0, kOakPanel * 1.15f); panel(wood, Face(f.at(0, 0, -.6f), kEast), -hw, hw, up, 1.55f, 0, kOakPanel);
         slab(wood, f, -hw - .1f, hw + .1f, 1.55f, 1.66f, -.75f, .14f, kMahogany); slab(wood, f, -hw - .05f, hw + .05f, 0, .2f, 0, .08f, kOakPanel * .7f);
-        for (int i = 0; i < 5; ++i) { const float u = -2.2f + 1.1f * (float)i; slab(wood, f, u - .42f, u + .42f, .35f, 1.35f, 0, .04f, kOakPanel * 1.5f); if (i == 2) { disc(s.midAt(f.o, NySkin::Metal), f, u, .85f, .33f, .08f, kGilt, 16); figure(s.tinyAt(f.o, NySkin::Metal), f.at(u, .6f, .1f), kWest, .5f, kGilt * .8f, Pose::Scales, 0); } }
+        for (int i = 0; i < 5; ++i) { const float u = -2.2f + 1.1f * (float)i; slab(wood, f, u - .42f, u + .42f, .35f, 1.35f, 0, .04f, kOakPanel * 1.5f); if (i == 2) { disc(s.midAt(f.o, NySkin::GoldLeaf), f, u, .85f, .33f, .08f, kGilt, 16); figure(s.tinyAt(f.o, NySkin::GoldLeaf), f.at(u, .6f, .1f), kWest, .5f, kGilt * .8f, Pose::Scales, 0); } }
         for (float q : { -1.0f, 1.0f }) { slab(wood, f, q * (hw - .15f) - .15f, q * (hw - .15f) + .15f, 0, 1.75f, 0, .1f, kMahogany); }
         s.solid(f, -hw, hw, 0, 1.66f, -.6f, .1f, Surface::Wood);
         // His chair, taller than he is; the wall behind with a canopy and the seal.
@@ -271,18 +271,18 @@ struct Bench {
         for (float q : { -1.0f, 1.0f }) pilaster(back, b, q * 2.1f, .5f, 5.6f, .3f, .24f, kOakPanel * 1.4f, true);
         slab(back, b, -1.75f, 1.75f, .5f, 5.6f, 0, .08f, kLeather * .9f);
         slab(back, b, -2.6f, 2.6f, 5.6f, 6.15f, 0, .55f, kOakPanel * 1.4f); raking(back, b, -2.7f, 2.7f, 6.15f, 7.4f, .22f, 0, .6f, kOakPanel * 1.4f); gable(back, b, -2.5f, 2.5f, 6.15f, 7.3f, .1f, kOakPanel);
-        disc(s.midAt(b.o, NySkin::Metal), b, 0, 3.9f, .75f, .16f, kGilt, 20); ring(s.midAt(b.o, NySkin::Metal), b, 0, 3.9f, .55f, .62f, .16f, .2f, kBrass * .6f, 20);
-        figure(s.midAt(b.o, NySkin::Metal), b.at(0, 3.4f, .2f), kWest, 1.0f, kBrass * .7f, Pose::Scales, 0);
-        text(s.midAt(b.o, NySkin::Metal), b, 0, 5.74f, .26f, "HEAR THE OTHER SIDE", kGilt, .55f, .58f);
+        disc(s.midAt(b.o, NySkin::GoldLeaf), b, 0, 3.9f, .75f, .16f, kGilt, 20); ring(s.midAt(b.o, NySkin::GoldLeaf), b, 0, 3.9f, .55f, .62f, .16f, .2f, kBrass * .6f, 20);
+        figure(s.midAt(b.o, NySkin::Bronze), b.at(0, 3.4f, .2f), kWest, 1.0f, kBrass * .7f, Pose::Scales, 0);
+        text(s.midAt(b.o, NySkin::GoldLeaf), b, 0, 5.74f, .26f, "HEAR THE OTHER SIDE", kGilt, .55f, .58f);
         for (float q : { -1.0f, 1.0f }) {                    // flags of city and state, neither of them real
             const Vec3 p = b.at(q * 3.4f, 0, .5f);
             rod(s.midAt(p, NySkin::Wood), p, p + kUpY * 3.0f, .022f, .02f, kPine, 6); ball(s.midAt(p, NySkin::Metal), p + kUpY * 3.05f, Vec3(.06f, .08f, .06f), kGilt, 4, 7); lathe(s.midAt(p, NySkin::Metal), p, { { .2f, 0 }, { .16f, .06f }, { .03f, .1f } }, kBrass, 10);
-            for (int i = 0; i < 5; ++i) for (const Vec3& n : { kWest, kEast }) { const Vec3 u(.04f * (float)(i % 2), 0, q * .1f), a = p + kUpY * 2.8f + Vec3(0, 0, -q * .1f * (float)i), l = p + kUpY * (1.0f + .12f * (float)i) + Vec3(.03f, 0, -q * .085f * (float)i); facing(s.midAt(p, NySkin::Plaster), n, a, a - Vec3(u.x, 0, u.z), l - Vec3(u.x, 0, u.z) - kUpY * -.12f, l, i % 2 ? (q > 0 ? kBlue * 2.0f : kLeatherGreen * 2.2f) : kGilt * .9f); }
+            for (int i = 0; i < 5; ++i) for (const Vec3& n : { kWest, kEast }) { const Vec3 u(.04f * (float)(i % 2), 0, q * .1f), a = p + kUpY * 2.8f + Vec3(0, 0, -q * .1f * (float)i), l = p + kUpY * (1.0f + .12f * (float)i) + Vec3(.03f, 0, -q * .085f * (float)i); facing(s.midAt(p, NySkin::Moulded), n, a, a - Vec3(u.x, 0, u.z), l - Vec3(u.x, 0, u.z) - kUpY * -.12f, l, i % 2 ? (q > 0 ? kBlue * 2.0f : kLeatherGreen * 2.2f) : kGilt * .9f); }
         }
         // The clerk under the bench, and the stand for whoever swears.
         s.table(s.at(89.6f, wm + 1.6f, y), kWest, .8f, .4f, .76f, kMahogany); s.typewriter(s.at(89.6f, wm + 1.6f, y + .77f), kEast);
         const Vec3 w = s.at(89.4f, wm - 1.5f, y);
-        for (int i = 0; i < 3; ++i) { const Vec3 n = i == 0 ? kWest : i == 1 ? kNorth : kSouth; const Face g(w + n * .55f, n); slab(s.midAt(w, NySkin::Wood), g, -.55f, .55f, 0, 1.0f, -.05f, 0, kOakPanel * 1.3f); panel(s.midAt(w, NySkin::Wood), Face(g.at(0, 0, -.05f), -n), -.55f, .55f, 0, 1.0f, 0, kOakPanel); slab(s.midAt(w, NySkin::Wood), g, -.6f, .6f, 1.0f, 1.07f, -.12f, .05f, kMahogany); s.solid(g, -.55f, .55f, 0, 1.07f, -.08f, .02f, Surface::Wood); }
+        for (int i = 0; i < 3; ++i) { const Vec3 n = i == 0 ? kWest : i == 1 ? kNorth : kSouth; const Face g(w + n * .55f, n); slab(s.midAt(w, NySkin::Varnished), g, -.55f, .55f, 0, 1.0f, -.05f, 0, kOakPanel * 1.3f); panel(s.midAt(w, NySkin::Varnished), Face(g.at(0, 0, -.05f), -n), -.55f, .55f, 0, 1.0f, 0, kOakPanel); slab(s.midAt(w, NySkin::Varnished), g, -.6f, .6f, 1.0f, 1.07f, -.12f, .05f, kMahogany); s.solid(g, -.55f, .55f, 0, 1.07f, -.08f, .02f, Surface::Wood); }
     }
     void jury() {
         const float a0 = 84.4f, a1 = 88.4f, w0 = -kInWide;
@@ -291,7 +291,7 @@ struct Bench {
         for (int r = 0; r < 2; ++r) for (int i = 0; i < 6; ++i) s.chair(s.at(a0 + .35f + .66f * (float)i, w0 + .45f + 1.0f * (float)r, y + (r ? 0 : .2f)), kNorth, kOakPanel * 1.3f, kLeather);
         const Face f(s.at(.5f * (a0 + a1), w0 + 2.35f, y), kNorth);
         slab(s.midAt(f.o, NySkin::Wood), f, -2.0f, 2.0f, 0, .9f, -.08f, 0, kOakPanel * 1.2f); panel(s.midAt(f.o, NySkin::Wood), Face(f.at(0, 0, -.08f), kSouth), -2, 2, 0, .9f, 0, kOakPanel);
-        slab(s.midAt(f.o, NySkin::Wood), f, -2.05f, 2.05f, .9f, .98f, -.16f, .06f, kMahogany);
+        slab(s.midAt(f.o, NySkin::Varnished), f, -2.05f, 2.05f, .9f, .98f, -.16f, .06f, kMahogany);
         for (int i = 0; i < 4; ++i) slab(s.tinyAt(f.o, NySkin::Wood), f, -1.9f + .98f * (float)i, -1.04f + .98f * (float)i, .15f, .78f, 0, .03f, kOakPanel * 1.6f);
         s.solid(f, -2, 2, 0, .98f, -.08f, 0, Surface::Wood);
         s.seat(s.at(87.0f, w0 + 1.95f, y), kNorth, "Juror number nine");
@@ -300,30 +300,30 @@ struct Bench {
     void library() {
         const float a0 = kMidA + kRound + .6f, a1 = kLibraryA1, w = kRound, top = 10.6f;
         s.boards(a0, a1, -w, w, y + .014f, .5f, kPine * .6f, false);
-        s.floor(NySkin::Stone, a0 - .6f, a0, -1.7f, 1.7f, y + .014f, kGranDim);
+        s.floor(NySkin::Granite, a0 - .6f, a0, -1.7f, 1.7f, y + .014f, kGranDim);
         const Wall west = s.alongW(a0 + .012f, kEast), east = s.alongW(a1, kWest), north = s.alongA(w, kSouth), south = s.alongA(-w, kNorth);
         const Open in{ 0, y, 7.7f, 1.7f, 0 }, cells{ 98.6f, y, 6.8f, .7f, -1 };
         const Vec3 paper(.16f, .22f, .17f);
         s.wall(NySkin::Plaster, west, -w, w, y, top, { in }, 0, paper, 6); s.wall(NySkin::Plaster, east, -w, w, y, top, {}, 0, paper); s.wall(NySkin::Plaster, north, a0, a1, y, top, {}, 0, paper);
         s.partition(NySkin::Plaster, south, .6f, a0, a1, y, top, { cells }, paper, kGranDim);
-        s.doorCase(NySkin::Wood, west.face(0), in, .3f, .14f, kWalnut * 1.4f); s.doorCase(NySkin::Wood, south.face(cells.u), Open{ 0, y, 6.8f, .7f, -1 }, .16f, .1f, kWalnut * 1.4f);
-        s.coffers(NySkin::Wood, a0, a1, -w, w, top, 3, 5, .3f, .13f, kWalnut * 1.3f, kPale * .8f);
-        s.cornice(NySkin::Wood, a0, a1, -w, w, top - .6f, { { .05f, 0 }, { .2f, .3f }, { .3f, .6f } }, kWalnut * 1.3f);
+        s.doorCase(NySkin::Varnished, west.face(0), in, .3f, .14f, kWalnut * 1.4f); s.doorCase(NySkin::Varnished, south.face(cells.u), Open{ 0, y, 6.8f, .7f, -1 }, .16f, .1f, kWalnut * 1.4f);
+        s.coffers(NySkin::Varnished, a0, a1, -w, w, top, 3, 5, .3f, .13f, kWalnut * 1.3f, kPale * .8f);
+        s.cornice(NySkin::Varnished, a0, a1, -w, w, top - .6f, { { .05f, 0 }, { .2f, .3f }, { .3f, .6f } }, kWalnut * 1.3f);
         // Books to twice a man's height, a brass rail and the ladder that runs on it.
         auto shelf = [&](const Wall& wl, float t, float hw, float h) { const Face f = wl.face(t, y); s.bookcase(f, -hw, hw, 0, h, kWalnut * 1.5f); s.solid(f, -hw, hw, 0, h, 0, .36f, Surface::Wood); };
         shelf(north, 101.8f, 5.2f, 4.2f);
         shelf(south, 103.6f, 3.6f, 4.2f);
         for (float q : { -1.0f, 1.0f }) { shelf(west, q * 6.9f, 3.6f, 3.3f); shelf(east, q * 7.4f, 3.4f, 3.8f); }
         const Vec3 l0 = north.on(103.2f, y, 1.25f), l1 = north.on(103.2f, y + 3.7f, .45f), x(.24f, 0, 0);
-        for (float q : { -1.0f, 1.0f }) rod(s.midAt(l0, NySkin::Wood), l0 + x * q, l1 + x * q, .03f, .03f, kPine, 5);
-        for (int i = 1; i < 11; ++i) { const Vec3 c = lerp(l0, l1, (float)i / 11.0f); rod(s.tinyAt(l0, NySkin::Wood), c - x, c + x, .018f, .018f, kPine, 4); }
-        rod(s.midAt(l0, NySkin::Metal), north.on(96.8f, y + 3.55f, .48f), north.on(106.8f, y + 3.55f, .48f), .02f, .02f, kBrass, 5);
+        for (float q : { -1.0f, 1.0f }) rod(s.midAt(l0, NySkin::Softwood), l0 + x * q, l1 + x * q, .03f, .03f, kPine, 5);
+        for (int i = 1; i < 11; ++i) { const Vec3 c = lerp(l0, l1, (float)i / 11.0f); rod(s.tinyAt(l0, NySkin::Softwood), c - x, c + x, .018f, .018f, kPine, 4); }
+        rod(s.midAt(l0, NySkin::Bronze), north.on(96.8f, y + 3.55f, .48f), north.on(106.8f, y + 3.55f, .48f), .02f, .02f, kBrass, 5);
         // The fire, with the founder over it.
         const Face f = east.face(0, y);
         Mesh& st = s.midAt(f.o, S);
         for (float q : { -1.0f, 1.0f }) { slab(st, f, q * 1.25f - .3f, q * 1.25f + .3f, 0, 1.5f, 0, .5f, kGreenStone * 1.6f); lathe(st, f.at(q * 1.25f, 0, .62f), { { .16f, 0 }, { .16f, .1f }, { .1f, .15f }, { .1f, 1.3f }, { .17f, 1.5f } }, kPale, 8); }
         slab(st, f, -1.75f, 1.75f, 1.5f, 1.8f, 0, .8f, kPale); slab(st, f, -.95f, .95f, 1.2f, 1.5f, 0, .5f, kGreenStone * 1.6f); panel(st, f, -.95f, .95f, 0, 1.2f, .03f, Vec3(.03f, .025f, .02f)); slab(st, f, -1.7f, 1.7f, 0, .06f, .5f, 1.3f, kGranDim);
-        for (int i = 0; i < 3; ++i) rod(s.tinyAt(f.o, NySkin::Wood), f.at(-.5f + .1f * (float)i, .16f + .1f * (float)i, .2f + .08f * (float)i), f.at(.5f - .12f * (float)i, .18f + .08f * (float)i, .3f - .06f * (float)i), .07f, .06f, kWalnut * .6f, 6);
+        for (int i = 0; i < 3; ++i) rod(s.tinyAt(f.o, NySkin::Varnished), f.at(-.5f + .1f * (float)i, .16f + .1f * (float)i, .2f + .08f * (float)i), f.at(.5f - .12f * (float)i, .18f + .08f * (float)i, .3f - .06f * (float)i), .07f, .06f, kWalnut * .6f, 6);
         for (int i = 0; i < 5; ++i) lathe(s.mid.at(f.o).glow, f.at(-.36f + .18f * (float)i, .25f, .26f), { { .07f, 0 }, { .09f, .1f }, { 0, .3f + .12f * (float)(i % 3) } }, Vec3(.95f, .45f, .10f), 5);
         s.solid(f, -1.6f, 1.6f, 0, 1.8f, 0, .75f);
         s.lamp(f.at(0, .8f, 1.6f), 60, 7, Vec3(1.0f, .55f, .25f));

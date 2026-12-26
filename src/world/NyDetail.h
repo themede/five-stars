@@ -127,6 +127,8 @@ std::vector<NyRect> nyWithout(const NyRect& r, const std::vector<NyRect>& holes)
 namespace nymesh {
 // Corners in order round the face, either way round; `out` says which side is seen.
 void facing(SimpleMeshData& m, const Vec3& out, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Vec3& col);
+// A sheet of `count` boards of the tile Planks. They run from a to d; a-b and d-c are their ends.
+void boards(SimpleMeshData& m, const Vec3& out, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Vec3& col, int count = 4);
 // Corners anticlockwise seen from outside.
 void quad(SimpleMeshData& m, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Vec3& col);
 void tri(SimpleMeshData& m, const Vec3& out, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& col);

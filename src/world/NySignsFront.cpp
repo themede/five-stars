@@ -52,7 +52,7 @@ void name(const Inks& k, const Span& s, const Shop& shop, const Trade& t, Dice& 
     Letters q = l;
     q.high = hy * .34f; q.fine = 4;
     SimpleMeshData& back = skin(k.mid,
-        make == Make::Painted ? S::Wood : make == Make::Gilt ? S::Stone : make == Make::Enamel ? S::Plaster : S::Metal);
+        make == Make::Painted || make == Make::Gilt ? S::SignBoard : make == Make::Enamel ? S::Enamel : S::Metal);
     SimpleMeshData& paint = skin(k.mid, S::Plaster);
     SimpleMeshData& glow = k.mid->glow;
     const Vec3 ground = make == Make::Neon || make == Make::Channel ? lerp(hue::black, board, .22f) : board;
@@ -84,12 +84,12 @@ void name(const Inks& k, const Span& s, const Shop& shop, const Trade& t, Dice& 
         const Vec3 lit = bright(ink) < .1f ? hue::white : ink;
         text(glow, w, h.large, x, base, face, d, lit * .75f);
         if (!h.small.empty()) text(paint, w, h.small, x, mid + hy * .42f, face + .006f, q, hue::white);
-        box(skin(k.mid, S::Metal), w, 0, mid - hy + .02f, face + .015f, hx, .015f, .015f, hue::steel);
+        box(skin(k.mid, S::Brushed), w, 0, mid - hy + .02f, face + .015f, hx, .015f, .015f, hue::steel);
         break; }
     case Make::Box: {                                               // a sheet of opal plastic with tubes behind it
         const bool pale = bright(board) > .25f;
-        sheet(glow, w, 0, mid, face + .004f, hx - .035f, hy - .035f, board * (pale ? .34f : .60f));
-        frame(skin(k.mid, S::Metal), w, 0, mid, face + .008f, hx, hy, .038f, hue::steel);
+        sheet(glow, w, 0, mid, face + .004f, hx - .035f, hy - .035f, board * (pale ? .13f : .45f));
+        frame(skin(k.mid, S::Brushed), w, 0, mid, face + .008f, hx, hy, .038f, hue::steel);
         text(pale ? paint : glow, w, h.large, x, base, face + .012f, l, pale ? inkOn(board) : lerp(ink, hue::white, .5f));
         if (!h.small.empty()) text(pale ? paint : glow, w, h.small, x, mid + hy * .42f, face + .012f, q, pale ? inkOn(board) : hue::white);
         break; }
@@ -127,7 +127,7 @@ struct Pane {
     SimpleMeshData& of(NySkin s) { return skin(k.fine, s); }
     void block(NySkin s, float dx, float y, float hx, float hy, const Vec3& c, float out = 0) {
         box(of(s), w, x + dx, y, kZ + kDeep + out, hx, hy, kDeep, c, FaceFront | FaceTop | FaceLeft | FaceRight); }
-    void shelf(float y) { block(S::Wood, 0, y, half - .05f, .014f, hue::timber * 1.4f); }
+    void shelf(float y) { block(S::Planks, 0, y, half - .05f, .014f, hue::timber * 1.4f); }
     void disc(float dx, float y, float r, const Vec3& c, float out = 0, int n = 9) {
         round(of(S::Plaster), w, x + dx, y, kZ + .010f + out, r, r, c, n); }
     void shape(const std::vector<Pt>& p, float dx, float y, float size, const Vec3& c, float out = 0, NySkin s = S::Plaster) {
@@ -157,9 +157,9 @@ void dressPane(Pane& p, Dress d, int index) {
         for (float y : { kSill, .86f, 1.25f }) { if (y > kSill) p.shelf(y - .014f);
             row(.17f, [&](float x, int) { const float h = g.in(.09f, .15f);
             if (d == Dress::Jars) { p.block(S::Plaster, x, y + h, .055f, h, gay(g));
-            p.block(S::Metal, x, y + 2 * h + .015f, .045f, .015f, hue::steel); }
+            p.block(S::Brushed, x, y + 2 * h + .015f, .045f, .015f, hue::steel); }
             else { p.block(S::Plaster, x, y + h, .065f, h, gay(g));
-            sheet(p.of(S::Plaster), p.w, p.x + x, y + h, kZ + 2 * kDeep + .004f, .045f, h * .4f, hue::paper); } }); }
+            sheet(p.of(S::Paper), p.w, p.x + x, y + h, kZ + 2 * kDeep + .004f, .045f, h * .4f, hue::paper); } }); }
         break;
     case Dress::Bottles:
         for (float y : { kSill, .92f, 1.37f }) { if (y > kSill) p.shelf(y - .014f);
@@ -187,7 +187,7 @@ void dressPane(Pane& p, Dress d, int index) {
         break; }
     case Dress::Hats:
         for (float y : { .72f, 1.18f }) row(.34f,
-            [&](float x, int i) { const Vec3 felt = lerp(gay(g), hue::black, .45f); p.block(S::Wood, x, y - .12f, .010f, .12f, hue::timber);
+            [&](float x, int i) { const Vec3 felt = lerp(gay(g), hue::black, .45f); p.block(S::Planks, x, y - .12f, .010f, .12f, hue::timber);
             p.shape(smooth({ { -.15f, .02f }, { 0, -.012f }, { .15f, .02f }, { .09f, .035f }, { .075f, i & 1 ? .15f : .12f },
             { 0, i & 1 ? .165f : .125f }, { -.075f, .15f }, { -.09f, .035f } }, true, 2), x, y, 1, felt);
             sheet(p.of(S::Plaster), p.w, p.x + x, y + .045f, kZ + .016f, .078f, .012f, gay(g)); });
@@ -204,11 +204,11 @@ void dressPane(Pane& p, Dress d, int index) {
         for (float y : { kSill, .84f, 1.21f }) { if (y > kSill) p.shelf(y - .014f); float x = -H;
             while (x < H - .05f) { const float w = g.in(.014f, .032f), h = g.in(.10f, .15f);
             if (g.chance(.12f)) { p.block(S::Plaster, x + .07f, y + .11f, .065f, .10f, gay(g));
-            sheet(p.of(S::Plaster), p.w, p.x + x + .07f, y + .13f, kZ + 2 * kDeep + .004f, .04f, .022f, hue::paper); x += .15f; continue; }
-            p.block(S::Plaster, x + w, y + h, w, h, lerp(gay(g), hue::black, .3f)); x += 2 * w + .003f; } }
+            sheet(p.of(S::Paper), p.w, p.x + x + .07f, y + .13f, kZ + 2 * kDeep + .004f, .04f, .022f, hue::paper); x += .15f; continue; }
+            p.block(S::Moulded, x + w, y + h, w, h, lerp(gay(g), hue::black, .3f)); x += 2 * w + .003f; } }
         break;
     case Dress::Hams:
-        bar(p.of(S::Metal), p.w, { p.x - H, 2.02f }, kZ + .02f, { p.x + H, 2.02f }, kZ + .02f, .012f, hue::steel);
+        bar(p.of(S::Brushed), p.w, { p.x - H, 2.02f }, kZ + .02f, { p.x + H, 2.02f }, kZ + .02f, .012f, hue::steel);
         row(.19f, [&](float x, int i) { const float h = g.in(.26f, .46f);
             stroke(p.of(S::Plaster), p.w, { { x, 2.02f }, { x, 1.95f } }, p.x, 0, kZ + .008f, 1, .008f, hue::cream);
             if (i % 3 == 2) p.shape(smooth({ { -.02f, 0 }, { .02f, 0 }, { .09f, -.22f }, { .05f, -.36f }, { -.05f, -.36f }, { -.09f, -.22f } }, true,
@@ -244,22 +244,22 @@ void dressPane(Pane& p, Dress d, int index) {
         const int n = H > .55f ? 2 : 1;
         for (int i = 0; i < n; ++i) {
             const float x = n == 1 ? 0 : H * ((float)i - .5f); const Vec3 c = gay(g), c2 = gay(g); const bool skirt = g.chance(.6f);
-            p.block(S::Metal, x, kSill + .24f, .012f, .24f, hue::steel); p.disc(x, kSill + .02f, .09f, hue::steel);
+            p.block(S::Brushed, x, kSill + .24f, .012f, .24f, hue::steel); p.disc(x, kSill + .02f, .09f, hue::steel);
             p.shape(skirt ? smooth({ { -.24f, 0 }, { .24f, 0 }, { .09f, .52f }, { -.09f, .52f } }, false, 2)
                 : std::vector<Pt>{ { -.13f, -.06f }, { -.02f, -.06f }, { 0, .40f }, { .02f, -.06f }, { .13f, -.06f }, { .11f, .52f }, { -.11f, .52f }
                 }, x, kSill + .30f, 1, c2);
             p.shape({ { -.09f, 0 }, { .09f, 0 }, { .15f, .30f }, { .26f, .06f }, { .30f, .10f }, { .20f, .46f }, { .06f, .54f }, { 0, .47f },
                 { -.06f, .54f }, { -.20f, .46f }, { -.30f, .10f }, { -.26f, .06f }, { -.15f, .30f } }, x, kSill + .80f, 1, c, .003f);
             p.shape(smooth({ { -.03f, 0 }, { .03f, 0 }, { .03f, .07f }, { 0, .09f }, { -.03f, .07f } }, true, 2), x, kSill + 1.30f, 1, hue::cream);
-            sheet(p.of(S::Plaster), p.w, p.x + x, kSill + .82f, kZ + .020f, .092f, .018f, hue::black);
+            sheet(p.of(S::Moulded), p.w, p.x + x, kSill + .82f, kZ + .020f, .092f, .018f, hue::black);
         }
         break; }
     case Dress::Toys:
         p.shelf(1.00f);
-        if (index & 1) { p.block(S::Plaster, -.12f, kSill + .09f, .16f, .05f, hue::red);
+        if (index & 1) { p.block(S::Moulded, -.12f, kSill + .09f, .16f, .05f, hue::red);
             p.block(S::Plaster, .02f, kSill + .19f, .06f, .06f, hue::red); p.block(S::Metal, -.22f, kSill + .18f, .02f, .05f, hue::black);
             for (float x : { -.22f, -.08f, .04f }) p.disc(x, kSill + .04f, .04f, hue::black, .04f);
-            p.block(S::Plaster, .26f, kSill + .10f, .12f, .06f, hue::blue);
+            p.block(S::Moulded, .26f, kSill + .10f, .12f, .06f, hue::blue);
             for (float x : { .19f, .33f }) p.disc(x, kSill + .04f, .04f, hue::black, .04f); }
         else { const Vec3 fur = lerp(hue::timber, hue::pine, g.f()); p.disc(0, kSill + .13f, .13f, fur, 0, 12);
             p.disc(0, kSill + .32f, .095f, fur, .004f, 12);
@@ -285,7 +285,7 @@ void dressPane(Pane& p, Dress d, int index) {
         break;
     case Dress::Records:
         for (float y : { kSill + .02f, .86f, 1.25f }) row(.34f,
-            [&](float x, int) { p.block(S::Plaster, x, y + .15f, .15f, .15f, lerp(gay(g), hue::black, g.f() * .4f)); const Vec3 c = gay(g);
+            [&](float x, int) { p.block(S::Moulded, x, y + .15f, .15f, .15f, lerp(gay(g), hue::black, g.f() * .4f)); const Vec3 c = gay(g);
             if (g.chance(.5f)) round(p.of(S::Plaster), p.w, p.x + x, y + .15f, kZ + 2 * kDeep + .004f, .09f, .09f, c, 12);
             else cut(p.of(S::Plaster), p.w, { { -.11f, -.11f }, { .11f, -.11f }, { .11f, .02f }, { -.11f, .10f } }, p.x + x, y + .15f,
             kZ + 2 * kDeep + .004f, 1, c); });
@@ -298,12 +298,12 @@ void dressPane(Pane& p, Dress d, int index) {
             kZ + 2 * kDeep + .008f, std::min(hx, hy) - .035f, gay(g)); }
         break;
     case Dress::Lamps: {
-        const float x = H * .45f; p.disc(x, kSill + .012f, .10f, hue::iron); p.block(S::Metal, x, kSill + .42f, .010f, .42f, hue::brass);
+        const float x = H * .45f; p.disc(x, kSill + .012f, .10f, hue::iron); p.block(S::Ironwork, x, kSill + .42f, .010f, .42f, hue::brass);
         p.shape({ { -.17f, 0 }, { .17f, 0 }, { .09f, .24f }, { -.09f, .24f } }, x, kSill + .82f, 1, hue::cream);
         sheet(p.k.fine->glow, p.w, p.x + x, kSill + .93f, kZ + .018f, .085f, .09f, Vec3(.34f, .24f, .12f));
         p.shape(smooth({ { -.26f, 0 }, { .26f, 0 }, { .28f, .20f }, { .20f, .22f }, { .18f, .48f }, { -.18f, .48f }, { -.20f, .22f }, { -.28f, .20f }
             }, true, 2), -H * .35f, kSill + .08f, 1, gay(g));
-            for (float e : { -.18f, .18f }) p.block(S::Wood, -H * .35f + e, kSill + .04f, .014f, .04f, hue::timber);
+            for (float e : { -.18f, .18f }) p.block(S::Planks, -H * .35f + e, kSill + .04f, .014f, .04f, hue::timber);
         break; }
     case Dress::Music: {
         const Vec3 c = g.chance(.5f) ? hue::timber * 1.6f : hue::red;
@@ -311,14 +311,14 @@ void dressPane(Pane& p, Dress d, int index) {
             p.shape(smooth({ { -.12f, 0 }, { .12f, 0 }, { .15f, .14f }, { .09f, .25f }, { .12f, .38f }, { .05f, .44f }, { -.05f, .44f },
             { -.12f, .38f }, { -.09f, .25f }, { -.15f, .14f } }, true, 2), x * H, kSill + .05f, 1, x < 0 ? c : hue::pine);
             p.disc(x * H, kSill + .27f, .045f, hue::black, .004f); p.block(S::Wood, x * H, kSill + .72f, .018f, .26f, hue::black * 1.5f);
-            p.block(S::Wood, x * H, kSill + 1.02f, .030f, .055f, hue::timber); }
+            p.block(S::Planks, x * H, kSill + 1.02f, .030f, .055f, hue::timber); }
         break; }
     case Dress::Tools:
         p.block(S::Wood, 0, 1.02f, H, .42f, hue::pine * .8f, -.016f);
         row(.17f, [&](float x, int i) { const int what = (i + index) % 4;
             if (what == 0) { p.block(S::Wood, x, .98f, .012f, .15f, hue::pine, .012f); p.block(S::Metal, x, 1.15f, .06f, .025f, hue::steel, .012f); }
             else if (what == 1) { p.shape({ { -.02f, -.18f }, { .02f, -.18f }, { .02f, .08f }, { .05f, .14f }, { .02f, .19f }, { .012f, .13f },
-            { -.012f, .13f }, { -.02f, .19f }, { -.05f, .14f }, { -.02f, .08f } }, x, 1.02f, 1, hue::steel, .030f, S::Metal); }
+            { -.012f, .13f }, { -.02f, .19f }, { -.05f, .14f }, { -.02f, .08f } }, x, 1.02f, 1, hue::steel, .030f, S::Brushed); }
             else if (what == 2) { p.shape({ { -.03f, .06f }, { .03f, .06f }, { .06f, -.22f }, { -.06f, -.16f } }, x, 1.10f, 1, hue::steel, .030f,
             S::Metal); p.block(S::Wood, x, 1.21f, .035f, .045f, hue::red, .012f); } else p.disc(x, 1.05f, .07f, gay(g), .030f, 10); });
         row(.22f, [&](float x, int) { p.block(S::Metal, x, kSill + .09f, .085f, .09f, gay(g)); });
@@ -334,14 +334,14 @@ void dressPane(Pane& p, Dress d, int index) {
         for (int i = 0; i < 4; ++i) { const float x = H * (i & 1 ? .5f : -.5f), y = i < 2 ? .74f : 1.26f;
             static const Vec3 face[4] = { { .52f, .36f, .27f }, { .30f, .18f, .12f }, { .44f, .28f, .19f }, { .58f, .42f, .33f } };
             static const Vec3 hair[4] = { { .05f, .03f, .02f }, { .20f, .10f, .04f }, { .46f, .33f, .12f }, { .30f, .06f, .03f } };
-            p.block(S::Plaster, x, y, .17f, .22f, lerp(gay(g), hue::white, .5f), -.014f); const int k = g.n(4);
+            p.block(S::Moulded, x, y, .17f, .22f, lerp(gay(g), hue::white, .5f), -.014f); const int k = g.n(4);
             p.shape(smooth({ { -.11f, -.10f }, { -.12f, .06f }, { 0, .15f }, { .12f, .06f }, { .11f, -.10f }, { .06f, -.12f }, { -.06f, -.12f } },
                 true, 2), x, y, 1, hair[g.n(4)], .012f);
                 p.shape(smooth({ { 0, -.13f }, { .065f, -.04f }, { .055f, .08f }, { -.055f, .08f }, { -.065f, -.04f } }, true, 2), x, y, 1, face[k],
                 .020f); p.shape(smooth({ { -.075f, .05f }, { .075f, .02f }, { .06f, .11f }, { -.05f, .12f } }, true, 2), x, y, 1, hair[k], .026f); }
         break;
     case Dress::Blinds:
-        for (float y = 1.15f; y < 2.0f; y += .062f) p.block(S::Plaster, 0, y, H, .021f, hue::paper, -.010f);
+        for (float y = 1.15f; y < 2.0f; y += .062f) p.block(S::Paper, 0, y, H, .021f, hue::paper, -.010f);
         break;
     case Dress::Rolls:
         row(.15f, [&](float x, int) { const float h = g.in(.35f, .55f); const Vec3 c = gay(g); p.block(S::Plaster, x, kSill + h, .055f, h, c);
@@ -349,11 +349,11 @@ void dressPane(Pane& p, Dress d, int index) {
             .018f, lerp(c, hue::cream, .6f)); });
         break;
     case Dress::Pots:
-        bar(p.of(S::Metal), p.w, { p.x - H, 1.95f }, kZ + .02f, { p.x + H, 1.95f }, kZ + .02f, .012f, hue::steel);
-        row(.26f, [&](float x, int i) { const Vec3 c = i & 1 ? Vec3(.52f, .24f, .10f) : hue::steel; p.block(S::Metal, x, 1.82f, .010f, .12f, c);
+        bar(p.of(S::Brushed), p.w, { p.x - H, 1.95f }, kZ + .02f, { p.x + H, 1.95f }, kZ + .02f, .012f, hue::steel);
+        row(.26f, [&](float x, int i) { const Vec3 c = i & 1 ? Vec3(.52f, .24f, .10f) : hue::steel; p.block(S::Brushed, x, 1.82f, .010f, .12f, c);
             p.disc(x, 1.58f, .115f, c, 0, 14); p.disc(x, 1.58f, .085f, c * .6f, .005f, 14); });
-        row(.32f, [&](float x, int) { p.block(S::Metal, x, kSill + .12f, .13f, .12f, hue::steel);
-            p.block(S::Metal, x, kSill + .26f, .14f, .015f, hue::steel * 1.1f); p.block(S::Metal, x, kSill + .29f, .025f, .015f, hue::black); });
+        row(.32f, [&](float x, int) { p.block(S::Brushed, x, kSill + .12f, .13f, .12f, hue::steel);
+            p.block(S::Brushed, x, kSill + .26f, .14f, .015f, hue::steel * 1.1f); p.block(S::Brushed, x, kSill + .29f, .025f, .015f, hue::black); });
         break;
     default: break;
     }

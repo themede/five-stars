@@ -35,17 +35,17 @@ struct Market : Ride {
         // Nine lanterns on a wire, from one column of the bridge to the next.
         m_string = add(all, 130, [](Pen& p, NyPart& q) {
             const Vec3 a(-.5f * kBentStep, 0, 0), b(.5f * kBentStep, 0, 0);
-            cable(q.of(S::Metal), a, b, .8f, 12, ink::black);
+            cable(q.of(S::Enamel), a, b, .8f, 12, ink::black);
             for (int i = 0; i < 9; ++i) { const Vec3 c = sagging(a, b, .8f, ((float)i + .5f) / 9);
                 lantern(p, c.x, c.y - .02f, 0, i & 1 ? .21f : .28f, i % 3 == 0 ? Vec3(1.0f, .62f, .14f) : i % 3 == 1 ? kLampRed : Vec3(.95f, .40f,
                 .55f)); }
         });
         m_spit = add(all, 45, [](Pen& p, NyPart&) {
-            p.pipe(S::Metal, Vec3(0, 0, 0), Vec3(0, .86f, 0), .015f, ink::chrome, 5);
+            p.pipe(S::Chrome, Vec3(0, 0, 0), Vec3(0, .86f, 0), .015f, ink::chrome, 5);
             for (int i = 0; i < 9; ++i) { const float r = .10f + .012f * (float)i, a = 2.4f * (float)i; p.turnedOn(S::Plaster, .018f * std::sin(a),
                 .06f + .075f * (float)i, .018f * std::cos(a), { { .85f * r, 0 }, { r, .03f }, { .9f * r, .075f }, { 0, .076f } },
                 (i & 1 ? Vec3(.36f, .14f, .05f) : Vec3(.48f, .22f, .07f)), 7); }
-            p.ball(S::Plaster, 0, .78f, 0, .06f, .05f, .06f, kLoud[1], 3, 6);
+            p.ball(S::Moulded, 0, .78f, 0, .06f, .05f, .06f, kLoud[1], 3, 6);
         });
         m_puff = add(all, 42, [](Pen& p, NyPart&) {
             for (int i = 0; i < 3; ++i) p.ball(S::Plaster, .11f * std::sin(2.1f * (float)i), .06f * (float)i, .11f * std::cos(2.1f * (float)i), .16f,
@@ -78,36 +78,36 @@ struct Market : Ride {
             for (float z : { -.55f, .55f }) for (int i = 0; i < 16; ++i) {
                 const float a = PI * (float)i / 8, b = PI * (float)(i + 1) / 8;
                 const Vec3 u(R * std::sin(a), R * std::cos(a), z), v(R * std::sin(b), R * std::cos(b), z);
-                beam(q.of(S::Metal), u, v, .05f, ink::white);
+                beam(q.of(S::Enamel), u, v, .05f, ink::white);
                 if (i % 2 == 0) beam(q.of(S::Metal), Vec3(0, 0, z), u, .04f, kLoud[1]);
                 for (int k = 1; k < 6; ++k) if (i % 2 == 0) nymesh::ball(p.glow(), u * ((float)k / 6) + Vec3(0, 0, z * (1.12f - (float)k / 6)),
                     Vec3(.065f, .065f, .05f), kNeon[(k + i / 2) % 5], 2, 4);
                 nymesh::ball(p.glow(), u + Vec3(0, 0, .1f * z), Vec3(.09f, .09f, .07f), i & 1 ? kNeon[3] : kNeon[4], 3, 5);
             }
             for (int i = 0; i < 8; ++i) { const float a = PI * (float)i / 4 + PI / 8; const Vec3 c(R * std::sin(a), R * std::cos(a), 0);
-                beam(q.of(S::Metal), c - Vec3(0, 0, .55f), c + Vec3(0, 0, .55f), .035f, ink::steel);
-                nymesh::ball(q.of(S::Plaster), c, Vec3(.34f, .34f, .42f), kLoud[(i * 5) % 9], 5, 8); }
+                beam(q.of(S::Brushed), c - Vec3(0, 0, .55f), c + Vec3(0, 0, .55f), .035f, ink::steel);
+                nymesh::ball(q.of(S::Moulded), c, Vec3(.34f, .34f, .42f), kLoud[(i * 5) % 9], 5, 8); }
             p.pipe(p.of(S::Metal), Vec3(0, 0, -.7f), Vec3(0, 0, .7f), .34f, .34f, kLoud[0], 12);
             for (float s : { -1.0f, 1.0f }) p.disc(p.of(S::Metal), Vec3(0, 0, .7f * s), Vec3(0, 0, s), .34f, kGoldPaint, 12);
         });
         m_paw = add(all, 60, [](Pen& p, NyPart&) {        // the arm of the great cat, from its shoulder up
             const float h = kCatHigh;
-            p.pipe(p.of(S::Plaster), Vec3(0, 0, 0), Vec3(.07f * h, .46f * h, .04f * h), .075f * h, .085f * h, ink::cream, 9);
-            p.ball(S::Plaster, .075f * h, .50f * h, .05f * h, .095f * h, .09f * h, .085f * h, ink::cream, 6, 9);
+            p.pipe(p.of(S::Moulded), Vec3(0, 0, 0), Vec3(.07f * h, .46f * h, .04f * h), .075f * h, .085f * h, ink::cream, 9);
+            p.ball(S::Moulded, .075f * h, .50f * h, .05f * h, .095f * h, .09f * h, .085f * h, ink::cream, 6, 9);
         });
         m_head = add(all, 90, [](Pen& p, NyPart&) {       // paper and gilt: looks along +z
-            p.ball(S::Plaster, 0, 0, .10f, .42f, .36f, .50f, kLoud[0], 6, 10);
-            p.slab(S::Plaster, -.30f, .30f, -.10f, .06f, .40f, .95f, kLoud[1], Whole); p.slab(S::Plaster, -.27f, .27f, -.32f, -.22f, .35f, .85f,
+            p.ball(S::Moulded, 0, 0, .10f, .42f, .36f, .50f, kLoud[0], 6, 10);
+            p.slab(S::Moulded, -.30f, .30f, -.10f, .06f, .40f, .95f, kLoud[1], Whole); p.slab(S::Moulded, -.27f, .27f, -.32f, -.22f, .35f, .85f,
                 kLoud[1], Whole);
-            for (int i = 0; i < 6; ++i) p.slab(S::Plaster, -.25f + .09f * (float)i, -.21f + .09f * (float)i, -.17f, -.10f, .86f, .94f, ink::white,
+            for (int i = 0; i < 6; ++i) p.slab(S::Moulded, -.25f + .09f * (float)i, -.21f + .09f * (float)i, -.17f, -.10f, .86f, .94f, ink::white,
                 Whole);
-            for (float s : { -1.0f, 1.0f }) { p.ball(S::Plaster, s * .20f, .26f, .42f, .13f, .14f, .12f, ink::white, 4, 7);
-                p.ball(S::Plaster, s * .21f, .27f, .53f, .055f, .065f, .04f, ink::black, 3, 6); p.pipe(p.of(S::Plaster), Vec3(s * .18f, .30f, 0),
+            for (float s : { -1.0f, 1.0f }) { p.ball(S::Moulded, s * .20f, .26f, .42f, .13f, .14f, .12f, ink::white, 4, 7);
+                p.ball(S::Moulded, s * .21f, .27f, .53f, .055f, .065f, .04f, ink::black, 3, 6); p.pipe(p.of(S::Moulded), Vec3(s * .18f, .30f, 0),
                 Vec3(s * .42f, .85f, -.35f), .06f, .015f, kGoldPaint, 5); p.pipe(p.of(S::Plaster), Vec3(s * .28f, .0f, .85f),
                 Vec3(s * .75f, .15f, .55f), .025f, .008f, kLoud[1], 4); }
         });
         m_body = add(all, 90, [](Pen& p, NyPart&) {       // one hoop of its length, a fin, a fringe
-            p.pipe(p.of(S::Plaster), Vec3(0, 0, -.46f), Vec3(0, 0, .46f), .30f, .33f, kLoud[0], 8);
+            p.pipe(p.of(S::Moulded), Vec3(0, 0, -.46f), Vec3(0, 0, .46f), .30f, .33f, kLoud[0], 8);
             p.pipe(p.of(S::Metal), Vec3(0, 0, .30f), Vec3(0, 0, .44f), .345f, .345f, kGoldPaint, 8);
             for (float s : { -1.0f, 1.0f }) nymesh::tri(p.of(S::Plaster), Vec3(s, 0, 0), Vec3(s * .01f, .30f, -.40f), Vec3(s * .01f, .30f, .30f),
                 Vec3(s * .01f, .62f, -.30f), kLoud[1]);

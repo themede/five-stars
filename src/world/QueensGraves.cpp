@@ -156,11 +156,11 @@ void railings(Grounds& g) {
         for (int i = 0; i <= bays; ++i) {
             const Vec3 p = lerp(a, b, (float)i / (float)bays);
             if (i % 3 == 0 || i == bays) { box(g.of(p, S::Stone), p + kUp * 1.15f, Vec3(.26f, 1.15f, .26f), kBrown * 1.4f);
-                hip(g.of(p, S::Stone), p + kUp * 2.3f, .26f, .26f, .28f, .07f, kGranite); }
-            else beam(g.of(p, S::Metal), p, p + kUp * (high + .2f), .05f, kIron);
+                hip(g.of(p, S::Granite), p + kUp * 2.3f, .26f, .26f, .28f, .07f, kGranite); }
+            else beam(g.of(p, S::Ironwork), p, p + kUp * (high + .2f), .05f, kIron);
             if (i == bays) break;
             const Vec3 q = lerp(a, b, (float)(i + 1) / (float)bays);
-            for (float y : { .18f, high - .25f }) beam(g.of(p, S::Metal), p + kUp * y, q + kUp * y, .028f, kIron);
+            for (float y : { .18f, high - .25f }) beam(g.of(p, S::Ironwork), p + kUp * y, q + kUp * y, .028f, kIron);
             Mesh& m = g.stones.at((p + q) * .5f).of(S::Metal);
             const int bars = (int)(length(q - p) / .22f);
             for (int k = 1; k < bars; ++k) f.slat(m, way * (dot(p - a, u) + .22f * (float)k), .1f, high + (k & 1 ? .10f : 0), 0, .012f, kIron);
@@ -174,7 +174,7 @@ void railings(Grounds& g) {
     // At the two small gates the leaves stand open.
     for (const Vec3& p : { Vec3(2827.4f, 0, z1), Vec3(2832.6f, 0, z1), Vec3(x1, 0, 1082.4f), Vec3(x1, 0, 1087.6f) }) {
         const Vec3 in = p.x > 2900 ? Vec3(-1, 0, 0) : Vec3(0, 0, -1);
-        railing(g.fine(p, S::Metal), p, p + in * 2.4f, 2.2f, .2f, kIron, 2, .012f);
+        railing(g.fine(p, S::Ironwork), p, p + in * 2.4f, 2.2f, .2f, kIron, 2, .012f);
         fenceSolid(g.d, p, p + in * 2.4f, 2.2f, .04f);
     }
 }
@@ -243,7 +243,7 @@ void gatehouse(Grounds& g) {
         for (float x : { -.2f, .2f }) w.box(g.of(l, S::Wood), x, 1.75f, .08f, .025f, .7f, .02f, kIron); }
     const Side door(l + Vec3(3.2f, 0, 0), Vec3(1, 0, 0));
     door.box(g.of(l, S::Wood), 0, 1.1f, .02f, .55f, 1.1f, .05f, kParkGreen * 1.5f);
-    text(g.of(l, S::Metal), door.p(0, 2.4f, .06f), door.out, .22f, "KEEPER", kGilt);
+    text(g.of(l, S::GoldLeaf), door.p(0, 2.4f, .06f), door.out, .22f, "KEEPER", kGilt);
     append(g.small.at(l), anybody(Pose::Stand, 1871), nykit::pose(door.p(1.4f, .02f, 1.2f), HALF_PI));
     g.hold(2677.5f, 1090, 5, 13);
     poster(g, Vec3(2686.5f, 0, 1091.5f), Vec3(-1, 0, 0), "HILLREST CEMETERY", "GATES CLOSE AT DUSK");
@@ -280,7 +280,7 @@ void chapel(Grounds& g) {
             for (float o : { -1.0f, 1.0f }) facing(q.glow, f.out * o, f.p(x0, y0, o * .02f), f.p(x0 + 1 / 3.0f, y0, o * .02f),
                 f.p(x0 + 1 / 3.0f, y0 + .3375f, o * .02f), f.p(x0, y0 + .3375f, o * .02f), col);
         }
-        for (float x : { -1 / 6.0f, 1 / 6.0f }) f.box(q.of(S::Metal), x, 2.85f, 0, .02f, 1.35f, .035f, kIron);
+        for (float x : { -1 / 6.0f, 1 / 6.0f }) f.box(q.of(S::Ironwork), x, 2.85f, 0, .02f, 1.35f, .035f, kIron);
         f.box(st, 0, 1.45f, .22f, .62f, .07f, .1f, kLime);
         // A pointed hood over each, and a buttress between them.
         for (float e : { -1.0f, 1.0f }) beam(st, f.p(e * .62f, 4.2f, .23f), f.p(0, 4.85f, .23f), .08f, kLime);
@@ -294,7 +294,7 @@ void chapel(Grounds& g) {
     const Vec3 b = c + Vec3(0, high + 4.6f, -hz + .6f);
     for (float s : { -1.0f, 1.0f }) block(st, b + Vec3(s * .55f, .6f, 0), Vec3(.16f, 0, 0), kUp * .9f, Vec3(0, 0, .3f), wallTint);
     gable(p, b + kUp * 1.5f, Vec3(0, 0, 1), .4f, .7f, .8f, .12f, Vec3(.16f, .17f, .20f), S::Stone, wallTint);
-    lathe(p.of(S::Metal), b + kUp * .35f, { { .34f, 0 }, { .26f, .2f }, { .18f, .5f }, { 0, .62f } }, kGilt * .7f, 12);
+    lathe(p.of(S::GoldLeaf), b + kUp * .35f, { { .34f, 0 }, { .26f, .2f }, { .18f, .5f }, { 0, .62f } }, kGilt * .7f, 12);
     beam(st, b + kUp * 2.3f, b + kUp * 3.5f, .06f, kLime); beam(st, b + Vec3(-.35f, 3.05f, 0), b + Vec3(.35f, 3.05f, 0), .06f, kLime);
     for (int i = 0; i < 12; ++i) { auto w = [&](float k, float a) { return c + Vec3(k * std::cos(a), high + 1.3f + k * std::sin(a), -hz - .24f); };
         const float a0 = TWO_PI * (float)i / 12, a1 = TWO_PI * (float)(i + 1) / 12; tri(q.glow, Vec3(0, 0, -1), w(0, 0), w(.85f, a0), w(.85f, a1),
@@ -315,15 +315,15 @@ void chapel(Grounds& g) {
     box(q.of(S::Stone), a + kUp * .45f, Vec3(1.3f, .45f, .4f), kLime); box(q.of(S::Plaster), a + kUp * .92f, Vec3(1.4f, .025f, .45f), kWhite);
     g.d.solid(a + kUp * .47f, Vec3(1.4f, .47f, .45f));
     for (float x : { -1.05f, -.8f, .8f, 1.05f }) { lathe(q.of(S::Metal), a + Vec3(x, .945f, 0), { { .07f, 0 }, { .02f, .04f }, { .02f, .22f },
-        { .05f, .25f }, { 0, .25f } }, kGilt, 7); rod(q.of(S::Plaster), a + Vec3(x, 1.19f, 0), a + Vec3(x, 1.42f, 0), .02f, .02f, kWhite, 6);
+        { .05f, .25f }, { 0, .25f } }, kGilt, 7); rod(q.of(S::Moulded), a + Vec3(x, 1.19f, 0), a + Vec3(x, 1.42f, 0), .02f, .02f, kWhite, 6);
         ball(q.glow, a + Vec3(x, 1.47f, 0), Vec3(.015f, .035f, .015f), kWarm, 4, 5); }
     for (int i = 0; i < 9; ++i) ball(q.of(S::Plaster), a + Vec3(-.24f + .06f * (float)i, 1.1f + .05f * (float)(i % 3), 0), Vec3(.06f, .06f, .06f),
         i % 3 ? kWhite : kRed, 4, 6);
     box(q.of(S::Wood), c + Vec3(-3.2f, .65f, hz - 1.1f), Vec3(.75f, .6f, .35f), kOak * .5f); g.d.solid(c + Vec3(-3.2f, .65f, hz - 1.1f),
         Vec3(.75f, .65f, .35f), Surface::Wood);
     for (float zz : { -4.5f, 1.0f, 6.0f }) { const Vec3 o = c + Vec3(0, 4.0f, zz); roomLamp(g.d, o, kWarm, 95, 11);
-        hoop(q.of(S::Metal), o + kUp * .1f, Vec3(.6f, 0, 0), Vec3(0, 0, .6f), .02f, kIron * 1.6f, 10);
-        beam(q.of(S::Metal), o + kUp * .1f, o + kUp * 1.2f, .012f, kIron); for (int i = 0; i < 6; ++i) ball(q.glow, onRing(o, .6f, (float)i, 6, .2f),
+        hoop(q.of(S::Ironwork), o + kUp * .1f, Vec3(.6f, 0, 0), Vec3(0, 0, .6f), .02f, kIron * 1.6f, 10);
+        beam(q.of(S::Ironwork), o + kUp * .1f, o + kUp * 1.2f, .012f, kIron); for (int i = 0; i < 6; ++i) ball(q.glow, onRing(o, .6f, (float)i, 6, .2f),
         Vec3(.03f, .06f, .03f), kWarm, 4, 5); }
     mat(q.of(S::Wood), c.x - hx + .2f, c.z - hz + .2f, c.x + hx - .2f, c.z + hz - .2f, high - .02f, kOak * .5f);
     facing(q.of(S::Wood), -kUp, Vec3(c.x - hx + .2f, high - .04f, c.z - hz + .2f), Vec3(c.x + hx - .2f, high - .04f, c.z - hz + .2f),

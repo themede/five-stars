@@ -116,8 +116,8 @@ struct Shed {
                 if (i) { beam(s.fineAt(on(a0, .5f), M), on(a0, 0) - kUpY * .1f, on(a0, 1) - kUpY * .1f, .09f, kPaint); beam(s.midAt(on(a0, .5f), M), on(a0, .02f) - kUpY * 1.3f, on(a0, .25f) - kUpY * .15f, .04f, kPaintLight); }
                 const bool lantern = m > kFrontA + 6 && m < kBackA - 6;
                 auto up = [&](float a, float x) { return s.at(a, q * x, lerpf(kRidgeY - .15f, kNaveY - .05f, x / kNave)); };
-                facing(s.fineAt(up(m, 5), NySkin::Wood), -kUpY, up(a0, kNave), up(a1, kNave), up(a1, lantern ? 2.5f : 0), up(a0, lantern ? 2.5f : 0), kDeal * (i % 2 ? .75f : .8f));
-                for (float x : { 7.0f, 4.8f, 2.6f }) beam(s.fineAt(up(m, x), NySkin::Wood), up(a0, x) - kUpY * .07f, up(a1, x) - kUpY * .07f, .06f, kDeal * .6f);
+                facing(s.fineAt(up(m, 5), NySkin::Softwood), -kUpY, up(a0, kNave), up(a1, kNave), up(a1, lantern ? 2.5f : 0), up(a0, lantern ? 2.5f : 0), kDeal * (i % 2 ? .75f : .8f));
+                for (float x : { 7.0f, 4.8f, 2.6f }) beam(s.fineAt(up(m, x), NySkin::Softwood), up(a0, x) - kUpY * .07f, up(a1, x) - kUpY * .07f, .06f, kDeal * .6f);
             }
         }
         // Trusses: a bowed tie, a king rod, struts to the purlins.
@@ -138,9 +138,9 @@ struct Shed {
         for (int k = 0; k < 2; ++k) {                        // inside of the lantern: a sill and its uprights
             const float a0 = kFrontA + 6.0f, a1 = kBackA - 6.0f, w = k ? 2.55f : -2.55f;
             const Face f(s.at(0, w), k ? kSouth : kNorth);
-            for (int i = 0; i < 6; ++i) { const float x0 = lerpf(a0, a1, (float)i / 6.0f), x1 = lerpf(a0, a1, (float)(i + 1) / 6.0f), u = f.u.x; panel(s.fineAt(s.at(.5f * (x0 + x1), w, 17), NySkin::Wood), f, std::min(u * x0, u * x1), std::max(u * x0, u * x1), 16.7f, 17.72f, 0, kCream); }
+            for (int i = 0; i < 6; ++i) { const float x0 = lerpf(a0, a1, (float)i / 6.0f), x1 = lerpf(a0, a1, (float)(i + 1) / 6.0f), u = f.u.x; panel(s.fineAt(s.at(.5f * (x0 + x1), w, 17), NySkin::SignBoard), f, std::min(u * x0, u * x1), std::max(u * x0, u * x1), 16.7f, 17.72f, 0, kCream); }
             const Face g(s.at(k ? a1 : a0, 0), k ? kWest : kEast);
-            panel(s.fineAt(g.at(0, 18), NySkin::Wood), g, -2.6f, 2.6f, 17.0f, 19.6f, 0, kCream);
+            panel(s.fineAt(g.at(0, 18), NySkin::SignBoard), g, -2.6f, 2.6f, 17.0f, 19.6f, 0, kCream);
         }
         // Lamps under green shades, and strings of flags for no reason but Saturday.
         for (int i = 0; i < 8; ++i) {

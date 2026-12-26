@@ -303,7 +303,7 @@ void portalHouse(Layers& k) {
     box(b, P(f, high + 1.2f, 0), Vec3(.4f, .8f, 3.2f), kBrickRed);
     box(m, P(f, high + 2.15f, 0), Vec3(.6f, .16f, 3.4f), kConcretePale);
     rod(p.glow, P(f - .55f, high + 1.2f, 0), P(f - .45f, high + 1.2f, 0), .68f, .68f, Vec3(.75f, .72f, .60f), 20);
-    hoop(p.of(NySkin::Metal), P(f - .5f, high + 1.2f, 0), Y, Z, .74f, 0, TWO_PI, 20, X * .08f, .05f, kCopper);
+    hoop(p.of(NySkin::Patina), P(f - .5f, high + 1.2f, 0), Y, Z, .74f, 0, TWO_PI, 20, X * .08f, .05f, kCopper);
     for (float a : { .9f, 3.6f }) strap(p.of(NySkin::Metal), P(f - .57f, high + 1.2f, 0),
         P(f - .57f, high + 1.2f + (a < 1 ? .5f : .34f) * std::cos(a), (a < 1 ? .5f : .34f) * std::sin(a)), Y * .03f, kIron);
     text(p.of(NySkin::Metal), P(f - .46f, eave + 1.35f, 0), -X, .62f, "EASTERN PORTAL", kConcretePale, .04f);
@@ -314,7 +314,7 @@ void portalHouse(Layers& k) {
         facing(p.of(NySkin::Wood), Vec3(0, -2, -s), P(x0 + .8f, eave - .2f, s * (W + .4f)), P(x1 - .3f, eave - .2f, s * (W + .4f)),
             P(x1 - .3f, eave + 3.1f, 0), P(x0 + .8f, eave + 3.1f, 0), Vec3(.05f, .045f, .04f));
     }
-    box(p.of(NySkin::Metal), P(mid, eave + 3.3f, 0), Vec3(hx * .7f, .7f, .8f), kCopper * .6f);
+    box(p.of(NySkin::Patina), P(mid, eave + 3.3f, 0), Vec3(hx * .7f, .7f, .8f), kCopper * .6f);
     slabSolid(k.out, P(x0, 0, -W), P(x1, y, W), Surface::Stone);
     slabSolid(k.out, P(x1 - .6f, y, -W), P(x1, eave, W), Surface::Stone);
 }
@@ -357,9 +357,9 @@ void viaduct(const Here&, NyDetail& out) {
             const float s = i & 1 ? -1.0f : 1.0f;
             const Vec3 l = P(x + s * (half(x) + .7f), 3.75f, 0);
             NyPart& c = k.close.at(l);
-            beam(c.of(NySkin::Metal), l + Vec3(-s * .7f, .5f, 0), l + Y * .5f, .025f, kIron);
-            hoop(c.of(NySkin::Metal), l + Vec3(-s * .62f, -.02f, 0), X * s, Y, .5f, 0, HALF_PI, 5, Z * .015f, .012f, kIron);
-            lathe(c.of(NySkin::Metal), l, { { .20f, .18f }, { .06f, .36f }, { .03f, .5f } }, kIron, 8);
+            beam(c.of(NySkin::Ironwork), l + Vec3(-s * .7f, .5f, 0), l + Y * .5f, .025f, kIron);
+            hoop(c.of(NySkin::Ironwork), l + Vec3(-s * .62f, -.02f, 0), X * s, Y, .5f, 0, HALF_PI, 5, Z * .015f, .012f, kIron);
+            lathe(c.of(NySkin::Ironwork), l, { { .20f, .18f }, { .06f, .36f }, { .03f, .5f } }, kIron, 8);
             lathe(c.glow, l, { { .06f, -.12f }, { .15f, 0 }, { .16f, .18f } }, kWarm, 8);
             out.lamps.push_back({ l - Y * .2f, kWarm, 165.0f, 17.0f, 74.0f, 0.0f });
         }

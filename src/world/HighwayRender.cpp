@@ -36,8 +36,10 @@ void roadQuad(SimpleMeshData& m, const Vec3& l0, const Vec3& r0, const Vec3& r1,
               float left, float right, float lane) {
     quad(m, l1, r1, r0, l0, Vec3());
     SimpleVertex* v = &m.verts[m.verts.size() - 4];
-    v[0].col = v[3].col = Vec3(left, lane, 100.0f);
-    v[1].col = v[2].col = Vec3(right, lane, 100.0f);
+    const Vec3 across = r0 - l0;
+    const float mark = std::fabs(across.z) > std::fabs(across.x) ? 105.0f : 100.0f;        // it runs along x: see RoadsRender
+    v[0].col = v[3].col = Vec3(left, lane, mark);
+    v[1].col = v[2].col = Vec3(right, lane, mark);
     for (int i = 0; i < 4; ++i) { v[i].uv[0] = v[i].pos.x; v[i].uv[1] = v[i].pos.z; }
 }
 }

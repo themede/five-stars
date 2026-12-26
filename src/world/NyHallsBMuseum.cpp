@@ -103,8 +103,8 @@ struct Halls {
 
     void desk() {
         const Vec3 c = s.at(47.2f, 0, kFloor);
-        lathe(s.midAt(c, NySkin::Wood), c, { { 2.4f, 0 }, { 2.4f, .1f }, { 2.3f, .12f }, { 2.3f, 1.0f } }, kWalnut * 1.4f, 8);
-        hollow(s.midAt(c, NySkin::Wood), c, { { 1.6f, 0 }, { 1.6f, 1.0f } }, kWalnut, 8);
+        lathe(s.midAt(c, NySkin::Varnished), c, { { 2.4f, 0 }, { 2.4f, .1f }, { 2.3f, .12f }, { 2.3f, 1.0f } }, kWalnut * 1.4f, 8);
+        hollow(s.midAt(c, NySkin::Varnished), c, { { 1.6f, 0 }, { 1.6f, 1.0f } }, kWalnut, 8);
         annulus(s.midAt(c, S), c + kUpY * 1.03f, 1.55f, 2.42f, kPale, kPale, 8);
         lathe(s.midAt(c, S), c, { { 2.42f, .98f }, { 2.42f, 1.03f } }, kPale, 8);
         for (float q : { -1.0f, 1.0f }) for (float e : { -1.0f, 1.0f }) s.out.solid(c + Vec3(q * 1.35f, .5f, e * 1.35f), Vec3(.95f, .5f, .95f), Surface::Wood);
@@ -246,7 +246,7 @@ struct Halls {
                 s.wall(NySkin::Plaster, end, w0, w1, kFloor, kGroundTop, {}, 0, p.col);
                 if (a > 40) s.solid(a == p.a0 ? a - .6f : a, a == p.a0 ? a : a + .6f, w0, w1, kFloor, kUpper);
             }
-            s.strip(NySkin::Wood, outer, p.a0, p.a1, kFloor, kFloor + .3f, .05f, kWalnut);
+            s.strip(NySkin::Varnished, outer, p.a0, p.a1, kFloor, kFloor + .3f, .05f, kWalnut);
             s.room(p.what, p.a0, p.a1, w0, w1, kFloor, kGroundTop, p.in > 15 ? .3f : .2f, .8f);
         }
         // The floor of the picture rooms lies on all of it; so does solid ground behind the wings.

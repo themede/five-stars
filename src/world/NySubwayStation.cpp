@@ -364,7 +364,7 @@ private:
         k.solid(w, e.a1 - 1.5f, y, s, e.a1, y + 2.3f, s + 1.4f, Surface::Wood);
         const Panel p = panelOn(w, true, e.a1 - 1.5f, -1, s + 0.7f, y);
         plate(k.mesh(Fine, S::Metal, p.o), p, -0.42f, 1.05f, 0.42f, 1.75f, 0.012f, Vec3(.03f, .035f, .04f));
-        for (float x : { -0.28f, 0.0f, 0.28f }) line(k.mesh(Close, S::Metal, p.o), p, x, 1.05f, x, 1.75f, 0.012f, 0.02f, ink::brass * 0.6f);
+        for (float x : { -0.28f, 0.0f, 0.28f }) line(k.mesh(Close, S::Bronze, p.o), p, x, 1.05f, x, 1.75f, 0.012f, 0.02f, ink::brass * 0.6f);
         paintWord(k.mesh(Close, S::Wood, p.o), p, "TICKETS 5 CENTS", 0, 1.95f, 0.09f, 0.014f, ink::brass);
         const Panel q = panelOn(w, false, box.s1, -1, 5.9f, y);
         plate(k.mesh(Fine, S::Metal, q.o), q, -0.75f, 0, 0.75f, 2.2f, 0.012f, ink::black);
