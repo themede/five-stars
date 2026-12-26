@@ -395,3 +395,17 @@ season decorations. `NyReliefOff.h` and the "not ready for a slope" lines are go
 
 `tools/city/test.sh relief_life` (`relief_life list` names everybody who is wrong): six places on the hill, 14 s of walkers each, scenes,
 incidents, police, animals and every event there.
+
+### Checked
+
+* Green: `relief_life` (32 checks), `relief_ground`, `relief_houses`, `relief_drive`, `relief_rain`, `relief_shots`, and the tests of people, scenes,
+  incidents, trade, events, animals, seasons, souls, chatter and the map.
+* Red with the same lines without this work: `minds_net` (also a matter of load), `folk_streets`, `folk_town`, `jobs_play`, `tales_play`, `ny_street`, and
+  `city_police` (19 of 20 runners get away, 18 allowed; the same to the second at `a7c6fb5`).
+* By pictures: the long houses, the crest from both sides, 28th Street, a police pair on the slope, autumn leaves and pumpkins, a Christmas garland across the avenue.
+
+### What it lacks
+
+* **Frame time against `-flat` is still not measured**: other games were on the card all day. `tools/relief/bench.ps1` waits for a free one.
+* A chase over the crest, an incident and a mission on the hill have only been run by tests or not at all; nobody has played one there.
+* Long things in the street (barriers, tape, litters) stay level, up to 13 cm off at an end on the steepest part.
