@@ -94,7 +94,10 @@ float ign(float2 p)
 #define AO_DIRECTIONS 4
 #define AO_STEPS      6
 
-float computeAO(float2 uv, float3 P, float3 N, float viewZ)
+// Half a step of the 16 bit float the prepass keeps depth in: 2 mm at 4 to 8 metres.
+float depthRounding(float z) { return asfloat(asuint(z) & 0x7F800000) * (1.0 / 2048.0); }
+
+float computeAO(float2 uv, float3 N, float viewZ)
 {
     const float radius = gAOParams.x;
     // Constant world radius means a shrinking screen radius with distance. Clamp
@@ -103,6 +106,11 @@ float computeAO(float2 uv, float3 P, float3 N, float viewZ)
 
     float rot = ign(uv * gAOScreen.zw) * 6.2831853;
     float occlusion = 0.0;
+
+    // How far P stands from the camera along its own normal, and how much of that is rounding.
+    const float3 rayP = rayThrough(uv);
+    const float alongP = dot(rayP, N), heightP = alongP * viewZ;
+    const float roundP = abs(alongP) * depthRounding(viewZ);
 
     [unroll] for (int d = 0; d < AO_DIRECTIONS; ++d)
     {
@@ -116,15 +124,21 @@ float computeAO(float2 uv, float3 P, float3 N, float viewZ)
             float2 suv = uv + dir * screenRadius * t;
             if (any(suv < 0.0) || any(suv > 1.0)) break;
 
+            // The depth belongs to the middle of its pixel: put the point there too.
+            suv = (floor(suv * gAOScreen.zw) + 0.5) * gAOScreen.xy;
+
             float4 g = gPrepass.SampleLevel(gPointClamp, suv, 0);
             if (g.w <= 0.0) continue;                       // sky
 
-            float3 S = worldAt(suv, g.w);
-            float3 V = S - P;
-            float len = length(V);
+            const float3 rayS = rayThrough(suv);
+            float len = length(rayS * g.w - rayP * viewZ);
             if (len < 1e-4) continue;
 
-            float sinS = dot(V / len, N);
+            // Only what rises over the plane by more than the depths can be wrong by. Without this a bare
+            // wall occludes itself, and the errors line up into thin arcs all over it.
+            const float alongS = dot(rayS, N);
+            const float rounding = roundP + abs(alongS) * depthRounding(g.w);
+            float sinS = (alongS * g.w - heightP - rounding) / len;
             if (sinS > sinHorizon)
             {
                 // Falloff so a distant wall does not occlude as hard as a
@@ -186,7 +200,7 @@ float4 PSMain(VSOut i) : SV_Target
     float3 N = octDecode(g.rg);
     float3 P = worldAt(i.uv, g.w);
 
-    return float4(computeAO(i.uv, P, N, g.w),
+    return float4(computeAO(i.uv, N, g.w),
                   computeContact(i.uv, P, N, g.w), 0.0, 1.0);
 }
 
