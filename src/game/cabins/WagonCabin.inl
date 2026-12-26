@@ -628,7 +628,7 @@ void console(const Cab& k) {
         hull(c,36,3,piano,[&](float u,float v){const float r=.0155f-(v>.9f?.0022f:0);return s(r*std::cos(TWO_PI*u),r*std::sin(TWO_PI*u),v>.9f?.0044f:.0036f*v*1.5f);},false,true);
         arc(k,s,0,.0012f,.0070f,.62f,TWO_PI-.62f,24,.0014f,hot,.0050f);
         stroke(b,s.out,s(0,.0030f,.0050f),s(0,.0095f,.0050f),.0014f,hot);
-        const Frame p=flatAt(-.0800f,.1050f);
+        const Frame p=flatAt(-.0370f,.1500f);
         plate(c,p(0,0,.0042f),p.q,.0165f,.0130f,.0030f,.0060f,piano);
         stroke(c,p.out,p(-.0100f,-.0070f,.0046f),p(.0100f,-.0070f,.0046f),.0014f,alloy);
         arc(k,p,0,.0020f,.0052f,0,TWO_PI,22,.0011f,hot,.0050f);
@@ -1005,6 +1005,11 @@ void bucket(const Cab& k,float x) {
         const Vec3 a=s.back(q,y),b=s.shell(q,y);
         return lerp(a,b,u)+X*(q*.004f*std::sin(PI*u));
     });
+    // A sewn seam down each side, a hand behind the edge.
+    for(float q:{-1.f,1.f})stitches(c,96,X*q,[&](float t){
+        const float y=lerpf(.42f,1.215f,t);
+        return lerp(s.back(q,y),s.shell(q,y),.25f)+X*(q*.0046f);
+    },.0014f);
     sheet(c,16,30,-Z,plastic,[&](float u,float v){return s.shell(2*u-1,lerpf(y0-.06f,y2,1-std::pow(1-v,1.2f)));});
     sheet(c,24,6,Y,cognac,[&](float u,float v){return lerp(s.back(2*u-1,y2),s.shell(2*u-1,y2),v)+Y*(.006f*std::sin(PI*v));});
     // Piping where the wings meet the honeycomb, and round the shell.
