@@ -482,6 +482,7 @@ void instruments(Cab& k) {
     const Desk p=dialDesk(k.g);
     const Vec3 n=p.n(),up=p.up();
     const Quat q=p.q;
+    patch(k.c,1,1,-Z,pitch,[&](float u,float v){return k.at(cx+(2*u-1)*.206f,lerpf(.930f,1.060f,v),lerpf(.520f,.558f,v));}); // closes the foot of the hood
     boss(k.c,p(0,0,-.006f),q,.193f,.090f,.060f,{{0,-.03f},{0,0},{-.0015f,.0015f}},pitch,true,5);
     auto ray=[&](float a){return up*std::cos(a)+X*std::sin(a);};
     const float sweep=2.16f,redline=carSpec(CarKind::Van).engine.redlineRpm;
@@ -529,7 +530,14 @@ void instruments(Cab& k) {
         CabinLive::Text t; t.at=p(x,y,.0022f); t.rot=q; t.writes=w; t.size=size; t.pitch=pitchX; t.tint=lcd; live.texts.push_back(t);};
     say(0,.031f,CabinLive::Writes::Gear,.330f,.01f);
     say(0,.004f,CabinLive::Writes::Kmh,.235f,.0088f);
-    lcdLegend(k.b,p(-.0062f,-.0070f,.0018f),q,"KM/H",1.0f,lcd*.7f);
+    { // km/h, a stroke at a time
+        const float w=.0032f,t=.0046f; float x0=-.0088f;
+        auto line=[&](float ax,float ay,float bx,float by){stroke(k.b,n,p(x0+ax*w,-.0112f+ay*t,.0018f),p(x0+bx*w,-.0112f+by*t,.0018f),.0006f,lcd*.8f);};
+        line(0,0,0,1); line(0,.45f,.9f,1); line(.25f,.60f,.95f,0); x0+=.0045f;
+        line(0,0,0,1); line(0,1,.6f,.35f); line(.6f,.35f,1.2f,1); line(1.2f,1,1.2f,0); x0+=.0056f;
+        line(0,-.1f,.8f,1.1f); x0+=.0044f;
+        line(0,0,0,1); line(0,.5f,1,.5f); line(1,0,1,1);
+    }
     stroke(k.b,n,p(-.016f,.0165f,.0018f),p(.016f,.0165f,.0018f),.0007f,lcd*.45f);
     stroke(k.b,n,p(-.016f,-.0155f,.0018f),p(.016f,-.0155f,.0018f),.0007f,lcd*.45f);
     for(int i=0;i<2;i++) {
@@ -748,7 +756,7 @@ void stack(Cab& k) {
         quad(k.c,collar(a,lips[j].s,lips[j].d),collar(b,lips[j].s,lips[j].d),collar(b,lips[j+1].s,lips[j+1].d),collar(a,lips[j+1].s,lips[j+1].d),*lips[j+1].c,j<2?N+out:N-out*12.f);
     }
     // Folds of the gaiter that stay; the cone that moves is part of the lever.
-    auto fold=[&](int i,int j){const float a=TWO_PI*i/S,t=j/8.f; return collar(a,.99f-.56f*t,.010f-.010f*std::sin(PI*t)+.0035f*std::sin(t*PI*5)+.0012f*std::sin(a*9+t*5));};
+    auto fold=[&](int i,int j){const float a=TWO_PI*i/S,t=j/8.f; return collar(a,.99f-.70f*t,.010f-.010f*std::sin(PI*t)+.0035f*std::sin(t*PI*5)+.0012f*std::sin(a*9+t*5));};
     for(int i=0;i<S;i++) for(int j=0;j<8;j++) quad(k.c,fold(i,j),fold(i+1,j),fold(i+1,j+1),fold(i,j+1),welt,N);
     disc(k.c,C-N*.0105f,N,.030f,soot,24);
     auto& live=k.d.m.live;
@@ -762,8 +770,8 @@ void stack(Cab& k) {
     const Vec3 U=X;
     auto cone=[&](int i,int j) {
         const float a=TWO_PI*i/S,t=j/14.f;
-        const float r=lerpf(.0345f,.0115f,std::pow(t,.72f))*(1+.045f*std::sin(a*7+t*9)*(1-t))+.0017f*std::sin(t*PI*9)*(1-t);
-        return T*(-.008f+.072f*t)+(U*std::cos(a)+G*std::sin(a))*r;
+        const float r=lerpf(.0470f,.0115f,std::pow(t,.62f))*(1+.045f*std::sin(a*7+t*9)*(1-t))+.0017f*std::sin(t*PI*9)*(1-t);
+        return T*(-.018f+.082f*t)+(U*std::cos(a)+G*std::sin(a))*r;
     };
     for(int i=0;i<S;i++) for(int j=0;j<14;j++) {
         const float a=TWO_PI*(i+.5f)/S;
@@ -910,6 +918,14 @@ void doorSide(Cab& k,float s) {
         ring.push_back({at(.970f,.592f,z),&stone}); ring.push_back({at(.955f,1.214f,z),&stone});
         fan(w,ring,stone,z==za?Z*-1.f:Z);
     }
+    // The card is made of two mouldings: a parting line, plugs over the screws, the pin of the lock.
+    std::vector<Vec3> seam;
+    for(int i=0;i<=26;i++) { const float z=lerpf(za+.004f,zb-.004f,i/26.f),h=1.168f-.030f*smooth((.10f-z)*3); seam.push_back(at(cardAt(z,(1.196f-h)/.596f)+.0004f,h,z)); }
+    bar(w,seam,in,.0012f,.0022f,soot,6);
+    for(float z:{-.215f,.140f,.655f}) knob(w,at(cardAt(z,.868f)+.0005f,.679f+.128f*(z>.6f?1:z<0?1:.35f),z),in,.0085f,.0022f,slate,18);
+    addCyl(w,at(.904f,1.206f,-.205f),at(.904f,1.236f,-.205f),.0050f,coal,14);
+    disc(w,at(.904f,1.236f,-.205f),Y,.0050f,slate,14);
+    addCyl(w,at(.904f,1.205f,-.205f),at(.904f,1.212f,-.205f),.0095f,coal,16);
     // Dark insert: from the switches in front it sweeps down and back into the arm rest.
     const auto path=spline({at(.872f,1.095f,.470f),at(.864f,1.075f,.330f),at(.856f,1.035f,.180f),at(.850f,.975f,.020f),at(.850f,.930f,-.110f),at(.858f,.915f,-.205f)},8);
     auto tips=[](float t,float d){const float e=std::min(t,1-t)/d; return e>=1?1.f:std::sqrt(std::max(.02f,1-sq(1-e)));};
@@ -971,14 +987,14 @@ void pillars(Cab& k) {
         auto W=[&](float h){return rimAt(screen,k.g+clampf(h,1.255f,1.872f),X*s,k.at(s*.86f,h,.9f));};
         auto S=[&](float h){return rimAt(glass,k.g+clampf(h,1.235f,1.845f),Z,k.at(s*.90f,h,.5f));};
         auto section=[&](float h) {
-            Vec3 a=W(h),b=S(h)+Z*.034f;
+            Vec3 a=W(h),b=S(h)+Z*.030f;
             a.y=b.y=k.g+h;
             if(h<1.255f) a.z+=(1.255f-h)*1.4f;
             if(h>1.872f) a.z-=(h-1.872f)*.9f;
             if(b.z>a.z-.02f) b.z=a.z-.02f;
             const Vec3 in=normalize(Vec3(-s*.62f,0,-.78f));
             const float belly=.020f+.018f*saturate((a.z-b.z)*4.f);
-            return Line{{a-X*(s*.016f)+Z*.004f,0,&soot},{a-X*(s*.018f)+in*.012f,.003f},{a+in*.020f,.004f,&stone},{lerp(a,b,.35f)+in*(.020f+belly),.05f},{lerp(a,b,.75f)+in*(.018f+belly*.7f),.03f},{b+in*(.024f+.013f*smooth((1.86f-h)*8)),.010f},{b+in*.002f-Z*.006f,0}};
+            return Line{{a-X*(s*.016f)+Z*.004f,0,&soot},{a-X*(s*.018f)+in*.012f,.003f},{a+in*.020f,.004f,&stone},{lerp(a,b,.35f)+in*(.020f+belly),.05f},{lerp(a,b,.75f)+in*(.018f+belly*.7f),.03f},{b+in*(.026f+.022f*smooth((1.86f-h)*8)),.010f},{b+in*.002f-Z*.006f,0}};
         };
         loft(k.c,steps(1.150f,1.890f,22),-s,false,4,section);
         // Grab handle to climb in by, on two feet.
