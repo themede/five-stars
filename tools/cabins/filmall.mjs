@@ -1,7 +1,10 @@
 // Every car's pictures from one run of the game: starting it takes minutes on a busy
 // computer, the pictures seconds.
 //
-//   node tools/cabins/filmall.mjs <tag> --exe=build/person.exe [--cars=Arco,Sora] [--cabins=<checkout>] [--wait=30]
+//   node tools/cabins/filmall.mjs <tag> --exe=build/person.exe [--cars=Arco,Sora] [--cabins=<checkout>] [--wait=30] [--at=230,-60,20]
+//
+// `at` is x,z and the way it looks: open ground of the village, where no lamp post stands
+// in the cabin, as one does where the game puts the car.
 //
 // They land where cabin.mjs film puts them: build_cabins/<Car>/<tag>/<view>.jpg. One game
 // at a time and only while the card is under 60%, in turn with cabin.mjs.
@@ -31,7 +34,7 @@ while (Math.max(card(), (sleep(400), card()), (sleep(400), card())) >= 60) { if 
 
 const out = path.join(root, "build_cabins", "film-" + tag); fs.mkdirSync(out, { recursive: true });
 for (const f of fs.readdirSync(out)) if (/^shot\d+\.bmp$/.test(f)) fs.unlinkSync(path.join(out, f));
-const from = Date.now(), r = spawnSync(exe, ["-village", "-vehicle", String(cars[0].id), "-carfilm", "-carfilmall", cars.map((c) => c.id).join(","), "-hour", "14", "-res", "1280x720", "-nohud", "-nodof", "-notraffic", "-nowild", "-shot", "2"],
+const from = Date.now(), r = spawnSync(exe, ["-village", "-vehicle", String(cars[0].id), "-carfilm", "-carfilmall", cars.map((c) => c.id).join(","), "-carat", opt("at", "230,-60,20"), "-hour", "14", "-res", "1280x720", "-nohud", "-nodof", "-notraffic", "-nowild", "-shot", "2"],
   { cwd: out, timeout: 1500000 });
 let n = 0;
 for (const [i, c] of cars.entries()) for (const [j, v] of views.entries()) {

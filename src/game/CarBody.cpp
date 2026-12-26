@@ -50,7 +50,9 @@ const int kRing = 20;
 void emitTri(SimpleMeshData& out, uint32_t a, uint32_t b, uint32_t c, const Vec3& outward) {
     const Vec3 pa = out.verts[a].pos, pb = out.verts[b].pos, pc = out.verts[c].pos;
     const Vec3 g = cross(pb - pa, pc - pa);
-    if (lengthSq(g) < 1.0e-12f) return;
+    // Only what has no area at all: the strokes of a small legend are half a square
+    // millimetre, and at 1.0e-12 every letter under a millimetre a pixel was dropped.
+    if (lengthSq(g) < 1.0e-17f) return;
     const bool flip = dot(g, outward) < 0.0f;
     const Vec3 n = normalize(flip ? g * -1.0f : g);
     if (flip) std::swap(b, c);
