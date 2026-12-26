@@ -64,6 +64,7 @@ void CurbCars::box(const CurbPose& p, Vec3& centre, Vec3& half, Vec3& topCentre,
     topHalf = along(.5f * f.wide - (f.sort == NyCarSort::Van || f.sort == NyCarSort::Lorry ? .08f : .20f), .5f * (f.cabF - f.cabR), .5f * (f.high - f.belt));
 }
 void CurbCars::solidsNear(const Vec3& p, float radius, std::vector<NewYork::Solid>& out) const {
+    out.clear();                               // as the city's own does: left in, the boxes of cars long gone would crowd out the walls
     auto add = [&](const CurbPose& q) {
         Vec3 c, h, tc, th;
         box(q, c, h, tc, th);

@@ -287,6 +287,12 @@ void CarPlay::setKind(CarKind k) {
 void CarPlay::setOwn(CarKind k, const CarSetup& s, const Vec3& ground, float yaw, const Vec3& paint,
                      std::function<void(Renderer&, const CarPlay&, bool)> look) {
     m_walk.stop();
+    // Until now it stood in the road for the others: this frame it is still among the things in the way, and no door
+    // would open for a car standing inside itself.
+    m_movers.erase(std::remove_if(m_movers.begin(), m_movers.end(), [&](const MovingHull& m) {
+        const Vec3 q = rotate(conjugate(m.rot), ground - m.center);
+        return std::fabs(q.x) < m.half.x && std::fabs(q.z) < m.half.z;
+    }), m_movers.end());
     if (m_crash) {                             // the crash engine has bodies of its own: the nearest of them, in this paint
         setKind(k);
         m_crash->place(ground, yaw);
