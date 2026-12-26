@@ -52,7 +52,10 @@ void Build::inside() {
     for (size_t row = 0; row < s.rows.size(); ++row) {
         const float z = std::max(s.rows[row], zr + .52f), half = well(z - .40f, z + .24f, base.side(clampf(z, zr, zf)) - .11f);
         const bool bench = row > 0 || s.frontBench;
-        const float cushion = std::min(topY(0, z) - .36f, s.floorY + .30f) , w = bench ? .5f * half : .245f, x = bench ? .5f * half : half - w;
+        // Under a low roof one sits low: hips, a back and a head have to go in between.
+        const float over = z - .37f < s.z2 ? lerpf(topY(0, s.z3), roofY, saturate((z - .37f - s.z3) / std::max(s.z2 - s.z3, .05f))) : roofY;
+        const float low = s.hat == Hat::Folded ? 9.0f : over - .055f - .10f - (row ? .76f : .82f);
+        const float cushion = std::max(std::min({ topY(0, z) - .36f, s.floorY + .30f, low }), s.floorY + .10f), w = bench ? .5f * half : .245f, x = bench ? .5f * half : half - w;
         // No taller than the glass it stands in front of leaves room for.
         const float zb = z - .42f, slope = zb < s.z2 ? lerpf(topY(0, s.z3), roofY - .10f, saturate((zb - s.z3) / std::max(s.z2 - s.z3, .05f))) : roofY - .12f;
         float back = s.hat == Hat::Folded ? .24f : clampf(.5f * (slope - cushion - (s.chromed ? .05f : .16f)), .16f, .30f);
@@ -74,11 +77,14 @@ void Build::inside() {
     // One side only: the wheel, the column, the dials, the glove box, the mirror.
     both = false;
     const float wx = -std::min(.37f, base.side(s.rows[0]) - .11f - .24f), tilt = s.z0 - s.z1 < .45f ? .75f : .40f;
-    const Vec3 hub(wx, yd - .02f, brow - .10f), axis = normalize(Vec3(0, std::sin(tilt), -std::cos(tilt)));
+    // Where arms get to it, however far the glass runs forward: the column is as long as that takes.
+    const float reachZ = std::min(brow - .10f, m.seat.z + .50f), column = .20f + (brow - .10f - reachZ);
+    const Vec3 hub(wx, yd - .02f, reachZ), axis = normalize(Vec3(0, std::sin(tilt), -std::cos(tilt)));
     m.rim = hub;
     m.seat.x = wx;
     const Vec3 ux(1, 0, 0), uy = cross(axis, ux);
     const float r = s.chromed ? .205f : .18f;
+    m.rimAxis = axis; m.rimR = r;
     const Vec3 wheelCol = s.chromed ? s.seatCol * .5f : dark;
     for (int i = 0; i < 14; ++i) {
         const float a = TWO_PI * (float)i / 14.0f, c = TWO_PI * (float)(i + 1) / 14.0f;
@@ -90,7 +96,7 @@ void Build::inside() {
     }
     for (float a : { 0.0f, PI, s.chromed ? PI : 1.5f * PI }) rod(m.trim, hub - axis * .02f, hub + (ux * std::cos(a) + uy * std::sin(a)) * r, .011f, wheelCol, 4);
     disc(m.trim, hub - axis * .005f, axis, .055f, .012f, wheelCol * 1.2f, 8);
-    rod(m.trim, hub - axis * .02f, hub - axis * .20f, .03f, dark, 6);
+    rod(m.trim, hub - axis * .02f, hub - axis * column, .03f, dark, 6);
     const Vec3 face = normalize(Vec3(0, .12f, -1));
     for (float dx : { -.065f, .065f }) {
         const Vec3 at(wx + dx, yd - .055f, brow + .008f);

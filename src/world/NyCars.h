@@ -68,6 +68,8 @@ struct NyCarModel {
     Vec3  headAt[2], tailAt[2];          // the middle of the lamps, left and right
     Vec3  ticketAt, ticketUp;            // where a warden tucks the ticket, and the slope of the glass there
     Vec3  seat, rim;                     // the driver's hip on his cushion and the hub of his steering wheel. On the finest only
+    Vec3  rimAxis;                       // out of that wheel towards the driver ...
+    float rimR = 0;                      // ... and its radius; 0: not said
     size_t tris() const;                 // of one that stands at the kerb
 };
 NyCarModel makeNyCar(NyCarId id, int lod, int look);

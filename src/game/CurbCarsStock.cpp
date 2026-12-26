@@ -84,6 +84,7 @@ std::shared_ptr<const NyCarModel> CurbCarStock::model(int k) {
     out.still = made->trim;
     append(out.still, made->wheels);
     if (lod == 2) append(out.still, made->gloss);
+    if (lod == 0) out.room = carRoom(*made);
     for (const SimpleMeshData& p : made->pane) append(out.glass, p);
     { std::lock_guard<std::mutex> hold(m_lock); m_made.push_back(std::move(out)); }
     return made;
@@ -176,6 +177,7 @@ void CurbCarStock::pump(Renderer& gfx) {
             for (int i = 0; i < kNyCarLamps; ++i) g.lit[i] = put(gfx, m.lit[i]);
         }
         for (int i = 0; i < 4; ++i) g.wheelAt[i] = m.wheelAt[i];
+        g.room = std::move(in.room);
         g.ticketAt = m.ticketAt;
         g.ticketUp = m.ticketUp;
         g.there = true;
