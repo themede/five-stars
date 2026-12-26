@@ -528,7 +528,7 @@ void dashboard(Design& d) {
     };
     const Vec3 toMe=normalize(Y*.45f-Z);
     struct Span {float a,b;int n;};
-    for(const Span& p:{Span{-kEnd,kLeft,8},Span{kRight-.012f,-.140f,3},Span{.140f,kEnd,28}}) {
+    for(const Span& p:{Span{-kEnd,kLeft,8},Span{kRight-.002f,-.140f,3},Span{.140f,kEnd,28}}) {
         auto x=[&](float u){return lerpf(p.a,p.b,u);};
         patch(c,p.n,8,toMe,night,[&](float u,float v){return roll(x(u),v);});
         patch(c,p.n,1,-Z-Y,jet,[&](float u,float v){return lerp(roll(x(u),1),blade(x(u),0),v);});
@@ -559,6 +559,14 @@ void dashboard(Design& d) {
             return t<.25f?roll(x,t*4):t<.40f?blade(x,(t-.25f)/.15f):t<.75f?bolster(x,(t-.40f)/.35f):knees(x,(t-.75f)*4);
         };
         patch(c,32,2,X*s,jet,[&](float u,float v){const Vec3 p=side(u);return lerp(p,Vec3(p.x,p.y,1.12f),v);});
+        // The same section closes both wings beside the hood.
+        const float e=s<0?kRight-.002f:kLeft;
+        patch(c,32,1,-X*-s,coal,[&](float u,float v){
+            Vec3 p=side(u);
+            const float low=lipY(e)-lipY(s*kEnd),near_=lipZ(e)-lipZ(s*kEnd);
+            p=Vec3(e,p.y+low,p.z+near_);
+            return lerp(p,Vec3(e,p.y,.760f),v);
+        });
     }
 
     // Lid of the glove box: a facet with cut corners, its latch a hexagon.
@@ -826,7 +834,10 @@ void middlePart(Design& d) {
     }
 
     // The tunnel: switches of the windows, a tray, the armrest.
-    patch(c,4,24,Y,coal,[&](float u,float v){return lerp(spine(-1,1+v),spine(1,1+v),u)+Y*.0006f;});
+    const float tray0=(low.z-.196f)/(low.z-back),tray1=(low.z-.020f)/(low.z-back);
+    auto lid=[&](float u,float v){return lerp(spine(-1,1+v),spine(1,1+v),u)+Y*.0006f;};
+    patch(c,4,10,Y,coal,[&](float u,float v){return lid(u,v*tray0);});
+    patch(c,4,14,Y,coal,[&](float u,float v){return lid(u,lerpf(tray1,1,v));});
     const float y0=low.y-.0100f;
     {
         const Face k(Vec3(0,y0+.0060f,.232f),Quat::rotX(1.44f));
@@ -842,6 +853,7 @@ void middlePart(Design& d) {
         const Vec3 o(0,low.y-.0145f,.108f);
         const Poly tray=octa(o,X,Z,.083f,.072f,.026f);
         hoop(c,tray,Y,.008f,.0060f,gun);
+        frame(c,{lid(0,tray0),lid(1,tray0),lid(1,(tray0+tray1)*.5f),lid(1,tray1),lid(0,tray1),lid(0,(tray0+tray1)*.5f)},inset(tray,.004f),Y,coal);
         well(c,inset(tray,.007f),Y,.030f,jet,carpet);
         for(int i=0;i<9;i++) for(int j=0;j<5;j++) {     // rubber mat with hexagons
             const float x=(i-4)*.0165f,z=(j-2)*.0190f+(i&1?.0095f:0);
@@ -1018,6 +1030,8 @@ void door(Mesh& m,float s,float g) {
         return Vec3(lerpf(s*(b.x-.004f),e.x,std::sin(a)),g+b.y-.007f-.023f*(1-std::cos(a)),z(u));
     });
     patch(m,40,24,in,coal,[&](float u,float v){return at(z(u),v);});
+    // Its back near the lock: seen from outside through the gap of the door.
+    patch(m,10,10,X*s,jet,[&](float u,float v){return at(lerpf(kBack,.12f,u),v*.95f,-.012f);});
     patch(m,40,2,-Y,jet,[&](float u,float v){return at(z(u),0)+X*(s*.105f*v)-Y*.012f*v;});
     for(float e:{0.f,1.f}) patch(m,12,3,Z*(2*e-1),jet,[&](float u,float v){const Vec3 p=at(z(e),u);return p+X*(s*(.100f)*v);});
     for(float e:{.930f,.905f}) stitches(m,[&](float t){return at(lerpf(kBack+.01f,.66f,t),e,.0006f);},92,.0010f,seam);
@@ -1229,9 +1243,21 @@ void tub(Design& d) {
         const Poly out={at(broad(.955f),.955f),at(broad(1.142f),1.142f),at(-broad(1.142f),1.142f),at(-broad(.955f),.955f),at(-broad(.830f),.830f),at(broad(.830f),.830f)};
         wall(c,out,hole,Z,0,night);
         hoop(c,shift(hole,Z*.001f),Z,-.016f,.0070f,piano);
+        // A raised frame round it and a rib to each corner of the roof.
+        const Poly wide=inset(hole,-.040f);
+        wall(c,wide,shift(inset(hole,-.031f),Z*.011f),Z*.5f,1,weave);
+        wall(c,shift(inset(hole,-.031f),Z*.011f),shift(inset(hole,-.003f),Z*.007f),Z,0,weave);
+        wall(c,shift(inset(hole,-.003f),Z*.007f),hole,Z*.3f,-1,jet);
+        for(float s:{-1.f,1.f}) {
+            const Vec3 a=at(s*.352f,1.066f,.003f),b=at(s*.470f,1.128f,.003f),q=at(s*.398f,.925f,.003f),r=at(s*.610f,.868f,.003f);
+            for(const auto& e:{std::pair<Vec3,Vec3>{a,b},std::pair<Vec3,Vec3>{q,r}}) {
+                line(c,[&](float t){return lerp(e.first,e.second,t);},1,.0030f,jet);
+                for(float k:{-.0075f,.0075f}) stitches(c,[&](float t){return lerp(e.first,e.second,t)+Y*k+Z*.0008f;},int(length(e.first-e.second)/.0095f),.0010f,seam);
+            }
+        }
         const Poly deep=shift(inset(hole,.004f),Z*-.040f);
         wall(c,shift(hole,Z*.002f),deep,Z*.05f,-1,jet);
-        const Poly e=shift(inset(hole,-.026f),Z*.0015f);
+        const Poly e=shift(inset(hole,-.050f),Z*.0015f);
         for(size_t i=0;i<6;i++) stitches(c,[&](float t){return lerp(e[i],e[(i+1)%6],t);},int(length(e[i]-e[(i+1)%6])/.0095f),.0010f,seam);
     }
     // Behind the glass: the engine under its louvres, dark, the cross of struts over it.
@@ -1309,7 +1335,8 @@ void tub(Design& d) {
             const float k=(t-.36f)/.64f;
             return P(s*lerpf(.716f,.700f,k),lerpf(.931f,.330f,k),-.196f+.004f*k);
         };
-        patch(c,3,3,Z,coal,[&](float u,float v){return P(s*lerpf(.700f,.790f,u),lerpf(.870f,.937f,v),-.199f);});
+        patch(c,4,6,X*s,jet,[&](float u,float v){return P(s*.742f,lerpf(.340f,.920f,v),lerpf(-.198f,-.345f,u));});
+        patch(c,3,3,Z,coal,[&](float u,float v){return P(s*lerpf(.700f,.770f,u),lerpf(.860f,lerpf(.937f,.908f,u),v),-.199f);});
         auto aft=[&](float t){const float y=lerpf(1.115f,.330f,t);return at(s*broad(y)*.985f,y,.002f);};
         patch(c,30,8,-X*s+Z*.5f,coal,[&](float u,float v){return lerp(front(u),aft(u),v)-X*(s*.010f*std::sin(PI*v));});
         patch(c,4,4,-Y-X*s,night,[&](float u,float v){return lerp(lerp(hem(1),front(0),u),lerp(at(s*.520f,1.140f,.002f),aft(0),u),v);});
