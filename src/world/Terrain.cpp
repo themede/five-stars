@@ -2,6 +2,7 @@
 #include "Ground.h"
 #include "Roads.h"
 #include "Water.h"
+#include "../render/BlockCompress.h"
 #include "../render/Renderer.h"
 #include "../render/Png.h"
 #include <algorithm>
@@ -780,8 +781,19 @@ bool CityTerrain::createGpu(Renderer& r, const std::string& dir, std::string& er
         }
         for (int c = 0; c < 3; ++c) mean[s][c] = (float)(sum[c] / (double)px);
     });
-    m_gpu->albedo = makeArray(r, size, VK_FORMAT_R8G8B8A8_SRGB, alb);
-    m_gpu->surf   = makeArray(r, size, VK_FORMAT_R8G8B8A8_UNORM, srf);
+    const size_t raw = (size_t)size * (size_t)size * (size_t)layers * 4 * 4 / 3;
+    size_t sets = raw;
+    if (settings.overlay) {
+        // Colour with the height in alpha goes to a quarter. The other set stays as it
+        // is: a normal and a roughness in one block would share one line and swim.
+        std::vector<bc::Mips> packed((size_t)layers);
+        for (int s = 0; s < layers; ++s) packed[(size_t)s] = bc::compress(bc::Level{ size, size, std::move(alb[(size_t)s]) }, bc::MapKind::Colour, 4);
+        m_gpu->albedo = bc::upload(r.device(), size, size, VK_FORMAT_BC7_SRGB_BLOCK, packed, sets);
+    } else {
+        m_gpu->albedo = makeArray(r, size, VK_FORMAT_R8G8B8A8_SRGB, alb);
+        sets += raw;
+    }
+    m_gpu->surf = makeArray(r, size, VK_FORMAT_R8G8B8A8_UNORM, srf);
     if (!m_gpu->albedo || !m_gpu->surf)
         return fail("terrain: texture array creation failed");
 
@@ -814,8 +826,8 @@ bool CityTerrain::createGpu(Renderer& r, const std::string& dir, std::string& er
     }
 
     if (settings.overlay ? !overlayMesh(r) : !makeMesh(r, settings.halfSize, m_water, m_gpu->mesh)) return fail("terrain: mesh creation failed");
-    const size_t sets = (size_t)size * (size_t)size * (size_t)layers * 8, masks = (size_t)N * (size_t)N;
-    m_gpuBytes = sets * 4 / 3 + masks * 8 + masks * 4 * 4 / 3 + m_leaf.size() + 512 * 512 * 4 * 4 / 3 + (size_t)m_gpu->mesh.indexCount * 4 + (m_gpu->mesh.vb ? m_gpu->mesh.vb->size() : 0);
+    const size_t masks = (size_t)N * (size_t)N;
+    m_gpuBytes = sets + masks * 8 + masks * 4 * 4 / 3 + m_leaf.size() + 512 * 512 * 4 * 4 / 3 + (size_t)m_gpu->mesh.indexCount * 4 + (m_gpu->mesh.vb ? m_gpu->mesh.vb->size() : 0);
 
     gpu::SamplerDesc sd;
     sd.anisotropy = 8.0f;

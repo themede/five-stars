@@ -2794,11 +2794,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // frames; pair it with -novsync and -cam. tools/parity/parity.ps1 reads it.
     const int benchFrames = hasFlag(L"-bench") ? (int)flagValue(L"-bench", 600.0f) : 0;
     int benchSeen = 0;
-    // `-greencost` with it: the park's ground is there for twelve frames and gone for
-    // twelve, so what else runs on the machine weighs on both alike. An upper bound:
-    // without it nothing at all is drawn in its place.
+    // `-greencost` with it: twelve frames without the park's ground, twelve with the
+    // ground alone, with grass, with everything, and round again, so what else runs on
+    // the machine weighs on all alike. A little too high: without it nothing at all is
+    // drawn in its place.
     const bool greenCost = hasFlag(L"-greencost");
-    std::vector<float> greenMs[2][2];                  // without, with; card, frame
+    const int greenParts[4] = { 0, NyGreen::Ground, NyGreen::Ground | NyGreen::Grass, NyGreen::All };
+    std::vector<float> greenMs[4][2];                  // card, frame
     uint64_t peakDriverUsage = 0;
     LARGE_INTEGER benchPrev = {};
     std::vector<float> benchMs;
@@ -9180,7 +9182,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             drawGun(true);
         };
 
-        if (greenCost) green.show((benchSeen / 12) % 2 != 0);
+        if (greenCost) green.show(greenParts[(benchSeen / 12) % 4]);
         const bool inGreen = green.ready() && green.within(cam.position());
         if (grass.ready() || inGreen) {
             GrassPusher push[GrassField::kMaxPushers];
@@ -10224,7 +10226,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (benchSeen >= 120) underMs.push_back((float)(NyUnderCost::spent - underSpent));      // under: frame by frame, for a busy machine makes the mean a lottery
             underSpent = NyUnderCost::spent;
             if (greenCost && benchSeen >= 120 && benchSeen % 12 >= 5) {
-                std::vector<float> (&g)[2] = greenMs[(benchSeen / 12) % 2];
+                std::vector<float> (&g)[2] = greenMs[(benchSeen / 12) % 4];
                 g[0].push_back((float)gfx.device()->lastGpuMs());
                 g[1].push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) / (float)freq.QuadPart);
             }
@@ -10247,11 +10249,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                             gfx.device()->vk().props().deviceName, win.width(), win.height(),
                             gfx.postfx().sampleCount(), gfx.post().taa, gfx.post().ssr);
                     if (green.ready()) fprintf(bf, "%s\n", green.report().c_str());
-                    if (greenCost && !greenMs[0][0].empty() && !greenMs[1][0].empty()) {
+                    if (greenCost && !greenMs[0][0].empty() && !greenMs[3][0].empty()) {
                         auto mid = [](std::vector<float>& v) { std::sort(v.begin(), v.end()); return v[v.size() / 2]; };
-                        const float card[2] = { mid(greenMs[0][0]), mid(greenMs[1][0]) }, whole[2] = { mid(greenMs[0][1]), mid(greenMs[1][1]) };
-                        fprintf(bf, "green_card_ms %.3f with %.3f without %.3f\ngreen_frame_ms %.3f with %.3f without %.3f\n",
-                                card[1] - card[0], card[1], card[0], whole[1] - whole[0], whole[1], whole[0]);
+                        for (int k = 0; k < 2; ++k) {
+                            const float m[4] = { mid(greenMs[0][k]), mid(greenMs[1][k]), mid(greenMs[2][k]), mid(greenMs[3][k]) };
+                            fprintf(bf, "green_%s_ms without %.3f, ground +%.3f, grass +%.3f, hedges +%.3f, all +%.3f (x%.3f)\n", k ? "frame" : "card",
+                                    m[0], m[1] - m[0], m[2] - m[1], m[3] - m[2], m[3] - m[0], m[3] / m[0]);
+                        }
                     }
                     fprintf(bf, "local_capacity_mib %.1f\nlocal_blocks_peak_mib %.1f\n",
                             memory.localCapacity / MiB, memory.localPeak / MiB);

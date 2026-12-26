@@ -171,10 +171,10 @@ void NyGreen::update(Renderer& r, float dt, const Wind& wind, const Vec3& eye, c
 }
 
 void NyGreen::draw(Renderer& r, bool withGround) {
-    if (withGround && m_shown) m_terrain.draw(r);
+    if (withGround && (m_shown & Ground)) m_terrain.draw(r);
     if (!m_live) return;
-    m_grass.draw(r);
-    m_hedges.draw(r);
+    if (m_shown & Grass) m_grass.draw(r);
+    if (m_shown & Hedges) m_hedges.draw(r);
 }
 
 std::string NyGreen::report() const {

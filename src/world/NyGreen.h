@@ -45,7 +45,8 @@ public:
     GrassField&        grass()         { return m_grass; }
     const CityTerrain& terrain() const { return m_terrain; }
     std::string        report() const;
-    void               show(bool on) { m_shown = on; }      // to measure what it costs
+    enum Part { Ground = 1, Grass = 2, Hedges = 4, All = 7 };
+    void               show(int parts) { m_shown = parts; }  // to measure what each costs
 
 private:
     CityTerrain m_terrain;
@@ -55,7 +56,7 @@ private:
     NyRect      m_lawn = { 0, 0, 0, 0 };
     int         m_day = -1;
     bool        m_live = false;        // update() ran for this frame
-    bool        m_shown = true;
+    int         m_shown = All;
 };
 
 } // namespace pm
