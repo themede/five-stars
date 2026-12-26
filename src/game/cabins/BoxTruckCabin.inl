@@ -1305,6 +1305,7 @@ void overhead(const Cab& k) {
         patch(c,2,4,-Z,stone,[&](float u,float v){const float x=s*(.150f-.010f*u);return at(x,lerpf(1.786f,1.862f,v),1.178f);});
     }
     patch(c,24,3,-Z,pitch,[&](float u,float v){const float x=half*(2*u-1);return at(x,lerpf(1.780f,1.850f-.02f*sq(x/half),v),1.392f-.05f*x*x);});
+    patch(c,30,3,Z,stone,[&](float u,float v){const float x=half*(2*u-1);const Vec3 p=under(x,1);return p+Y*((k.g+roofY(x,1.40f)+.006f-p.y)*v);});       // as seen through the windscreen
     // Tachograph with its drawer and keys in the middle, two reading lamps under it.
     const Panel f(at(0,1.8205f,1.176f),Quat::rotX(-.05f));
     plate(c,f(0,0,0),f.q,.140f,.0300f,.050f,.008f,.003f,slate,4);
@@ -1331,6 +1332,7 @@ void overhead(const Cab& k) {
         const Quat tilt=Quat::rotX(-.085f);
         const Quat down=tilt*Quat::rotX(-HALF_PI);
         plate(c,p-Y*.0060f,down,.232f,.0760f,.0135f,.030f,.0060f,lining,6);
+        plate(c,p+rotate(tilt,Y*.0075f),tilt*Quat::rotX(HALF_PI),.232f,.0760f,.004f,.030f,.003f,lining,6);      // the side to the windscreen
         tube(c,{p+rotate(tilt,Vec3(-.225f,0,.072f)),p+rotate(tilt,Vec3(.225f,0,.072f))},.0062f,slate,10);
         for(float e:{-1.f,1.f}) pad(c,p+rotate(tilt,Vec3(e*.205f,.006f,.074f)),{.013f,.014f,.010f},.005f,slate);
         if(s<0) {      // height plate of the truck, where the driver reads it
