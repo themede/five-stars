@@ -1176,16 +1176,13 @@ void Cab::sideDoor() {
     float z0=9,z1=-9,y0=9,y1=-9;
     for(const auto& v:pane.verts) {z0=std::min(z0,v.pos.z);z1=std::max(z1,v.pos.z);y0=std::min(y0,v.pos.y-g);y1=std::max(y1,v.pos.y-g);}
     if(z1<z0)return;
-    auto glass=[&](float y,float z,float lift) {
-        float x=-1.03f,best=1e9f;
-        for(const auto& v:pane.verts) {
-            const float gap=sq(v.pos.y-g-y)+sq(v.pos.z-z);
-            if(gap<best) {best=gap;x=v.pos.x+.1425f*(z-v.pos.z)+.030f*(y-(v.pos.y-g));}
-        }
-        return at(x,y,z)+rotate(q,-Z)*lift;
-    };
+    // The pane as a plane through its corners, so that the rails run dead straight.
+    auto lean=[](float y,float z){return .1425f*(z-2.5f)+.032f*(y-1.6f);};
+    float off=0;
+    for(const auto& v:pane.verts)off+=(v.pos.x-lean(v.pos.y-g,v.pos.z))/pane.verts.size();
+    auto glass=[&](float y,float z,float lift){return at(off+lean(y,z),y,z)+rotate(q,-Z)*lift;};
     start=p.verts.size();
-    const float mid=.5f*(z0+z1)-.015f,lo=y0+.012f,hi=y1-.012f;
+    const float mid=.5f*(z0+z1)-.015f,lo=y0+.044f,hi=y1-.012f;
     // How far the pane reaches at one height: the front pillar cuts its upper corner off.
     auto reach=[&](float y) {
         float a=9,e=-9;
