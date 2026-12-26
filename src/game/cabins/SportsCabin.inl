@@ -342,6 +342,14 @@ void outside(Design& d) {
     drop(m.panel[PanelFrontBumper],[&](Vec3 col,Vec3 p,Vec3 n){return is(col,carbon) && std::fabs(p.x)>.78f && std::fabs(n.x)>.6f && p.y-g>.186f;});
     // Sills: the source has its own, in the colour of the body, under the carbon boards.
     drop(m.shell,[&](Vec3 col,Vec3 p,Vec3){return (is(col,carbon)||is(col,graphite)) && p.y-g<.34f && std::fabs(p.x)>.70f && p.z<.72f && p.z>-1.05f;});
+    // Three corners at the foot of each front pillar are shaded across it: as those round them.
+    for(float s:{-1.f,1.f}) {
+        auto& v=m.shell.verts; std::vector<Vec3> sum(v.size());
+        auto odd=[&](unsigned k){return lengthSq(v[k].pos-Vec3(s*.7335f,g+.930f,.536f))<sq(.0125f);};
+        for(size_t i=0;i+2<m.shell.idx.size();i+=3) for(int a=0;a<3;++a) if(odd(m.shell.idx[i+a]))
+            for(int b=1;b<3;++b) if(!odd(m.shell.idx[i+(a+b)%3])) sum[m.shell.idx[i+a]]+=v[m.shell.idx[i+(a+b)%3]].nrm;
+        for(size_t k=0;k<v.size();++k) if(lengthSq(sum[k])>.01f) v[k].nrm=normalize(sum[k]);
+    }
     // The recess of a shield in each front wing: close it with the skin round it.
     for(float s:{-1.f,1.f}) {
         const float y0=g+.664f,y1=g+.782f,z0=.722f,z1=.824f;

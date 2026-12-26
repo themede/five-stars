@@ -148,7 +148,7 @@ const floor = [[.20, .168], [.25, .160], [.30, .152], [.35, .1445], [.40, .137],
   [.60, .1185], [.65, .1165], [.70, .1145], [.75, .112], [.80, .1105], [.85, .109]];
 const ground = (x, z) => over(floor, z) + (x > 0 ? .013 * (x - .12) + .03 * Math.max(0, z - .5) : 0);
 // A slab with round corners, rings from the edge inwards: [how far in, how high].
-function slab(cx, cz, hw, hl, r, rings) {
+function slab(cx, cz, hw, hl, r, rings, top = true) {
   const pos = [], normal = [], idx = [], N = 72;
   for (const [d, h] of rings) for (let i = 0; i < N; i++) {
     const a = 2 * Math.PI * i / N, c = Math.cos(a), s = Math.sin(a), q = Math.max(.0005, r - d);
@@ -168,7 +168,7 @@ function slab(cx, cz, hw, hl, r, rings) {
     face(a, a + N, b); face(b, a + N, b + N);
   }
   const last = (rings.length - 1) * N;
-  for (let i = 1; i + 1 < N; i++) face(last, last + i + 1, last + i);
+  if (top) for (let i = 1; i + 1 < N; i++) face(last, last + i + 1, last + i);
   for (let i = 0; i < normal.length; i += 3) { const l = Math.hypot(...normal.slice(i, i + 3)) || 1; for (let k = 0; k < 3; k++) normal[i + k] /= l; }
   return { pos: Float32Array.from(pos), normal: Float32Array.from(normal), idx };
 }
@@ -176,7 +176,7 @@ function mats(add) {
   const here = (x, y, z) => [x, y, z];
   for (const s of [-1, 1]) {
     const x = s * .355, z = .52, w = .215, l = .30;
-    add("cab", "cab_tan", slab(x, z, w, l, .060, [[0, .001], [.0005, .0075], [.003, .0105], [.007, .0115], [.011, .0100], [.013, .0070]]), here);
+    add("cab", "cab_tan", slab(x, z, w, l, .060, [[0, .001], [.0005, .0075], [.003, .0105], [.007, .0115], [.011, .0100], [.013, .0070]], false), here);      // the binding, open inside
     const deep = [[.0125, .0075]]; for (let d = .04; d < w - .01; d += .035) deep.push([d, .0082]);
     add("cab", "cab_mat", slab(x, z, w, l, .060, deep), here);
   }
