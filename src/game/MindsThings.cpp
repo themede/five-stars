@@ -154,7 +154,9 @@ void MindDog::step(float dt, uint32_t seed, float t, const MindBody& o) {
         yaw = wrapPi(yaw + clampf(off * std::min(1.0f, 7.0f * dt), -4.5f * dt, 4.5f * dt));
     }
     pos += Vec3(std::sin(yaw), 0, std::cos(yaw)) * (speed * dt);
-    pos.y = o.pos.y;
+    // relief: on the ground under its own paws.
+    hill = o.hill;
+    pos.y = o.pos.y + (lengthSq(hill) > 0.0f ? Land::streetAt(pos.x, pos.z) - Land::streetAt(o.pos.x, o.pos.z) : 0.0f);
     const float L = animalShape(AnimalKind::Dog, look).stand * scale;
     if (speed > 0.03f) beat = wrap01(beat + dt * speed / std::max(1.55f * L * (0.65f + 0.35f * std::min(speed, 2.0f)), 0.1f));
     sit = lerpf(sit, sits ? 1.0f : 0.0f, 1.0f - std::exp(-4.0f * dt));
@@ -174,7 +176,7 @@ void MindDog::pose(float t, AnimalPose& p) const {
     const float bob = 0.018f * going * std::sin(2.0f * TWO_PI * beat);
     // Haunches down: the trunk slopes up to the shoulders.
     const float fore = 1.0f + bob, hind = lerpf(1.0f - bob, 0.44f, sit);
-    const float slope = std::asin(clampf(h.stand * (fore - hind) / (h.hip[0].z - h.hip[1].z), -0.95f, 0.95f));
+    const float slope = std::asin(clampf(h.stand * (fore - hind) / (h.hip[0].z - h.hip[1].z), -0.95f, 0.95f)) + std::atan(dot(hill, ahead));
     const Vec3 fwd = ahead * std::cos(slope) + up * std::sin(slope), u = cross(fwd, right);
     const Vec3 mid = pos + up * (h.stand * 0.5f * (fore + hind) * scale);
     const Vec3 row[4] = { right * scale, u * scale, fwd * scale, mid };
@@ -192,23 +194,25 @@ void MindDog::pose(float t, AnimalPose& p) const {
         else { const float q = (w - kDown) / (1.0f - kDown); z = kDown * stride * (smoothstep01(q) - 0.5f); y = 0.22f * L * std::sin(PI * q); }
         z *= going; y *= going;
         if (i >= 2) z += 0.42f * L * sit;                      // sitting: the hind paws come forward
-        p.foot[i] = pos + right * (f.x * s) + ahead * (f.z + z) + up * y;
+        const float rise = dot(hill, right) * f.x * s + dot(hill, ahead) * (f.z + z);
+        p.foot[i] = pos + right * (f.x * s) + ahead * (f.z + z) + up * (y + rise);
     }
 }
 
 Vec3 MindDog::collar() const {
     const AnimalShape& h = animalShape(AnimalKind::Dog, look);
     const Vec3 ahead(std::sin(yaw), 0, std::cos(yaw));
-    return pos + Vec3(0, (h.stand + h.neck.y * 0.72f) * scale, 0) + ahead * (h.neck.z * 0.88f * scale);
+    const Vec3 neck = ahead * (h.neck.z * 0.88f * scale);
+    return pos + Vec3(0, (h.stand + h.neck.y * 0.72f) * scale + dot(hill, neck), 0) + neck;
 }
 
-void mindLead(MindsThings& out, const Vec3& hand, const Vec3& collar, float metres, float ground) {
+void mindLead(MindsThings& out, const Vec3& hand, const Vec3& collar, float metres, float ground, float there) {
     const float l = length(collar - hand), sag = 0.40f * std::sqrt(std::max(sq(metres) - sq(std::min(l, metres)), 0.0f));
     Vec3 was = hand;
     for (int i = 1; i <= 6; ++i) {
         const float t = (float)i / 6;
         Vec3 q = lerp(hand, collar, t);
-        q.y = std::max(q.y - sag * 4 * t * (1 - t), ground + 0.02f);
+        q.y = std::max(q.y - sag * 4 * t * (1 - t), ground + (there - ground) * t + 0.02f);
         const Vec3 d = q - was;
         const float n = length(d);
         if (n > 1e-4f) {

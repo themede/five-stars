@@ -48,8 +48,8 @@ private:
     struct Ground : FolkFeet::Floor {
         const StandTops* tops = nullptr;
         bool  level = true;
-        float flat = 0.0f;
-        Vec3  at, slope;
+        float flat = 0.0f, land = 0.0f;        // MindBody's; `flat` with the land in it
+        Vec3  at, slope, hill;
         float under(float x, float z, float near_) const override;
     };
     void things(const MindBody& b, Actor& a);

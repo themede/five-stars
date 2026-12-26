@@ -31,7 +31,7 @@ public:
     static float datum(const Vec3& p);
     // Rise per metre along a level direction.
     static float grade(float x, float z, const Vec3& dir);
-    // Is the ground lifted here, or within `around` metres? What is not ready for a slope keeps off it.
+    // Is the ground lifted here, or within `around` metres?
     static bool  raised(float x, float z, float around = 0.0f);
     static bool  raised(const Vec3& p, float around = 0.0f) { return raised(p.x, p.z, around); }
 

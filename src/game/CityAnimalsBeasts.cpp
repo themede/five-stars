@@ -242,6 +242,7 @@ void CityAnimals::rat(AnimalGroup& g, const AnimalSite& s, Animal& a, float dt) 
         // Out, nose first.
         a.shown = true; a.goal = out;
         place(a, hole - out * .20f, std::atan2(out.x, out.z)); a.was = a.now;
+        ground(s, a, 0); a.landWas = a.land;
         to(a, AnimalMood::Creep, .5f);
     }
     if (a.mood == AnimalMood::Creep) {

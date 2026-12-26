@@ -75,6 +75,7 @@ private:
     };
     struct Floor : FolkFeet::Floor {
         const StandTops* tops = nullptr; float flat = 0.0f; bool level = true;
+        Vec3 at;                                                  // relief: where the ground is `flat`
         float under(float x, float z, float near_) const override;
     };
 

@@ -146,7 +146,7 @@ struct PsyFeed {
     int    stars = 0;
     float  known = 0.0f;                 // 0 nobody .. 1 everybody has seen his picture
     const std::vector<PsyPerson>* people = nullptr;
-    const StandTops* tops = nullptr;     // for the shop windows; may be null
+    const StandTops* tops = nullptr;     // for the shop windows; of the flat plan; may be null
 };
 
 // ---- what is kept of somebody ------------------------------------------------------------------------

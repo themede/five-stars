@@ -16,6 +16,9 @@
 //      each frame:  events.update(feed, dt);      // then scene(), offer(), takeReward()
 //
 //  Units: metres, seconds, hours 0..24. Day 0 is a Monday, the first of January.
+//
+//  relief: what is given and what is got is where it is in the world. EventGround alone,
+//  and what is asked of it, is on the flat plan the town was laid out on.
 // =============================================================================
 #pragma once
 #include <cstdint>
@@ -243,7 +246,7 @@ private:
     EventPlayState& state(int number);
 
     EventGround m_ground;
-    std::vector<EventSite> m_sites;
+    std::vector<EventSite> m_sites, m_plan;             // where they are; the same on the flat plan, for the stages
     std::vector<int> m_byKind[kCityEventKinds];
     uint32_t m_seed = 1;
     int   m_day = 0, m_here = -1, m_reward = 0;

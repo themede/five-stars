@@ -1,7 +1,6 @@
 #include "MindsNet.h"
 #include "FolkBody.h"
 #include "../world/NewYork.h"
-#include "../world/NyRelief.h"
 #include "../world/Roads.h"
 #include "../world/Sidewalks.h"
 #include "../world/StandTops.h"
@@ -119,7 +118,6 @@ MindRoom MindsNet::feel(const Vec3& p, const Vec3& r, float lo, float hi) const 
     // which a body's width finds.
     const int n = std::max(1, (int)((hi - lo) / 0.12f));
     MindRoom best{ 0.0f, -1.0f };
-    if (NyRelief::raised(p, 3.0f)) return best;      // relief: not ready for a slope
     float width = -1.0f, from = 0.0f;
     bool open = false;
     const Vec3 d(-r.z, 0, r.x);

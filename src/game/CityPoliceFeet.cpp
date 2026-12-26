@@ -65,7 +65,7 @@ void PoliceWorks::dismiss(int id) {
     m.here = false; m.search.reset(); m.way.clear(); m.route.clear();
 }
 bool PoliceWorks::looked(const Vec3& p) const {
-    const Vec3 d = p + Vec3(0, 1.0f, 0) - feed.eye;
+    const Vec3 d = landUp(p) + Vec3(0, 1.0f, 0) - eyeAt;
     const float away = length(d);
     if (away < 7.0f) return true;
     if (away > 190.0f || dot(d, feed.look) < away * (feed.cosView - .06f)) return false;
@@ -223,11 +223,11 @@ void PoliceWorks::move(PoliceMan& m) {
     const float amount = lengthXZ(off);
     if (amount > .7f) off = off * (.7f / amount);
     const float slow = clampf(std::cos(wrapPi(face - m.yaw)) + .35f, .15f, 1.0f), step = m.speed * slow * kDt;
-    const float r = m.mounted ? .5f : kShoulder;
+    const float r = m.mounted ? .5f : kShoulder, high = landAt(m.pos);
     auto put = [&](const Vec3& d) {
         Vec3 p = m.pos + d;
         p.y = ground.floor(p.x, p.z, m.pos.y);
-        if (p.y < m.pos.y - .62f || !ground.fits(p, r)) return false;
+        if (p.y < m.pos.y - .62f || !ground.fits(p, r) || !PoliceGround::level(high, p.x, p.z, p.y)) return false;
         m.travel += lengthXZ(p - m.pos);
         m.pos = p;
         return true;

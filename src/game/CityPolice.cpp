@@ -23,12 +23,17 @@ void PoliceWorks::forget() {
 }
 void PoliceWorks::frame(const PoliceFeed& f, float dt) {
     if (f.away || dt <= 0.0f) { press = false; return; }
-    if (steps == 0 || lengthXZ(f.player - youLast) > 12.0f) { youLast = you = youWas = f.player; trail.clear(); }        // he was put somewhere else
+    if (steps == 0 || lengthXZ(f.player - youLast) > 12.0f) { youLast = you = youWas = landDown(f.player); trail.clear(); }        // he was put somewhere else
     feed = f;
+    eyeAt = f.eye;
+    feed.player = landDown(f.player); feed.eye = landDown(f.eye); feed.playerVel = landWay(feed.player, f.playerVel);
     // What was lent for the call is kept: act() comes between two frames, when the lists may be gone.
     people_.assign(f.people, f.people + f.peopleCount); feed.people = people_.data();
+    for (PolicePasser& p : people_) p.pos = landDown(p.pos);
     cars_.assign(f.cars, f.cars + f.carCount); feed.cars = cars_.data();
+    for (PolicePatrol& c : cars_) c.pos = landDown(c.pos);
     traffic_.assign(f.traffic, f.traffic + f.trafficCount); feed.traffic = traffic_.data();
+    for (PoliceTraffic& c : traffic_) { c.pos = landDown(c.pos); c.vel = landWay(c.pos, c.vel); }
     press = press || f.press; held = f.held;
     if (f.choice >= 0) choice = f.choice;
     dt = std::min(dt, .25f);
@@ -41,14 +46,14 @@ void PoliceWorks::frame(const PoliceFeed& f, float dt) {
         left -= kDt; ++n;
         const float share = saturate(1.0f - left / std::max(dt, 1e-4f));
         youWas = you;
-        you = lerp(from, f.player, share);
+        you = lerp(from, feed.player, share);
         t += kDt; ++steps;
         where();
         step();
         press = false; choice = -1;
     }
     if (n >= 8) left = 0.0f;
-    youLast = f.player;
+    youLast = feed.player;
     show(saturate(left / kDt));
 }
 void PoliceWorks::where() {
@@ -80,24 +85,24 @@ void PoliceWorks::show(float a) {
     figures.clear(); mounts.clear(); loose.clear(); inRoad.clear(); scene_.clear();
     for (const PoliceMan& m : men) {
         if (!m.here || m.aboard) continue;
-        const Vec3 p = lerp(m.was, m.pos, a);
+        const Vec3 p = lerp(m.was, m.pos, a), at = landUp(p);      // relief: at is where he is seen
         const float yaw = m.yawWas + wrapPi(m.yaw - m.yawWas) * a, travel = lerpf(m.travelWas, m.travel, a);
         // Steps that brought him off the kerb: the drivers are told.
-        if (ground.onRoad(p) && p.y > -.5f) inRoad.push_back({ p, m.fwd() * m.speed, m.mounted ? 1.2f : .35f, m.mounted ? .4f : .3f, m.fwd() });
+        if (ground.onRoad(p) && p.y > -.5f) inRoad.push_back({ at, m.fwd() * m.speed, m.mounted ? 1.2f : .35f, m.mounted ? .4f : .3f, m.fwd() });
         if (lengthXZ(p - feed.eye) > 210.0f) continue;
         PoliceFigure f;
         f.man = m.id; f.wear = m.wear; f.does = m.does; f.held = m.held; f.vest = m.vest; f.woman = m.woman; f.outfit = m.outfit; f.skin = m.skin; f.flinch = m.flinch; f.mounted = m.mounted;
         f.lit = m.does == PoliceDo::Torch;
         EventPerson& b = f.body;
-        b.pos = p; b.yaw = yaw; b.seed = m.seed; b.scale = m.scale; b.travel = travel; b.speed = m.speed; b.settle = m.settle; b.fit = m.fit; b.level = m.level; b.carry = m.carry;
+        b.pos = at; b.yaw = yaw; b.seed = m.seed; b.scale = m.scale; b.travel = travel; b.speed = m.speed; b.settle = m.settle; b.fit = m.fit; b.level = m.level; b.carry = m.carry;
         if (m.health <= 0.0f || m.down > 0.0f) f.does = PoliceDo::Lie;
         else if (m.mounted) {
             f.does = m.does == PoliceDo::Nothing ? PoliceDo::Mounted : m.does;
-            mounts.push_back({ p, yaw, travel, m.speed, .12f * std::sin((float)std::fmod(t, 600.0) * .5f + 5.0f * folk::unit(m.seed, 8)), 0.0f, m.horse, m.seed });
+            mounts.push_back({ at, yaw, travel, m.speed, .12f * std::sin((float)std::fmod(t, 600.0) * .5f + 5.0f * folk::unit(m.seed, 8)), 0.0f, m.horse, m.seed });
         } else if (m.speed > .15f) b.pose = m.speed > 2.6f ? EventPose::Run : EventPose::Walk;
         else { b.pose = m.pose == EventPose::Walk || m.pose == EventPose::Run ? EventPose::Folk : m.pose; b.act = m.act; }
         if (m.aims) {
-            const Vec3 d = m.aim - p;
+            const Vec3 d = landUp(m.aim) - at;
             const float c = std::cos(yaw), s = std::sin(yaw);
             b.hold = Vec3(d.x * c - d.z * s, d.y, d.x * s + d.z * c);
             if (f.lit && night()) scene_.lights.push_back({ p + Vec3(0, 1.5f, 0) + m.fwd() * .3f, Vec3(1, .95f, .82f), 160.0f, 16.0f, normalizeSafe(d - Vec3(0, 1.5f, 0), m.fwd()), 17.0f });
@@ -107,6 +112,8 @@ void PoliceWorks::show(float a) {
     }
     for (const auto& s : scenes) if (!s->gone()) s->dress(scene_, a);
     blockScene(scene_);
+    landUp(scene_);
+    for (PolicePieceAt& p : loose) landUp(p.at);
     if (copterUp) {
         copterShown = copter;
         copterShown.pos = lerp(copterWas.pos, copter.pos, a); copterShown.beam = lerp(copterWas.beam, copter.beam, a);
@@ -122,11 +129,11 @@ void PoliceWorks::show(float a) {
 CityPolice::CityPolice() : m(std::make_unique<PoliceWorks>()) { m->tuning = &tuning; m->testify = &testify; }
 CityPolice::~CityPolice() = default;
 void CityPolice::init(const NewYork& city, const RoadNet& roads, const StandTops&, const NyDetail* detail, WalkNet& walk, uint32_t seed) { m->tuning = &tuning; m->init(city, roads, detail, walk, seed); }
-void CityPolice::act(PoliceAct a, const Vec3& where, float severity) { if (a < PoliceAct::Count) m->act(a, where, severity); }
+void CityPolice::act(PoliceAct a, const Vec3& where, float severity) { if (a < PoliceAct::Count) m->act(a, landDown(where), severity); }
 void CityPolice::told(PoliceAct a, const PoliceLook& look, const Vec3& where, float severity) {
     if (a >= PoliceAct::Count || m->stance >= PoliceStance::Cuffs) return;
     PoliceReport r;
-    r.act = a; r.severity = severity; r.where = where; r.look = look; r.in = 2.0f;
+    r.act = a; r.severity = severity; r.where = landDown(where); r.look = look; r.in = 2.0f;
     m->reports.push_back(r);
     if (m->stance == PoliceStance::Calm) m->stance = PoliceStance::Reported;
 }
@@ -140,8 +147,9 @@ int CityPolice::ray(const Vec3& from, const Vec3& dir, float most, float& at) co
         if (!p.here || p.aboard) continue;
         // An upright round-ended post, or one lying along his back.
         const bool lies = p.down > 0.0f || p.health <= 0.0f;
+        const Vec3 feet = landUp(p.pos);
         const float lift = p.mounted ? kMountSeat - .85f : 0.0f, r = .27f;
-        const Vec3 a = lies ? p.pos + Vec3(0, .2f, 0) - p.fwd() * .8f : p.pos + Vec3(0, lift + r, 0), b = lies ? p.pos + Vec3(0, .2f, 0) + p.fwd() * .8f : p.pos + Vec3(0, lift + 1.72f * p.scale - r, 0);
+        const Vec3 a = lies ? feet + Vec3(0, .2f, 0) - p.fwd() * .8f : feet + Vec3(0, lift + r, 0), b = lies ? feet + Vec3(0, .2f, 0) + p.fwd() * .8f : feet + Vec3(0, lift + 1.72f * p.scale - r, 0);
         const Vec3 v = b - a, w = from - a;
         const float vv = dot(v, v), dv = dot(dir, v), dw = dot(dir, w), vw = dot(v, w), den = vv - dv * dv;
         float s = saturate(den > 1e-5f ? (vw - dv * dw) / den : 0.0f);
@@ -176,7 +184,7 @@ void CityPolice::hurt(int id, float damage, const Vec3& push, bool byPlayer) {
 bool CityPolice::push(Vec3& feet, float radius) const {
     bool moved = false;
     for (const PoliceMan& p : m->men) {
-        if (!p.here || p.aboard || p.part == PolicePart::Escort || p.down > 0.0f || std::fabs(p.pos.y - feet.y) > 1.5f) continue;
+        if (!p.here || p.aboard || p.part == PolicePart::Escort || p.down > 0.0f || std::fabs(landUp(p.pos).y - feet.y) > 1.5f) continue;
         const float r = radius + (p.mounted ? .62f : .24f);
         Vec3 d(feet.x - p.pos.x, 0, feet.z - p.pos.z);
         const float away = lengthXZ(d);
@@ -193,7 +201,7 @@ PoliceStance CityPolice::stance() const { return m->stance; }
 int   CityPolice::stars() const { return m->stance == PoliceStance::Hunt || m->stance == PoliceStance::Search ? m->level : m->stance == PoliceStance::Word ? 1 : 0; }
 bool  CityPolice::seen() const { return m->stance == PoliceStance::Hunt && m->blind < .5f; }
 float CityPolice::lose() const { return m->stance == PoliceStance::Search ? saturate(m->searchFor / std::max(m->searchLast, 1.0f)) : 0.0f; }
-Vec3  CityPolice::lastKnown() const { return m->last; }
+Vec3  CityPolice::lastKnown() const { return landUp(m->last); }
 float CityPolice::radius() const { return m->radius(); }
 bool  CityPolice::holding() const { return m->stance >= PoliceStance::Cuffs; }
 float CityPolice::fade() const { return m->fade; }
@@ -204,12 +212,12 @@ std::string CityPolice::wantedFor() const { return m->file.charges.empty() ? std
 void CityPolice::marks(std::vector<PoliceMark>& out) const {
     for (const PoliceMan& p : m->men) {
         if (!p.up() || p.role == PoliceRole::Civilian) continue;
-        if (p.role == PoliceRole::Medic) out.push_back({ PoliceMark::Medic, p.pos, p.yaw });
-        else if (policeOfficer(p.role)) out.push_back({ p.part != PolicePart::None ? PoliceMark::Chaser : PoliceMark::Officer, p.pos, p.yaw });
+        if (p.role == PoliceRole::Medic) out.push_back({ PoliceMark::Medic, landUp(p.pos), p.yaw });
+        else if (policeOfficer(p.role)) out.push_back({ p.part != PolicePart::None ? PoliceMark::Chaser : PoliceMark::Officer, landUp(p.pos), p.yaw });
     }
-    for (int i = 0; i < m->feed.carCount; ++i) if (m->feed.cars[i].kind == WagonKind::PoliceCar) out.push_back({ PoliceMark::Car, m->feed.cars[i].pos, m->feed.cars[i].yaw });
-    for (const PoliceBlock& b : m->blocks) if (b.on) out.push_back({ PoliceMark::Block, b.at, std::atan2(b.fwd.x, b.fwd.z) });
-    for (const PoliceCaller& c : m->callers) if (c.said < 9 && lengthXZ(c.pos - m->you) < 60.0f) out.push_back({ PoliceMark::Caller, c.pos, 0.0f });
+    for (int i = 0; i < m->feed.carCount; ++i) if (m->feed.cars[i].kind == WagonKind::PoliceCar) out.push_back({ PoliceMark::Car, landUp(m->feed.cars[i].pos), m->feed.cars[i].yaw });
+    for (const PoliceBlock& b : m->blocks) if (b.on) out.push_back({ PoliceMark::Block, landUp(b.at), std::atan2(b.fwd.x, b.fwd.z) });
+    for (const PoliceCaller& c : m->callers) if (c.said < 9 && lengthXZ(c.pos - m->you) < 60.0f) out.push_back({ PoliceMark::Caller, landUp(c.pos), 0.0f });
     if (m->copterUp) out.push_back({ PoliceMark::Copter, m->copter.pos, m->copter.yaw });
 }
 bool CityPolice::offer(char* out, int n) const {
@@ -218,7 +226,12 @@ bool CityPolice::offer(char* out, int n) const {
     return true;
 }
 const std::vector<std::string>& CityPolice::choices() const { return m->options; }
-const std::vector<PoliceSpeech>& CityPolice::lines() const { return m->speech; }
+const std::vector<PoliceSpeech>& CityPolice::lines() const {
+    if (!Land::floor) return m->speech;
+    m->spoken = m->speech;
+    for (PoliceSpeech& s : m->spoken) s.pos = landUp(s.pos);
+    return m->spoken;
+}
 const std::vector<PoliceRadioLine>& CityPolice::radio() const { return m->radio; }
 bool CityPolice::notice(char* out, int n) {
     if (m->notices.empty()) return false;
@@ -228,7 +241,7 @@ bool CityPolice::notice(char* out, int n) {
 }
 bool CityPolice::take(PoliceOrder& out) { if (m->orders.empty()) return false; out = m->orders.front(); m->orders.erase(m->orders.begin()); return true; }
 bool CityPolice::takeRide(PoliceRide& out) { if (m->rides.empty()) return false; out = m->rides.front(); m->rides.erase(m->rides.begin()); return true; }
-bool CityPolice::takeHelped(Vec3& at) { if (m->helped.empty()) return false; at = m->helped.front(); m->helped.erase(m->helped.begin()); return true; }
+bool CityPolice::takeHelped(Vec3& at) { if (m->helped.empty()) return false; at = landUp(m->helped.front()); m->helped.erase(m->helped.begin()); return true; }
 const std::vector<PoliceFigure>& CityPolice::figures() const { return m->figures; }
 const EventScene& CityPolice::scene() const { return m->scene_; }
 void CityPolice::addTo(EventScene& all) const {

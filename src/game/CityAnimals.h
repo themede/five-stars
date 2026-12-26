@@ -11,6 +11,12 @@
 //  is in between two thoughts, so 15 frames a second and 240 show the same pigeon in
 //  the same spot. Feet stand where they were put until they are lifted.
 //
+//  relief: they live on the flat plan of the town - sites(), awake(), trees(), ground(),
+//  Animal::now. The feed and alarm() come from the world and are put down on it, and what
+//  is given out (shown(), show(), people(), noise(), bodies()) has gone up again: each
+//  Animal carries by how much, `land`, so that a ledge and a roost go with their house
+//  and nobody drops a metre between a wall and the pavement.
+//
 //  Nothing here is ever hurt. A bird is always faster than a car, the hawk always
 //  misses.
 // =============================================================================
@@ -94,6 +100,8 @@ struct Animal {
     Vec3  notice;                        // what it looks at
     float pecks = 0.0f;
     bool  shown = true, stuck = false;
+    float land = 0.0f, landWas = 0.0f;   // relief: of the ground or the house under it, at the last two thoughts
+    bool  slope = false;                 // it stands on the open ground: each foot at its own height
 };
 
 struct AnimalGroup {
@@ -169,6 +177,8 @@ private:
     void interact(const AnimalFeed& f);
     void say(const char* text) { m_say.push_back(text); }
     void sound(CityVoiceKind k, int variant, const Vec3& p, float gain, float lasts);
+    // relief: sets `land` by where it is and what it is about; dt 0: at once.
+    void ground(const AnimalSite& s, Animal& a, float dt) const;
 
     // CityAnimalsBody.cpp
     bool solid(const Vec3& p) const { return m_ground.blocked(p); }

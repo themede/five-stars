@@ -1,5 +1,6 @@
 // TradeScene.cpp - see TradeScene.h.
 #include "TradeScene.h"
+#include "PlanLand.h"
 #include "../world/NyHarbourKit.h"
 #include <algorithm>
 #include <cmath>
@@ -9,6 +10,8 @@ using nykit::kUp;
 namespace {
 constexpr float kWalk = 1.32f, kGap = .78f, kAway = 24.0f;
 Mat4 place(const Vec3& p, float yaw, float y = 0) { return nykit::pose(Vec3(p.x, p.y + y, p.z), yaw); }
+// relief: the ways of those who come are on the plan; each stands on his own ground.
+Vec3 stood(Vec3 p) { if (Land::floor) p.y = Land::floorAt(p.x, p.z); return p; }
 float turnTo(float a, float b, float most) { float d = std::remainder(b - a, TWO_PI); return a + std::min(std::max(d, -most), most); }
 }
 
@@ -118,7 +121,7 @@ void TradeScene::update(float dt, double seconds, const Vec3& eye, const TradeTo
         const TradeFirm* f = town.firm(s.site);
         auto put = [&](TradeThing t, float a = 0, float in = 0, float y = 0, float yaw = 0) {
             // a: to the right of whoever looks out of the stand, in: toward the customer
-            const Vec3 fwd = nykit::heading(p->yaw), right = cross(kUp, fwd), at = p->thing + right * a + fwd * in;
+            const Vec3 fwd = nykit::heading(p->yaw), right = cross(kUp, fwd), at = [&] { Vec3 v = p->thing + right * a + fwd * in; if (Land::street && a != 0 && y == 0) v.y = Land::streetAt(v.x, v.z); return v; }();      // beside the stand: on its own ground
             m_things.push_back({ t, place(at, p->yaw + yaw, y) });
             if (Vec3 q = tradeSolid(t); q.y > 0 && y == 0) { if (std::fabs(std::sin(p->yaw + yaw)) > .7f) std::swap(q.x, q.z); m_scene.solids.push_back({ Vec3(at.x, at.y + q.y, at.z), q }); }
         };
@@ -132,7 +135,7 @@ void TradeScene::update(float dt, double seconds, const Vec3& eye, const TradeTo
             const Flat* fl = town.flats.find(s.site);
             put(TradeThing::BellPanel);
             if (!fl || !fl->let()) put(TradeThing::DoorCard);
-            if (std::find(waiting.begin(), waiting.end(), s.site) != waiting.end() && d < kNear && h >= 7 && h < 22) { EventPerson e; e.pos = p->at + p->along * .9f; e.yaw = p->yaw; e.act = FolkAct::Wait; e.seed = tradeMix((uint32_t)s.site + (fl ? fl->who.seed : 0)); m_scene.people.push_back(e); }
+            if (std::find(waiting.begin(), waiting.end(), s.site) != waiting.end() && d < kNear && h >= 7 && h < 22) { EventPerson e; e.pos = stood(p->at + p->along * .9f); e.yaw = p->yaw; e.act = FolkAct::Wait; e.seed = tradeMix((uint32_t)s.site + (fl ? fl->who.seed : 0)); m_scene.people.push_back(e); }
             continue;
         }
         // Open: by its own hours, and for a stranger's place by the usual ones.
@@ -187,8 +190,9 @@ void TradeScene::update(float dt, double seconds, const Vec3& eye, const TradeTo
             const int cabs = f ? f->units : 3, out = std::min(cabs, (int)(cabs * info.hour[h] * .9f + .4f));
             for (int i = 0; i < (int)s.parks.size() && i < cabs - out; ++i) {
                 m_cars.push_back({ IncidentThing::Taxi, place(s.parks[(size_t)i].at, s.parks[(size_t)i].yaw) });
+                landUp(m_cars.back().at, true);
                 Vec3 q = incidentSolid(IncidentThing::Taxi); if (std::fabs(std::sin(s.parks[(size_t)i].yaw)) > .7f) std::swap(q.x, q.z);
-                m_scene.solids.push_back({ s.parks[(size_t)i].at + Vec3(0, q.y, 0), q });
+                m_scene.solids.push_back({ landUp(s.parks[(size_t)i].at) + Vec3(0, q.y, 0), q });
             }
             break;
         }
@@ -197,7 +201,7 @@ void TradeScene::update(float dt, double seconds, const Vec3& eye, const TradeTo
         // Early in the morning the goods stand on the pavement.
         if (f && f->orders && h >= 5 && h < 8 && !p->inside && p->kind() != FirmKind::CabFirm && !sealed) {
             put(p->kind() == FirmKind::NewsStand ? TradeThing::SackStack : TradeThing::CrateStack, -2.4f, -.15f);
-            if (h == 5 && !s.parks.empty()) { EventWagon v; v.kind = WagonKind::BoxLorry; v.look = s.site; v.state.pos = s.parks[0].at; v.state.yaw = s.parks[0].yaw; v.state.lamps = v.state.flash = true; v.state.clock = (float)std::fmod(seconds, 3600.0); m_scene.wagons.push_back(v); }
+            if (h == 5 && !s.parks.empty()) { EventWagon v; v.kind = WagonKind::BoxLorry; v.look = s.site; v.state.pos = s.parks[0].at; v.state.yaw = s.parks[0].yaw; landUp(v.state); v.state.lamps = v.state.flash = true; v.state.clock = (float)std::fmod(seconds, 3600.0); m_scene.wagons.push_back(v); }
         }
         if (p->inside) continue;
         // The queue.
@@ -208,7 +212,7 @@ void TradeScene::update(float dt, double seconds, const Vec3& eye, const TradeTo
         else s.in.clear();
         if (!manned) for (Caller& c : s.in) if (!c.leaves && c.wait > 2) c.wait = 99;
         for (const Caller& c : s.in) {
-            EventPerson e; e.pos = c.at; e.yaw = c.yaw; e.seed = c.seed; e.scale = .92f + .12f * (float)(c.seed % 50u) / 50.0f;
+            EventPerson e; e.pos = stood(c.at); e.yaw = c.yaw; e.seed = c.seed; e.scale = .92f + .12f * (float)(c.seed % 50u) / 50.0f;
             if (c.moves) { e.pose = EventPose::Walk; e.travel = c.walked; e.speed = kWalk; e.carry = c.leaves ? (p->kind() == FirmKind::NewsStand ? FolkCarry::Paper : p->kind() == FirmKind::Cart ? FolkCarry::Cup : FolkCarry::Free) : (FolkCarry)(c.seed % 3u); }
             else { e.act = c.slot == 0 ? FolkAct::Wait : (FolkAct)((int)FolkAct::Stand + (int)(c.seed % 4u)); e.settle = c.settle; }
             m_scene.people.push_back(e);
@@ -216,14 +220,14 @@ void TradeScene::update(float dt, double seconds, const Vec3& eye, const TradeTo
         if (d < 30 && s.in.size() > 1) { EventNoise n; n.pos = p->queue + Vec3(0, 1.5f, 0); n.gain = .35f; n.id = 0x7D00u + (uint32_t)s.site; m_scene.noise.push_back(n); }
         // Somebody who has come to talk stands a little apart.
         if (d < kNear && std::find(waiting.begin(), waiting.end(), s.site) != waiting.end() && h >= 7 && h < 22) {
-            EventPerson e; e.pos = p->at - p->along * 1.7f; e.act = FolkAct::ArmsFolded; e.seed = tradeMix((uint32_t)s.site * 7u + (uint32_t)day); const Vec3 v = p->at - e.pos; e.yaw = std::atan2(v.x, v.z);
+            EventPerson e; e.pos = stood(p->at - p->along * 1.7f); e.act = FolkAct::ArmsFolded; e.seed = tradeMix((uint32_t)s.site * 7u + (uint32_t)day); const Vec3 v = p->at - e.pos; e.yaw = std::atan2(v.x, v.z);
             m_scene.people.push_back(e);
         }
     }
     // Over whoever is first in the queue, or where he would stand.
     for (TradeLine& l : m_lines) {
         if (const TradeSpot* p = town.sites.find(l.site)) l.pos = p->queue + Vec3(0, 1.95f, 0);
-        for (const Stand& s : m_stand) if (s.site == l.site) for (const Caller& c : s.in) if (!c.leaves && c.slot == 0) l.pos = c.at + Vec3(0, 1.95f, 0);
+        for (const Stand& s : m_stand) if (s.site == l.site) for (const Caller& c : s.in) if (!c.leaves && c.slot == 0) l.pos = stood(c.at) + Vec3(0, 1.95f, 0);
     }
     for (size_t i = 0; i < m_lines.size();) { if ((m_lines[i].left -= dt) <= 0) m_lines.erase(m_lines.begin() + (std::ptrdiff_t)i); else ++i; }
 }

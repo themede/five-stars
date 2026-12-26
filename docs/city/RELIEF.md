@@ -154,7 +154,8 @@ stands at -0.35.
 
 ### Kiln Hill as tried in the throwaway program (measured)
 
-Heights on Third Avenue at streets k = 16..23 (z 320..880): 0, 2.5, 5.5, 9.5, 9.5, 5.5, 2, 0.
+Heights on Third Avenue at streets k = 16..23 (z 320..880): 0, 2.5, 5.5, 9.5, 9.5, 5.5, 2, 0. Since stage 2:
+0, 1.2, 2.8, 6.5, 9.5, 5.5, 2, 0, which spares the two long houses (section 10).
 
 * Steepest on an avenue 8.1 %, on a street 6.6 %, inside a block 9.5 %.
 * 0 of the 65 subway stairs rise. No deck stands over raised ground.
@@ -340,7 +341,7 @@ The session "3D-карта города" has proposed a map made of the city's o
 
 ## 9. Stage 1 as built (2026-12-26)
 
-**Kiln Hill stands.** Third Avenue climbs from 26th Street to 9.5 m between 29th and 30th Street and comes
+**Kiln Hill stands.** Third Avenue climbs from 26th Street to 9.5 m at 30th Street and comes
 down to 33rd; the side streets fall from it to Madison and First, which stay at 0. `-flat` gives the old city.
 
 * `src/world/LandHeight.h`: `Land::street` and `Land::floor`, two function pointers for modules that must not know the
@@ -352,7 +353,6 @@ down to 33rd; the side streets fall from it to Madison and First, which stay at 
   `relief_houses` now builds the parts with the hill and without and compares.
 * `NyRelief::blend` is copied in `shaders/common.hlsli` (`landHeight`). Change both; `relief_rain` compares its own copy only.
 * The hill ends 20 m before 33rd Street, not at its building line: a subway stair is there.
-* Street life not ready for a slope is kept off by `src/world/NyReliefOff.h`; look for `// relief: not ready for a slope`.
 
 ### Checked
 
@@ -365,9 +365,6 @@ and a save made on the flat city loaded on the hill: the player stands on the st
 
 ### What it lacks
 
-* Two long office houses on the west side of Third Avenue (z 361 and 439, 60 m each) have one level, so the ends of
-  their fronts are up to 1.5 m off the pavement, painted shop doors with them. They want steps, or fronts that go down in parts.
-* No street scenes, season decorations, animals, keepers or customers on the hill, and officers on foot stop at its edge: stage 2.
 * `RoadNode` and `WalkNet` heights stay 0. Pooled water is lit as if level.
 * The scripted driver (`shiftForDriver`) never takes a van past second gear, on the flat too: not of this work.
 
@@ -378,3 +375,23 @@ and a save made on the flat city loaded on the hill: the player stands on the st
   beside which another game starts. Triangles of the parts grow by 0.2 %.
 * In the game nobody has yet driven or walked over the hill for long, been chased there by the police, or done a story there; the tests cover
   driving with the plain chassis only.
+
+## 10. Stage 2 as built (2026-12-26)
+
+**Street life is on Kiln Hill**: passers-by, keepers, street scenes, police, incidents, trade, events, animals and
+season decorations. `NyReliefOff.h` and the "not ready for a slope" lines are gone.
+
+* **The rule.** A module goes on thinking on the flat plan. What comes in through its public header (player, eye, cars) is put
+  down on the plan once; what goes out (bodies, things, marks, solids, noise) is real. No caller converts anything.
+* `src/game/PlanLand.h`: `landUp`, `landDown` for a place, a matrix, a wagon and a whole `EventScene`. The police, the incidents and the trade use it.
+* What stays on the plan and says so in its header: `FolkPath` nodes (`FolkPath::real`), `Minds::people/net/places`,
+  `police.ground()`, `incidents.ground()`, `CityAnimals::sites/awake`, `NySeasons::places`. Ask them with `landDown`.
+* A thing in the street is sheared: uprights stay upright, feet follow the slope. What hangs on a wall goes with its house.
+* Whoever is inside a house stands on its floor, in the street on the street; at a door one goes over into the other on the last .35 m.
+* The police see in the real world: `PoliceGround::hillBetween` lets the hill itself hide the player.
+* `CityMap::ground` is set, so the marker, the clicks and the camera of the map follow the hill.
+* **Heights changed:** the south side climbs more gently and the crest is at 30th Street alone. The two long houses of Third Avenue leave
+  their pavement by .6 and .8 m at the ends instead of 1.25 and 1.5.
+
+`tools/city/test.sh relief_life` (`relief_life list` names everybody who is wrong): six places on the hill, 14 s of walkers each, scenes,
+incidents, police, animals and every event there.

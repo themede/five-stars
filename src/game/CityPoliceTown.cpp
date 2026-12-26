@@ -1,7 +1,6 @@
 // The town as the services know it, and what goes on in it when nobody runs. See CityPoliceWorks.h.
 #include "CityPoliceStage.h"
 #include "CurbCars.h"
-#include "../world/NyRelief.h"
 #include <algorithm>
 #include <cmath>
 
@@ -20,8 +19,7 @@ void CityPolice::kerbs(const CurbCars& curb, const Vec3& eye, float dt) {
     }
     if ((m_kerbIn -= dt) > 0.0f) return;
     m_kerbIn = 1.0f;
-    // relief: not ready for a slope
-    for (ParkedAt& p : all) p.here = lengthXZ(p.at - eye) < 130.0f && !NyRelief::raised(p.at, 3.0f) && curb.carAt(p.place).here;
+    for (ParkedAt& p : all) p.here = lengthXZ(p.at - eye) < 130.0f && curb.carAt(p.place).here;
 }
 
 // ---- once: where everything is ---------------------------------------------------------------------
@@ -50,8 +48,7 @@ void PoliceWorks::survey(const NyDetail* detail) {
         if (ground.settle(p.at, .34f, 3.0f)) posts.push_back(p);
     }
     for (const NyBlock* b : city.allBlocks()) {
-        // relief: not ready for a slope
-        for (const CityFixture& f : b->fixtures) if (f.kind == FixtureKind::Hydrant && !NyRelief::raised(f.base, 6.0f)) hydrants.push_back(f.base);
+        for (const CityFixture& f : b->fixtures) if (f.kind == FixtureKind::Hydrant) hydrants.push_back(f.base);
         for (const NyTree& t_ : b->trees) if (t_.radius > 2.2f) crowns.push_back(Vec3(t_.pos.x, t_.radius * .8f, t_.pos.z));
     }
     if (detail) for (const NyTree& t_ : detail->trees) if (t_.radius > 2.2f) crowns.push_back(Vec3(t_.pos.x, t_.radius * .8f, t_.pos.z));
@@ -115,7 +112,7 @@ bool PoliceWorks::place(const Vec3& around, float least, float most, PolicePlace
         Vec3 p;
         if (!walk->randomSpot(around, least, most, rng, p) || !ground.settle(p, .34f, 1.2f)) continue;
         if (hidden && !mayCome(p)) continue;
-        const int l = roads->nearestLink(p, 9.0f);
+        const int l = ground.linkAt(p, 9.0f);
         if (l < 0) continue;
         float s = 0.0f, side = 0.0f;
         roads->project(l, p, s, side);
@@ -160,7 +157,7 @@ void PoliceWorks::townStep() {
         tended.erase(std::remove_if(tended.begin(), tended.end(), [&](const std::pair<Vec3, double>& p) { return t - p.second > 90.0; }), tended.end());
         for (int i = 0; i < feed.peopleCount; ++i) {
             const PolicePasser& p = feed.people[i];
-            if (!p.hurt || lengthXZ(p.pos - you) > 90.0f || std::fabs(p.pos.y) > 4.0f || NyRelief::raised(p.pos, 3.0f)) continue;      // relief: not ready for a slope
+            if (!p.hurt || lengthXZ(p.pos - you) > 90.0f || std::fabs(p.pos.y) > 4.0f) continue;
             bool had = false;
             for (const auto& o : tended) had |= lengthXZ(o.first - p.pos) < 3.0f;
             if (had) continue;

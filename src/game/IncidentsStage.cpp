@@ -2,6 +2,7 @@
 // what it is meant for. See IncidentsStage.h.
 #include "IncidentsStage.h"
 #include "CityEventsStage.h"
+#include "PlanLand.h"
 #include "../world/Sidewalks.h"
 #include <algorithm>
 #include <cmath>
@@ -422,7 +423,13 @@ void IncidentPlay::show(EventScene& s, std::vector<IncidentPiece>& things, std::
         if (!a.here || a.aboard) continue;
         const Vec3 at = lerp(a.was, a.pos, alpha) + Vec3(0, a.up, 0);
         const float yaw = a.yawWas + wrapPi(a.yaw - a.yawWas) * alpha, travel = lerpf(a.travelWas, a.travel, alpha);
-        if (a.beast != AnimalKind::Count) { animals.push_back(incidentBeast(a.beast, a.coat, at, yaw, travel, a.speed, a.scale, (float)std::fmod(f.seconds, 3600.0), a.sits && a.speed < .05f)); continue; }
+        if (a.beast != AnimalKind::Count) {
+            animals.push_back(incidentBeast(a.beast, a.coat, at, yaw, travel, a.speed, a.scale, (float)std::fmod(f.seconds, 3600.0), a.sits && a.speed < .05f));
+            AnimalPose& b = animals.back();
+            b.body.m[3][1] += landAt(at);                  // relief: every foot on its own ground
+            for (Vec3& foot : b.foot) foot = landUp(foot);
+            continue;
+        }
         EventPerson e;
         e.pos = at; e.yaw = yaw; e.travel = travel; e.seed = a.seed; e.scale = a.scale; e.member = a.member;
         e.act = a.act; e.carry = a.carry; e.prop = a.prop; e.fit = a.fit; e.level = a.level;
@@ -448,6 +455,14 @@ void IncidentPlay::show(EventScene& s, std::vector<IncidentPiece>& things, std::
     for (const IncidentProp& p : m_props) {
         if (!p.here || (p.on >= 0 && (!m_cast[(size_t)p.on].here || m_cast[(size_t)p.on].aboard)) || (p.on == YOU && f.driving)) continue;
         things.push_back({ p.what, p.on == -9 ? nykit::pose(lerp(p.was, p.pos, alpha), p.yawWas + wrapPi(p.yaw - p.yawWas) * alpha, lerpf(p.pitchWas, p.pitch, alpha), lerpf(p.rollWas, p.roll, alpha), p.scale) : held(p, alpha) });
+        if (Land::floor) {
+            // relief: a thing in somebody's hands stands as high as he does, one on a wall as the pavement before it; a car lies along the slope.
+            using T = IncidentThing;
+            Mat4& m = things.back().at;
+            const bool wall = p.what >= T::MuralA && p.what <= T::MuralC;
+            if (p.on == -9 && !wall) landUp(m, p.what >= T::Saloon && p.what <= T::SportCar);
+            else m.m[3][1] += landAt(wall ? p.pos + heading(p.yaw) * .4f : p.on >= 0 ? m_cast[(size_t)p.on].pos : f.player);
+        }
         const Vec3 half = incidentSolid(p.what);
         if (p.on == -9 && half.y > 0) {
             // A box along the axes round it, however it stands.

@@ -20,6 +20,9 @@
 //      each frame:  life.update(seasons, feed, dt);           // after seasons.update
 //                   scene(), ride(), offer(), notice(), takeMoney(), speech()
 //
+//  relief: the feed comes from the world and what is given out is in it. In between, and in
+//  the save, everything is on the flat plan of NySeasons; see raise().
+//
 //  Units: metres, seconds, hours 0..24, days as in NySeasons.h.
 // =============================================================================
 #pragma once
@@ -154,7 +157,7 @@ public:
     void update(NySeasons& seasons, const SeasonLifeFeed& f, float dt);
 
     const SeasonScene& scene() const { return m_scene; }
-    const SeasonRide&  ride() const { return m_ride; }
+    const SeasonRide&  ride() const { return m_shown; }
     // "F  hire skates, $6". False: nothing to do here.
     bool offer(char* out, int n) const;
     int  takeMoney() { const int m = m_money; m_money = 0; return m; }      // dollars, negative when he pays
@@ -206,6 +209,7 @@ private:
     void choose(const NySeasons& s, LifeStage& st);
     void skate(LifeStage& st, float dt);
     void balls(LifeStage& st, float dt);
+    void raise();                                            // relief: the scene and the ride, from the plan to the world
     void talk(const SeasonLifeFeed& f, float dt);
     void tell(const char* text);
 
@@ -221,12 +225,12 @@ private:
     std::vector<int> m_singers;
     int  m_tree[2] = { -1, -1 }, m_lights[2] = { -1, -1 };
     Vec3 m_switch[2];
-    Vec3 m_eye;
+    Vec3 m_eye, m_worldEye;
     int  m_day = -1000000;
     float m_hour = -1.0f, m_gathered = 1e9f;
     bool m_settle = true;
 
-    SeasonRide  m_ride;
+    SeasonRide  m_ride, m_shown;                             // on the plan; as ride() gives it
     SeasonPlay  m_offer = SeasonPlay::None, m_work = SeasonPlay::None;      // m_work: what goes on while the key is down
     int         m_target = -1;                               // which square, place or door the offer is about
     Vec3        m_vel;                                       // on the ice

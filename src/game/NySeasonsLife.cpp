@@ -2,6 +2,7 @@
 // is in NySeasonsLifeCast.cpp, the shows in ...Ice and ...Night, the player in ...Play.
 #include "NySeasonsLifeStage.h"
 #include "NySeasonsLifeCars.h"
+#include "../world/LandHeight.h"
 #include <algorithm>
 #include <cmath>
 
@@ -18,7 +19,7 @@ void SeasonScene::clear() {
 
 // ---- the stage -------------------------------------------------------------------------------------------
 bool LifeStage::sees(const Vec3& p, float r) const {
-    const Vec3  to = p + Vec3(0, .9f, 0) - f.eye;
+    const Vec3  to = p + Vec3(0, .9f + eventland::under(p), 0) - life.m_worldEye;     // relief: up or down the hill, as it is seen
     const float d = length(to);
     if (d > kSight) return false;                            // a figure that far off may be somebody else by now
     if (d < r + 4.0f) return true;
@@ -308,10 +309,14 @@ float NySeasonsLife::ballHeight(int day, float hour) const {
 }
 
 // ---- every frame ---------------------------------------------------------------------------------------------------------
-void NySeasonsLife::update(NySeasons& s, const SeasonLifeFeed& f, float dt) {
+void NySeasonsLife::update(NySeasons& s, const SeasonLifeFeed& world, float dt) {
     ++m_frame;
     m_scene.clear();
     if (!m_city) return;
+    // relief: all of it is played on the flat plan the seasons were laid out on; raise() puts it on the hill.
+    SeasonLifeFeed f = world;
+    for (Vec3* p : { &f.eye, &f.player, &f.home }) p->y -= Land::floorAt(p->x, p->z);
+    m_worldEye = world.eye;
     const float jump = std::fabs(f.hour + 24.0f * (float)(f.day - m_day) - m_hour);
     m_settle = m_day < -999999 || jump > .75f || length(f.eye - m_eye) > 60.0f;
     if (m_day != f.day) m_asked.clear();
@@ -454,10 +459,26 @@ void NySeasonsLife::update(NySeasons& s, const SeasonLifeFeed& f, float dt) {
     }
 
     play(s, st, dt);
+    raise();
     talk(f, dt);
     m_settle = false;
     if ((m_frame & 1023u) == 0)
         for (auto it = m_here.begin(); it != m_here.end();) it = m_frame - it->second.seen > 900u ? m_here.erase(it) : std::next(it);
+}
+
+void NySeasonsLife::raise() {
+    m_shown = m_ride;
+    if (!Land::street) return;
+    // By what is underfoot, as he was put down on the plan: who only takes a pose does not move by a hair.
+    for (Vec3* p : { &m_shown.pos, &m_shown.body.body.pos }) p->y += Land::floorAt(p->x, p->z);
+    for (SeasonPerson& p : m_scene.people) eventland::lift(p.body);
+    for (SeasonPieceAt& p : m_scene.things) { if (p.what == SeasonThing::SledRope) eventland::liftSpan(p.at); else eventland::lift(p.at); }
+    for (EventPiece& p : m_scene.pieces) { if (eventland::spans(p.what)) eventland::liftSpan(p.at); else eventland::lift(p.at); }
+    for (EventPuff& p : m_scene.puffs) eventland::lift(p.pos);
+    for (EventLight& p : m_scene.lights) eventland::lift(p.pos);
+    for (EventNoise& p : m_scene.noise) eventland::lift(p.pos);
+    for (EventBang& p : m_scene.bangs) eventland::lift(p.pos);
+    for (EventSolid& p : m_scene.solids) eventland::lift(p);
 }
 
 void NySeasonsLife::talk(const SeasonLifeFeed& f, float dt) {

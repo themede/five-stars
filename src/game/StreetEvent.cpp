@@ -1,4 +1,5 @@
 #include "StreetEvent.h"
+#include "../world/LandHeight.h"
 #include <cstdio>
 #include <cstring>
 
@@ -88,12 +89,18 @@ void StreetDirector::begin(StreetBeat k, const Vec3& player) {
     m_scene.kind = k;
     m_scene.a = at;
     m_scene.b = at + Vec3(std::sin(side) * spread, 0.0f, std::cos(side) * spread);
+    stand();
     m_scene.age = 0.0f;
     m_scene.life = lifeOf(k);
     m_scene.reward = payOf(k);
     m_scene.witnessed = false;
     m_scene.resolved = false;
     refreshPrompt();
+}
+
+// Both on the ground under them, wherever the player is.
+void StreetDirector::stand() {
+    for (Vec3* p : { &m_scene.a, &m_scene.b }) p->y = Land::streetAt(p->x, p->z);
 }
 
 void StreetDirector::clear() {
@@ -169,6 +176,7 @@ bool StreetDirector::force(StreetBeat k, const Vec3& at) {
     m_scene.kind = k;
     m_scene.a = Vec3(at.x, 0.0f, at.z);
     m_scene.b = m_scene.a + Vec3(2.6f, 0.0f, 0.4f);
+    stand();
     m_scene.age = 0.0f;
     m_scene.life = lifeOf(k);
     m_scene.reward = payOf(k);

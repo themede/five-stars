@@ -24,7 +24,7 @@ public:
 struct MindDog {
     int   look = 0;
     float scale = 1.0f;
-    Vec3  pos;
+    Vec3  pos, hill;                       // hill: MindBody's
     float yaw = 0.0f, speed = 0.0f, beat = 0.0f, side = 1.0f, sit = 0.0f, down = 0.0f, mood = 0.0f, glance = 0.0f;
     bool  on = false;
     void  begin(uint32_t seed, const MindBody& owner);
@@ -33,6 +33,8 @@ struct MindDog {
     Vec3  collar() const;
 };
 // The lead from a hand to a collar, in short pieces: slack when the dog is near.
-void mindLead(MindsThings& out, const Vec3& hand, const Vec3& collar, float metres, float ground);
+// `ground` is under him, `there` under the dog.
+void mindLead(MindsThings& out, const Vec3& hand, const Vec3& collar, float metres, float ground, float there);
+inline void mindLead(MindsThings& out, const Vec3& hand, const Vec3& collar, float metres, float ground) { mindLead(out, hand, collar, metres, ground, ground); }
 
 } // namespace pm

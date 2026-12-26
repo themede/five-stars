@@ -7,6 +7,7 @@
 #include <vector>
 #include "CityEvents.h"
 #include "CurbCars.h"
+#include "../world/LandHeight.h"
 
 namespace pm {
 
@@ -32,7 +33,11 @@ public:
             Act a = m_acts[i];
             a.t += dt; a.left -= dt;
             if (a.left <= 0.0f) continue;
+            const size_t had = people.size();
             show(a);
+            // relief: the places are level with the car's middle, whoever stands or walks there is on his own ground.
+            for (size_t k = had; k < people.size(); ++k)
+                if (const float land = Land::streetAt(people[k].pos.x, people[k].pos.z); land > 0.0f) people[k].pos.y = land;
             m_acts[kept++] = a;
         }
         m_acts.resize(kept);

@@ -7,7 +7,8 @@
 //  subway's stairs, the buses' stops, benches, stalls, shop windows, corners by a
 //  door to smoke in, and the places a thing is best looked at from.
 //
-//  Each place is tied to the stretch of pavement it is reached from.
+//  Each place is tied to the stretch of pavement it is reached from, and like it lies on
+//  the flat plan: y is the height over the ground there (MindsNet.h).
 // =============================================================================
 #pragma once
 #include <string>

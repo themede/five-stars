@@ -2166,6 +2166,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Vec3  storyTarget;
     bool  storyLed = false;               // the marker on the map is the story's
     bigMap.setRoads(&roads);
+    bigMap.ground = Land::street;                                            // relief: the marker, the clicks and the camera follow the hill
     {
         float x0 = 1e9f, z0 = 1e9f, x1 = -1e9f, z1 = -1e9f;
         for (int i = 0; i < roads.nodeCount(); ++i) {
@@ -3900,7 +3901,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // minds: made on a thread of its own while the rest loads
     if (newYork && street.stage && !hasFlag(L"-nosouls")) {
         soulCity.init(minds, events.day(), timeOfDay);
-        soulCity.clear = [&](const Vec3& eye, const Vec3& at) { return police.ground().shown(eye, at) > 0.0f; };
+        soulCity.clear = [&](const Vec3& eye, const Vec3& at) { return police.ground().shown(landDown(eye), landDown(at)) > 0.0f; };      // relief: that ground is asked on the plan
         police.testify = [&](int soul, PoliceAct a, PoliceLook& look, Vec3& where) { return soulCity.testify(soul, a, look, where); };
         if (const std::string* t = savedExtra.find("souls")) soulCity.load(*t);
         soulTalk.init(soulCity);
@@ -8395,7 +8396,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     mindSights.clear();
                     for (size_t i = 0; i < folk.plan().buskers.size(); ++i) {
                         const FolkBusker& b = folk.plan().buskers[i];
-                        if (std::fabs(b.at.y) < 1.5f && lengthXZ(b.at - ff.eye) < 140.0f)
+                        if (std::fabs(Land::over(b.at)) < 1.5f && lengthXZ(b.at - ff.eye) < 140.0f)       // relief: over his own ground
                             mindSights.push_back({ b.at, 1.8f, 16.0f, 0.4f, MindLure::Music, 0x1000u + (uint32_t)i });
                     }
                     for (size_t i = 0; i < events.today().size(); ++i) {
@@ -8569,13 +8570,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 for (const VehicleSense& s : streetCars)
                     if (lengthSq(s.vel) > 1.0f && lengthXZ(s.pos - lf.player) < 60.0f) policeRoad.push_back({ s.pos, s.vel, s.halfLength });
                 if (lf.driving) policeRoad.push_back({ lf.player, lf.playerVel, 2.3f });
-                if (NyRelief::on()) {                      // relief: the police and the incidents think on the flat
-                    auto down = [](Vec3& p) { p.y -= Land::floorAt(p.x, p.z); };
-                    down(lf.player); down(lf.eye);
-                    for (auto& p : policePeople) down(p.pos);
-                    for (auto& p : policeCars) down(p.pos);
-                    for (auto& p : policeRoad) down(p.pos);
-                }
                 lf.people = policePeople.data(); lf.peopleCount = (int)policePeople.size();
                 lf.cars = policeCars.data(); lf.carCount = (int)policeCars.size();
                 lf.traffic = policeRoad.data(); lf.trafficCount = (int)policeRoad.size();
@@ -8617,7 +8611,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 // trade: ---- money: the market, the bank, what he owns
                 {
                     TradeFeed tf;
-                    tf.dt = dt; tf.seconds = nycSeconds; tf.day = events.day(); tf.hour = timeOfDay; tf.eye = ef.eye; tf.player = lf.player + Vec3(0, Land::floorAt(lf.player.x, lf.player.z), 0);
+                    tf.dt = dt; tf.seconds = nycSeconds; tf.day = events.day(); tf.hour = timeOfDay; tf.eye = ef.eye; tf.player = lf.player;
                     tf.cash = fate.cash(); tf.press = tradePress; tf.driving = lf.driving; tf.away = pageOpen;
                     tf.choice = police.choices().empty() && incidents.choices().empty() && !drivers.offer() ? streetChoice : -1;
                     // the bank, the bars and the delis are indoors: that alone is not being busy

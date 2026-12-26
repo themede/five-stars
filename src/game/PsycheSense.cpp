@@ -1,6 +1,7 @@
 // PsycheSense.cpp - what gets through to them: seen or only heard, how sure they are, and what
 // it does to their insides.
 #include "Psyche.h"
+#include "../world/LandHeight.h"
 #include "../world/StandTops.h"
 #include <algorithm>
 #include <cmath>
@@ -17,6 +18,7 @@ constexpr float kJoy[kPsyWhats]       = { -.08f,-.03f,0, -.05f,-.1f,-.08f,.15f,-
 constexpr float kSays[kPsyWhats]      = { -.12f,-.04f,0,-.03f,-.12f,0, .06f,-.45f,-.30f,-.20f,0, -.02f,-.40f,-.40f,.05f,0, .60f,.35f,-.80f,-.05f,-.05f,-.45f,.40f,.06f,-.25f };
 constexpr float kUrgent[kPsyWhats]    = { .50f,.32f,.22f,.35f,.70f,.10f,.35f,1.0f,.60f,.62f,.20f,.15f,1.0f,.60f,.16f,.18f,.55f,.55f,1.2f,.32f,.35f,.50f,.36f,.40f,.50f };
 
+float over(const Vec3& p) { return p.y - Land::floorAt(p.x, p.z); }        // relief: a hill is no other floor
 // Two streets that meet have a house between them.
 bool corner(const Vec3& a, const Vec3& b) { return std::fabs(a.x - b.x) > 15.0f && std::fabs(a.z - b.z) > 15.0f; }
 } // namespace
@@ -26,8 +28,9 @@ void Psyche::people(float dt) {
     m_near.clear();
     for (auto& g : m_grid) g.second.clear();
     if (m_grid.size() > 600) m_grid.clear();
+    const float eye = over(m_f.eye);
     if (m_f.people) for (const PsyPerson& p : *m_f.people) {
-        if (lengthXZ(p.pos - m_f.eye) > kReach || std::fabs(p.pos.y - m_f.eye.y) > 9.0f) continue;
+        if (lengthXZ(p.pos - m_f.eye) > kReach || std::fabs(over(p.pos) - eye) > 9.0f) continue;
         PsySelf& s = m_all[p.key];
         if (s.key == 0 || s.life != p.life) { s = PsySelf(); s.key = p.key; s.there = true; meet(s, p); }
         s.there = true; s.body = p; s.changed = m_f.seconds;
@@ -49,7 +52,7 @@ float Psyche::senses(const PsySelf& s, const PsyScene& e, bool& seen) const {
     const Vec3 to = e.pos - s.body.pos;
     const float d = lengthXZ(to), size = 0.5f + 0.5f * e.size;
     seen = false;
-    if (d < kSee[w] * size && !corner(e.pos, s.body.pos) && std::fabs(to.y) < 6.0f) {
+    if (d < kSee[w] * size && !corner(e.pos, s.body.pos) && std::fabs(over(e.pos) - over(s.body.pos)) < 6.0f) {
         const float turn = std::fabs(wrapPi(std::atan2(to.x, to.z) - s.body.yaw));
         // Behind the back one sees nothing, unless one stands about and looks around anyway.
         seen = d < 1.5f || turn < (s.body.walks ? 1.25f : 1.75f);

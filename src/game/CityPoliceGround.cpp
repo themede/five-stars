@@ -1,6 +1,6 @@
 // Where a body fits, what an eye sees, which doors a house has. See CityPoliceGround.h.
 #include "CityPoliceGround.h"
-#include "../world/NyReliefOff.h"
+#include "../world/NyRelief.h"
 #include "../world/Roads.h"
 #include "../world/Sidewalks.h"
 #include <algorithm>
@@ -15,8 +15,24 @@ int patch(float v) { return (int)std::floor(v / kPatch); }
 }
 
 // ---- every box of the town ------------------------------------------------------------------
+// relief: a house at the level of its lot, what stands in the open at its street's; a long wall in pieces.
+void PoliceGround::addOnHill(const Vec3& c, const Vec3& h, bool stand) {
+    auto put = [&](const Vec3& o, const Vec3& k, float up) { m_box.push_back({ o.x - k.x, o.y - k.y, o.z - k.z, o.x + k.x, o.y + k.y, o.z + k.z, stand, up }); };
+    if (const NyRelief::Lot* l = NyRelief::holds(Vec3(c.x, c.y - h.y, c.z))) { put(c, h, l->y); return; }
+    const bool alongX = h.x > h.z;
+    const float half = std::max(h.x, h.z);
+    int n = std::max(1, (int)std::ceil(half / 1.5f));
+    auto mid = [&](int i) { const float s = half * ((2.0f * (float)i + 1.0f) / (float)n - 1.0f); return c + (alongX ? Vec3(s, 0, 0) : Vec3(0, 0, s)); };
+    float lo = 1e9f, hi = -1e9f;
+    for (int i = 0; i < n; ++i) { const Vec3 p = mid(i); const float y = NyRelief::street(p.x, p.z); lo = std::min(lo, y); hi = std::max(hi, y); }
+    if (hi - lo < .10f) n = 1;
+    Vec3 k = h;
+    (alongX ? k.x : k.z) /= (float)n;
+    for (int i = 0; i < n; ++i) { const Vec3 p = mid(i); put(p, k, NyRelief::street(p.x, p.z)); }
+}
 void PoliceGround::add(const Vec3& c, const Vec3& h, bool stand) {
     if (!(h.x > 0.0f) || !(h.z > 0.0f)) return;
+    if (NyRelief::on() && c.y + h.y > -0.6f && c.x + h.x > Land::x0 && c.x - h.x < Land::x1 && c.z + h.z > Land::z0 && c.z - h.z < Land::z1) { addOnHill(c, h, stand); return; }
     m_box.push_back({ c.x - h.x, c.y - h.y, c.z - h.z, c.x + h.x, c.y + h.y, c.z + h.z, stand });
 }
 void PoliceGround::sortIn() {
@@ -38,8 +54,6 @@ void PoliceGround::sortIn() {
 void PoliceGround::init(const NewYork& city, const RoadNet& roads, const WalkNet& walk, const NyDetail* detail) {
     m_city = &city; m_roads = &roads; m_walk = &walk;
     m_box.clear(); m_rooms.clear(); m_roomsAt.clear();
-    m_level.clear();
-    if (NyRelief::on()) { m_level = walk; m_level.drop([](const Vec3& a, const Vec3& b) { return raisedOn(a, b); }); }      // relief: not ready for a slope
     std::vector<NewYork::Solid> all;
     city.solidsNear(Vec3(), 1e6f, all);
     m_box.reserve(all.size() + 4096);
@@ -81,7 +95,6 @@ float PoliceGround::floor(float x, float z, float y) const {
 }
 bool PoliceGround::fits(const Vec3& p, float r) const {
     ++asked;
-    if (p.y > -0.6f && NyRelief::raised(p)) return false;      // relief: not ready for a slope
     const float y = floor(p.x, p.z, p.y);
     if (std::fabs(y - p.y) > .30f) return false;
     // A heel over an edge is all right, half a body over a stair well is not.
@@ -100,10 +113,11 @@ bool PoliceGround::fits(const Vec3& p, float r) const {
 bool PoliceGround::line(const Vec3& a, const Vec3& b, float r, float* end) const {
     const float d = lengthXZ(b - a);
     const int n = std::max(1, (int)std::ceil(d / .28f));
-    float y = a.y;
+    float y = a.y, high = landAt(a);
     for (int i = 0; i <= n; ++i) {
         const float t = (float)i / (float)n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, f = floor(x, z, y);
         if (f < y - .60f || !fits(Vec3(x, f, z), r)) return false;
+        if (Land::floor) { if (!level(high, x, z, f)) return false; high = landAt(Vec3(x, f, z)); }
         y = f;
     }
     if (end) *end = y;
@@ -124,23 +138,45 @@ bool PoliceGround::settle(Vec3& p, float r, float within) const {
 bool PoliceGround::onRoad(const Vec3& p) const { return std::fabs(p.y) < 0.5f && m_walk->onRoadway(p); }
 
 // ---- an eye -----------------------------------------------------------------------------------
-bool PoliceGround::sees(const Vec3& a, const Vec3& b) const {
-    ++looks;
+// Does the ground itself stand between two real places? Asked every four metres, and only
+// where the line is over the hills and lower than their top.
+bool PoliceGround::hillBetween(const Vec3& a, const Vec3& b) {
+    if (!Land::street) return false;
     const Vec3 d = b - a;
+    float t0 = 0.0f, t1 = 1.0f;
+    auto clip = [&](float from, float way, float lo, float hi) {
+        if (std::fabs(way) < 1e-5f) return from >= lo && from <= hi;
+        const float u = (lo - from) / way, v = (hi - from) / way;
+        t0 = std::max(t0, std::min(u, v)); t1 = std::min(t1, std::max(u, v));
+        return t0 < t1;
+    };
+    if (!clip(a.x, d.x, Land::x0, Land::x1) || !clip(a.z, d.z, Land::z0, Land::z1) || !clip(a.y, d.y, 0.0f, Land::top)) return false;
+    const int n = 1 + (int)((t1 - t0) * lengthXZ(d) * .25f);
+    for (int i = 0; i < n; ++i) {
+        const float t = t0 + (t1 - t0) * ((float)i + .5f) / (float)n, x = a.x + d.x * t, y = a.y + d.y * t, z = a.z + d.z * t;
+        // In a house that stands lower than the street behind it, its floor is what counts.
+        if (y < Land::streetAt(x, z) && y < Land::floorAt(x, z)) return true;
+    }
+    return false;
+}
+bool PoliceGround::sees(const Vec3& from, const Vec3& what) const {
+    ++looks;
+    const Vec3 a = landUp(from), b = landUp(what), d = b - a;
     const float ix = std::fabs(d.x) > 1e-5f ? 1.0f / d.x : 1e9f, iy = std::fabs(d.y) > 1e-5f ? 1.0f / d.y : 1e9f, iz = std::fabs(d.z) > 1e-5f ? 1.0f / d.z : 1e9f;
     auto through = [&](const Box& q) {
         float t0 = 0.0f, t1 = 1.0f;
-        const float lo[3] = { (q.x0 - a.x) * ix, (q.y0 - a.y) * iy, (q.z0 - a.z) * iz }, hi[3] = { (q.x1 - a.x) * ix, (q.y1 - a.y) * iy, (q.z1 - a.z) * iz };
+        const float lo[3] = { (q.x0 - a.x) * ix, (q.y0 + q.up - a.y) * iy, (q.z0 - a.z) * iz }, hi[3] = { (q.x1 - a.x) * ix, (q.y1 + q.up - a.y) * iy, (q.z1 - a.z) * iz };
         for (int k = 0; k < 3; ++k) { t0 = std::max(t0, std::min(lo[k], hi[k])); t1 = std::min(t1, std::max(lo[k], hi[k])); }
         return t0 < t1;
     };
     // The pavement itself hides what is under it, but for the wells of the stairs.
-    if ((a.y > 0.0f) != (b.y > 0.0f)) {
+    if ((from.y > 0.0f) != (what.y > 0.0f)) {
         const float t = a.y / (a.y - b.y), x = a.x + d.x * t, z = a.z + d.z * t;
         bool well = false;
         for (const NyRect& r : m_cuts) well = well || r.has(x, z);
         if (!well) return false;
     }
+    if (hillBetween(a, b)) return false;
     // From square to square along the line.
     int x = cell(a.x), z = cell(a.z);
     const int ex = cell(b.x), ez = cell(b.z), sx = d.x > 0 ? 1 : -1, sz = d.z > 0 ? 1 : -1;
@@ -160,14 +196,14 @@ float PoliceGround::shown(const Vec3& eye, const Vec3& feet) const {
 float PoliceGround::highest(const Vec3& p, float reach) const {
     float top = 0.0f;
     for (const NyBlock* b : m_blocks) if (b->away(p) < reach) top = std::max(top, b->top);
-    return top;
+    return top + Land::streetAt(p.x, p.z);
 }
 
 // ---- the long way ------------------------------------------------------------------------------
 bool PoliceGround::road(const Vec3& from, const Vec3& to, std::vector<Vec3>& out) const {
     out.clear();
     std::vector<WalkStep> steps;
-    if (!(m_level.valid() ? m_level : *m_walk).route(Vec3(from.x, 0, from.z), Vec3(to.x, 0, to.z), steps) || steps.empty()) return false;
+    if (!m_walk->route(Vec3(from.x, 0, from.z), Vec3(to.x, 0, to.z), steps) || steps.empty()) return false;
     for (const WalkStep& s : steps) {
         Vec3 p = s.pos;
         // WalkNet's line runs through lamp posts and stairs; a corner may stand in one.
@@ -288,10 +324,12 @@ void PoliceGround::exits(const Vec3& p, std::vector<Vec3>& out) const {
     std::sort(out.begin(), out.end(), [&](const Vec3& a, const Vec3& b) { return lengthSq(a - p) < lengthSq(b - p); });
 }
 
+int PoliceGround::linkAt(const Vec3& p, float reach) const { return m_roads->nearestLink(landUp(p), reach); }
+
 // ---- words ---------------------------------------------------------------------------------------
 std::string PoliceGround::street(const Vec3& p) const {
     if (p.x > ny::kParkX0 && p.x < ny::kParkX1 && p.z > ny::kParkZ0 && p.z < ny::kParkZ1) return "Hamilton Green";
-    const int l = m_roads->nearestLink(Vec3(p.x, 0, p.z), 60.0f);
+    const int l = linkAt(Vec3(p.x, 0, p.z), 60.0f);
     const char* n = l >= 0 ? m_roads->streetName(l) : "";
     if (*n) return n;
     // What has no name of its own is called after the nearest thing on the map.
@@ -302,7 +340,7 @@ std::string PoliceGround::street(const Vec3& p) const {
 }
 std::string PoliceGround::corner(const Vec3& p) const {
     const std::string a = street(p);
-    const int own = m_roads->nearestLink(Vec3(p.x, 0, p.z), 60.0f);
+    const int own = linkAt(Vec3(p.x, 0, p.z), 60.0f);
     std::vector<int> near_;
     m_roads->linksNear(Vec3(p.x, 0, p.z), 48.0f, near_);
     float least = 1e18f;
@@ -354,7 +392,7 @@ PoliceWay::State PoliceWay::step(const PoliceGround& g, int squares) {
         m_node[(size_t)i].shut = true;
         const Node n = m_node[(size_t)i];
         ++m_done;
-        const float x = (float)n.x * q, z = (float)n.z * q, away = ahead(x, n.y, z);
+        const float x = (float)n.x * q, z = (float)n.z * q, away = ahead(x, n.y, z), high = landAt(Vec3(x, n.y, z));
         if (away < m_bestAway) { m_bestAway = away; m_best = i; }
         if (std::fabs(n.y - m_to.y) < 1.0f && sq(x - m_to.x) + sq(z - m_to.z) < sq(std::max(m_near, q * .8f))) { finish(g, i); return m_state = Found; }
         bool side[4] = {};
@@ -362,7 +400,7 @@ PoliceWay::State PoliceWay::step(const PoliceGround& g, int squares) {
             // A corner is not cut through a wall.
             if (k >= 4 && !(side[dx[k] > 0 ? 0 : 1] && side[dz[k] > 0 ? 2 : 3])) continue;
             const float nx = (float)(n.x + dx[k]) * q, nz = (float)(n.z + dz[k]) * q, y = g.floor(nx, nz, n.y);
-            if (y < n.y - .62f || !g.fits(Vec3(nx, y, nz), m_r)) continue;
+            if (y < n.y - .62f || !g.fits(Vec3(nx, y, nz), m_r) || !PoliceGround::level(high, nx, nz, y)) continue;
             if (k < 4) side[k] = true;
             float step_ = (k < 4 ? q : q * 1.4142f) * (1.0f + (std::fabs(y - n.y) > .05f ? .5f : 0.0f));
             if (m_avoid.radius > 0.0f) if (const float d = std::sqrt(sq(nx - m_avoid.at.x) + sq(nz - m_avoid.at.z)); d < m_avoid.radius) step_ += m_avoid.cost * q * (1.0f - d / m_avoid.radius);

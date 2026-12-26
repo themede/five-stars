@@ -171,7 +171,7 @@ class Corner : public PoliceScene {
         for (const Vec3& c : W->corners) if (const float d = lengthXZ(c - m_at.at); d < least && lengthXZ(c - W->you) > 26.0f) { least = d; best = &c; }
         if (!best) return false;
         m_at.at = *best;
-        const int l = W->roads->nearestLink(*best, 9.0f);
+        const int l = W->ground.linkAt(*best, 9.0f);
         if (l < 0) return false;
         const Vec3 in = W->roads->node(lengthSq(W->roads->node(W->roads->link(l).a).pos - *best) < lengthSq(W->roads->node(W->roads->link(l).b).pos - *best) ? W->roads->link(l).a : W->roads->link(l).b).pos;
         a = add(PoliceRole::Beat, *best, policeYaw(*best, in));

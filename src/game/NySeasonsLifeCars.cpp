@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include "../world/LandHeight.h"
 #include "../world/NySeasonsPlan.h"
 
 namespace pm {
@@ -131,7 +132,7 @@ std::vector<SeasonPlace> SeasonCarSnow::kerbs(const CurbCars& curb) {
     out.reserve(curb.places().size());
     for (size_t i = 0; i < curb.places().size(); ++i) {
         const CurbPlace& c = curb.places()[i];
-        out.push_back(nyseason::placeOf(SeasonItem::CarSnow, SeasonSet::Snow, c.at, c.yaw, Vec3(.92f, 1.5f, .5f * c.len), (uint32_t)i));
+        out.push_back(nyseason::placeOf(SeasonItem::CarSnow, SeasonSet::Snow, Land::plan(c.at), c.yaw, Vec3(.92f, 1.5f, .5f * c.len), (uint32_t)i));
     }
     return out;
 }

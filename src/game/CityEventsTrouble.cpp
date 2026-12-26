@@ -322,11 +322,16 @@ void stageCraneLift(EventStage& st) {
     // Three words: up, round, down. By itself the crane would take the whole afternoon.
     const float mine = st.play.got ? (float)(st.play.got - 1) + smoothstep01(st.play.since / 7.0f) : 0.0f;
     const float slow = st.running() ? 3.0f * saturate((st.u - .55f) / .40f) : st.phase == EventPhase::Clearing ? 3.0f : 0.0f;
-    const float g = std::max(mine, slow), roof = st.site.high, x = st.site.marks[0].x;
+    const float g = std::max(mine, slow), x = st.site.marks[0].x;
+    // relief: the crane, its hook and the tank are lifted by the ground under the pin. Seen from there the
+    // roof and the place in the street where the tank waits are a little higher or lower than on the plan.
+    auto under = [&](float lx, float y, float lz) { return eventland::under(st.site.p(lx, y, lz)); };
+    const float land = under(0, 0, kPinZ), over = under(x, st.site.high, kPinZ) - land, waits = under(0, 0, kPinZ - 9.0f) - land;
+    const float roof = st.site.high + over;
     const float rise = smoothstep01(g), round = smoothstep01(g - 1.0f), down = smoothstep01(g - 2.0f), up = st.up();
     // The street is where it came from: nine metres behind the pin.
     const float angle = lerpf(PI, HALF_PI, round), radius = lerpf(9.0f, x, round);
-    const float carry = roof + 2.0f, base = lerpf(lerpf(.02f, carry, rise), roof + .02f, down);
+    const float carry = roof + 2.0f, base = lerpf(lerpf(.02f + waits, carry, rise), roof + .02f, down);
     const float swing = st.running() && g < 3.0f ? 1.0f : 0.0f;
     const Vec3 sway = Vec3(st.wave(.19f), 0, st.wave(.19f, .25f)) * (.40f * swing * saturate(rise * 4.0f) * (1.0f - .95f * down));
     const Vec3 load = Vec3(radius * std::sin(angle), base, kPinZ + radius * std::cos(angle)) + sway;
@@ -339,38 +344,40 @@ void stageCraneLift(EventStage& st) {
         const float reach_ = std::max(radius * up, 6.0f), pitch = std::acos(clampf(reach_ / kBoom, 0, 1)) * (1.0f - .9f * fold) + .02f, yaw = lerpf(0.0f, angle, up);
         st.thing(EventThing::CraneTruck, Vec3(0, 0, kTruckZ), 0, 1);
         st.solid(Vec3(0, 1.2f, kTruckZ), 1.3f, 1.2f, 5.2f);
-        st.thing(EventThing::CraneTurret, st.pose(Vec3(0, 1.52f, kPinZ), yaw));
-        st.thing(EventThing::CraneBoom, st.pose(pin, yaw, pitch));
+        st.part(EventThing::CraneTurret, st.pose(Vec3(0, 1.52f, kPinZ), yaw), land);
+        st.part(EventThing::CraneBoom, st.pose(pin, yaw, pitch), land);
         const Vec3 tip = pin + Vec3(std::sin(yaw) * std::cos(pitch), std::sin(pitch), std::cos(yaw) * std::cos(pitch)) * kBoom;
         const bool gone = st.phase == EventPhase::Clearing;                             // the tank stays up there
         const Vec3 hook = gone || up < .98f ? tip - Vec3(0, 2.2f, 0) : load + Vec3(0, kHang + .95f, 0);
-        st.span(EventThing::Rope, tip, hook, .04f);
-        st.thing(EventThing::CraneHook, st.pose(hook, yaw));
+        st.part(EventThing::Rope, eventSpan(st.site.p(tip.x, tip.y, tip.z), st.site.p(hook.x, hook.y, hook.z), .04f), land);
+        st.part(EventThing::CraneHook, st.pose(hook, yaw), land);
         st.noise(CityVoiceKind::Vehicle, Vec3(0, 1.2f, kTruckZ), .9f, (int)CityEngine::Lorry);
     }
     const Vec3 rest(0, .02f, kPinZ - 9.0f);
     const float shown = st.phase == EventPhase::Clearing ? 1.0f - smoothstep01((st.u - .9f) / .1f) : st.phase == EventPhase::Closing ? 0.0f : 1.0f;
-    if (shown > .02f) st.thing(EventThing::WaterTank, st.pose((up > .98f ? load : st.phase == EventPhase::Clearing ? Vec3(x, roof + .02f, kPinZ) : rest) + Vec3(0, kHang, 0), 0, 0, 0, shown));
+    if (shown > .02f) st.part(EventThing::WaterTank, st.pose((up > .98f ? load : st.phase == EventPhase::Clearing ? Vec3(x, roof + .02f, kPinZ) : rest + Vec3(0, waits, 0)) + Vec3(0, kHang, 0), 0, 0, 0, shown), land);
     if (up > .9f && g < .05f) st.solid(rest + Vec3(0, 1.45f, 0), 1.5f, 1.45f, 1.5f);
     ring(st, rest, 2.8f, 2.8f, 7, up);
     if (up > .98f && g < 3) for (int i = 0; i < 2; ++i) {                                // tag lines, so that it does not turn
         const Vec3 man(i ? 3.6f : -3.6f, 0, -8.5f + 1.5f * (float)i);
         EventPerson* e = st.who(100u + (uint32_t)i, man, std::atan2(load.x - man.x, load.z - man.z), FolkAct::Stand, rise < .02f ? EventPose::Folk : EventPose::Rope);
         if (!e) continue;
-        const Vec3 hook = st.site.p(load.x, load.y + .3f, load.z), rel = hook - e->pos, f(std::sin(e->yaw), 0, std::cos(e->yaw)), r(f.z, 0, -f.x);
+        Vec3 hook = st.site.p(load.x, load.y + .3f, load.z);
+        hook.y += land - eventland::under(hook);              // back on the plan, like the man
+        const Vec3 rel = hook - e->pos, f(std::sin(e->yaw), 0, std::cos(e->yaw)), r(f.z, 0, -f.x);
         e->hold = Vec3(dot(rel, r), rel.y, dot(rel, f));
         if (rise < .02f) { e->act = FolkAct::OnHips; continue; }
         if (round > .3f) { e->pose = EventPose::Folk; e->act = FolkAct::Gaze; continue; }          // let go: it is out of their reach
         const Vec3 line = normalize(rel - Vec3(0, 1.3f, 0));
         st.out.things.push_back({ EventThing::Rope, eventSpan(e->pos + Vec3(0, 1.33f * e->scale, 0) + f * .21f + Vec3(line.x, 0, line.z) * .10f, hook, .03f) });
     }
-    if (st.phase != EventPhase::Closing) st.thing(EventThing::LandingMark, Vec3(x, roof + .03f, kPinZ), 0, 1, .9f);
+    if (st.phase != EventPhase::Closing) st.thing(EventThing::LandingMark, Vec3(x, st.site.high + .03f, kPinZ), 0, 1, .9f);
     // The signaller on the ground; the player stands beside.
     const Vec3 flag(-3.4f, 0, -.4f);
     if (EventPerson* e = st.who(102, flag, PI - .4f, FolkAct::Stand, st.running() ? EventPose::Signal : EventPose::Folk)) e->hold = Vec3(0, 6, 5);
     if (st.running()) st.spots.push_back({ st.site.p(flag.x + 1.4f, 0, flag.z - .4f), 1.5f, g < 2.9f });
     for (int i = 0; i < 2; ++i)                                                          // and two on the roof
-        if (EventPerson* e = st.who(103u + (uint32_t)i, Vec3(x + (i ? 1.2f : -.6f), roof, kPinZ + 2.6f), PI, FolkAct::Stand, down > .5f || !st.running() ? EventPose::Folk : EventPose::Signal)) { e->raised = 2; e->act = FolkAct::OnHips; e->hold = Vec3(0, 5, 4); }
+        if (EventPerson* e = st.who(103u + (uint32_t)i, Vec3(x + (i ? 1.2f : -.6f), st.site.high, kPinZ + 2.6f), PI, FolkAct::Stand, down > .5f || !st.running() ? EventPose::Folk : EventPose::Signal)) { e->raised = 2; e->act = FolkAct::OnHips; e->hold = Vec3(0, 5, 4); }
     st.crowd(.6f, 9.0f, &st.site.at);
 }
 

@@ -3,7 +3,6 @@
 #include "FolkBody.h"
 #include "FolkPlan.h"
 #include "../world/NySubway.h"
-#include "../world/NyRelief.h"
 #include "../world/StandTops.h"
 #include <algorithm>
 #include <cmath>
@@ -49,7 +48,6 @@ const char* mindPlaceName(MindPlace p) {
 }
 
 bool MindsPlaces::tie(MindSpot& s, float within) const {
-    if (NyRelief::raised(s.at, 3.0f)) return false;      // relief: not ready for a slope
     s.on = m_net->locate(s.at, within);
     return s.on.good() && m_net->pieceLong(m_net->piece(s.on.strip)) > 1000.0f;
 }
@@ -265,7 +263,7 @@ void MindsPlaces::street(const NewYork& city, const CityFleet* fleet, uint32_t s
                 bool found = false;
                 for (float o : { 0.0f, 0.8f, -0.8f, 1.6f, -1.6f, 2.4f }) if (!found && m_net->free(p + fwd * o, 0.3f)) { s.at = p + fwd * o; found = true; }
                 if (!found || !tie(s, 5.0f)) continue;
-                s.in = b.at;
+                s.in = Land::plan(b.at);                      // relief: lanes are real
                 // They stand along the kerb, not in the way of those who walk.
                 for (int k = 1; k < 14; ++k) {
                     const Vec3 q = s.at - fwd * (0.85f * (float)((k + 1) / 2) * (k % 2 ? 1.0f : -1.0f)) + right * (0.35f * unit(s.seed, 20u + (uint32_t)k));

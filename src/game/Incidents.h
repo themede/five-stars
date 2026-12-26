@@ -196,6 +196,7 @@ private:
     IncidentGround m_ground;
     IncidentBook   m_book;
     std::unique_ptr<IncidentPlay> m_play;
+    mutable std::vector<IncidentTask> m_tasks;                           // on a hill: the same, where they are to be done
     int   m_kind = -1, m_wantKind = -1, m_wantTries = 0;
     IncidentPlace m_wantAt, m_wantTo;
     IncidentDebt m_wantDebt;

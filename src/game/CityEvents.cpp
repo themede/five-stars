@@ -1,7 +1,6 @@
 // The director: counts the days, shuts and opens the roads, sets the scenes that can be
 // seen and lets the player have a hand in them. Calendar, stages and poses are elsewhere.
 #include "CityEventsStage.h"
-#include "../world/NyReliefOff.h"
 #include "../world/Roads.h"
 #include <algorithm>
 #include <cmath>
@@ -25,16 +24,19 @@ float EventPlayState::share(const EventInfo& i) const {
 void CityEvents::init(const NewYork& city, const RoadNet& net, const StandTops& tops, const NyDetail* detail, uint32_t seed) {
     m_ground.init(city, net, tops, detail);
     m_seed = seed;
-    m_sites.clear();
+    m_sites.clear(); m_plan.clear();
     for (int k = 0; k < kCityEventKinds; ++k) {
         m_byKind[k].clear();
         for (int i = 0; i < 6; ++i) {
             EventSite s;
             s.kind = (CityEventKind)k;
             if (!work(s.kind).prepare(s, m_ground, i)) continue;
-            if (NyRelief::raised(s.at, 12.0f) || raisedIn(s.area.x0, s.area.z0, s.area.x1, s.area.z1)) continue;      // relief: not ready for a slope
             s.good = true;
             m_byKind[k].push_back((int)m_sites.size());
+            m_plan.push_back(s);
+            eventland::lift(s.at);
+            for (EventGate& g : s.gates) eventland::lift(g.pos);
+            for (EventStander& w : s.crowd) { eventland::lift(w.at); eventland::lift(w.from); }
             m_sites.push_back(std::move(s));
         }
     }
@@ -97,10 +99,32 @@ bool CityEvents::notice(char* out, int n) {
 }
 
 void CityEvents::stage(const EventPlan& p, const EventFeed& f, const EventPlayState& play, EventScene& out, std::vector<EventSpot>* spots, float* beat, Vec3* aim) const {
-    EventStage s(p, site(p), f, play, m_ground, out);
+    const EventSite& at = m_plan[(size_t)p.site];
+    // relief: played on the plan, and what is new in the lists goes up to where the ground is.
+    const bool hill = Land::street && at.area.x0 < Land::x1 + 60 && at.area.x1 > Land::x0 - 60 && at.area.z0 < Land::z1 + 60 && at.area.z1 > Land::z0 - 60;
+    EventFeed flat;
+    if (hill) { flat = f; flat.eye = Land::plan(f.eye); flat.player = Land::plan(f.player); }
+    const size_t had[8] = { out.people.size(), out.things.size(), out.wagons.size(), out.puffs.size(), out.lights.size(), out.noise.size(), out.bangs.size(), out.solids.size() };
+    EventStage s(p, at, hill ? flat : f, play, m_ground, out);
     if (s.phase == EventPhase::Before || s.phase == EventPhase::Over) return;
     s.gates();
     work(p.kind).stage(s);
+    if (hill) {
+        for (size_t i = had[0]; i < out.people.size(); ++i) eventland::lift(out.people[i]);
+        for (size_t i = had[1], k = 0; i < out.things.size(); ++i) {
+            if (k < s.whole.size() && s.whole[k] == i) { ++k; continue; }
+            if (eventland::spans(out.things[i].what)) eventland::liftSpan(out.things[i].at);
+            else eventland::lift(out.things[i].at);
+        }
+        for (size_t i = had[2]; i < out.wagons.size(); ++i) eventland::lift(out.wagons[i]);
+        for (size_t i = had[3]; i < out.puffs.size(); ++i) eventland::lift(out.puffs[i].pos);
+        for (size_t i = had[4]; i < out.lights.size(); ++i) eventland::lift(out.lights[i].pos);
+        for (size_t i = had[5]; i < out.noise.size(); ++i) eventland::lift(out.noise[i].pos);
+        for (size_t i = had[6]; i < out.bangs.size(); ++i) eventland::lift(out.bangs[i].pos);
+        for (size_t i = had[7]; i < out.solids.size(); ++i) eventland::lift(out.solids[i]);
+        for (EventSpot& q : s.spots) eventland::lift(q.pos);
+        eventland::lift(s.aim);
+    }
     if (spots) *spots = std::move(s.spots);
     if (beat) *beat = s.beat;
     if (aim) *aim = s.aim;

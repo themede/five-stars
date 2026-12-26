@@ -30,7 +30,7 @@ struct TradeSpot {
     TradeSite site;
     FlatSite  flat;                                    // when `isFlat`
     bool  isFlat = false, inside = false, placed = false;
-    Vec3  at;                                          // where the player stands to talk business
+    Vec3  at;                                          // this and the rest in the game, on a hill too: where the player stands to talk business
     float radius = 1.7f;
     Vec3  thing;                                       // the stand, the cart, the hut, the door
     float yaw = 0;                                     // the way it looks: toward the customer

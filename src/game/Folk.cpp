@@ -1,6 +1,7 @@
 #include "Folk.h"
 #include "Townsfolk.h"
 #include "FolkBody.h"
+#include "../world/LandHeight.h"
 #include "../world/NyElevated.h"
 #include "../world/NySubway.h"
 #include "../world/Roads.h"
@@ -87,12 +88,14 @@ std::unique_ptr<NyMover> Folk::makeProps() {
 }
 
 float Folk::Floor::under(float x, float z, float near_) const {
-    if (level || !tops) return flat;
+    const float land = hill ? Land::floorAt(x, z) : 0.0f;
+    if (level || !tops) return flat + land;
     float y = 0.0f;
+    near_ -= land;
     const bool on = tops->below(x, z, near_ + 0.36f, y);
     const bool ground = !tops->noGround(x, z, near_) && near_ > -0.36f;
-    if (on) return ground ? std::max(y, 0.0f) : y;
-    return ground ? 0.0f : near_;
+    if (on) return (ground ? std::max(y, 0.0f) : y) + land;
+    return (ground ? 0.0f : near_) + land;
 }
 
 // ---- who should be there --------------------------------------------------------------
@@ -137,7 +140,7 @@ void Folk::gatherRoom(int i, const FolkFeed& f, float extra) {
             const uint32_t life = turn(f.seconds, 200.0f, seed);
             if (unit(seed, 1000u + life) > share * p.busy) continue;
             const auto had = m_by.find(key);
-            const Vec3 at = had != m_by.end() && had->second->life == life ? had->second->pos : p.way.spot(p.way.long_ * unit(seed, 2000u + life)).p;
+            const Vec3 at = had != m_by.end() && had->second->life == life ? had->second->pos : p.real(p.way.spot(p.way.long_ * unit(seed, 2000u + life)).p);
             const float d = length(at - low);
             if (had == m_by.end()) {                        // nobody begins in the middle of a road
                 const float s = p.way.long_ * unit(seed, 2000u + life);
@@ -346,6 +349,7 @@ void Folk::setOff(Person& p, int path, int slot, uint32_t life, const FolkFeed& 
         p.side = lerpf(-left, right, p.lane);
         p.pos += Vec3(d.z, 0, -d.x) * (p.dir * p.side);
     }
+    p.pos = w.real(p.pos);
     p.yaw = std::atan2(d.x * p.dir, d.z * p.dir);
     clothe(p, seed, openAir(kind), kind);
     p.feet.place(p.pos, p.yaw, p.who.scale, p.who.seed);
@@ -395,7 +399,8 @@ void Folk::ride(Person& p, double seconds) const {
 
 // ---- on their way ---------------------------------------------------------------------------
 void Folk::walk(Person& p, const FolkFeed& f, float dt) {
-    const FolkWay& way = m_plan.paths[(size_t)p.path].way;
+    const FolkPath& path = m_plan.paths[(size_t)p.path];
+    const FolkWay& way = path.way;
     Vec3 d;
     const FolkNode here = way.spot(p.s, &d);
     d = d * p.dir;
@@ -495,13 +500,13 @@ void Folk::walk(Person& p, const FolkFeed& f, float dt) {
     });
     if (p.barred) { go = Vec3(); p.s = was; p.speed = std::max(0.0f, p.speed - 4.0f * dt); }
     const Vec3 vel = dt > 1e-5f ? go * (1.0f / dt) : Vec3();
-    p.pos = Vec3(p.pos.x + go.x, now.p.y, p.pos.z + go.z);
+    p.pos = path.real(Vec3(p.pos.x + go.x, now.p.y, p.pos.z + go.z));
     // While they wait they look at what is there; when it is over they turn.
     const float face = p.wait > 1.2f ? p.yaw : std::atan2(d1.x, d1.z) + clampf(0.6f * (want - p.side), -0.25f, 0.25f) * saturate(p.speed);
     p.yaw = wrapPi(p.yaw + clampf(wrapPi(face - p.yaw) * std::min(1.0f, 6.0f * dt), -2.6f * dt, 2.6f * dt));
 
     Floor floor;
-    floor.tops = m_tops; floor.level = way.level; floor.flat = now.p.y;
+    floor.tops = m_tops; floor.level = way.level; floor.flat = now.p.y; floor.hill = path.hill;
     p.feet.step(dt, p.pos, p.yaw, vel, floor);
 }
 

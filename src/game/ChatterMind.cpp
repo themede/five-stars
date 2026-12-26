@@ -1,6 +1,7 @@
 // ChatterMind.cpp - who the people are, what they notice and what they do about it.
 // What they say is in ChatterTalk.cpp. See Chatter.h.
 #include "Chatter.h"
+#include "../world/LandHeight.h"
 #include <algorithm>
 #include <cmath>
 
@@ -13,6 +14,7 @@ float unit(uint32_t a, uint32_t b) {
     return (float)(h >> 8) / 16777216.0f;
 }
 bool sound(const Vec3& p) { return std::isfinite(p.x + p.y + p.z) && std::fabs(p.x) < 1e5f && std::fabs(p.y) < 1e4f && std::fabs(p.z) < 1e5f; }
+float over(const Vec3& p) { return p.y - Land::floorAt(p.x, p.z); }        // relief: far down a hill is not on another floor
 float sane(float v, float lo, float hi, float other) { return std::isfinite(v) ? std::min(std::max(v, lo), hi) : other; }
 
 // How they are made: the middle of each trait, 0..1, and how often one meets them.
@@ -100,9 +102,12 @@ void Chatter::meet(Mind& m, const ChatPerson& p) const {
 
 void Chatter::take(const ChatFeed& f, float dt) {
     for (auto& i : m_minds) i.second.there = false;
+    const float his = over(f.player);
     if (f.people) for (const ChatPerson& p : *f.people) {
         if (!p.key || !sound(p.pos)) continue;
-        const float away = lengthXZ(p.pos - f.player) + 2.0f * std::fabs(p.pos.y - f.player.y);
+        const float level = lengthXZ(p.pos - f.player);
+        if (level > kReach) continue;
+        const float away = level + 2.0f * std::fabs(over(p.pos) - his);
         if (away > kReach) continue;
         const auto had = m_minds.find(p.key);
         Mind& m = had != m_minds.end() ? had->second : m_minds[p.key];
@@ -234,7 +239,7 @@ void Chatter::watch(float dt) {
         auto since = [&](ChatWhat w) { return m_f.seconds - m.at[(int)w]; };
         const Vec3 to = m.pos - at;
         const float d = std::max(lengthXZ(to), 0.01f);
-        if (std::fabs(to.y) > 1.6f) continue;
+        if (std::fabs(over(m.pos) - over(at)) > 1.6f) continue;
         const Vec3 dir = Vec3(to.x, 0, to.z) * (1.0f / d);
         const Vec3 face(std::sin(m.yaw), 0, std::cos(m.yaw));
         const bool running = m.order.what == ChatDo::Flee || m.order.what == ChatDo::Duck;
@@ -273,10 +278,11 @@ void Chatter::spread(const Event& e) {
     }
     const float reach = kFar[(int)e.what] * (e.what == ChatWhat::Crash ? 0.5f + 0.5f * e.size : 1.0f);
     if (reach <= 0.0f) return;
+    const float high = over(e.pos);
     for (uint32_t k : m_near) {
         Mind* m = find(k);
         if (!m || !m->there) continue;
-        const float d = lengthXZ(m->pos - e.pos) + 2.0f * std::fabs(m->pos.y - e.pos.y);
+        const float d = lengthXZ(m->pos - e.pos) + 2.0f * std::fabs(over(m->pos) - high);
         if (d < reach) react(*m, e, d, e.size * (1.0f - d / reach));
     }
 }

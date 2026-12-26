@@ -10,7 +10,8 @@
 //  fields: how far every corner is from the one somebody wants to get to. A way is then
 //  read off downhill. A field costs a tenth of a millisecond, the way a few microseconds.
 //
-//  Metres; the ground is y = 0.
+//  Metres; the ground is y = 0. This is the flat plan, on a hill too: Minds puts who walks
+//  on it at their true height when it shows them (mindReal), and nothing in here is lifted.
 // =============================================================================
 #pragma once
 #include <algorithm>
@@ -18,6 +19,7 @@
 #include <cstdint>
 #include <vector>
 #include "../core/Math.h"
+#include "../world/LandHeight.h"
 
 namespace pm {
 
@@ -27,6 +29,10 @@ class StandTops;
 class WalkNet;
 
 inline float mindEase(float a, float b, float x) { const float u = clampf((x - a) / std::max(b - a, 1e-4f), 0.0f, 1.0f); return u * u * (3.0f - 2.0f * u); }
+
+// relief: from the world to the plan and back. Underground nothing is lifted.
+inline Vec3 mindPlan(Vec3 p) { if (p.y > -0.6f) p.y -= Land::floorAt(p.x, p.z); return p; }
+inline Vec3 mindReal(Vec3 p) { if (p.y > -0.6f) p.y += Land::floorAt(p.x, p.z); return p; }
 
 struct MindRoom { float left = 0.0f, right = 0.0f; };         // how far a body's middle may be off the line; left + right < 0: shut
 

@@ -12,7 +12,7 @@ namespace {
 // Metres at the crossings of an avenue with the streets, south to north. Everything not
 // named here is at 0, and has to be: subway stairs, ramps, decks, the named buildings.
 // Kiln Hill: Third Avenue climbs from 24th Street and is down again by 33rd.
-constexpr float kThird[ny::kStreets] = { 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0,  0, 2.5f, 5.5f, 9.5f, 9.5f, 5.5f, 2.0f, 0, 0 };
+constexpr float kThird[ny::kStreets] = { 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0,  0, 1.2f, 2.8f, 6.5f, 9.5f, 5.5f, 2.0f, 0, 0 };
 float node(int avenue, int street) { return avenue == 4 ? kThird[street] : 0.0f; }
 
 // 0..1, level at both ends and rounded over a fifth of the way.

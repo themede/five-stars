@@ -104,6 +104,7 @@ private:
     float    rnd01();
     StreetBeat pick(int stars);
     void begin(StreetBeat k, const Vec3& player);
+    void stand();
     void clear();
     void refreshPrompt();
     float lifeOf(StreetBeat k) const;

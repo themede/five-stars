@@ -101,6 +101,9 @@ void MindFigure::run(const MindBody& b, const FolkWho& who, float t, FolkPose& o
             pitch[i] = lerpf(0.95f, -0.10f, smoothstep01(w * 1.15f));
         }
     }
+    // relief: up or down the hill, foot by foot.
+    const float rise = b.hill.x * std::sin(b.yaw) + b.hill.z * std::cos(b.yaw);
+    for (int i = 0; i < 2; ++i) a[i].y += rise * a[i].z;
     const float c = std::cos(TWO_PI * m_stride), lift = std::cos(2.0f * TWO_PI * (m_stride - 0.5f * down));
     const Quat q = Quat::rotY(-0.13f * std::sin(TWO_PI * (m_stride + 0.12f))) * Quat::rotX(0.10f) * Quat::rotZ(0.03f * c);
     Vec3 h(0.0f, r.hipHeight + 0.02f - 0.035f * lift - 0.02f, 0.02f);
@@ -152,7 +155,7 @@ void MindFigure::gesture(const MindBody& b, const MindMate& mate, const FolkWho&
         free_(1);
         const float mid = 0.5f * lengthXZ(to), high = 0.50f * 1.09f * (b.scale + mate.scale), shake = s < 1.7f ? 0.022f * std::sin(s * 13.0f) : 0.0f;
         const Vec3 u = normalizeSafe(Vec3(to.x, 0, to.z), Vec3(0, 0, 1)), side(u.z, 0, -u.x);
-        const Vec3 p = k.m(u * mid + Vec3(0, high + shake, 0)) + side * 0.014f;
+        const Vec3 p = k.m(u * mid + Vec3(0, high + shake + (lengthSq(b.hill) > 0.0f ? 0.5f * to.y : 0.0f), 0)) + side * 0.014f;
         k.reach(1, k.within(1, p), Vec3(u.x, 0.02f, u.z), side * -1.0f, k.easy(1) + Vec3(0.1f, 0, 0));
         face(ly, lp + 0.03f * std::sin(s * 6.0f));
         break;
@@ -291,7 +294,8 @@ void MindFigure::gesture(const MindBody& b, const MindMate& mate, const FolkWho&
     case MindGesture::Pram: {
         free_(0); free_(1); n = 0;
         // The bar is as high as it is, whoever pushes it.
-        for (int i = 0; i < 2; ++i) { const float d = Body::sign(i); k.grip(i, k.within(i, k.m(Vec3(d * 0.17f, 1.02f, 0.44f)), 0.555f), Vec3(-d, 0, 0), Vec3(d * 0.7f, -1.0f, -0.4f)); }
+        const float rise = b.hill.x * std::sin(b.yaw) + b.hill.z * std::cos(b.yaw);
+        for (int i = 0; i < 2; ++i) { const float d = Body::sign(i); k.grip(i, k.within(i, k.m(Vec3(d * 0.17f, 1.02f + 0.44f * rise, 0.44f)), 0.555f), Vec3(-d, 0, 0), Vec3(d * 0.7f, -1.0f, -0.4f)); }
         const float in = spell(t, seed + 922, 9.0f, 0.25f, 0.6f);
         face(ly * (1.0f - in), lerpf(0.06f, 0.50f, in));
         break;
@@ -305,7 +309,8 @@ void MindFigure::gesture(const MindBody& b, const MindMate& mate, const FolkWho&
         const bool tall = b.scale >= mate.scale;
         const float small_ = std::min(b.scale, mate.scale), high = std::min(0.80f * std::max(b.scale, mate.scale) + 0.03f, 1.34f * small_);
         const float share = std::fabs(b.scale - mate.scale) < 0.12f ? 0.5f : tall ? 0.42f : 0.58f;
-        const Vec3 p = k.m(Vec3(to.x * share, high - (b.pos.y > mate.pos.y ? 0.06f : 0.0f), to.z * share + 0.03f)) + Vec3(-d * 0.012f, 0, 0);
+        const float dy = lengthSq(b.hill) > 0.0f ? to.y * share : b.pos.y > mate.pos.y ? -0.06f : 0.0f;       // relief: on a hill both stand as they stand
+        const Vec3 p = k.m(Vec3(to.x * share, high + dy, to.z * share + 0.03f)) + Vec3(-d * 0.012f, 0, 0);
         k.reach(side, k.within(side, p, 0.560f), tall ? Vec3(d * 0.25f, -1.0f, 0.12f) : Vec3(d * 0.25f, 0.70f, 0.25f), tall ? Vec3(-d * 0.15f, 0, -1.0f) : Vec3(-d * 0.10f, 0, 1.0f), k.easy(side));
         break;
     }

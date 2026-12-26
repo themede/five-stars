@@ -56,24 +56,6 @@ void WalkNet::clear() {
     m_cw = m_ch = 0;
 }
 
-void WalkNet::drop(bool (*gone)(const Vec3& a, const Vec3& b)) {
-    std::vector<WalkEdge> kept;
-    std::vector<int> now(m_edges.size(), -1), plaza;
-    for (size_t i = 0; i < m_edges.size(); ++i) {
-        const WalkEdge& e = m_edges[i];
-        if (gone(m_nodes[(size_t)e.a].pos, m_nodes[(size_t)e.b].pos)) continue;
-        now[i] = (int)kept.size();
-        kept.push_back(e);
-    }
-    if (kept.size() == m_edges.size()) return;
-    for (int i : m_plazaEdges) if (now[(size_t)i] >= 0) plaza.push_back(now[(size_t)i]);
-    m_edges = std::move(kept);
-    m_plazaEdges = std::move(plaza);
-    for (std::vector<int>& a : m_adj) a.clear();
-    for (int i = 0; i < (int)m_edges.size(); ++i) { m_adj[(size_t)m_edges[(size_t)i].a].push_back(i); m_adj[(size_t)m_edges[(size_t)i].b].push_back(i); }
-    indexEdges();
-}
-
 constexpr float kEdgeCell = 64.0f;
 
 void WalkNet::indexEdges() {

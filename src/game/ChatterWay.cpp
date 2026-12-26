@@ -1,5 +1,6 @@
 #include "ChatterWay.h"
 #include "CityMap.h"
+#include "../world/LandHeight.h"
 #include "../world/NewYork.h"
 #include "../world/Roads.h"
 #include <algorithm>
@@ -45,7 +46,7 @@ void ChatterWay::init(const NewYork& city, const RoadNet& net, const CityMap& ma
         if (!l.text || !l.text[0] || l.rank == 0) continue;
         if (l.pos.x > ny::kShoreX + 130.0f && !beyond(l.pos)) continue;                // out in the river
         ChatPlace p;
-        p.pos = l.pos; p.pos.y = 0.0f;
+        p.pos = Vec3(l.pos.x, Land::streetAt(l.pos.x, l.pos.z), l.pos.z);              // relief: roads are asked for at their true height
         p.name = l.text;
         const size_t n = std::strlen(l.text);
         if (shouted(l.text)) { p.kind = ChatPlace::Subway; p.name = titled(l.text) + " station"; p.say = "the subway at " + titled(l.text); }
@@ -73,7 +74,7 @@ void ChatterWay::setMarker(bool on, const Vec3& pos) {
     m_marked = on && std::isfinite(pos.x + pos.z);
     if (!m_marked) return;
     ChatPlace p;
-    p.name = "The mark on my map"; p.say = "that place on your map"; p.pos = Vec3(pos.x, 0, pos.z);
+    p.name = "The mark on my map"; p.say = "that place on your map"; p.pos = Vec3(pos.x, Land::streetAt(pos.x, pos.z), pos.z);
     m_places.push_back(p);
 }
 

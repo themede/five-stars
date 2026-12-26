@@ -14,6 +14,10 @@
 //      CityPoliceTown     what goes on when nobody runs: scenes, begun and ended out of sight
 //      CityPoliceFeet     the way there, and the walking of it
 //
+//  relief: all of them think on the plan, where the ground is y = 0 even on a hill. frame()
+//  and CityPolice's calls put what comes in down on it, show() and the lists put what goes
+//  out back up; in the game itself are only sight lines and the helicopter.
+//
 //  A PoliceMan is anybody with a body here: an officer, a medic, a thief, a driver who
 //  shouts about his ticket. He is known by his place in `men`; `serial` tells whether it
 //  is still the same one.
@@ -169,7 +173,8 @@ struct PoliceWorks {
     void survey(const NyDetail* detail);
 
     // ---- now ----
-    PoliceFeed feed;
+    PoliceFeed feed;                                       // on the plan, all of it
+    Vec3  eyeAt;                                           // the camera where it is
     std::vector<PolicePasser> people_;
     std::vector<PolicePatrol> cars_;
     std::vector<PoliceTraffic> traffic_;
@@ -250,7 +255,7 @@ struct PoliceWorks {
     std::vector<Vec3> helped;                              // where a medic has seen to somebody of the crowd
     std::vector<std::pair<Vec3, double>> tended;           // ... so that nobody goes there twice
     float rideIn = 0.0f;                                   // until the next car is called to him
-    void  callCar(WagonKind k, const Vec3& at) { if (rides.size() < 8) rides.push_back({ k, at }); }
+    void  callCar(WagonKind k, const Vec3& at) { if (rides.size() < 8) rides.push_back({ k, landUp(at) }); }
 
     // ---- who sees him (CityPoliceEyes.cpp) ----
     bool  seenNow = false;
@@ -301,7 +306,7 @@ struct PoliceWorks {
     bool  friendCalled = false;
     std::vector<std::string> options;
     std::vector<PoliceOrder> orders;
-    void  order(PoliceOrder::Kind k, float amount = 0.0f, const Vec3& pos = Vec3(), float yaw = 0.0f, const Vec3& push = Vec3()) { orders.push_back({ k, amount, yaw, pos, push }); }
+    void  order(PoliceOrder::Kind k, float amount = 0.0f, const Vec3& pos = Vec3(), float yaw = 0.0f, const Vec3& push = Vec3()) { orders.push_back({ k, amount, yaw, k == PoliceOrder::Move || k == PoliceOrder::Stun ? landUp(pos) : pos, push }); }
     void  arrest(int by);
     void  custodyStep();
     void  letGo();
@@ -357,6 +362,7 @@ struct PoliceWorks {
     EventScene scene_;
     PoliceCopter copterShown;
     void  show(float alpha);
+    std::vector<PoliceSpeech> spoken;                      // `speech` over heads that stand on a hill
 
     void  init(const NewYork& city, const RoadNet& net, const NyDetail* detail, WalkNet& w, uint32_t seed);
     void  forget();

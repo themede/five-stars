@@ -1,6 +1,5 @@
 // Cars: who gets out of them, what the player does at the wheel, roads closed before him. See CityPoliceWorks.h.
 #include "CityPoliceWorks.h"
-#include "../world/NyRelief.h"
 #include <algorithm>
 #include <cmath>
 
@@ -49,7 +48,7 @@ void PoliceWorks::crewBack(PoliceMan& m) {
 void PoliceWorks::driverStep() {
     driveIn = std::max(0.0f, driveIn - kDt); redIn = std::max(0.0f, redIn - kDt);
     if (!feed.driving || feed.carSpeed < 2.5f || stance >= PoliceStance::Word) { pullFor = pullStill = 0.0f; redLink = -1; return; }
-    const int link = roads->nearestLink(you, .5f);
+    const int link = ground.linkAt(you, .5f);
     const Vec3 way = normalizeSafe(Vec3(youVel.x, 0, youVel.z), Vec3(std::sin(youYaw), 0, std::cos(youYaw)));
     // Over the stop line while it shows red: he was on a road's lanes, now he is in the junction.
     if (link >= 0 && !roads->link(link).fast()) {
@@ -91,7 +90,6 @@ bool PoliceWorks::blockAhead() {
         const Vec3 mid = lerp(roads->node(l.a).pos, roads->node(l.b).pos, .5f), d = mid - last;
         const float along = dot(d, way);
         if (along < 80.0f || along > 230.0f || lengthXZ(mid - you) < 75.0f || looked(mid)) continue;
-        if (NyRelief::raised(mid, 14.0f)) continue;      // relief: not ready for a slope
         bool taken = false;
         for (const PoliceBlock& b : blocks) taken |= b.on && b.link == i;
         // Nobody else's traffic is caught between the barriers.

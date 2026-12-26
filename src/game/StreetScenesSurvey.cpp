@@ -2,9 +2,10 @@
 // quarter of a metre wide; whatever stands on it is painted in, from the boxes one walks into
 // and from the drawn clutter that has none. A place is a stretch of the strip that is empty,
 // has a flat wall, a kerb or a door at its back, and leaves a metre and a half to walk past.
+// All of it is looked for on the flat plan; the last step sets the places on the hill.
 #include "StreetScenesStage.h"
 #include "../world/Roads.h"
-#include "../world/NyReliefOff.h"
+#include "../world/NyRelief.h"
 #include <algorithm>
 #include <cmath>
 
@@ -12,6 +13,13 @@ namespace pm {
 using namespace streetscene;
 namespace {
 constexpr float kCell = 0.25f, kWay = 1.5f, kCorner = 6.0f;
+constexpr float kSill = 0.12f;                     // relief: a door further from the pavement than this is no door
+
+// relief: the level of the wall behind a place of the plan, over the pavement before it.
+float houseOver(const SceneSite& q) {
+    const Vec3 in = q.at - q.fwd() * 0.3f;
+    return NyRelief::datum(Vec3(in.x, 1.5f, in.z)) - Land::streetAt(q.at.x, q.at.z);
+}
 
 struct Strip {
     Vec3  at;                                      // on the kerb line, in the middle
@@ -215,7 +223,7 @@ void StreetScenes::init(const NewYork& city, const RoadNet&, const NyDetail* det
                 if (anchor == SceneWall) for (float d : s.doors) if (std::fabs(d - u) < half + 1.9f) return false;
                 q.at = s.at + r * (u - .5f * s.len) + f * w; q.yaw = wrapPi(s.yaw + PI); q.deep = deep; q.wall = w; q.high = high;
             }
-            if (NyRelief::raised(q.at, 9.0f)) return false;      // relief: not ready for a slope
+            if (NyRelief::on() && anchor == SceneDoor && std::fabs(houseOver(q)) > kSill) return false;
             q.taste = (uint8_t)tasteOf(s); q.busy = busy; q.seed = mix(h, (uint32_t)(u * 4.0f));
             m_sites.push_back(q);
             return true;
@@ -251,12 +259,19 @@ void StreetScenes::init(const NewYork& city, const RoadNet&, const NyDetail* det
                 for (; x < 48.0f; x += .5f) {
                     float a, b;
                     s.local(q.p(e * (x + .5f), 0, q.lane), a, b);
-                    if (NyRelief::raised(q.p(e * (x + .5f), 0, q.lane), 2.0f)) break;      // relief: not ready for a slope
                     if (a < 2.0f || a > s.len - 2.0f || !s.clear(a - .25f, a + .25f, b - .38f, b + .38f)) break;
                 }
                 (side ? q.right : q.left) = x;
             }
         }
+    }
+    if (NyRelief::on()) for (SceneSite& q : m_sites) {
+        bool hill = false;
+        for (float x = -q.left - 1.0f; x < q.right + 2.0f && !hill; x += 1.0f) { const Vec3 a = q.p(x, 0, q.lane), b = q.p(x, 0, 0); hill = Land::streetAt(a.x, a.z) > 0.0f || Land::streetAt(b.x, b.z) > 0.0f; }
+        if (!hill) continue;
+        if (q.anchor != SceneKerb) q.house = houseOver(q);
+        q.at.y = Land::streetAt(q.at.x, q.at.z);
+        q.hill = true;
     }
     for (size_t i = 0; i < m_sites.size(); ++i) m_cells[((uint32_t)(int)std::floor(m_sites[i].at.x / 64.0f) * 73856093u ^ (uint32_t)(int)std::floor(m_sites[i].at.z / 64.0f) * 19349663u) & 1023u].push_back((int)i);
 }
@@ -266,7 +281,7 @@ bool StreetScenes::fits(const SceneSite& s, SceneKind k) {
     const SceneInfo& i = sceneInfo(k);
     if (!(i.anchor & s.anchor) || s.half * 2.0f < i.len - .01f || s.deep < i.deep - .01f) return false;
     if (k == SceneKind::Cradle) return s.high > 11.0f;
-    if (k == SceneKind::AwningHuddle || k == SceneKind::ShutterUp || k == SceneKind::ShutterDown || k == SceneKind::SignLadder || k == SceneKind::ClubQueue) return s.high > 4.2f;
+    if (k == SceneKind::AwningHuddle || k == SceneKind::ShutterUp || k == SceneKind::ShutterDown || k == SceneKind::SignLadder || k == SceneKind::ClubQueue) return s.high > 4.2f && std::fabs(s.house) <= kSill;
     return true;
 }
 

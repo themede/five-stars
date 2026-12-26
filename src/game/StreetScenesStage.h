@@ -7,7 +7,7 @@
 //  each other, stepping out of the player's way and leaving are not its business.
 //
 //  Places are in the axes of the site: x along the pavement, z out from the wall or the
-//  kerb. A face of 0 looks along +z, HALF_PI along +x, PI back at the wall.
+//  kerb, y over the ground at that very place (SceneSite::p). A face of 0 looks along +z, HALF_PI along +x, PI back at the wall.
 // =============================================================================
 #pragma once
 #include "StreetScenes.h"
