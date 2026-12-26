@@ -261,7 +261,7 @@ void awning(VenueHouse& w, const Face& f, float x0, float x1, float y, float out
         }
     }
     for (float x : { x0 + .03f, x1 - .03f }) {
-        beam(q.of(K::Metal), f.at(x, y - drop, .02f), f.at(x, y - drop - .02f, out), .012f, kIron);
+        beam(q.of(K::Ironwork), f.at(x, y - drop, .02f), f.at(x, y - drop - .02f, out), .012f, kIron);
         for (float s : { 1.0f, -1.0f }) tri(m, f.r * s, f.at(x, y, .02f), f.at(x, y - drop, .02f), f.at(x, y - drop, out), a * .8f);
     }
 }
@@ -457,7 +457,7 @@ void pipeRun(VenueHouse& w, const std::vector<Vec3>& way, float r, const Vec3& c
 }
 void gauge(NyPart& q, const Face& f, float x, float y, float d, float r) {
     const Vec3 c = f.at(x, y, d);
-    rod(q.of(K::Metal), c - f.n * .05f, c, r, r, kBrass, 12);
+    rod(q.of(K::Bronze), c - f.n * .05f, c, r, r, kBrass, 12);
     Mesh& p = q.of(K::Plaster);
     for (int i = 0; i < 12; ++i) {
         const float a = TWO_PI * (float)i / 12.0f, b = TWO_PI * (float)(i + 1) / 12.0f;

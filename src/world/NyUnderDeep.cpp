@@ -184,7 +184,7 @@ private:
         case Roof::Vault:   band(Base, S::Plaster, 0.22f, 0.12f, l.band); band(Fine, S::Plaster, 0.12f, 0.14f, l.accent); break;
         case Roof::Timber:  band(Base, S::Wood, 0.13f, 0.34f, Vec3(.30f, .19f, .10f)); if (bay & 1) band(Fine, S::Metal, 0.16f, 0.10f, ink::black); break;
         case Roof::Stripes: {
-            band(Base, S::Metal, 0.05f, 0.09f, ink::brass);
+            band(Base, S::Bronze, 0.05f, 0.09f, ink::brass);
             const Vec3 o = (p + q) * 0.5f + in * 0.14f;
             ball(k.glow(Fine, o), o, Vec3(0.055f, 0.055f, 0.055f), Vec3(1.0f, .80f, .50f), 4, 6);
             break;
@@ -231,8 +231,8 @@ private:
             const float h = vaulted() ? y + 3.15f : y + kSpring - 0.05f, top = roofAt(0.5f, s).y;
             if (c.motif == Motif::Fan || c.roof == Roof::Timber) {       // globes on a yoke
                 const Vec3 p = w.p(m, h + 0.1f, s);
-                bar(k.mesh(Fine, S::Metal, p), p, Vec3(p.x, top, p.z), 0.018f, ink::brass * 0.7f);
-                bar(k.mesh(Fine, S::Metal, p), p - w.across() * 0.7f, p + w.across() * 0.7f, 0.022f, ink::brass * 0.8f);
+                bar(k.mesh(Fine, S::Bronze, p), p, Vec3(p.x, top, p.z), 0.018f, ink::brass * 0.7f);
+                bar(k.mesh(Fine, S::Bronze, p), p - w.across() * 0.7f, p + w.across() * 0.7f, 0.022f, ink::brass * 0.8f);
                 for (float e : { -0.7f, 0.0f, 0.7f }) ball(k.glow(Base, p), p + w.across() * e - Vec3(0, 0.14f, 0), Vec3(0.13f, 0.13f, 0.13f), Vec3(1.0f, .86f, .60f), 6, 10);
             } else for (float a : { -0.9f, 0.9f }) {
                 const Vec3 p = w.p(m + a, h, s);
@@ -276,7 +276,7 @@ private:
             break;
         case Motif::Porthole:
             for (float x : { -1.3f, 1.3f }) {
-                disc(k.mesh(Base, S::Metal, p.o), p, x, 1.35f, 0.62f, 0.020f, ink::brass * 0.9f, 20);
+                disc(k.mesh(Base, S::Bronze, p.o), p, x, 1.35f, 0.62f, 0.020f, ink::brass * 0.9f, 20);
                 disc(k.glow(Base, p.o), p, x, 1.35f, 0.50f, 0.026f, Vec3(.05f, .24f, .36f), 20);
                 for (int j = 0; j < 8; ++j) { const float q = TWO_PI * (float)j / 8.0f; disc(k.mesh(Close, S::Metal, p.o), p, x + 0.56f * std::cos(q), 1.35f + 0.56f * std::sin(q), 0.03f, 0.03f, ink::steel, 6); }
                 const float f = x + 0.3f * (hash01((uint32_t)n) - 0.5f), h = 1.25f + 0.2f * hash01((uint32_t)n + 3u);        // something swims by, and has for years

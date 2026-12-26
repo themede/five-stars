@@ -378,7 +378,7 @@ void records(const nya::Plan& plan, NyDetail& out) {
         ring(.04f, .28f, Vec3(.62f, .14f, .30f), .002f);
         ring(0, .04f, kPaper, .004f);
     }
-    beam(w.h.form(W - 1.3f, 0).of(K::Metal), f.at(W - 1.3f, 5.50f, 0), f.at(W - 1.3f, 5.50f, 1.0f), .022f, kIron);
+    beam(w.h.form(W - 1.3f, 0).of(K::Ironwork), f.at(W - 1.3f, 5.50f, 0), f.at(W - 1.3f, 5.50f, 1.0f), .022f, kIron);
 
     // ---- the bins: two double rows down the room, more along the left wall
     static const char* const kinds[12] = { "SOUL", "JAZZ A-L", "JAZZ M-Z", "DUB", "SALSA", "PUNK", "FUNK", "GOSPEL", "BLUES", "FILM", "ODD ONES",

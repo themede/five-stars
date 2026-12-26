@@ -193,7 +193,7 @@ void piano(Works& w, const Face& f, bool grand) {
         rod(m, f.at(.62f, .95f, .55f), f.at(.40f, 1.60f, .55f), .012f, .012f, kBrass, 5);
         for (int i = 0; i < 14; ++i) {
             const float x = -.66f + .09f * (float)i;
-            beam(q.of(K::Metal), f.at(x, .955f, .45f), f.at(x + .04f, .955f, 1.62f - .75f * std::max(0.0f, x + .5f)), .004f, kBrass);
+            beam(q.of(K::Bronze), f.at(x, .955f, .45f), f.at(x + .04f, .955f, 1.62f - .75f * std::max(0.0f, x + .5f)), .004f, kBrass);
         }
         for (const float* c : { side[0], side[1], side[7] })
             lathe(m, f.at(c[0] * .84f, 0, c[1] + (c[1] > 1 ? -.15f : .12f)), { { .035f, 0 }, { .03f, .06f }, { .06f, .55f }, { .075f, .66f } }, lac,

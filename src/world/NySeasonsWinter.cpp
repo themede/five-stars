@@ -12,7 +12,7 @@ namespace {
 // ---- over the street -----------------------------------------------------------------
 // The wire is fixed in the walls of two houses; what hangs from it is as heavy as it looks.
 void anchor(Kit& k, const Vec3& p, float side) {
-    k.box(k[S::Metal], p.x + side * .03f, p.y, p.z, .03f, .10f, .10f, kIron, nystreet::Whole);
+    k.box(k[S::Ironwork], p.x + side * .03f, p.y, p.z, .03f, .10f, .10f, kIron, nystreet::Whole);
     k.pipe(k[S::Metal], p, p - Vec3(side * .16f, 0, 0), .022f, kSteel, 5);
 }
 void icicleRow(Kit& k, const std::vector<Vec3>& line, float every, int colour) {
@@ -158,13 +158,13 @@ void postFigure(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     const float lamp = p.size.y, y = lamp > 5.5f ? 4.95f : 3.35f, r = lamp > 5.5f ? .62f : .42f;
     // A bracket with a stay, and the figure flat along it, so that it is met face on by
     // whoever walks or drives down the street.
-    k.pipe(k[S::Metal], Vec3(.05f, y + r + .10f, 0), Vec3(.24f + 2 * r, y + r + .10f, 0), .02f, kIron, 5);
-    k.pipe(k[S::Metal], Vec3(.05f, y + r + .42f, 0), Vec3(.20f + 1.4f * r, y + r + .10f, 0), .010f, kIron, 4);
-    k.box(k[S::Metal], 0, y + r + .10f, 0, .085f, .05f, .085f, kIron, nystreet::Whole);
+    k.pipe(k[S::Ironwork], Vec3(.05f, y + r + .10f, 0), Vec3(.24f + 2 * r, y + r + .10f, 0), .02f, kIron, 5);
+    k.pipe(k[S::Ironwork], Vec3(.05f, y + r + .42f, 0), Vec3(.20f + 1.4f * r, y + r + .10f, 0), .010f, kIron, 4);
+    k.box(k[S::Ironwork], 0, y + r + .10f, 0, .085f, .05f, .085f, kIron, nystreet::Whole);
     Kit c = k.in(.20f + r, y, 0);
     figureOfLight(c, (int)((p.seed >> 3) % 6u), r);
     for (float e : { -.6f, .6f })
-        k.pipe(k[S::Metal], Vec3(.20f + r + e * r, y + r * .72f, 0), Vec3(.20f + r + e * r, y + r + .10f, 0), .006f, kIron, 3);
+        k.pipe(k[S::Ironwork], Vec3(.20f + r + e * r, y + r * .72f, 0), Vec3(.20f + r + e * r, y + r + .10f, 0), .006f, kIron, 3);
     std::vector<Vec3> l;
     for (int i = 0; i <= 6; ++i) {
         const Vec3 q = circle(TWO_PI * (float)i / 5.0f, .15f);
@@ -193,8 +193,8 @@ void doorWreath(Kit& k, const SeasonPlace& p, uint32_t& rng) {
 void wallWreath(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     wreathOf(k, p.size.x, rng, 0, kRibbon);
     // The iron it hangs from, and the lamp over it that a hotel would pay for.
-    k.box(k[S::Metal], 0, p.size.x * 1.42f, .05f, .05f, .05f, .05f, kIron, nystreet::Whole);
-    k.pipe(k[S::Metal], Vec3(0, p.size.x * 1.42f, .06f), Vec3(0, p.size.x * 1.05f, .10f), .014f, kIron, 4);
+    k.box(k[S::Ironwork], 0, p.size.x * 1.42f, .05f, .05f, .05f, .05f, kIron, nystreet::Whole);
+    k.pipe(k[S::Ironwork], Vec3(0, p.size.x * 1.42f, .06f), Vec3(0, p.size.x * 1.05f, .10f), .014f, kIron, 4);
 }
 void shopSwag(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     const float h = p.size.x;
@@ -376,8 +376,8 @@ void roofSleigh(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     Kit q = k.in(-h + .95f, .30f, 0, HALF_PI);
     for (float e : { -.42f, .42f }) {
         neon(q, { { e, .05f, -.95f }, { e, .05f, .75f }, { e, .30f, 1.05f }, { e, .62f, .95f } }, .022f, kGoldLight);
-        q.pipe(q[S::Metal], Vec3(e, -.30f, -.6f), Vec3(e, .05f, -.6f), .02f, kIron, 4);
-        q.pipe(q[S::Metal], Vec3(e, -.30f, .5f), Vec3(e, .05f, .5f), .02f, kIron, 4);
+        q.pipe(q[S::Ironwork], Vec3(e, -.30f, -.6f), Vec3(e, .05f, -.6f), .02f, kIron, 4);
+        q.pipe(q[S::Ironwork], Vec3(e, -.30f, .5f), Vec3(e, .05f, .5f), .02f, kIron, 4);
     }
     q.sheet(q[S::Plaster], Vec3(0, -1, 0), Vec3(-.42f, .22f, -.8f), Vec3(.42f, .22f, -.8f), Vec3(.42f, .22f, .75f), Vec3(-.42f, .22f, .75f), kRibbon,
             true);
@@ -402,7 +402,7 @@ void roofSleigh(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         Beast b; b.high = 1.15f; b.lit = true; beast(k, Vec3(x, .30f + .08f * (float)(i % 2), 0), b, HALF_PI);
         if (i == pairs - 1) bulb(k, Vec3(x + .74f, .30f + 1.10f + .08f * (float)(i % 2), 0), .06f, kRedLight);
         neon(k, { last, Vec3(x, 1.05f, 0) }, .008f, kWarm); last = Vec3(x, 1.05f, 0);
-        for (float z : { -.24f, .24f }) k.pipe(k[S::Metal], Vec3(x + z, 0, 0), Vec3(x + z, .32f, 0), .018f, kIron, 4);
+        for (float z : { -.24f, .24f }) k.pipe(k[S::Ironwork], Vec3(x + z, 0, 0), Vec3(x + z, .32f, 0), .018f, kIron, 4);
     }
     k.lamp(0, 1.4f, .8f, Vec3(1, .75f, .45f), 1.2f, 9);
 }

@@ -253,7 +253,7 @@ void console(const Den& e, float x, float z) {
     NyPart& q = e.k.part(f);
     crate(q.of(K::Metal), f, -1.1f, 1.1f, 0, .84f, -.30f, .30f, kPressGreen * 1.4f, kNoFoot);
     const Vec3 up = normalize(kUp * .4f - f.n), n = normalize(kUp + f.n * .4f), o = f.at(0, .87f, .28f);
-    block(q.of(K::Metal), o + up * .30f, f.r * 1.1f, up * .30f, n * .016f, kZinc);
+    block(q.of(K::ZincSheet), o + up * .30f, f.r * 1.1f, up * .30f, n * .016f, kZinc);
     Dice g(9);
     for (int i = 0; i < 18; ++i) {
         const Vec3 c = o + f.r * (-1.0f + .10f * (float)i) + n * .016f;
@@ -377,7 +377,7 @@ void inkStore(const Den& e) {
     rack(e.k, s, .9f, s.len - 1.4f, 1.9f, .45f, 3);
     named(e.k.part(f).of(K::Plaster), f, .5f * f.len, 1.6f, .22f, f.len - 1, "INK  NOT COFFEE", .02f, kSignal);
     const Face b = shifted(e.left(), .5f * e.d, .75f);
-    lathe(e.k.part(b).of(K::Metal), b.o, { { .30f, 0 }, { .34f, .60f }, { .32f, .60f }, { .30f, .40f }, { 0, .40f } }, kZinc, 14);
+    lathe(e.k.part(b).of(K::ZincSheet), b.o, { { .30f, 0 }, { .34f, .60f }, { .32f, .60f }, { .30f, .40f }, { 0, .40f } }, kZinc, 14);
     rod(e.k.part(b).of(K::Wood), b.at(.1f, .35f, .05f), b.at(.32f, 1.25f, .1f), .02f, .02f, kOak, 6);
     e.k.solid(b, -.32f, .32f, 0, .6f, -.32f, .32f, Surface::Metal);
     at(e.k.spot(b, .05f, .72f, FolkAct::Cook, TowerUse::Work, "ink mixer", true), 18, 2, .6f);
@@ -395,7 +395,7 @@ void bench_(const Den& e) {                                     // the machinist
     NyPart& t = e.k.part(g);
     crate(t.of(K::Metal), g, -.8f, .8f, .55f, .62f, -.4f, .4f, kSteelDark * 1.5f, 0);
     for (float x : { -.7f, .7f }) for (float d : { -.32f, .32f }) beam(t.of(K::Metal), g.at(x, 0, d), g.at(x, .55f, d), .03f, kSteelDark);
-    rod(t.of(K::Metal), g.at(-.75f, .92f, 0), g.at(.75f, .92f, 0), .28f, .28f, kZinc, 18);
+    rod(t.of(K::ZincSheet), g.at(-.75f, .92f, 0), g.at(.75f, .92f, 0), .28f, .28f, kZinc, 18);
     for (float x : { -.9f, .75f }) rod(t.of(K::Metal), g.at(x, .92f, 0), g.at(x + .15f, .92f, 0), .07f, .07f, kChrome, 9);
     e.k.solid(g, -.9f, .9f, 0, 1.2f, -.4f, .4f, Surface::Metal);
     at(e.k.spot(g, 0, .75f, FolkAct::Wipe, TowerUse::Work, "machinist", true), 12, 21, .9f);
@@ -460,10 +460,10 @@ void typeCases(Storey& k, const Face& f, float x0, float x1) {     // drawers of
         NyPart& q = k.part(shifted(f, a));
         Mesh& w = q.of(K::Wood);
         bar(w, f, a + .01f, b - .01f, 0, 1.0f, .02f, .60f, kOak * .8f, kNoFoot);
-        for (int r = 0; r < 10; ++r) { bar(w, f, a + .04f, b - .04f, .10f + .088f * (float)r, .175f + .088f * (float)r, .60f, .615f, kOak * 1.15f, 0); bar(q.of(K::Metal), f, .5f * (a + b) - .05f, .5f * (a + b) + .05f, .125f + .088f * (float)r, .145f + .088f * (float)r, .615f, .63f, kBrass, 0); }
+        for (int r = 0; r < 10; ++r) { bar(w, f, a + .04f, b - .04f, .10f + .088f * (float)r, .175f + .088f * (float)r, .60f, .615f, kOak * 1.15f, 0); bar(q.of(K::Bronze), f, .5f * (a + b) - .05f, .5f * (a + b) + .05f, .125f + .088f * (float)r, .145f + .088f * (float)r, .615f, .63f, kBrass, 0); }
         const Vec3 up = normalize(kUp * .5f - f.n), out = normalize(kUp + f.n * .5f), c = f.at(.5f * (a + b), 1.16f, .32f);
         block(w, c, f.r * (.5f * (b - a) - .03f), up * .30f, out * .02f, kOak);
-        for (int r = 0; r < 4; ++r) for (int s = 0; s < 7; ++s) block(q.of(K::Metal), c + f.r * ((b - a - .12f) * (((float)s + .5f) / 7.0f - .5f)) + up * (-.22f + .145f * (float)r) + out * .021f, f.r * .046f, up * .055f, out * .003f, kZinc * (.5f + .1f * (float)((r * 3 + s * 5) % 6)));
+        for (int r = 0; r < 4; ++r) for (int s = 0; s < 7; ++s) block(q.of(K::ZincSheet), c + f.r * ((b - a - .12f) * (((float)s + .5f) / 7.0f - .5f)) + up * (-.22f + .145f * (float)r) + out * .021f, f.r * .046f, up * .055f, out * .003f, kZinc * (.5f + .1f * (float)((r * 3 + s * 5) % 6)));
     }
     k.solid(f, x0, x1, 0, 1.3f, 0, .62f);
 }
@@ -623,7 +623,7 @@ void photoStudio(const Den& e) {                                // a roll of pap
     crate(g.of(K::Wood), cam, -.17f, .17f, 1.27f, 1.60f, -.14f, -.06f, kWalnut * 1.4f, 0);
     for (int i = 0; i < 5; ++i) crate(g.of(K::Plaster), cam, -.14f + .012f * (float)i, .14f - .012f * (float)i, 1.30f + .012f * (float)i, 1.57f - .012f * (float)i, -.06f + .045f * (float)i, -.02f + .045f * (float)i, kInk * (i & 1 ? 1.6f : 1.0f), 0);
     crate(g.of(K::Wood), cam, -.12f, .12f, 1.32f, 1.55f, .16f, .20f, kWalnut * 1.4f, 0);
-    rod(g.of(K::Metal), cam.at(0, 1.44f, .20f), cam.at(0, 1.44f, .29f), .05f, .045f, kBrass, 12);
+    rod(g.of(K::Bronze), cam.at(0, 1.44f, .20f), cam.at(0, 1.44f, .29f), .05f, .045f, kBrass, 12);
     e.k.solid(cam, -.25f, .25f, 0, 1.6f, -.25f, .25f, Surface::ThinMetal);
     at(e.k.spot(cam, 0, -.55f, FolkAct::Photo, TowerUse::Work, "photographer"), 10, 18);
     e.k.act(turnedBack(cam), .55f, .5f, TowerAct::Read, "Look through the ground glass", 22, .8f);
@@ -684,7 +684,7 @@ void artDesk(const Den& e) {
         NyPart& q = e.k.part(c);
         crate(q.of(K::Wood), c, -1.3f, 1.3f, .08f, .98f, -.55f, .55f, kInkGreen * 1.5f, 0);
         crate(q.of(K::Wood), c, -1.35f, 1.35f, .98f, 1.02f, -.6f, .6f, kOak, 0);
-        for (int r = 0; r < 8; ++r) for (float s : { 1.0f, -1.0f }) { const Face d = s > 0 ? shifted(c, 0, .55f) : turnedBack(shifted(c, 0, -.55f)); for (float u : { -.65f, .65f }) { bar(q.of(K::Wood), d, u - .60f, u + .60f, .12f + .106f * (float)r, .21f + .106f * (float)r, 0, .014f, kInkGreen * 1.9f, 0); bar(q.of(K::Metal), d, u - .06f, u + .06f, .155f + .106f * (float)r, .17f + .106f * (float)r, .014f, .03f, kBrass, 0); } }
+        for (int r = 0; r < 8; ++r) for (float s : { 1.0f, -1.0f }) { const Face d = s > 0 ? shifted(c, 0, .55f) : turnedBack(shifted(c, 0, -.55f)); for (float u : { -.65f, .65f }) { bar(q.of(K::Wood), d, u - .60f, u + .60f, .12f + .106f * (float)r, .21f + .106f * (float)r, 0, .014f, kInkGreen * 1.9f, 0); bar(q.of(K::Bronze), d, u - .06f, u + .06f, .155f + .106f * (float)r, .17f + .106f * (float)r, .014f, .03f, kBrass, 0); } }
         papers(q.of(K::Plaster), c, -.5f, 1.02f, 0, 7, 71); papers(q.of(K::Plaster), c, .6f, 1.02f, .1f, 5, 72);
         e.k.solid(c, -1.3f, 1.3f, 0, 1.02f, -.55f, .55f);
         at(e.k.spot(c, .4f, .9f, FolkAct::Counter, TowerUse::Work, "art editor", true), 11, 20, 1.02f);
@@ -819,7 +819,7 @@ void clippings(const Den& e) {
     buffet(e.k.w, b, -1.9f, 1.9f, 1.02f, .55f, K::Wood, kOak, kInkGreen, 6);
     at(e.k.spot(b, -.6f, -.95f, FolkAct::Counter, TowerUse::Work, "keeper of the morgue"), 8, 20, 1.02f);
     e.k.act(b, .4f, .75f, TowerAct::Read, "Ask for an old story", 29, 1.0f);
-    lathe(e.k.part(b).of(K::Metal), b.at(1.4f, 1.02f, -.2f), { { .045f, 0 }, { .04f, .02f }, { 0, .045f } }, kBrass, 9);
+    lathe(e.k.part(b).of(K::Bronze), b.at(1.4f, 1.02f, -.2f), { { .045f, 0 }, { .04f, .02f }, { 0, .045f } }, kBrass, 9);
     const Face w = e.front();
     for (float s : { -1.0f, 1.0f }) volumes(e.k, w, c + (s < 0 ? -5.6f : 1.0f), c + (s < 0 ? -1.0f : 5.6f));
     volumes(e.k, e.left(), 4.6f, e.d - 1.6f);

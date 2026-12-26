@@ -50,7 +50,7 @@ void palace(Sheets& s) {
             g.box(S::Stone, x, .5f, .03f, .28f, .48f, .02f, ((int)((x + w) / .6f)) & 1 ? hue::green : hue::tile);
     }
     for (float x : { -9.0f, 9.0f }) {    // on the roof: a frank seven metres long, on a plate of bulbs, seen from the train
-        h.box(S::Metal, x, 5.9f, -8, .15f, .9f, .15f, hue::iron);
+        h.box(S::Ironwork, x, 5.9f, -8, .15f, .9f, .15f, hue::iron);
         frank(h, x, 7.4f, -8, 3.6f, hue::plank * 1.7f);
         for (int i = 0; i < 26; ++i) {
             const float a = TWO_PI * (float)i / 26;
@@ -61,15 +61,15 @@ void palace(Sheets& s) {
             h.bar(S::Metal, Vec3(x + 4.5f * std::cos(a), 7.6f + 1.9f * std::sin(a), -7.1f),
                 Vec3(x + 4.5f * std::cos(c), 7.6f + 1.9f * std::sin(c), -7.1f), .05f, hue::iron);
         }
-        h.bar(S::Metal, Vec3(x - 4.4f, 7.6f, -7.1f), Vec3(x, 5.1f, -7.1f), .05f, hue::iron);
-        h.bar(S::Metal, Vec3(x + 4.4f, 7.6f, -7.1f), Vec3(x, 5.1f, -7.1f), .05f, hue::iron);
+        h.bar(S::Ironwork, Vec3(x - 4.4f, 7.6f, -7.1f), Vec3(x, 5.1f, -7.1f), .05f, hue::iron);
+        h.bar(S::Ironwork, Vec3(x + 4.4f, 7.6f, -7.1f), Vec3(x, 5.1f, -7.1f), .05f, hue::iron);
     }
     h.board("EAT ONE STANDING UP", 0, 5.75f, .1f, 5.0f, .5f, hue::red, bulbOf(4), 0);
     // Within: the island where it all happens, griddles, taps, a wall of tiles, tables on one leg.
     for (float x : { -7.0f, 7.0f }) {
         q.counter(x, -2.0f, 5.4f, .4f, hue::green, hue::steel);
         q.wall(S::Metal, x, .46f, -6.2f, 5.0f, .46f, .45f, hue::steel, Surface::Metal);
-        q.box(S::Metal, x, .95f, -6.2f, 3.0f, .03f, .42f, hue::iron);
+        q.box(S::Ironwork, x, .95f, -6.2f, 3.0f, .03f, .42f, hue::iron);
         for (int i = 0; i < 36; ++i)
             q.orb(S::Plaster, x - 2.7f + .155f * (float)i, 1.0f, -6.35f + .3f * (float)(i % 2), .022f, .022f, .11f,
                 hue::rust * (1.3f + .1f * (float)(i % 3)), 4, 6);
@@ -84,7 +84,7 @@ void palace(Sheets& s) {
             q.box(S::Wood, X, 3.75f, -2.0f, 1.5f, .45f, .03f, hue::red * .8f);
             static const char* const menu[3] = { "FRANK 4", "KRINKLES 3", "ROOT FIZZ 2" };
             q.words(menu[i], X, 3.66f, -1.96f, .22f, hue::cream);
-            for (float e : { -1.0f, 1.0f }) q.bar(S::Metal, Vec3(X + e, 4.2f, -2.0f), Vec3(X + e, 4.55f, -2.0f), .01f, hue::iron);
+            for (float e : { -1.0f, 1.0f }) q.bar(S::Ironwork, Vec3(X + e, 4.2f, -2.0f), Vec3(X + e, 4.55f, -2.0f), .01f, hue::iron);
         }
         for (float X : { x - 3.0f, x + 3.0f }) q.lamp(X, 4.2f, -4.0f, hue::warm, 190, 9, true);
         q.place(NyUse::Shop, x, 0, -1.0f, 1.8f, PI, "Kaspar Franks", 1);
@@ -188,7 +188,7 @@ void clamBar(Sheets& s) {
         for (float z : { -3.0f, -8.0f, -13.0f }) q.table(x, z, hue::white, false, z > -5 ? hue::red : hue::blue);
     for (float x : { -9.0f, 0.0f, 9.0f })
         for (float z : { -3.5f, -11.0f }) {
-            q.bar(S::Metal, Vec3(x, hi, z), Vec3(x, 2.75f, z), .012f, hue::iron);
+            q.bar(S::Ironwork, Vec3(x, hi, z), Vec3(x, 2.75f, z), .012f, hue::iron);
             q.globe(x, 2.6f, z, .15f, hue::warm, 130, 9, true);
         }
     for (float x : { -13.0f, 13.0f }) q.bin(x, 2.6f, hue::blue);
@@ -415,7 +415,7 @@ void arcade(Sheets& s) {
             case 1: k.box(S::Plaster, x, y + .18f, -1.6f, .20f, .18f, .11f, c); break;
             case 2: k.turned(S::Metal, x, y, -1.6f, { { .07f, 0 }, { .15f, .25f }, { .13f, .4f }, { 0, .41f } }, c, 9); break;
             default:
-                k.box(S::Metal, x, y + .11f, -1.6f, .19f, .10f, .10f, hue::iron);
+                k.box(S::Ironwork, x, y + .11f, -1.6f, .19f, .10f, .10f, hue::iron);
                 k.pole(S::Metal, Vec3(x - .08f, y + .11f, -1.5f), Vec3(x - .08f, y + .11f, -1.48f), .07f, hue::steel, 9);
                 break;
             }

@@ -146,7 +146,7 @@ void readingTable(Storey& k, const Face& f, float hx, const char* who) {
     const int n = std::max(1, (int)(hx / .8f));
     for (int i = 0; i < n; ++i) {
         const float x = hx * (2 * ((float)i + .5f) / (float)n - 1);
-        rod(q.of(K::Metal), f.at(x, .75f, 0), f.at(x, 1.08f, 0), .012f, .012f, kBrass, 6);
+        rod(q.of(K::Bronze), f.at(x, .75f, 0), f.at(x, 1.08f, 0), .012f, .012f, kBrass, 6);
         rod(q.of(K::Plaster), f.at(x - .22f, 1.10f, 0), f.at(x + .22f, 1.10f, 0), .06f, .06f, kBaize * 2.2f, 9);
         crate(q.glow, f, x - .18f, x + .18f, 1.03f, 1.045f, -.03f, .03f, kWarm * .8f, 0);
         for (float s : { -1.0f, 1.0f }) if (k.g.chance(.6f)) {
@@ -159,7 +159,7 @@ void readingTable(Storey& k, const Face& f, float hx, const char* who) {
 }
 void flag(Storey& k, const Vec3& foot, const Vec3& a, const Vec3& b) {
     NyPart& q = k.w.h.things.at(foot);
-    lathe(q.of(K::Metal), foot, { { .16f, 0 }, { .14f, .05f }, { .02f, .08f } }, kBrass, 10);
+    lathe(q.of(K::Bronze), foot, { { .16f, 0 }, { .14f, .05f }, { .02f, .08f } }, kBrass, 10);
     rod(q.of(K::Wood), foot, foot + kUp * 2.2f, .016f, .013f, kOak, 7);
     ball(q.of(K::Metal), foot + kUp * 2.24f, Vec3(.035f, .045f, .035f), kGold, 5, 8);
     const Face f{ foot, Vec3(1, 0, 0), Vec3(0, 0, 1), 0 };
@@ -263,7 +263,7 @@ void receptionFloor(Storey& k, const Looks& l) {
             const float x0 = half + .40f * (float)i, x1 = x0 + .40f, y = up - .18f * (float)(i + 1), w = 2.6f + .5f * (float)i;
             const float p0 = s > 0 ? x0 : -x1, p1 = s > 0 ? x1 : -x0, nose = s > 0 ? x1 - .03f : -x1 - .003f;
             crate(q.of(K::Marble), f, p0, p1, 0, y, deep - w, deep, kMarble * (.95f - .06f * (float)i), kNoFoot);
-            crate(q.of(K::Metal), f, nose, nose + .033f, y - .01f, y + .003f, deep - w, deep, kBrass, 0);
+            crate(q.of(K::Bronze), f, nose, nose + .033f, y - .01f, y + .003f, deep - w, deep, kBrass, 0);
             k.solid(f, p0, p1, 0, y, deep - w, deep, Surface::Stone);
         }
         railing(k.w.h, f.at(-half + .05f, up, deep - .08f), f.at(half - .05f, up, deep - .08f), .92f, nya::Rail::Deco);
@@ -272,7 +272,7 @@ void receptionFloor(Storey& k, const Looks& l) {
         for (float x : { -half + .5f, half - .5f }) shrub(k.w, g.at(x, 0, .5f), 1.5f, .30f, kBronze, kLeafCol);
         terrestrial(k.w, shifted(g, 0, .9f), 0, .42f);
         k.act(g, 1.2f, 1.7f, TowerAct::Read, "Read who else is waiting", 300, .9f);
-        letters(q.of(K::Metal), f, 0, .17f, .22f, "QUARRIER  PELL  AND  STURGESS", deep + .012f, kBronze * .35f);
+        letters(q.of(K::Bronze), f, 0, .17f, .22f, "QUARRIER  PELL  AND  STURGESS", deep + .012f, kBronze * .35f);
     }
     reception(k, k.at(k.cu + 4.6f, h.v1 - 3.0f, kToLeft), 3.6f, kWalnut * 1.8f, kMarble * .5f, "Say whom you have come to see", "receptionist");
     for (int side : { 1, 3 }) {
@@ -470,7 +470,7 @@ void catalogue(Storey& k, const Face& f) {                      // eighty-four s
     for (int i = 0; i < 14; ++i) for (int j = 0; j < 6; ++j) {
         const float x = -1.54f + .22f * (float)i, y = .49f + .14f * (float)j, out = (i * 5 + j * 3) % 37 == 0 ? .20f : .012f;
         bar(q.of(K::Wood), f, x, x + .205f, y, y + .125f, 0, out, kOak * 1.7f, 0);
-        panel(q.of(K::Metal), f, x + .07f, x + .13f, y + .04f, y + .07f, out + .004f, kBrass);
+        panel(q.of(K::Bronze), f, x + .07f, x + .13f, y + .04f, y + .07f, out + .004f, kBrass);
     }
     k.solid(f, -1.6f, 1.6f, 0, 1.35f, -.5f, .02f);
     k.act(f, .3f, .75f, TowerAct::Read, "Look a case up in the drawers", 302, .9f);
@@ -1120,7 +1120,7 @@ void longClock(Storey& k, const Face& f, float x) {
     clockOn(k.w, f, x, 1.95f, .22f);
     NyPart& q = k.part(shifted(f, x));
     crate(q.of(K::Wood), f, x - .24f, x + .24f, 0, 1.68f, .02f, .30f, kWalnut * 1.6f, kNoFoot);
-    rod(q.of(K::Metal), f.at(x, .55f, .31f), f.at(x, .55f, .33f), .09f, .09f, kBrass, 14); beam(q.of(K::Metal), f.at(x, .6f, .315f), f.at(x, 1.4f, .315f), .008f, kBrass);
+    rod(q.of(K::Bronze), f.at(x, .55f, .31f), f.at(x, .55f, .33f), .09f, .09f, kBrass, 14); beam(q.of(K::Bronze), f.at(x, .6f, .315f), f.at(x, 1.4f, .315f), .008f, kBrass);
     k.solid(f, x - .24f, x + .24f, 0, 2.2f, 0, .32f);
     k.act(f, x, .95f, TowerAct::Read, "Read the brass plate on the founder's clock", 307, .9f);
 }
@@ -1241,7 +1241,7 @@ void justice(Storey& k, const Face& f) {                        // taller than a
     NyPart& q = k.part(f);
     crate(q.of(K::RedGranite), f, -.62f, .62f, 0, .72f, -.62f, .62f, Vec3(.24f, .085f, .065f) * .6f, kNoFoot);
     crate(q.of(K::Marble), f, -.70f, .70f, .72f, .80f, -.70f, .70f, kMarble * .9f, 0);
-    figure(q.of(K::Metal), f.at(0, .80f, 0), 2.35f, f.n, kBronze * 2.2f, .75f);
+    figure(q.of(K::Bronze), f.at(0, .80f, 0), 2.35f, f.n, kBronze * 2.2f, .75f);
     k.solid(f, -.66f, .66f, 0, 2.9f, -.66f, .66f, Surface::Stone);
     k.act(f, 0, 1.25f, TowerAct::Read, "Read what Justice stands on", 309, 1.1f);
     k.spot(f, 1.0f, 1.5f, FolkAct::Gaze, TowerUse::Gaze, "visitor", true);

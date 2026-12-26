@@ -56,7 +56,7 @@ void hangCoat(Works& w, const Face& f, float x) {
     const Vec3 col[3] = { kNavy * 1.6f, Vec3(.34f, .24f, .13f), kRed * .7f };
     for (int i = 0; i < 3; ++i) {
         const float c = x - .30f + .30f * (float)i;
-        rod(q.of(K::Metal), f.at(c, 1.66f, .03f), f.at(c, 1.70f, .11f), .010f, .012f, kBrass, 5);
+        rod(q.of(K::Bronze), f.at(c, 1.66f, .03f), f.at(c, 1.70f, .11f), .010f, .012f, kBrass, 5);
         block(q.of(K::Plaster), f.at(c, 1.18f, .09f), f.r * .12f, kUp * .46f, f.n * .05f, col[i]);
         ball(q.of(K::Plaster), f.at(c, 1.62f, .09f), Vec3(.11f, .07f, .06f), col[i] * 1.1f, 3, 6);
     }
@@ -66,7 +66,7 @@ void outsideDoor(Works& w, int space, int wall, float a, float b) {      // stan
     const float x = std::max(w.x(space, wall, a), w.x(space, wall, b)) - .04f;
     NyPart& q = w.h.things.at(f.at(x, 0, .5f));
     crate(q.of(K::Wood), f, x - .045f, x, .01f, 2.18f, .03f, 1.06f, Vec3(.30f, .05f, .04f), 0);
-    ball(q.of(K::Metal), f.at(x - .07f, 1.0f, .98f), Vec3(.03f, .03f, .03f), kBrass, 4, 7);
+    ball(q.of(K::Bronze), f.at(x - .07f, 1.0f, .98f), Vec3(.03f, .03f, .03f), kBrass, 4, 7);
 }
 
 void rooms(const Plan& plan, NyDetail& out) {
@@ -146,7 +146,7 @@ void rooms(const Plan& plan, NyDetail& out) {
         bar(q.of(K::Wood), end, x - .50f, x + .50f, .0f, 2.10f, 0, .035f, wood);
         bar(q.of(K::Wood), end, x - .42f, x + .42f, .02f, 2.02f, .035f, .06f, white * .9f);
         for (float y : { .55f, 1.5f }) bar(q.of(K::Wood), end, x - .30f, x + .30f, y - .32f, y + .32f, .06f, .07f, white);
-        bar(q.of(K::Metal), end, x + .10f, x + .46f, 1.32f, 1.37f, .06f, .10f, kIron);
+        bar(q.of(K::Ironwork), end, x + .10f, x + .46f, 1.32f, 1.37f, .06f, .10f, kIron);
         look(w, end, x, .75f, "The cellar door: bolted, and painted over");
         for (int i = 0; i < 6; ++i) painting(w.h, left, w.x(hall, 3, 7.6f + .62f * (float)i), 1.25f + .16f * (float)(i % 2), .34f, .42f,
             i % 2 ? Picture::Portrait : Picture::Fields, i % 3 ? kBrass * .8f : kWalnut);
@@ -179,7 +179,7 @@ void rooms(const Plan& plan, NyDetail& out) {
         panel(tv.glow, v, -.50f, .16f, .28f, .82f, .505f, Vec3(.20f, .30f, .42f));
         for (int i = 0; i < 4; ++i) panel(tv.glow, v, -.46f + .14f * (float)i, -.36f + .14f * (float)i, .34f, .48f + .08f * (float)((i * 3) % 4),
             .512f, Vec3(.46f, .34f, .24f));
-        for (float y : { .68f, .50f }) rod(tv.of(K::Metal), v.at(.38f, y, .50f), v.at(.38f, y, .53f), .05f, .045f, kBrass, 8);
+        for (float y : { .68f, .50f }) rod(tv.of(K::Bronze), v.at(.38f, y, .50f), v.at(.38f, y, .53f), .05f, .045f, kBrass, 8);
         for (float e : { -1.0f, 1.0f }) rod(tv.of(K::Metal), v.at(.02f, .92f, .25f), v.at(.02f + e * .32f, 1.5f, .22f), .006f, .004f, kChrome, 4);
         lathe(tv.of(K::Plaster), v.at(-.42f, .92f, .25f), { { .06f, 0 }, { .05f, .12f }, { .055f, .18f }, { .02f, .25f }, { 0, .27f } },
             Vec3(.24f, .36f, .58f), 7);
@@ -203,7 +203,7 @@ void rooms(const Plan& plan, NyDetail& out) {
         look(w, right, cx, 1.0f, "The good china. It has come out twice");
         const Vec3 lampAt = w.h.at(3.95f, kDown, 9.9f);
         NyPart& l = w.h.things.at(lampAt);
-        lathe(l.of(K::Metal), lampAt, { { .16f, 0 }, { .15f, .03f }, { .02f, .06f }, { .02f, 1.35f } }, kBrass, 8);
+        lathe(l.of(K::Bronze), lampAt, { { .16f, 0 }, { .15f, .03f }, { .02f, .06f }, { .02f, 1.35f } }, kBrass, 8);
         lathe(l.glow, lampAt, { { .28f, 1.30f }, { .16f, 1.62f } }, Vec3(.80f, .56f, .30f), 12);
         w.h.lamp(lampAt + kUp * 1.75f, 75, 9);
         (void)side;

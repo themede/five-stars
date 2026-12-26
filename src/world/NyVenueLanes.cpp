@@ -270,7 +270,7 @@ void lanes(const Plan& plan, NyDetail& out) {
                 { 0, .381f * k } },
               Vec3(.72f, .70f, .64f), 18);
         for (float y : { 2.38f, 2.68f }) lathe(s.glow, c, { { .315f, y }, { .315f, y + .14f } }, kNeonRed, 18);
-        beam(s.of(K::Metal), o.at(11.3f, 5.2f, 0), o.at(11.3f, 5.2f, .3f), .08f, kIron);
+        beam(s.of(K::Ironwork), o.at(11.3f, 5.2f, 0), o.at(11.3f, 5.2f, .3f), .08f, kIron);
         ball(s.of(K::Metal), o.at(10.25f, 4.6f, .75f), Vec3(.62f, .62f, .62f), kBlack * 2.5f, 10, 16);
         for (int i = 0; i < 3; ++i)
             rod(s.glow, o.at(8.6f - .1f * (float)i, 4.2f + .4f * (float)i, .7f), o.at(9.45f, 4.2f + .4f * (float)i, .7f), .03f, .03f, kNeonCyan, 6);

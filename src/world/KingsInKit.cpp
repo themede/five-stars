@@ -46,8 +46,8 @@ void House::entrance(int space, int wall, float a, float b, const Vec3& frame, b
     part(m, .11f, wide - .11f, .02f, .34f, 0, .045f, frame);
     part(m, .11f, wide - .11f, high - .18f, high - .04f, 0, .045f, frame);
     part(m, .11f, wide - .11f, .92f, 1.02f, .003f, .042f, frame * 1.1f);
-    part(q.of(K::Metal), wide - .09f, wide - .05f, .80f, 1.16f, .045f, .085f, kBrass);
-    part(q.of(K::Metal), .11f, wide - .11f, .06f, .30f, .045f, .049f, kBrass * .8f);
+    part(q.of(K::Bronze), wide - .09f, wide - .05f, .80f, 1.16f, .045f, .085f, kBrass);
+    part(q.of(K::Bronze), .11f, wide - .11f, .06f, .30f, .045f, .049f, kBrass * .8f);
 }
 
 // ------------------------------------------------------------- shop fronts ---
@@ -274,11 +274,11 @@ void booth(House& w, const Face& f, float x0, float x1, const Vec3& seat, const 
 void barFront(House& w, const Face& f, float x0, float x1, const Vec3& wood, const Vec3& top, int stools, const Vec3& leather) {
     buffet(w, f, x0, x1, 1.08f, .62f, K::Wood, wood, top, std::max(2, (int)std::lround((x1 - x0) / .75f)));
     NyPart& q = w.h.things.at(f.at(.5f * (x0 + x1), 0, .2f));
-    rod(q.of(K::Metal), f.at(x0 + .1f, .20f, .20f), f.at(x1 - .1f, .20f, .20f), .022f, .022f, kBrass, 7);
+    rod(q.of(K::Bronze), f.at(x0 + .1f, .20f, .20f), f.at(x1 - .1f, .20f, .20f), .022f, .022f, kBrass, 7);
     const int n = std::max(2, (int)((x1 - x0) / 1.4f));
     for (int i = 0; i <= n; ++i) {
         const float x = lerpf(x0 + .2f, x1 - .2f, (float)i / (float)n);
-        rod(q.of(K::Metal), f.at(x, .20f, .20f), f.at(x, .20f, .0f), .012f, .012f, kBrass, 5);
+        rod(q.of(K::Bronze), f.at(x, .20f, .20f), f.at(x, .20f, .0f), .012f, .012f, kBrass, 5);
     }
     for (int i = 0; i < stools; ++i) {
         const Face c = turnedBack(shifted(f, lerpf(x0, x1, ((float)i + .5f) / (float)stools), .55f));
@@ -313,7 +313,7 @@ void backBar(House& w, const Face& f, float x0, float x1, const Vec3& wood) {
     for (int i = 0; i < n; ++i) {
         const float a = lerpf(x0, x1, (float)i / (float)n) + .04f, b = lerpf(x0, x1, (float)(i + 1) / (float)n) - .04f;
         bar(m, f, a, b, .10f, .84f, .52f, .545f, wood * 1.2f, 0);
-        rod(q.of(K::Metal), f.at(b - .10f, .50f, .56f), f.at(b - .10f, .62f, .56f), .012f, .012f, kBrass, 5);
+        rod(q.of(K::Bronze), f.at(b - .10f, .50f, .56f), f.at(b - .10f, .62f, .56f), .012f, .012f, kBrass, 5);
     }
     mirrorOn(w, f, x0 + .5f, x1 - .5f, 1.12f, 2.35f, wood * 1.2f);
     nyshop::Pen p = w.pen(f);
@@ -416,7 +416,7 @@ void barrel(House& w, const Face& f, float r, float high, const Vec3& wood) {
         wood, 14);
     for (float y : { .08f, .28f, .72f, .92f }) {
         const float k = r * (y < .5f ? lerpf(.86f, 1.0f, y * 2) : lerpf(1.0f, .86f, y * 2 - 1)) + .012f;
-        lathe(q.of(K::Metal), f.o + kUp * (y * high - .025f), { { k, 0 }, { k, .05f } }, kIron * 1.5f, 14);
+        lathe(q.of(K::Ironwork), f.o + kUp * (y * high - .025f), { { k, 0 }, { k, .05f } }, kIron * 1.5f, 14);
     }
     solidOn(w.s, f, -.8f * r, .8f * r, 0, high, -.8f * r, .8f * r);
 }
@@ -436,7 +436,7 @@ void hangCoats(House& w, const Face& f, float x0, float x1, int n) {
     static const Vec3 coat[5] = { { .07f, .08f, .11f }, { .22f, .14f, .07f }, { .28f, .05f, .05f }, { .11f, .15f, .10f }, { .40f, .36f, .28f } };
     for (int i = 0; i < n; ++i) {
         const float x = lerpf(x0, x1, ((float)i + .5f) / (float)n), l = w.g.in(.62f, .95f);
-        rod(q.of(K::Metal), f.at(x, 1.67f, .03f), f.at(x, 1.70f, .13f), .008f, .008f, kBrass, 5);
+        rod(q.of(K::Bronze), f.at(x, 1.67f, .03f), f.at(x, 1.70f, .13f), .008f, .008f, kBrass, 5);
         if (i % 4 == 3) {
             lathe(q.of(K::Plaster), f.at(x, 1.70f, .13f), { { .15f, 0 }, { .15f, .015f }, { .08f, .03f }, { .07f, .12f }, { 0, .115f } },
                 coat[(i + 1) % 5], 9);

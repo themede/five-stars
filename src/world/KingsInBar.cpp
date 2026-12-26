@@ -51,7 +51,7 @@ void dartboard(House& w, const Face& f) {
     ball(p, f.at(0, 1.73f, .06f), Vec3(.022f, .022f, .012f), kRed, 3, 8);
     for (int i = 0; i < 3; ++i) {
         const Vec3 a = f.at(-.05f + .07f * (float)i, 1.80f - .05f * (float)i, .06f);
-        rod(q.of(K::Metal), a, a + f.n * .10f - kUp * .01f, .003f, .006f, kBrass, 5);
+        rod(q.of(K::Bronze), a, a + f.n * .10f - kUp * .01f, .003f, .006f, kBrass, 5);
         ball(p, a + f.n * .13f - kUp * .013f, Vec3(.02f, .02f, .02f), i ? kRed : kSkyBlue, 2, 4);
     }
     for (int i = 0; i < 5; ++i)
@@ -82,7 +82,7 @@ void poolTable(House& w, const Face& f) {
     solidOn(w.s, f, -a - .12f, a + .12f, 0, .86f, -b - .12f, b + .12f);
     // The lamp over it: a long green shade on two chains.
     const float y = 2.02f, top = 3.30f;
-    for (float x : { -.6f, .6f }) rod(q.of(K::Metal), f.at(x, y + .14f, 0), f.at(x, top, 0), .006f, .006f, kBrass, 4);
+    for (float x : { -.6f, .6f }) rod(q.of(K::Bronze), f.at(x, y + .14f, 0), f.at(x, top, 0), .006f, .006f, kBrass, 4);
     for (float s : { -1.0f, 1.0f }) {
         const Vec3 n = normalize(kUp * .22f + f.n * (.13f * s));
         facing(q.of(K::Metal), n, f.at(-.8f, y, s * .22f), f.at(.8f, y, s * .22f), f.at(.74f, y + .14f, s * .06f), f.at(-.74f, y + .14f, s * .06f),
@@ -138,7 +138,7 @@ void bar(const nya::Plan& plan, NyDetail& out) {
     NyPart& cq = w.thing(C);
     for (int i = 0; i < 5; ++i) {    // beer pumps, mats, a bowl of nuts, glasses left standing
         const float x = -.55f + .26f * (float)i;
-        lathe(cq.of(K::Metal), C.at(x, 1.08f, -.42f), { { .035f, 0 }, { .03f, .16f }, { .02f, .18f } }, kBrass, 7);
+        lathe(cq.of(K::Bronze), C.at(x, 1.08f, -.42f), { { .035f, 0 }, { .03f, .16f }, { .02f, .18f } }, kBrass, 7);
         lathe(cq.of(K::Wood), C.at(x, 1.26f, -.42f), { { .012f, 0 }, { .026f, .12f }, { .022f, .20f }, { 0, .21f } }, i % 2 ? kRed : kNavy * 2.0f, 7);
     }
     for (int i = 0; i < 6; ++i) {

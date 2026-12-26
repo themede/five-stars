@@ -61,12 +61,21 @@ inline NyWall nyFoot(const NyWall& shaft, const Vec3& at) {
     return { Vec3(1, 1, 1) * (k.grey * (.9f + .2f * unit(at, 33))), k.skin };
 }
 
+// What lies on a flat roof under everything that stands there: tarred felt, the same felt
+// painted silver against the sun, or on the larger ones river gravel.
+inline NyWall nyRoof(const NyBox& x) {
+    const float d = nywall::unit(x.center, 71), w = .9f + .2f * nywall::unit(x.center, 72);
+    if (x.half.x > 9.0f && x.half.z > 9.0f && d < .45f) return { Vec3(1, 1, 1) * (.200f * w), NySkin::Ballast };
+    if (d > .74f) return { Vec3(1, 1, 1) * (.300f * w), NySkin::SilverRoof };
+    return { Vec3(.115f, .115f, .12f), NySkin::Roofing };
+}
+
 // What a wooden house is boarded with: the first boards, what was nailed over them in the
-// forties, or what was hung over that in the eighties. All three are near white, the paint
-// is the tint.
+// forties, or what was hung over that in the eighties; some were rendered instead. All are
+// near white, the paint is the tint.
 inline NySkin nySiding(const Vec3& at) {
     const float d = nywall::unit(at, 51);
-    return d < .46f ? NySkin::Clapboard : d < .74f ? NySkin::Shingles : NySkin::Vinyl;
+    return d < .38f ? NySkin::Clapboard : d < .62f ? NySkin::Shingles : d < .84f ? NySkin::Vinyl : NySkin::Stucco;
 }
 
 } // namespace pm

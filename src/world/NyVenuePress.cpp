@@ -397,7 +397,7 @@ void pressHall(const Plan& plan, NyDetail& out) {
     }
     {
         const Vec3 c = o.at(8.9f, 13.6f, -1.2f);
-        rod(s.of(K::Metal), c - kUp * 1.9f, c - kUp * 1.0f, .12f, .10f, kIron, 9);
+        rod(s.of(K::Ironwork), c - kUp * 1.9f, c - kUp * 1.0f, .12f, .10f, kIron, 9);
         ball(s.of(K::Metal), c, Vec3(1.1f, 1.1f, 1.1f), kPressG * 2, 10, 18);
         for (int k = 0; k < 3; ++k) {
             const float a = 1.047f * (float)k;

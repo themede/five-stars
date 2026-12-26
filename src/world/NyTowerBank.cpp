@@ -306,8 +306,8 @@ void tubePost(Storey& k, const Face& f, float cx, int n) {
     for (float e : { -a, a }) crate(q.of(K::Wood), f, cx + e - .03f, cx + e + .03f, 0, .85f, .04f, .5f, kOak, kNoFoot);
     for (int i = 0; i < n; ++i) {
         const float x = cx + .44f * ((float)i - .5f * (float)(n - 1));
-        rod(q.of(K::Metal), f.at(x, 1.18f, .20f), f.at(x, k.top - f.o.y - .02f, .20f), .055f, .055f, kBrass, 10);
-        lathe(q.of(K::Metal), f.at(x, 1.10f, .20f), { { .085f, 0 }, { .085f, .09f }, { .055f, .12f } }, kBrass * 1.2f, 11);
+        rod(q.of(K::Bronze), f.at(x, 1.18f, .20f), f.at(x, k.top - f.o.y - .02f, .20f), .055f, .055f, kBrass, 10);
+        lathe(q.of(K::Bronze), f.at(x, 1.10f, .20f), { { .085f, 0 }, { .085f, .09f }, { .055f, .12f } }, kBrass * 1.2f, 11);
         if (i % 2) rod(q.of(K::Plaster), f.at(x - .02f, .935f, .16f), f.at(x + .02f, .935f, .42f), .035f, .035f, i % 3 ? kRed : kNavy * 3, 8);
         k.solid(f, x - .06f, x + .06f, 1.1f, 2.6f, .14f, .26f, Surface::Metal);
     }
@@ -473,7 +473,7 @@ void batteries(Storey& k, int room, int way) {
         NyPart& q = k.part(shifted(f, .5f * (a + e)));
         for (int s = 0; s < 3; ++s) {
             const float y = .12f + .62f * (float)s, d = .75f - .16f * (float)s;
-            bar(q.of(K::Metal), f, a, e, y - .05f, y, 0, d, kIron * 2.4f, 0);
+            bar(q.of(K::Ironwork), f, a, e, y - .05f, y, 0, d, kIron * 2.4f, 0);
             for (float x = a + .04f; x + .20f < e; x += .24f) {
                 bar(q.of(K::Plaster), f, x, x + .20f, y, y + .34f, .10f, d - .05f, Vec3(.50f, .54f, .56f), kNoFoot);
                 bar(q.of(K::Metal), f, x + .03f, x + .07f, y + .34f, y + .38f, d - .16f, d - .11f, kRed, 0);
@@ -1228,7 +1228,7 @@ void topStorey(Storey& k, const Looks& l) {
                     for (float d : { -.36f, .36f }) beam(q.of(K::Metal), t.at(-.68f, 1.22f, d), t.at(.68f, 1.22f, d), .012f, kGold);
                     if ((j + (x > .5f)) % 3 == 0) bullion(k, shifted(t, 0, 0, .87f), 3, 1);
                     else if ((j + (x > .5f)) % 3 == 1) { papers(q.of(K::Plaster), t, -.3f, .872f, 0, 4, 8); papers(q.of(K::Plaster), t, .3f, .872f, .05f, 3, 9); }
-                    else lathe(q.of(K::Metal), t.at(0, .87f, 0), { { .12f, 0 }, { .12f, .03f }, { .03f, .05f }, { .03f, .14f }, { .10f, .22f }, { .02f, .30f }, { 0, .30f } }, kBrass * 1.3f, 14);
+                    else lathe(q.of(K::Bronze), t.at(0, .87f, 0), { { .12f, 0 }, { .12f, .03f }, { .03f, .05f }, { .03f, .14f }, { .10f, .22f }, { .02f, .30f }, { 0, .30f } }, kBrass * 1.3f, 14);
                     k.solid(t, -.7f, .7f, 0, 1.24f, -.38f, .38f);
                     k.spot(t, .2f, .8f, FolkAct::Gaze, TowerUse::Gaze, "visitor", true);
                 }

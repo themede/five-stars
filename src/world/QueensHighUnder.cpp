@@ -109,7 +109,7 @@ void Lot::carPark() const {
     for (int i = 0; i < 6; ++i) beam(c.of(NySkin::Metal), post + Vec3(.05f + .06f * (float)i, .95f + .62f * (float)i, 0),
         post + Vec3(.05f + .06f * (float)(i + 1), .95f + .62f * (float)(i + 1), 0), .035f, i & 1 ? kLineWhite : kBright[0]);
     const Vec3 sign = p(-H + .25f, 2.9f, -1.6f);
-    for (float g : { -.9f, .9f }) rod(c.of(NySkin::Metal), Vec3(sign.x, 0, sign.z + g), sign + Z * g, .04f, .04f, kIron, 6);
+    for (float g : { -.9f, .9f }) rod(c.of(NySkin::Ironwork), Vec3(sign.x, 0, sign.z + g), sign + Z * g, .04f, .04f, kIron, 6);
     box(c.of(NySkin::Metal), sign, Vec3(.03f, .55f, 1.1f), kBright[1] * .8f);
     for (float d : { -1.0f, 1.0f }) { text(c.of(NySkin::Metal), sign + X * (d * .045f) + Y * .14f, X * d, .30f, "PARKING", kLineWhite);
         text(c.of(NySkin::Metal), sign + X * (d * .045f) - Y * .34f, X * d, .22f, "4.00 A DAY", kBright[2]); }
@@ -122,7 +122,7 @@ void Lot::handball() const {
         ground(c - w, c + w, -11.6f, 11.6f, NySkin::Pavement, c < 0 ? Vec3(.20f, .33f, .24f) : Vec3(.22f, .29f, .37f));
         const Vec3 wall_ = p(c, 2.45f, 0);
         box(base(wall_).of(NySkin::Stone), wall_, Vec3(w, 2.45f, .17f), Vec3(.55f, .53f, .48f));
-        box(fine(wall_).of(NySkin::Metal), wall_ + Y * 2.5f, Vec3(w + .04f, .05f, .21f), kIron);
+        box(fine(wall_).of(NySkin::Ironwork), wall_ + Y * 2.5f, Vec3(w + .04f, .05f, .21f), kIron);
         k.out.solid(wall_, Vec3(w, 2.45f, .17f), Surface::Concrete);
         for (float s : { -1.0f, 1.0f }) {
             stripe(c - w + .3f, s * 5.0f, c + w - .3f, s * 5.0f); stripe(c - w + .3f, s * 10.4f, c + w - .3f, s * 10.4f);
@@ -357,7 +357,7 @@ void Lot::allotments() const {
             const Vec3 butt = shed + Vec3(-1.45f, 0, s * .5f);
             lathe(fine(butt).of(NySkin::Wood), butt, { { .28f, 0 }, { .34f, .45f }, { .29f, .90f }, { .27f, .90f }, { 0, .86f } }, kBright[1] * .6f,
                 10);
-            for (float y : { .2f, .7f }) hoop(close(butt).of(NySkin::Metal), butt + Y * y, X, Z, .33f, 0, TWO_PI, 10, Y * .02f, .008f, kIron);
+            for (float y : { .2f, .7f }) hoop(close(butt).of(NySkin::Ironwork), butt + Y * y, X, Z, .33f, 0, TWO_PI, 10, Y * .02f, .008f, kIron);
         }
     }
     text(fine(p(-H, 0, 12)).of(NySkin::Wood), p(-H + 2.4f, 1.38f, 12.25f), Z, .24f, "ARCH GARDENS", kOxblood, .015f);
@@ -503,7 +503,7 @@ void Lot::skate() const {
         }
         slab(f.of(NySkin::Wood), p(s * (H - 1.4f), 0, -w), p(s * H, top + .02f, w), kBright[s > 0 ? 6 : 4] * .8f, &kPlank);
         rod(f.of(NySkin::Metal), p(s * (H - 1.42f), top + .03f, -w), p(s * (H - 1.42f), top + .03f, w), .03f, .03f, Vec3(.58f, .58f, .58f), 7);
-        railing(f.of(NySkin::Metal), p(s * H, top, -w), p(s * H, top, w), 1.0f, 1.6f, kIron, 2);
+        railing(f.of(NySkin::Ironwork), p(s * H, top, -w), p(s * H, top, w), 1.0f, 1.6f, kIron, 2);
         // Steps of a quarter metre or less under the curve, which is how a body gets up it.
         for (int i = 0; i < 7; ++i) {
             const float y1 = top * (float)(i + 1) / 7, u = foot + std::sqrt(std::max(0.0f, R * R - sq(R - y1 + .10f)));
@@ -535,7 +535,7 @@ void Lot::pigeons() const {
         box(f.of(NySkin::Wood), c + Y * 2.25f, Vec3(3.0f, .95f, 1.2f), kLineWhite * .95f);
         gable(f, c + Y * 3.2f, X, 3.0f, 1.2f, .7f, .25f, kBright[0] * .7f, NySkin::Wood, kLineWhite * .9f);
         box(f.of(NySkin::Wood), c + Vec3(0, 1.75f, -1.42f), Vec3(3.0f, .025f, .24f), kPlank);
-        for (int i = 0; i < 11; ++i) box(q.of(NySkin::Metal), c + Vec3(-2.6f + .52f * (float)i, 1.95f, -1.205f), Vec3(.12f, .15f, .01f), kIron);
+        for (int i = 0; i < 11; ++i) box(q.of(NySkin::Ironwork), c + Vec3(-2.6f + .52f * (float)i, 1.95f, -1.205f), Vec3(.12f, .15f, .01f), kIron);
         for (int i = 0; i < 9; ++i) {
             const Vec3 b_ = c + Vec3(pick(rng, -2.8f, 2.8f), i < 6 ? 1.775f : 3.93f, i < 6 ? -1.5f : 0);
             const Vec3 col = Vec3(.34f, .35f, .39f) * pick(rng, .7f, 1.5f);
@@ -612,7 +612,7 @@ void Lot::tables() const {
             auto at = [&](int n) { const float u = -1 + 2 * (float)n / 24, s = std::fabs(std::sin(HALF_PI * 3 * (u + 1)));
                 return p(u * w, 4.4f - .8f * s, o); };
             const Vec3 a = at(j), e = at(j + 1);
-            beam(close(a).of(NySkin::Metal), a, e, .008f, kIron);
+            beam(close(a).of(NySkin::Ironwork), a, e, .008f, kIron);
             ball(fine(a).glow, a - Y * .07f, Vec3(.045f, .06f, .045f), j % 3 == 0 ? Vec3(1.0f, .35f, .15f) : j % 3 == 1 ? kWarm : Vec3(.35f, .75f,
                 1.0f), 4, 6);
         }

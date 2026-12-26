@@ -185,7 +185,7 @@ struct Ware {
         s.sofa(t.o, kSouth, .5f, Vec3(.30f, .04f, .04f));
         s.table(s.at(124.4f, -5.9f, kSanctuary), kNorth, .8f, .3f, .85f, kDarkOak * 1.4f);
         const Vec3 lampAt = s.at(122.8f, 0, 9.2f);
-        rod(s.midAt(lampAt, NySkin::Metal), lampAt, lampAt + kUpY * 20.0f, .015f, .015f, kIron, 4);
+        rod(s.midAt(lampAt, NySkin::Ironwork), lampAt, lampAt + kUpY * 20.0f, .015f, .015f, kIron, 4);
         lathe(s.midAt(lampAt, NySkin::Metal), lampAt - kUpY * .5f, { { 0, -.15f }, { .16f, .05f }, { .2f, .25f }, { .12f, .4f }, { 0, .6f } }, kGilt, 8);
         ball(s.mid.at(lampAt).glow, lampAt + kUpY * .02f, Vec3(.12f, .16f, .12f), Vec3(.9f, .08f, .04f), 4, 8);
         s.look(s.at(123.6f, 0, kSanctuary), kEast, "The high altar");
@@ -217,11 +217,11 @@ struct Ware {
         s.solid(up, -.45f, .45f, 0, 1.9f, .8f, 3.15f);
         s.out.solid(c + kUpY * 1.6f, Vec3(.85f, 1.6f, .85f));
         const Vec3 l = s.at(92.0f, -4.6f, kFloor);           // the lectern across from it: a bird with a book on its back
-        lathe(s.midAt(l, NySkin::Metal), l, { { .34f, 0 }, { .3f, .08f }, { .08f, .16f }, { .11f, .5f }, { .06f, .6f }, { .1f, .95f }, { .16f, 1.0f }, { .05f, 1.06f } }, kBrass, 8);
-        ball(s.midAt(l, NySkin::Metal), l + kUpY * 1.2f, Vec3(.13f, .17f, .15f), kBrass * 1.2f, 5, 8);
-        ball(s.midAt(l, NySkin::Metal), l + Vec3(-.1f, 1.42f, 0), Vec3(.07f, .07f, .06f), kBrass * 1.2f, 4, 6);
+        lathe(s.midAt(l, NySkin::Bronze), l, { { .34f, 0 }, { .3f, .08f }, { .08f, .16f }, { .11f, .5f }, { .06f, .6f }, { .1f, .95f }, { .16f, 1.0f }, { .05f, 1.06f } }, kBrass, 8);
+        ball(s.midAt(l, NySkin::Bronze), l + kUpY * 1.2f, Vec3(.13f, .17f, .15f), kBrass * 1.2f, 5, 8);
+        ball(s.midAt(l, NySkin::Bronze), l + Vec3(-.1f, 1.42f, 0), Vec3(.07f, .07f, .06f), kBrass * 1.2f, 4, 6);
         const Face b(l, kWest);
-        for (float q : { -1.0f, 1.0f }) { const Vec3 p0 = l + Vec3(-.10f, 1.22f, 0), p1 = l + Vec3(-.14f, 1.32f, q * .36f), p2 = l + Vec3(.2f, 1.58f, q * .36f), p3 = l + Vec3(.2f, 1.5f, 0); facing(s.midAt(l, NySkin::Metal), kUpY + kEast * -.2f, p0, p1, p2, p3, kBrass); facing(s.midAt(l, NySkin::Metal), -kUpY, p0, p1, p2, p3, kBrass * .8f); }
+        for (float q : { -1.0f, 1.0f }) { const Vec3 p0 = l + Vec3(-.10f, 1.22f, 0), p1 = l + Vec3(-.14f, 1.32f, q * .36f), p2 = l + Vec3(.2f, 1.58f, q * .36f), p3 = l + Vec3(.2f, 1.5f, 0); facing(s.midAt(l, NySkin::Bronze), kUpY + kEast * -.2f, p0, p1, p2, p3, kBrass); facing(s.midAt(l, NySkin::Bronze), -kUpY, p0, p1, p2, p3, kBrass * .8f); }
         for (float q : { -1.0f, 1.0f }) facing(s.tinyAt(l, NySkin::Plaster), kUpY, l + Vec3(-.08f, 1.33f, 0), l + Vec3(-.08f, 1.37f, q * .24f), l + Vec3(.18f, 1.60f, q * .24f), l + Vec3(.18f, 1.56f, 0), kPaper);
         s.out.solid(l + kUpY * .8f, Vec3(.32f, .8f, .32f), Surface::Metal);
         s.look(l + Vec3(1.1f, 0, 0), kWest, "The lectern: the day's reading");

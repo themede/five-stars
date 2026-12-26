@@ -13,16 +13,16 @@ void bar(Shop& s) {
     const float c0 = s.z0 + 1.7f, c1 = s.z1 - 1.7f, len = c1 - c0, off = 1.40f;
     Pen c = s.wall(1, c0, c1, off);
     counter(c, g, len, .62f, 1.10f, Counter::Panel, wood, wood * 1.4f);
-    c.pipe(S::Metal, Vec3(-.5f * len, 1.06f, .70f), Vec3(.5f * len, 1.06f, .70f), .028f, ink::brass, 6);
-    c.pipe(S::Metal, Vec3(-.5f * len, .20f, .80f), Vec3(.5f * len, .20f, .80f), .028f, ink::brass, 6);
+    c.pipe(S::Bronze, Vec3(-.5f * len, 1.06f, .70f), Vec3(.5f * len, 1.06f, .70f), .028f, ink::brass, 6);
+    c.pipe(S::Bronze, Vec3(-.5f * len, .20f, .80f), Vec3(.5f * len, .20f, .80f), .028f, ink::brass, 6);
     // The return of the bar at the street end, and the taps in the middle.
     for (int i = 0; i < 4; ++i) {
         const float x = -.24f + .16f * (float)i;
-        c.pipe(S::Metal, Vec3(x, 1.38f, .16f), Vec3(x, 1.38f, .26f), .015f, ink::brass, 5);
+        c.pipe(S::Bronze, Vec3(x, 1.38f, .16f), Vec3(x, 1.38f, .26f), .015f, ink::brass, 5);
         c.pipe(c.of(S::Plaster), Vec3(x, 1.40f, .18f), Vec3(x, 1.62f, .16f), .018f, .028f, i == 0 ? ink::red : i == 1 ? ink::green : i == 2 ? ink::cream : ink::blue, 6);
     }
-    c.pipe(S::Metal, Vec3(-.34f, 1.38f, .18f), Vec3(.34f, 1.38f, .18f), .035f, ink::brass, 7);
-    for (float x : { -.26f, .26f }) c.pipe(S::Metal, Vec3(x, 1.10f, .18f), Vec3(x, 1.38f, .18f), .030f, ink::brass, 7);
+    c.pipe(S::Bronze, Vec3(-.34f, 1.38f, .18f), Vec3(.34f, 1.38f, .18f), .035f, ink::brass, 7);
+    for (float x : { -.26f, .26f }) c.pipe(S::Bronze, Vec3(x, 1.10f, .18f), Vec3(x, 1.38f, .18f), .030f, ink::brass, 7);
     const int n = std::max(3, (int)(len / .78f));
     for (int i = 0; i < n; ++i) {
         const float x = len * (((float)i + .5f) / (float)n - .5f);
@@ -112,7 +112,7 @@ void bar(Shop& s) {
             if (s.half < 4.4f) break;
             Pen t = s.pen().in(-s.a * .10f * s.half, 0, z);
             t.turnedOn(S::Wood, 0, 0, 0, { { .24f, 0 }, { .31f, .45f }, { .24f, .95f }, { .34f, .96f }, { .34f, 1.0f }, { 0, 1.0f } }, wood * 1.3f, 12);
-            for (float y : { .15f, .72f }) t.turnedOn(S::Metal, 0, y, 0, { { .285f, 0 }, { .29f, .05f } }, ink::iron, 12);
+            for (float y : { .15f, .72f }) t.turnedOn(S::Ironwork, 0, y, 0, { { .285f, 0 }, { .29f, .05f } }, ink::iron, 12);
             t.solid(-.27f, .27f, 0, 1.0f, -.27f, .27f);
         }
 }
@@ -130,7 +130,7 @@ void barber(Shop& s) {
         const float h = .5f * each - .06f;
         w.slab(S::Wood, -h, h, .82f, .88f, 0, .40f, ink::white, Whole);
         w.slab(S::Wood, -h, h, .30f, .82f, 0, .36f, wood, Whole);
-        for (float x : { -.5f * h, .5f * h }) w.pipe(S::Metal, Vec3(x - .08f, .62f, .38f), Vec3(x + .08f, .62f, .38f), .010f, ink::brass, 4);
+        for (float x : { -.5f * h, .5f * h }) w.pipe(S::Bronze, Vec3(x - .08f, .62f, .38f), Vec3(x + .08f, .62f, .38f), .010f, ink::brass, 4);
         w.slab(S::Wood, -h, h, 1.02f, 2.22f, 0, .05f, wood * 1.2f, OnWall);
         w.face(w.of(S::Metal), -h + .06f, h - .06f, 1.08f, 2.16f, .058f, ink::mirror);
         for (float x : { -h + .03f, h - .03f }) for (float y : { 1.25f, 1.62f, 2.0f }) nymesh::ball(w.glow(), w.at(Vec3(x, y, .08f)), Vec3(.035f, .035f, .035f), ink::warm, 4, 7);
@@ -269,7 +269,7 @@ void laundry(Shop& s) {
         Pen q = b.in(x, 0, .30f);
         q.slab(S::Plaster, -.23f, .23f, .42f, .46f, -.20f, .22f, trim, Whole);
         q.sheet(q.of(S::Plaster), Vec3(0, .1f, 1), Vec3(-.22f, .46f, -.18f), Vec3(.22f, .46f, -.18f), Vec3(.22f, .86f, -.25f), Vec3(-.22f, .86f, -.25f), trim, true);
-        q.pipe(S::Metal, Vec3(0, .42f, 0), Vec3(0, 0, 0), .025f, ink::iron, 5);
+        q.pipe(S::Ironwork, Vec3(0, .42f, 0), Vec3(0, 0, 0), .025f, ink::iron, 5);
         if (i % 2 == 0) b.seat(x, .85f, 0, 1, "Plastic chair");
     }
     const float x0 = side * (.5f * bl - .5f - .56f * (float)(n - 1)) , xa = std::min(x0, side * (.5f * bl - .5f)) - .24f, xb = std::max(x0, side * (.5f * bl - .5f)) + .24f;
@@ -299,7 +299,7 @@ void gym(Shop& s) {
     for (float a : { -1.0f, 1.0f })
         for (float b : { -1.0f, 1.0f }) {
             const Vec3 c = a * b > 0 ? corners[a > 0 ? 0 : 1] : ink::white;
-            q.pipe(S::Metal, Vec3(a * e, y, b * e), Vec3(a * e, y + 1.42f, b * e), .045f, ink::iron, 8);
+            q.pipe(S::Ironwork, Vec3(a * e, y, b * e), Vec3(a * e, y + 1.42f, b * e), .045f, ink::iron, 8);
             q.pipe(S::Plaster, Vec3(a * (e - .10f), y + .30f, b * (e - .10f)), Vec3(a * (e - .10f), y + 1.35f, b * (e - .10f)), .075f, c, 7);
             q.solid(a * e - .08f, a * e + .08f, y, y + 1.4f, b * e - .08f, b * e + .08f, Surface::Metal);
         }
@@ -322,7 +322,7 @@ void gym(Shop& s) {
     for (int i = 0; i < n; ++i) {
         const float z = lerpf(b0, b1, ((float)i + .5f) / (float)n), x = -s.a * (s.half - 1.5f);
         const Vec3 hide = i % 3 == 0 ? ink::red : i % 3 == 1 ? ink::black * 1.7f : Vec3(.34f, .17f, .08f);
-        p.slab(S::Metal, x - .06f, x + .06f, s.ceil - .12f, s.ceil, z - .25f, z + .25f, ink::iron, Whole);
+        p.slab(S::Ironwork, x - .06f, x + .06f, s.ceil - .12f, s.ceil, z - .25f, z + .25f, ink::iron, Whole);
         p.pipe(S::Metal, Vec3(x, s.ceil - .1f, z), Vec3(x, 2.15f, z), .012f, ink::chrome, 4);
         for (int k = 0; k < 4; ++k) { const float a = HALF_PI * (float)k; p.pipe(S::Metal, Vec3(x, 2.15f, z), Vec3(x + .16f * std::cos(a), 1.92f, z + .16f * std::sin(a)), .008f, ink::chrome, 3); }
         p.turnedOn(S::Plaster, x, .72f, z, { { 0, 0 }, { .15f, .02f }, { .18f, .08f }, { .18f, 1.14f }, { .16f, 1.2f }, { 0, 1.21f } }, hide, 12);
@@ -331,7 +331,7 @@ void gym(Shop& s) {
     }
     Pen w = s.wall(1, s.z0 + 3.2f, s.z0 + 4.4f, .03f);
     w.slab(S::Wood, -.45f, .45f, 2.10f, 2.16f, 0, .90f, ink::pine, Whole);
-    for (float k : { -.4f, .4f }) w.pipe(S::Metal, Vec3(k, 1.6f, 0), Vec3(k, 2.1f, .8f), .02f, ink::iron, 5);
+    for (float k : { -.4f, .4f }) w.pipe(S::Ironwork, Vec3(k, 1.6f, 0), Vec3(k, 2.1f, .8f), .02f, ink::iron, 5);
     w.pipe(S::Metal, Vec3(0, 2.1f, .5f), Vec3(0, 2.0f, .5f), .012f, ink::chrome, 4);
     w.turnedOn(S::Plaster, 0, 1.70f, .5f, { { 0, 0 }, { .11f, .08f }, { .12f, .16f }, { .03f, .30f }, { 0, .31f } }, ink::red, 10);
 
@@ -340,7 +340,7 @@ void gym(Shop& s) {
     Pen m = s.wall(1, m0, m1, .03f);
     m.face(m.of(S::Metal), -.5f * ml, .5f * ml, .35f, 2.2f, .035f, ink::mirror);
     for (int k = 0; k < 2; ++k) {
-        m.slab(S::Metal, -.5f * ml, .5f * ml, .28f + .42f * (float)k, .33f + .42f * (float)k, .10f, .48f - .14f * (float)k, ink::iron * 2, Whole);
+        m.slab(S::Ironwork, -.5f * ml, .5f * ml, .28f + .42f * (float)k, .33f + .42f * (float)k, .10f, .48f - .14f * (float)k, ink::iron * 2, Whole);
         for (float x = -.5f * ml + .25f; x < .5f * ml - .1f; x += .42f) {
             const float rr = .055f + .02f * (float)((int)((x + ml) * 7.0f) % 3);
             for (float z : { .14f, .36f }) { m.pipe(m.of(S::Metal), Vec3(x, .33f + rr + .42f * (float)k, z), Vec3(x, .33f + rr + .42f * (float)k, z + .09f), rr, rr, ink::black * 1.5f, 6); m.disc(m.of(S::Metal), Vec3(x, .33f + rr + .42f * (float)k, z + .09f), Vec3(0, 0, 1), rr, ink::iron * 2, 6); }
@@ -348,8 +348,8 @@ void gym(Shop& s) {
     }
     m.solid(-.5f * ml, .5f * ml, 0, .85f, 0, .50f, Surface::Metal);
     m.slab(S::Plaster, -.55f, .55f, .40f, .48f, 1.05f, 1.35f, ink::red, Whole);
-    for (float x : { -.45f, .45f }) m.slab(S::Metal, x - .03f, x + .03f, 0, .40f, 1.08f, 1.32f, ink::iron, Standing);
-    m.pipe(S::Metal, Vec3(.45f, 0, 1.0f), Vec3(.45f, .95f, .95f), .025f, ink::iron * 2, 5); m.pipe(S::Metal, Vec3(.45f, 0, 1.4f), Vec3(.45f, .95f, 1.45f), .025f, ink::iron * 2, 5);
+    for (float x : { -.45f, .45f }) m.slab(S::Ironwork, x - .03f, x + .03f, 0, .40f, 1.08f, 1.32f, ink::iron, Standing);
+    m.pipe(S::Ironwork, Vec3(.45f, 0, 1.0f), Vec3(.45f, .95f, .95f), .025f, ink::iron * 2, 5); m.pipe(S::Ironwork, Vec3(.45f, 0, 1.4f), Vec3(.45f, .95f, 1.45f), .025f, ink::iron * 2, 5);
     m.pipe(S::Metal, Vec3(.45f, .98f, .45f), Vec3(.45f, .98f, 1.95f), .014f, ink::chrome, 6);
     for (float z : { .55f, 1.78f }) { m.pipe(m.of(S::Metal), Vec3(.45f, .98f, z), Vec3(.45f, .98f, z + .07f), .20f, .20f, ink::black * 1.5f, 14); for (float k : { -1.0f, 1.0f }) m.disc(m.of(S::Metal), Vec3(.45f, .98f, k > 0 ? z + .07f : z), Vec3(0, 0, k), .20f, ink::iron * 1.6f, 14); }
     m.solid(-.55f, .55f, 0, .48f, 1.05f, 1.35f);
@@ -407,8 +407,8 @@ void betting(Shop& s) {
     for (int i = 0; i <= tills; ++i) { const float x = clampf(len * ((float)i / (float)tills - .5f), -.5f * len + .03f, .5f * len - .03f); c.slab(S::Wood, x - .03f, x + .03f, 1.08f, 2.10f, .12f, .20f, ink::walnut, Standing); }
     for (int i = 0; i < tills; ++i) {
         const float x0 = len * ((float)i / (float)tills - .5f), w = len / (float)tills;
-        for (int k = 1; k < 9; ++k) c.pipe(S::Metal, Vec3(x0 + w * (float)k / 9.0f, 1.32f, .16f), Vec3(x0 + w * (float)k / 9.0f, 2.10f, .16f), .007f, ink::brass, 4);
-        c.slab(S::Metal, x0 + .03f, x0 + w - .03f, 1.30f, 1.33f, .13f, .19f, ink::brass, Whole);
+        for (int k = 1; k < 9; ++k) c.pipe(S::Bronze, Vec3(x0 + w * (float)k / 9.0f, 1.32f, .16f), Vec3(x0 + w * (float)k / 9.0f, 2.10f, .16f), .007f, ink::brass, 4);
+        c.slab(S::Bronze, x0 + .03f, x0 + w - .03f, 1.30f, 1.33f, .13f, .19f, ink::brass, Whole);
         c.slab(S::Plaster, x0 + .5f * w - .11f, x0 + .5f * w + .11f, 1.66f, 1.86f, .19f, .20f, ink::white, OnWall);
         const char no[2] = { (char)('1' + i), 0 };
         c.text(c.of(S::Plaster), no, x0 + .5f * w, 1.76f, .206f, .14f, ink::black, { .2f });
@@ -444,7 +444,7 @@ void betting(Shop& s) {
             const float x = .62f * ((float)i - .5f * (float)(m - 1));
             q.slab(S::Plaster, x - .25f, x + .25f, .40f, .46f, -.22f, .22f, s.look.dado, Whole);
             q.sheet(q.of(S::Plaster), Vec3(0, .1f, 1), Vec3(x - .24f, .46f, -.18f), Vec3(x + .24f, .46f, -.18f), Vec3(x + .24f, .90f, -.27f), Vec3(x - .24f, .90f, -.27f), s.look.dado, true);
-            q.pipe(S::Metal, Vec3(x, 0, 0), Vec3(x, .40f, 0), .025f, ink::iron, 5);
+            q.pipe(S::Ironwork, Vec3(x, 0, 0), Vec3(x, .40f, 0), .025f, ink::iron, 5);
             if (i % 3 == 1) q.seat(x, .55f, 0, 1, "Row seat");
         }
         q.solid(-.31f * (float)m, .31f * (float)m, 0, .46f, -.24f, .22f);

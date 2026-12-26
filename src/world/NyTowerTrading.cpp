@@ -615,8 +615,8 @@ void pit(Storey& k, float u, float v, float r, const char* what, int id, const V
         const Vec3 c = i & 1 ? col : col * .8f;
         auto piece = [&](float x0, float x1, float d0, float d1) { crate(m, f, x0, x1, 0, y, d0, d1, c, kNoFoot); k.solid(f, x0, x1, 0, y, d0, d1); };
         piece(-a, a, b, a); piece(-a, a, -a, -b); piece(-a, -b, -b, b); piece(b, a, -b, b);
-        crate(q.of(K::Metal), f, -a, a, y - .01f, y + .004f, a - .03f, a + .003f, kBrass, 0);
-        crate(q.of(K::Metal), f, -a, a, y - .01f, y + .004f, -a - .003f, -a + .03f, kBrass, 0);
+        crate(q.of(K::Bronze), f, -a, a, y - .01f, y + .004f, a - .03f, a + .003f, kBrass, 0);
+        crate(q.of(K::Bronze), f, -a, a, y - .01f, y + .004f, -a - .003f, -a + .03f, kBrass, 0);
     }
     const float inside = r - 5 * wide;
     flat(k.w.h, q.of(K::Plaster), u - inside, u + inside, v - inside, v + inside, k.y + .006f, true, col * 1.3f);
@@ -674,7 +674,7 @@ void goodsFloor(Storey& k, const Looks& l) {
         k.solid(f, 1.3f, f.len - 1.3f, 0, 2.1f, 0, .48f);
     }
     const Face c = k.wall(o.front, 2);
-    for (float u : { k.cu + 7.3f }) { clockOn(k.w, c, k.x(o.front, 2, u), 2.1f, .30f); lathe(k.part(c).of(K::Metal), c.at(k.x(o.front, 2, u - 1.4f), 1.7f, .22f), { { .02f, 0 }, { .17f, .04f }, { .13f, .20f }, { .04f, .28f }, { 0, .28f } }, kBrass, 14); }
+    for (float u : { k.cu + 7.3f }) { clockOn(k.w, c, k.x(o.front, 2, u), 2.1f, .30f); lathe(k.part(c).of(K::Bronze), c.at(k.x(o.front, 2, u - 1.4f), 1.7f, .22f), { { .02f, 0 }, { .17f, .04f }, { .13f, .20f }, { .04f, .28f }, { 0, .28f } }, kBrass, 14); }
     k.act(c, k.x(o.front, 2, k.cu + 5.9f), .8f, TowerAct::Service, "Ring the opening bell", 44, .8f);
     for (float u : { -18.0f, -6.0f, 6.0f, 18.0f }) if (k.cu + u > h.u0 + 2.2f && k.cu + u < h.u1 - 2.2f) hungBoard(k, k.at(k.cu + u, v, kToRight), std::min(6.0f, h.v1 - h.v0 - 5), 5);
     tickers(k, o);
@@ -694,7 +694,7 @@ void goodsFloor(Storey& k, const Looks& l) {
                 crate(q.of(K::Wood), t, x - .2f, x + .2f, .90f, .95f, e - .18f, e + .18f, kWalnut * 1.6f, 0);
                 crate(q.of(K::Plaster), t, x - .17f, x + .17f, .95f, .955f, e - .15f, e + .15f, grain[(s + i) % 5], 0);
             }
-            lathe(q.of(K::Metal), t.at(1.65f, .90f, 0), { { .12f, 0 }, { .03f, .04f }, { .03f, .22f }, { .16f, .24f }, { .17f, .27f }, { 0, .25f } }, kBrass, 12);
+            lathe(q.of(K::Bronze), t.at(1.65f, .90f, 0), { { .12f, 0 }, { .03f, .04f }, { .03f, .22f }, { .16f, .24f }, { .17f, .27f }, { 0, .25f } }, kBrass, 12);
             k.solid(t, -1.8f, 1.8f, 0, .92f, -.55f, .55f);
             k.spot(t, -.6f, .95f, FolkAct::Counter, TowerUse::Work, "grader", true).table = .9f;
             k.spot(t, .8f, -.95f, FolkAct::Counter, TowerUse::Work, "grader").table = .9f;

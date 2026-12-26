@@ -260,7 +260,7 @@ void flat(const Den& e, const Face& f, float x0, float x1, float high, const Vec
     crate(q.of(K::Plaster), f, x0, x1, .02f, high, 0, .03f, col, 0);
     for (float x : { x0 + .04f, x1 - .04f }) crate(q.of(K::Wood), f, x - .035f, x + .035f, .02f, high, -.05f, 0, kOak * 1.3f, 0);
     for (float y : { .08f, .5f * high, high - .06f }) crate(q.of(K::Wood), f, x0, x1, y - .035f, y + .035f, -.05f, 0, kOak * 1.3f, 0);
-    if (braced) for (float x = x0 + .5f; x < x1; x += 1.8f) { beam(q.of(K::Wood), f.at(x, .72f * high, -.05f), f.at(x, .03f, -.85f), .02f, kOak * 1.3f); crate(q.of(K::Metal), f, x - .10f, x + .10f, 0, .14f, -.95f, -.72f, kIron * 2, kNoFoot); }
+    if (braced) for (float x = x0 + .5f; x < x1; x += 1.8f) { beam(q.of(K::Wood), f.at(x, .72f * high, -.05f), f.at(x, .03f, -.85f), .02f, kOak * 1.3f); crate(q.of(K::Ironwork), f, x - .10f, x + .10f, 0, .14f, -.95f, -.72f, kIron * 2, kNoFoot); }
     e.k.solid(f, x0, x1, 0, high, -.06f, .04f);
 }
 void boards(const Den& e, float cx, float z0, float z1, float a, const Vec3& col) {      // the set stands on a low floor of its own
@@ -293,7 +293,7 @@ void talkShow(const Den& e) {
     NyPart& q = e.k.part(d);
     crate(q.of(K::Wood), d, -.9f, .9f, 0, .76f, -.35f, .35f, kWalnut * 1.9f, kNoFoot);
     crate(q.of(K::Wood), d, -1.0f, 1.0f, .76f, .81f, -.42f, .42f, kStageBlack * 2, 0);
-    for (int i = 0; i < 9; ++i) crate(q.of(K::Metal), d, -.82f + .2f * (float)i, -.79f + .2f * (float)i, .06f, .70f, .35f, .37f, kBrass, 0);
+    for (int i = 0; i < 9; ++i) crate(q.of(K::Bronze), d, -.82f + .2f * (float)i, -.79f + .2f * (float)i, .06f, .70f, .35f, .37f, kBrass, 0);
     mugAt(q.of(K::Plaster), d.at(.5f, .81f, .1f), kBeacon);
     microphone(e.k.w, shifted(d, -.2f, -.1f, .81f), .22f);
     e.k.solid(d, -.95f, .95f, 0, .8f, -.40f, .40f);
@@ -759,7 +759,7 @@ void showPosters(Storey& k, const Face& f, float x0, float x1, uint32_t seed) {
         const int s = (i + (int)seed) % 10;
         NyPart& q = k.part(shifted(f, x));
         Mesh& p = q.of(K::Plaster);
-        bar(q.of(K::Metal), f, x - .52f, x + .52f, .92f, 2.42f, 0, .04f, kBrass, 0);
+        bar(q.of(K::Bronze), f, x - .52f, x + .52f, .92f, 2.42f, 0, .04f, kBrass, 0);
         panel(p, f, x - .48f, x + .48f, .96f, 2.38f, .043f, ground_[s % 5]);
         if (s % 3 == 0) { rod(p, f.at(x, 1.72f, .044f), f.at(x, 1.72f, .048f), .32f, .32f, ground_[(s + 1) % 5] * 1.6f, 24); ball(p, f.at(x, 1.42f, .05f), Vec3(.24f, .20f, .012f), kStageBlack, 4, 14); ball(p, f.at(x, 1.76f, .052f), Vec3(.115f, .15f, .014f), Vec3(.52f, .36f, .25f), 5, 14); ball(p, f.at(x, 1.87f, .05f), Vec3(.13f, .08f, .018f), kStageBlack * 1.5f, 4, 12); }
         else if (s % 3 == 1) for (int j = 0; j < 7; ++j) { const float a = -.9f + .3f * (float)j; tri(p, f.n, f.at(x, 1.28f, .046f), f.at(x + .85f * std::sin(a - .07f) * .52f, 1.28f + .95f * std::cos(a - .07f), .046f), f.at(x + .85f * std::sin(a + .07f) * .52f, 1.28f + .95f * std::cos(a + .07f), .046f), ground_[(s + 2) % 5] * 1.7f); }
@@ -950,11 +950,11 @@ void groundOf(Storey& k) {
     for (int i = 0; i < 4; ++i) {
         const float a = HALF_PI * ((float)i + .5f), n = HALF_PI * ((float)i + 1.5f);
         const Vec3 d = c.r * std::sin(a) + c.n * std::cos(a), d2 = c.r * std::sin(n) + c.n * std::cos(n);
-        beam(q.of(K::Metal), c.at(0, .45f, 0) + d * .62f, c.at(0, 2.55f, 0) + d * .16f, .03f, kBrass * 1.2f);
+        beam(q.of(K::Bronze), c.at(0, .45f, 0) + d * .62f, c.at(0, 2.55f, 0) + d * .16f, .03f, kBrass * 1.2f);
         for (int j = 0; j < 4; ++j) {
             const float y = .5f * (float)j, r0 = .62f - .22f * y, r1 = .62f - .22f * (y + .5f);
-            beam(q.of(K::Metal), c.at(0, .45f + y, 0) + d * r0, c.at(0, .95f + y, 0) + d2 * r1, .014f, kBrass);
-            beam(q.of(K::Metal), c.at(0, .95f + y, 0) + d * r1, c.at(0, .95f + y, 0) + d2 * r1, .014f, kBrass);
+            beam(q.of(K::Bronze), c.at(0, .45f + y, 0) + d * r0, c.at(0, .95f + y, 0) + d2 * r1, .014f, kBrass);
+            beam(q.of(K::Bronze), c.at(0, .95f + y, 0) + d * r1, c.at(0, .95f + y, 0) + d2 * r1, .014f, kBrass);
         }
     }
     ball(q.glow, c.at(0, 2.72f, 0), Vec3(.20f, .20f, .20f), Vec3(1.0f, .58f, .20f), 9, 14);

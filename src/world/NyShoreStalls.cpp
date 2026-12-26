@@ -224,9 +224,9 @@ void midway(Sheets& s) {
         q.solid(0, 1.0f, -4.4f, 5.0f, 1.0f, .9f);
         for (int i = 0; i < 5; ++i) {
             const float x = -4.0f + 2.0f * (float)i;
-            q.bar(S::Metal, Vec3(x, 1.06f, -.25f), Vec3(x, 1.18f, -.25f), .02f, hue::iron);
+            q.bar(S::Ironwork, Vec3(x, 1.06f, -.25f), Vec3(x, 1.18f, -.25f), .02f, hue::iron);
             if (i == 2) continue;
-            q.bar(S::Metal, Vec3(x, 1.22f, -.75f), Vec3(x, 1.22f, -.15f), .016f, hue::iron);
+            q.bar(S::Ironwork, Vec3(x, 1.22f, -.75f), Vec3(x, 1.22f, -.15f), .016f, hue::iron);
             q.box(S::Wood, x, 1.17f, .05f, .022f, .05f, .24f, hue::timber * 1.8f);
         }
     }
@@ -240,7 +240,7 @@ void midway(Sheets& s) {
             const char no[2] = { (char)('1' + i), 0 };
             q.words(no, x, .35f, -2.69f, .4f, hue::white);
             q.stool(x, .75f, paintOf(i));
-            q.box(S::Metal, x, 1.12f, -.25f, .05f, .07f, .05f, hue::iron);
+            q.box(S::Ironwork, x, 1.12f, -.25f, .05f, .07f, .05f, hue::iron);
             q.turned(S::Metal, x, 3.42f, -4.25f, { { .10f, 0 }, { .08f, .06f }, { .03f, .11f }, { 0, .12f } }, hue::gold, 9);
         }
         q.solid(0, .6f, -3.0f, 4.2f, .6f, .32f);
@@ -269,7 +269,7 @@ void midway(Sheets& s) {
                 q.box(S::Wood, c.x + k * .24f, c.y + .22f, c.z - .32f, .02f, .18f, .008f, hue::red);
                 q.box(S::Wood, c.x, c.y + .22f + k * .18f, c.z - .32f, .25f, .02f, .008f, hue::red);
             }
-            q.bar(S::Metal, Vec3(c.x, 0, c.z - .5f), Vec3(c.x, c.y + .3f, c.z - .5f), .05f, hue::iron);
+            q.bar(S::Ironwork, Vec3(c.x, 0, c.z - .5f), Vec3(c.x, c.y + .3f, c.z - .5f), .05f, hue::iron);
             for (int k = 0; k < 12; ++k) {
                 const float a = TWO_PI * (float)k / 12, b = TWO_PI * (float)(k + 1) / 12;
                 const Vec3 p(std::sin(a), 0, std::cos(a)), r(std::sin(b), 0, std::cos(b));
@@ -279,7 +279,7 @@ void midway(Sheets& s) {
             }
         }
         q.cloth(S::Plaster, Vec3(-3.4f, .15f, -4.4f), Vec3(3.4f, .15f, -4.4f), Vec3(3.4f, .75f, -.6f), Vec3(-3.4f, .75f, -.6f), hue::green);
-        for (float x = -3.4f; x < 3.5f; x += .425f) q.bar(S::Metal, Vec3(x, .1f, -4.55f), Vec3(x, 3.6f, -4.55f), .008f, hue::iron * 2);
+        for (float x = -3.4f; x < 3.5f; x += .425f) q.bar(S::Ironwork, Vec3(x, .1f, -4.55f), Vec3(x, 3.6f, -4.55f), .008f, hue::iron * 2);
         for (int i = 0; i < 4; ++i)
             q.orb(S::Plaster, -1.2f + .8f * (float)i, 1.18f, -.22f, kBasketR, kBasketR, kBasketR, i & 1 ? hue::rust * 1.5f : hue::orange, 6, 10);
     }

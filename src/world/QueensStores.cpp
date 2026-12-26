@@ -64,14 +64,14 @@ void streetSide(Hand& h, const House& q, float half, uint32_t& seed) {
     const float d = x - side * 3.0f;
     k.slab(K::Wood, d - .46f, d + .46f, .02f, 2.15f, .10f, .15f, paint * .8f, fAll & ~fB);
     k.slab(K::Stone, d - .6f, d + .6f, 2.15f, 2.4f, .1f, .17f, kLime, fAll & ~fB);
-    k.ball(K::Metal, d + .34f, 1.05f, .18f, .035f, .035f, .035f, ink::brass, 4, 6);
+    k.ball(K::Bronze, d + .34f, 1.05f, .18f, .035f, .035f, .035f, ink::brass, 4, 6);
     // Overhead: a tin canopy hung on rods, or a line of lamps on necks.
     if (rnd(seed) < .6f) {
         t.sheet(t.of(K::Metal), Vec3(0, 1, .2f), Vec3(x - 3.4f, 4.9f, .1f), Vec3(x + 3.4f, 4.9f, .1f), Vec3(x + 3.4f, 4.6f, 1.7f),
             Vec3(x - 3.4f, 4.6f, 1.7f), kSteel * .9f, true); t.slab(K::Metal, x - 3.42f, x + 3.42f, 4.45f, 4.68f, 1.66f, 1.74f, paint * .8f, fAll);
-        for (float s : { -3.1f, 0.0f, 3.1f }) k.pipe(K::Metal, Vec3(x + s, 4.65f, 1.6f), Vec3(x + s, 5.9f, .05f), .02f, ink::iron, 3);
+        for (float s : { -3.1f, 0.0f, 3.1f }) k.pipe(K::Ironwork, Vec3(x + s, 4.65f, 1.6f), Vec3(x + s, 5.9f, .05f), .02f, ink::iron, 3);
         h.street(x, 4.3f, .9f, kWarm, 90, 9);
-    } else for (float s : { -1.6f, 1.6f }) { k.pipe(K::Metal, Vec3(x + s, 4.9f, .05f), Vec3(x + s, 5.1f, .8f), .025f, ink::iron, 4);
+    } else for (float s : { -1.6f, 1.6f }) { k.pipe(K::Ironwork, Vec3(x + s, 4.9f, .05f), Vec3(x + s, 5.1f, .8f), .025f, ink::iron, 4);
     k.turnedOn(K::Metal, x + s, 4.75f, .85f, { { .26f, 0 }, { .08f, .22f }, { 0, .3f } }, ink::mint, 8);
     if (s > 0) h.street(x + s, 4.7f, .85f, kWarm, 90, 10); }
     // Hatches up the wall under a beam: goods went in through the air.
@@ -79,10 +79,10 @@ void streetSide(Hand& h, const House& q, float half, uint32_t& seed) {
     if (q.high > 8) {
         for (float y = 3.9f; y + 2.2f < q.high; y += 3.6f) { t.slab(K::Wood, hx - .95f, hx + .95f, y, y + 2.1f, 0, .10f, paint, fAll & ~fB);
             t.slab(K::Stone, hx - 1.15f, hx + 1.15f, y - .16f, y, 0, .32f, kConcrete, fAll & ~fB);
-            for (float s : { -1.0f, 1.0f }) k.face(k.of(K::Metal), hx + s * .5f - .4f, hx + s * .5f + .4f, y + .95f, y + 1.05f, .105f, ink::iron); }
-        t.slab(K::Metal, hx - .11f, hx + .11f, q.high - .55f, q.high - .27f, 0, 1.8f, ink::iron, fAll & ~fB);
+            for (float s : { -1.0f, 1.0f }) k.face(k.of(K::Ironwork), hx + s * .5f - .4f, hx + s * .5f + .4f, y + .95f, y + 1.05f, .105f, ink::iron); }
+        t.slab(K::Ironwork, hx - .11f, hx + .11f, q.high - .55f, q.high - .27f, 0, 1.8f, ink::iron, fAll & ~fB);
         t.pipe(K::Metal, Vec3(hx - .14f, q.high - .65f, 1.5f), Vec3(hx + .14f, q.high - .65f, 1.5f), .14f, ink::red * .7f, 8);
-        k.pipe(K::Metal, Vec3(hx, q.high - 2.6f, 1.5f), Vec3(hx, q.high - .7f, 1.5f), .015f, ink::iron, 3);
+        k.pipe(K::Ironwork, Vec3(hx, q.high - 2.6f, 1.5f), Vec3(hx, q.high - .7f, 1.5f), .015f, ink::iron, 3);
         k.slab(K::Metal, hx - .07f, hx + .07f, q.high - 2.85f, q.high - 2.6f, 1.45f, 1.55f, ink::yellow, fAll);
     }
     // The name, where the wall is widest.
@@ -147,8 +147,8 @@ void roofs(Hand& h, const House& q, float half, float deep) {
     if (q.look % 3 == 0) {
         for (float a : { -1.2f, 1.2f }) for (float b : { -1.2f, 1.2f }) t.pipe(K::Metal, Vec3(x + a, y, -4.2f + b),
             Vec3(x + a * .8f, y + 3.2f, -4.2f + b * .8f), .07f, ink::iron, 4);
-        for (float a : { -1.1f, 1.1f }) { k.pipe(K::Metal, Vec3(x + a, y + .3f, -5.3f), Vec3(x + a * .85f, y + 3.0f, -3.2f), .03f, ink::iron, 3);
-            k.pipe(K::Metal, Vec3(x - 1.1f, y + .3f, -4.2f + a), Vec3(x + .95f, y + 3.0f, -4.2f + a), .03f, ink::iron, 3); }
+        for (float a : { -1.1f, 1.1f }) { k.pipe(K::Ironwork, Vec3(x + a, y + .3f, -5.3f), Vec3(x + a * .85f, y + 3.0f, -3.2f), .03f, ink::iron, 3);
+            k.pipe(K::Ironwork, Vec3(x - 1.1f, y + .3f, -4.2f + a), Vec3(x + .95f, y + 3.0f, -4.2f + a), .03f, ink::iron, 3); }
         t.slab(K::Wood, x - 1.5f, x + 1.5f, y + 3.2f, y + 3.4f, -5.7f, -2.7f, kPlank * .7f, fAll);
         t.turnedOn(K::Wood, x, y + 3.4f, -4.2f, { { 1.5f, 0 }, { 1.4f, 3.0f }, { 1.62f, 3.0f }, { 0, 4.2f } }, kPlank * .62f, 14);
         for (float v : { .5f, 1.3f, 2.1f, 2.7f }) k.turnedOn(K::Metal, x, y + 3.4f + v, -4.2f, { { 1.52f - .033f * v, 0 }, { 1.52f - .033f * v,
@@ -161,7 +161,7 @@ void roofs(Hand& h, const House& q, float half, float deep) {
         t.pipe(K::Metal, Vec3(v, y, -4), Vec3(v, y + .8f, -4), .22f, ink::steel, 8);
         t.ball(K::Metal, v, y + 1.05f, -4, .36f, .32f, .36f, ink::steel * 1.2f, 5, 9); }
     k.slab(K::Metal, -1.0f, 1.0f, y + .15f, y + 1.35f, -3.6f, -2.4f, kSteel * 1.2f, fAll);
-    k.disc(k.of(K::Metal), Vec3(0, y + 1.36f, -3.0f), Vec3(0, 1, 0), .45f, ink::iron, 9);
+    k.disc(k.of(K::Ironwork), Vec3(0, y + 1.36f, -3.0f), Vec3(0, 1, 0), .45f, ink::iron, 9);
 }
 
 // The spur behind the last row: two rails, sleepers, vans standing at the doors.
@@ -187,16 +187,16 @@ void goodsVan(Hand h, const Vec3& col, const char* line, int number) {
         for (int i = 0; i <= 14; ++i) { const float x = lerpf(-l, l, (float)i / 14.0f);
             if (std::fabs(x) > 1.5f) f.slab(K::Metal, x - .05f, x + .05f, y0, y1, w, w + .06f, col * .85f, fR | fL | fF); }
         f.slab(K::Metal, -1.25f, 1.25f, y0 + .1f, y1 - .15f, w, w + .10f, col * 1.12f, fAll & ~fB);
-        f.slab(K::Metal, -1.3f, 3.9f, y1 - .15f, y1 - .06f, w, w + .14f, ink::iron, fAll & ~fB);
-        f.slab(K::Metal, .9f, 1.0f, y0 + .9f, y0 + 1.6f, w + .1f, w + .16f, ink::iron, fAll & ~fB);
+        f.slab(K::Ironwork, -1.3f, 3.9f, y1 - .15f, y1 - .06f, w, w + .14f, ink::iron, fAll & ~fB);
+        f.slab(K::Ironwork, .9f, 1.0f, y0 + .9f, y0 + 1.6f, w + .1f, w + .16f, ink::iron, fAll & ~fB);
         letters(f, line, -3.7f, 3.05f, w + .065f, .52f, 3.8f, ink::cream * .85f); char n[12]; std::snprintf(n, sizeof n, "%d", number);
         letters(f, n, 3.8f, 2.6f, w + .065f, .36f, 2.0f, ink::cream * .85f);
     }
-    for (float x : { -4.2f, 4.2f }) { k.slab(K::Metal, x - 1.2f, x + 1.2f, .55f, .85f, -.95f, .95f, ink::iron, fAll);
+    for (float x : { -4.2f, 4.2f }) { k.slab(K::Ironwork, x - 1.2f, x + 1.2f, .55f, .85f, -.95f, .95f, ink::iron, fAll);
         for (float d : { -.85f, .85f }) for (float s : { -1.0f, 1.0f }) {
             k.pipe(K::Metal, Vec3(x + d, .62f, s * .66f), Vec3(x + d, .62f, s * .80f), .44f, kRust * .8f, 11);
-            k.disc(k.of(K::Metal), Vec3(x + d, .62f, s * .80f), Vec3(0, 0, s), .44f, ink::iron, 11); } }
-    k.slab(K::Metal, -l - .5f, l + .5f, .85f, 1.05f, -.2f, .2f, ink::iron, fAll); ladder(k, l - .5f, w + .1f, .8f, y1, ink::iron);
+            k.disc(k.of(K::Ironwork), Vec3(x + d, .62f, s * .80f), Vec3(0, 0, s), .44f, ink::iron, 11); } }
+    k.slab(K::Ironwork, -l - .5f, l + .5f, .85f, 1.05f, -.2f, .2f, ink::iron, fAll); ladder(k, l - .5f, w + .1f, .8f, y1, ink::iron);
     h.solid(-l, l, 0, y1 + .2f, -w, w, Surface::Metal);
 }
 

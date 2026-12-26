@@ -282,7 +282,7 @@ void coldRoom(VenueHouse& w, int room) {
         const Face f = row ? shifted(l, w.x(room, 3, 25.6f), .75f) : shifted(b, w.x(room, 2, 8.2f), .75f);
         const float half = row ? 2.2f : 4.4f;
         for (int k = 0; k < 2; ++k) {
-            crate(w.thing(f).of(K::Metal), f, -half, half, .16f + 1.05f * (float)k, .20f + 1.05f * (float)k, -.70f, 0, kZinc, 0);
+            crate(w.thing(f).of(K::ZincSheet), f, -half, half, .16f + 1.05f * (float)k, .20f + 1.05f * (float)k, -.70f, 0, kZinc, 0);
             for (int i = 0; i < (int)(half * 4.2f); ++i) {
                 const Vec3 o = f.at(-half + .25f + .47f * (float)i, .20f + 1.05f * (float)k, -.35f);
                 if (std::fabs(-half + .25f + .47f * (float)i) > half - .1f) continue;
@@ -295,11 +295,11 @@ void coldRoom(VenueHouse& w, int room) {
             }
         }
         for (float x : { -half, half })
-            for (float d : { -.68f, -.02f }) crate(w.thing(f).of(K::Metal), f, x - .02f, x + .02f, 0, 2.3f, d - .02f, d + .02f, kZinc * .8f, kNoFoot);
+            for (float d : { -.68f, -.02f }) crate(w.thing(f).of(K::ZincSheet), f, x - .02f, x + .02f, 0, 2.3f, d - .02f, d + .02f, kZinc * .8f, kNoFoot);
         solidOn(w.s, f, -half, half, 0, 2.0f, -.72f, 0, Surface::Metal);
     }
     for (float u : { 5.0f, 10.0f }) { tubes(w, u, 3.6f, 25.0f, 2.4f, true, 75); }
-    crate(w.h.form(8, 23).of(K::Metal), w.wallOf(room, 0), w.x(room, 0, 11.6f), w.x(room, 0, 9.4f), 2.4f, 3.1f, .05f, .7f, kZinc * 1.2f, 0);
+    crate(w.h.form(8, 23).of(K::ZincSheet), w.wallOf(room, 0), w.x(room, 0, 11.6f), w.x(room, 0, 9.4f), 2.4f, 3.1f, .05f, .7f, kZinc * 1.2f, 0);
     trolley(w, w.stand(11.0f, kFoot, 24.6f, kToLeft), kZinc, 1);
     for (int i = 0; i < 3; ++i) crates(w, w.stand(2.4f + 1.3f * (float)i, kFoot, 22.4f, kToBack), 0, 0, 1, 2 + i % 2, kCard, 90u + (uint32_t)i);
     w.person(8.0f, kFoot, 25.4f, kToBack, Act::Work, "wearing two coats, counting six hundred roses");

@@ -161,8 +161,8 @@ void fishmonger(const nya::Plan& plan, NyDetail& out) {
     // A fish as long as a rowing boat hangs over the pavement, and turns a little pale each year.
     const Face F = w.outer(v, 0);
     NyPart& big = w.h.form(1.6f, 0);
-    for (float d : { .5f, 1.1f }) beam(big.of(K::Metal), F.at(1.5f, 5.35f, d), F.at(1.5f, 4.75f, d), .012f, kIron);
-    beam(big.of(K::Metal), F.at(1.5f, 5.35f, 0), F.at(1.5f, 5.35f, 1.4f), .025f, kIron);
+    for (float d : { .5f, 1.1f }) beam(big.of(K::Ironwork), F.at(1.5f, 5.35f, d), F.at(1.5f, 4.75f, d), .012f, kIron);
+    beam(big.of(K::Ironwork), F.at(1.5f, 5.35f, 0), F.at(1.5f, 5.35f, 1.4f), .025f, kIron);
     for (float s : { -1.0f, 1.0f })
         fish(big.of(K::Metal), F.at(1.5f + .01f * s, 4.55f, .92f), F.n, F.r * s, 1.7f, Vec3(.20f, .34f, .42f), kSilver * 1.2f);
 
@@ -191,7 +191,7 @@ void fishmonger(const nya::Plan& plan, NyDetail& out) {
         crate(q.of(K::Wood), B, x - .014f, x + .014f, 1.655f, 1.77f, .020f, .036f, i % 2 ? kWalnut : kBlack * 1.5f, 0);
     }
     rod(q.of(K::Plaster), B.at(1.5f, 1.12f, .24f), B.at(2.1f, 1.12f, .24f), .12f, .12f, kPaper, 13);
-    crate(q.of(K::Metal), B, 1.42f, 2.18f, .90f, .96f, .10f, .40f, kIron * 2, 0);
+    crate(q.of(K::Ironwork), B, 1.42f, 2.18f, .90f, .96f, .10f, .40f, kIron * 2, 0);
     nyshop::clock(w.pen(shifted(w.free(u1 - 2.9f, 6.4f, kToLeft, kFoot), 0, 0, 2.0f)), 0, 0, 0, .20f);    // the hanging scale, a dial and a pan
     {
         const Vec3 c = w.h.at(u1 - 2.9f, kFoot + 2.0f, 6.4f);
@@ -239,7 +239,7 @@ void fishmonger(const nya::Plan& plan, NyDetail& out) {
     for (int i = 0; i < 5; ++i) crates(w, shifted(N, -1.1f + .55f * (float)i, .30f), 1 + i % 3, i % 2 ? kPine : kSkyBlue * .8f, 300u + (uint32_t)i);
     for (int i = 0; i < 3; ++i)
         nyshop::bucket(w.pen(w.free(3.9f + .4f * (float)i, 11.8f, kToFront, kFoot)), 0, 0, 0, .15f, .28f, i % 2 ? kZincWall : kSkyBlue);
-    w.s.box(w.h.form(4.2f, 6).of(K::Metal), 4.05f, 4.27f, kFoot + .001f, kFoot + .012f, 1.2f, 12.0f, kIron * 1.8f);
+    w.s.box(w.h.form(4.2f, 6).of(K::Ironwork), 4.05f, 4.27f, kFoot + .001f, kFoot + .012f, 1.2f, 12.0f, kIron * 1.8f);
     for (float d : { 2.6f, 6.0f, 9.6f }) {
         tubes(w, 6.6f, 3.5f, d, 1.4f, false, 58);
         tubes(w, 2.8f, 3.5f, d, 1.2f, false, 34);
@@ -247,7 +247,7 @@ void fishmonger(const nya::Plan& plan, NyDetail& out) {
     // ---- the cold room: sides hung to smoke, boxes, somebody mending a net
     for (int r = 0; r < 3; ++r) {
         const float z = 14.0f + 1.0f * (float)r;
-        rod(w.h.thing(6.4f, z).of(K::Metal), w.h.at(4.6f, 2.55f, z), w.h.at(u1, 2.55f, z), .018f, .018f, kIron * 1.5f, 6);
+        rod(w.h.thing(6.4f, z).of(K::Ironwork), w.h.at(4.6f, 2.55f, z), w.h.at(u1, 2.55f, z), .018f, .018f, kIron * 1.5f, 6);
         for (int i = 0; i < 12; ++i) {
             const Vec3 c = w.h.at(4.8f + .31f * (float)i, 2.12f, z);
             NyPart& hq = w.h.things.at(c);
@@ -270,9 +270,9 @@ void fishmonger(const nya::Plan& plan, NyDetail& out) {
     NyPart& oq = w.thing(O);
     crate(w.h.form(7.8f, 17.4f).of(K::Brick), O, -.95f, .95f, 0, 2.25f, .01f, .80f, kBrick * .8f, kNoFoot);
     for (float s : { -1.0f, 1.0f }) {
-        crate(oq.of(K::Metal), O, s * .44f - .38f, s * .44f + .38f, .62f, 2.05f, .80f, .84f, kIron * 1.6f, 0);
+        crate(oq.of(K::Ironwork), O, s * .44f - .38f, s * .44f + .38f, .62f, 2.05f, .80f, .84f, kIron * 1.6f, 0);
         crate(oq.of(K::Metal), O, s * .12f - .03f, s * .12f + .03f, 1.15f, 1.42f, .84f, .88f, kChrome, 0);
-        crate(oq.of(K::Metal), O, s * .44f - .30f, s * .44f + .30f, .16f, .46f, .80f, .825f, kIron * 1.2f, 0);
+        crate(oq.of(K::Ironwork), O, s * .44f - .30f, s * .44f + .30f, .16f, .46f, .80f, .825f, kIron * 1.2f, 0);
         for (int i = 0; i < 5; ++i)
             crate(oq.glow, O, s * .44f - .24f, s * .44f + .24f, .21f + .045f * (float)i, .222f + .045f * (float)i, .826f, .830f, Vec3(1, .34f, .07f),
                 0);
@@ -343,7 +343,7 @@ void pharmacy(const nya::Plan& plan, NyDetail& out) {
     w.raise();
     const Face F = w.outer(v, 0);    // a mortar, big as a bath, and its pestle
     NyPart& mq = w.h.form(1.0f, 0);
-    beam(mq.of(K::Metal), F.at(1.0f, 4.0f, 0), F.at(1.0f, 4.0f, .95f), .03f, kIron);
+    beam(mq.of(K::Ironwork), F.at(1.0f, 4.0f, 0), F.at(1.0f, 4.0f, .95f), .03f, kIron);
     lathe(mq.of(K::Metal), F.at(1.0f, 4.03f, .75f),
         { { .16f, 0 }, { .10f, .07f }, { .12f, .12f }, { .25f, .30f }, { .29f, .52f }, { .32f, .54f }, { .27f, .54f }, { 0, .42f } }, kGold * 1.3f,
         16);

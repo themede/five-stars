@@ -265,7 +265,7 @@ void hospital(const Plan& plan, NyDetail& out) {
             NyPart& q = w.h.things.at(l.at(2.0f + .5f * (float)i, 0, 0));
             rod(q.of(K::Metal), l.at(2.0f + .5f * (float)i, .06f, .16f), l.at(2.0f + .5f * (float)i, 1.35f, .16f), .11f, .11f,
                     i & 1 ? kMint * 1.2f : kSteel, 11);
-            lathe(q.of(K::Metal), l.at(2.0f + .5f * (float)i, 1.35f, .16f), { { .11f, 0 }, { .04f, .09f }, { .035f, .16f }, { 0, .17f } }, kBrass, 9);
+            lathe(q.of(K::Bronze), l.at(2.0f + .5f * (float)i, 1.35f, .16f), { { .11f, 0 }, { .04f, .09f }, { .035f, .16f }, { 0, .17f } }, kBrass, 9);
         }
         bar(w.h.things.at(l.at(3.2f, 0, 0)).of(K::Metal), l, 1.7f, 4.8f, .95f, 1.0f, .27f, .29f, kSteel, 0);
         solidOn(w.s, l, 1.8f, 4.7f, 0, 1.5f, 0, .29f, Surface::Metal);
@@ -546,7 +546,7 @@ void hospital(const Plan& plan, NyDetail& out) {
                             3, 5);
             }
         }
-        for (float e : { -.6f, .6f }) crate(c.of(K::Metal), l, x + e - .02f, x + e + .02f, 0, .70f, .12f, .54f, kIron, kNoFoot);
+        for (float e : { -.6f, .6f }) crate(c.of(K::Ironwork), l, x + e - .02f, x + e + .02f, 0, .70f, .12f, .54f, kIron, kNoFoot);
         solidOn(w.s, l, x - .7f, x + .7f, 0, 1.0f, 0, .56f, Surface::Metal);
         look(w, l, x, 1.0f, "Candles, one for each");
         w.h.lamp(l.at(x, 1.4f, .7f), 16, 5);

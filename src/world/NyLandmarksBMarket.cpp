@@ -299,7 +299,7 @@ struct Hall {
             slab(s.midAt(s.at(.5f * (c0 + c1), w0), NySkin::Metal), Face(s.at(0, w0 + 4.2f), kNorth), -c1, -c0, y - .3f, y + .16f, 0, .06f, kPaint * 1.3f);
         }
         for (float a = a0 + 2; a < a1; a += 6.0f) {       // hung on rods from the wall
-            beam(s.midAt(s.at(a, w0), NySkin::Metal), s.at(a, w0 + .1f, 7.2f), s.at(a, w0 + 3.9f, y + .1f), .03f, kIron);
+            beam(s.midAt(s.at(a, w0), NySkin::Ironwork), s.at(a, w0 + .1f, 7.2f), s.at(a, w0 + 3.9f, y + .1f), .03f, kIron);
             box(s.mid.at(s.at(a, w0)).glow, s.at(a, w0 + 1.6f, y - .16f), Vec3(.16f, .05f, .16f), kLampWarm);
         }
         for (float a : { a0 + 8, .5f * (a0 + a1), a1 - 8 }) s.light(s.at(a, w0 + 2.4f, y - .4f), 240, 17);
@@ -334,7 +334,7 @@ struct Hall {
         for (int i = 0; i < n; ++i) {
             const Vec3 c = p + Vec3(.66f * (float)i, 0, .12f * (float)(i % 2));
             lathe(s.tinyAt(p, NySkin::Wood), c, { { .24f, 0 }, { .31f, .3f }, { .31f, .55f }, { .24f, .85f }, { .22f, .85f }, { .22f, .8f }, { 0, .8f } }, kOak * 1.7f, 10);
-            for (float y : { .12f, .34f, .52f, .74f }) lathe(s.tinyAt(p, NySkin::Metal), c, { { y < .2f || y > .7f ? .285f : .325f, y - .025f }, { y < .2f || y > .7f ? .285f : .325f, y + .025f } }, kIron, 10);
+            for (float y : { .12f, .34f, .52f, .74f }) lathe(s.tinyAt(p, NySkin::Ironwork), c, { { y < .2f || y > .7f ? .285f : .325f, y - .025f }, { y < .2f || y > .7f ? .285f : .325f, y + .025f } }, kIron, 10);
         }
         s.out.solid(p + Vec3(.33f * (float)(n - 1), .42f, .06f), Vec3(.33f * (float)n, .42f, .36f), Surface::Wood);
     }
@@ -379,8 +379,8 @@ struct Hall {
         Mesh& goods = s.tinyAt(p, NySkin::Plaster);
         Mesh& roof = s.midAt(p, NySkin::Plaster);
         for (float u : { -1.45f, 1.45f }) {
-            rod(s.midAt(p, NySkin::Metal), f.at(u, 0, .75f), f.at(u, 2.25f, .75f), .03f, .03f, kIron * 2, 6);
-            rod(s.midAt(p, NySkin::Metal), f.at(u, 0, -.85f), f.at(u, 2.65f, -.85f), .03f, .03f, kIron * 2, 6);
+            rod(s.midAt(p, NySkin::Ironwork), f.at(u, 0, .75f), f.at(u, 2.25f, .75f), .03f, .03f, kIron * 2, 6);
+            rod(s.midAt(p, NySkin::Ironwork), f.at(u, 0, -.85f), f.at(u, 2.65f, -.85f), .03f, .03f, kIron * 2, 6);
         }
         const int stripes = 8;
         for (int i = 0; i < stripes; ++i) {
@@ -407,7 +407,7 @@ struct Hall {
         slab(wood, f, -1.45f, 1.45f, .70f, .77f, -.3f, .66f, kOak * 1.5f);
         if (words) text(s.tinyAt(p, NySkin::Plaster), f, 0, 2.06f, std::min(.15f, .15f * 2.8f / textWidth(words, .15f)), words, kIron, 1.05f, 1.07f);
         // The scales, and stock behind.
-        rod(s.tinyAt(p, NySkin::Metal), f.at(1.0f, 2.45f, .1f), f.at(1.0f, 1.75f, .1f), .008f, .008f, kIron, 4);
+        rod(s.tinyAt(p, NySkin::Ironwork), f.at(1.0f, 2.45f, .1f), f.at(1.0f, 1.75f, .1f), .008f, .008f, kIron, 4);
         lathe(s.tinyAt(p, NySkin::Metal), f.at(1.0f, 1.62f, .1f), { { .03f, 0 }, { .19f, .06f }, { .19f, .09f }, { 0, .03f } }, kTin * 1.6f, 8);
         disc(s.tinyAt(p, NySkin::Metal), f, 1.0f, 1.92f, .1f, .13f, kCream, 8);
         solidStall(f);
@@ -499,7 +499,7 @@ struct Hall {
                 surround(s.fineAt(f.at(u, 6), NySkin::Brick), f, o, 0, .26f, 0, .1f, kBrickDark, 6, false);
                 const bool door = e == 3 && (i == 1 || i == 3);
                 if (door) { slab(s.midAt(f.at(u, 1), NySkin::Wood), f, u - 1.15f, u + 1.15f, .05f, 2.9f, -.28f, -.12f, kPaint); for (float y : { .6f, 2.2f }) slab(s.midAt(f.at(u, 1), NySkin::Metal), f, u - 1.15f, u + .6f, y, y + .1f, -.12f, -.08f, kIron); }
-                else { const Open w{ u, 2.2f, 3.8f, .55f, -1 }; infill(metal, f, w, -.26f, kGlass); for (int k = -1; k < 2; ++k) slab(s.tinyAt(f.at(u, 3), NySkin::Metal), f, u + .3f * (float)k - .02f, u + .3f * (float)k + .02f, 2.2f, 3.8f, -.24f, -.2f, kIron); surround(s.fineAt(f.at(u, 3), NySkin::Stone), f, w, 0, .14f, -.28f, -.18f, kBand); }
+                else { const Open w{ u, 2.2f, 3.8f, .55f, -1 }; infill(metal, f, w, -.26f, kGlass); for (int k = -1; k < 2; ++k) slab(s.tinyAt(f.at(u, 3), NySkin::Ironwork), f, u + .3f * (float)k - .02f, u + .3f * (float)k + .02f, 2.2f, 3.8f, -.24f, -.2f, kIron); surround(s.fineAt(f.at(u, 3), NySkin::Stone), f, w, 0, .14f, -.28f, -.18f, kBand); }
                 slab(stone, f, u - .2f, u + .2f, 6.6f + .36f * bay, 7.2f + .36f * bay, 0, .2f, kBand);
             }
             blocks(s.fineAt(f.at(0, h), NySkin::Brick), f, 0, run, h - .6f, h - .1f, 0, .26f, .26f, .55f, kBrickDark);
@@ -516,7 +516,7 @@ struct Hall {
         const Vec3 st = s.at(166, -15, h);
         box(brick, st + kUp * 1.5f, Vec3(1.7f, 1.5f, 1.7f), kBrick);
         lathe(brick, st, { { 1.45f, 3.0f }, { 1.05f, 17.0f }, { 1.3f, 17.4f }, { 1.3f, 18.0f }, { 1.45f, 18.2f }, { 1.45f, 18.7f }, { .9f, 18.8f }, { .9f, 17.5f } }, kBrick, 18);
-        for (float y : { 6.0f, 10.0f, 14.0f }) lathe(s.fineAt(st, NySkin::Metal), st, { { 1.47f - .0285f * (y - 3), y }, { 1.51f - .0285f * (y - 3), y + .02f }, { 1.51f - .0285f * (y - 3), y + .16f } }, kIron, 18);
+        for (float y : { 6.0f, 10.0f, 14.0f }) lathe(s.fineAt(st, NySkin::Ironwork), st, { { 1.47f - .0285f * (y - 3), y }, { 1.51f - .0285f * (y - 3), y + .02f }, { 1.51f - .0285f * (y - 3), y + .16f } }, kIron, 18);
         for (float x : { 149.0f, 155.0f, 161.0f }) {     // condensers on the roof
             const Vec3 p = s.at(x, -7, h);
             box(s.fineAt(p, NySkin::Metal), p + kUp * 1.1f, Vec3(2.0f, .8f, 1.4f), kTin * 1.3f);
@@ -565,8 +565,8 @@ struct Hall {
             for (int k = 0; k < 3; ++k) {
                 const float t0 = (float)k / 3.0f, t1 = (float)(k + 1) / 3.0f;
                 beam(metal, post(i, t1), post((i + 1) % 4, t1), .09f, kIron * 1.6f);
-                beam(s.fineAt(p, NySkin::Metal), post(i, t0 + .02f), post((i + 1) % 4, t1), .035f, kIron * 1.6f);
-                beam(s.fineAt(p, NySkin::Metal), post((i + 1) % 4, t0 + .02f), post(i, t1), .035f, kIron * 1.6f);
+                beam(s.fineAt(p, NySkin::Ironwork), post(i, t0 + .02f), post((i + 1) % 4, t1), .035f, kIron * 1.6f);
+                beam(s.fineAt(p, NySkin::Ironwork), post((i + 1) % 4, t0 + .02f), post(i, t1), .035f, kIron * 1.6f);
             }
         }
         const Vec3 b = p + kUp * leg, paint(.36f, .13f, .09f);
@@ -574,10 +574,10 @@ struct Hall {
         for (float y : { .3f, 2.0f, 3.9f, 5.5f }) lathe(s.fineAt(p, NySkin::Metal), b, { { r, y - .06f }, { r + .06f, y - .05f }, { r + .06f, y + .05f }, { r, y + .06f } }, paint * .7f, 24);
         rod(metal, p, b + kUp * -.8f, .22f, .22f, kIron * 1.6f, 10);
         // A walk round the foot of the tank, a ladder up one leg.
-        for (float y : { .25f, 1.25f }) lathe(s.fineAt(p, NySkin::Metal), b, { { r + .85f, y - .03f }, { r + .9f, y }, { r + .85f, y + .03f }, { r + .8f, y } }, kIron * 1.6f, 24);
+        for (float y : { .25f, 1.25f }) lathe(s.fineAt(p, NySkin::Ironwork), b, { { r + .85f, y - .03f }, { r + .9f, y }, { r + .85f, y + .03f }, { r + .8f, y } }, kIron * 1.6f, 24);
         lathe(metal, b, { { r, .2f }, { r + .9f, .2f } }, kIron * 1.6f, 24);
         lathe(metal, b, { { r + .9f, .26f }, { r, .26f } }, kIron * 1.6f, 24);
-        for (int i = 0; i < 24; ++i) { const float a = TWO_PI * (float)i / 24.0f; const Vec3 d = Vec3(std::sin(a), 0, std::cos(a)) * (r + .85f); beam(s.fineAt(p, NySkin::Metal), b + d + kUp * .25f, b + d + kUp * 1.25f, .025f, kIron * 1.6f); }
+        for (int i = 0; i < 24; ++i) { const float a = TWO_PI * (float)i / 24.0f; const Vec3 d = Vec3(std::sin(a), 0, std::cos(a)) * (r + .85f); beam(s.fineAt(p, NySkin::Ironwork), b + d + kUp * .25f, b + d + kUp * 1.25f, .025f, kIron * 1.6f); }
         const Vec3 l0 = post(0, .02f) - Vec3(.3f, 0, 0), l1 = post(0, 1) - Vec3(.3f, 0, 0), z(0, 0, .22f);
         Mesh& m = s.fineAt(p, NySkin::Metal);
         for (float q : { -1.0f, 1.0f }) beam(m, l0 + z * q, l1 + z * q, .025f, kIron * 1.6f);

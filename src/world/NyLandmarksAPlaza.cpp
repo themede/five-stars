@@ -148,7 +148,7 @@ void slab(Site& s, float w) {
     const Face f = p.front(l0, l1, m0);
     const float c = mid - l0;
     bar(metal, f, c - 8.4f, c + 8.4f, 3.7f, 4.1f, 0, 11.5f, kDarkBronze);
-    bar(s.fine.at(f.at(c, 0, 0)).of(NySkin::Metal), f, c - 8.5f, c + 8.5f, 4.1f, 4.18f, 0, 11.6f, kBronze);
+    bar(s.fine.at(f.at(c, 0, 0)).of(NySkin::Bronze), f, c - 8.5f, c + 8.5f, 4.1f, 4.18f, 0, 11.6f, kBronze);
     for (int i = 0; i < 6; ++i) for (int k = 0; k < 4; ++k) {
         const float x = c - 7 + 2.8f * (float)i, d = 1.5f + 2.7f * (float)k;
         facing(s.small.at(f.at(x, 0, d)).glow, -up, f.at(x - .15f, 3.68f, d - .15f), f.at(x + .15f, 3.68f, d - .15f), f.at(x + .15f, 3.68f, d + .15f), f.at(x - .15f, 3.68f, d + .15f), kWarm * .8f);
@@ -202,7 +202,7 @@ void sculpture(Site& s, float u, float v) {
         for (float x : { -1.1f, 1.1f }) for (float z : { -.35f, .35f }) rod(q, f + side * x + d * z + up * .05f, f + side * x + d * z + up * .11f, .05f, .05f, kIron, 6);
         s.out.solid(f + up * 1.1f, Vec3(.7f, 1.1f, .7f), Surface::Metal);
     }
-    s.box(s.small.at(c).of(NySkin::Metal), u - 5.6f, u - 4.9f, kDeck, kDeck + .62f, v - 6.4f, v - 5.9f, kBronze);
+    s.box(s.small.at(c).of(NySkin::Bronze), u - 5.6f, u - 4.9f, kDeck, kDeck + .62f, v - 6.4f, v - 5.9f, kBronze);
     letters(s.small.at(c).of(NySkin::Metal), p.front(u - 5.6f, u - 4.9f, v - 6.4f), .35f, kDeck + .36f, .09f, "TIDEWRACK", .012f, kGold);
 }
 

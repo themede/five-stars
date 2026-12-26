@@ -282,7 +282,7 @@ void rocket(NyPart& p) {
 void drum(NyPart& p) {
     SimpleMeshData& m = p.of(NySkin::Plaster);
     lathe(m, Vec3(), { { .18f, -.12f }, { .18f, .12f } }, kGay[2], 18);
-    for (float y : { -.13f, .10f }) lathe(p.of(NySkin::Metal), Vec3(), { { .165f, y }, { .19f, y }, { .19f, y + .03f }, { .165f, y + .03f } }, kBrass, 18);
+    for (float y : { -.13f, .10f }) lathe(p.of(NySkin::Bronze), Vec3(), { { .165f, y }, { .19f, y }, { .19f, y + .03f }, { .165f, y + .03f } }, kBrass, 18);
     lathe(m, Vec3(), { { .168f, .125f }, { 0, .126f } }, kWhite, 18);
     for (int i = 0; i < 10; ++i) { const float a = TWO_PI * (float)i / 10, b = a + .314f; beam(m, Vec3(.184f * std::sin(a), -.1f, .184f * std::cos(a)), Vec3(.184f * std::sin(b), .1f, .184f * std::cos(b)), .005f, kWhite); }
 }
@@ -291,7 +291,7 @@ void bassDrum(NyPart& p) {
     rod(m, Vec3(-.19f, 0, 0), Vec3(.19f, 0, 0), .36f, .36f, kGay[0], 24);
     for (float s : { -1.0f, 1.0f }) {
         rod(m, Vec3(s * .19f, 0, 0), Vec3(s * .196f, 0, 0), .335f, .335f, kWhite, 24);
-        rod(p.of(NySkin::Metal), Vec3(s * .16f, 0, 0), Vec3(s * .185f, 0, 0), .375f, .375f, kBrass, 24);
+        rod(p.of(NySkin::Bronze), Vec3(s * .16f, 0, 0), Vec3(s * .185f, 0, 0), .375f, .375f, kBrass, 24);
         for (int i = 0; i < 5; ++i) { const float a = TWO_PI * (float)i / 5; tri(m, Vec3(s, 0, 0), Vec3(s * .199f, 0, 0), Vec3(s * .199f, .20f * std::cos(a - .3f), .20f * std::sin(a - .3f)), Vec3(s * .199f, .20f * std::cos(a + .3f), .20f * std::sin(a + .3f)), kGay[2]); }
     }
 }
@@ -337,7 +337,7 @@ void buildParade(std::vector<NyModel>& all) {
     // A staff a yard long, held near its lower end.
     NyPart& b = slot(all, EventThing::Baton, 90);
     rod(b.of(NySkin::Wood), Vec3(0, -.25f, 0), Vec3(0, .95f, 0), .012f, .014f, kWood, 7);
-    ball(b.of(NySkin::Metal), Vec3(0, 1.0f, 0), Vec3(.06f, .07f, .06f), kBrass, 6, 10);
+    ball(b.of(NySkin::Bronze), Vec3(0, 1.0f, 0), Vec3(.06f, .07f, .06f), kBrass, 6, 10);
     for (int i = 0; i < 3; ++i) cloth(b.of(NySkin::Plaster), Vec3(0, .88f, 0), Vec3(.02f, .88f, 0), Vec3(.05f + .03f * (float)i, .55f, .05f * (float)(i - 1)), Vec3(.02f + .03f * (float)i, .55f, .05f * (float)(i - 1)), kGay[i * 2]);
 }
 }

@@ -17,7 +17,7 @@ void reception(Storey& k, const Face& f, float wide, const Vec3& body, const Vec
     const Face back = turnedBack(shifted(f, 0, -.62f, .76f));
     monitorOn(k.w, back, .30f * a, .10f, .46f, .06f, 0);
     papers(q.of(K::Plaster), f, -.4f * a, .765f, -.75f, 4, 91);
-    lathe(q.of(K::Metal), f.at(.6f * a, 1.06f, -.12f), { { .045f, 0 }, { .04f, .02f }, { 0, .045f } }, kBrass, 9);       // a bell
+    lathe(q.of(K::Bronze), f.at(.6f * a, 1.06f, -.12f), { { .045f, 0 }, { .04f, .02f }, { 0, .045f } }, kBrass, 9);       // a bell
     const int n = wide > 3.4f ? 2 : 1;
     for (int i = 0; i < n; ++i) {
         const float x = n > 1 ? (i ? .45f : -.45f) * a : 0.0f;

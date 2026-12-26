@@ -121,11 +121,18 @@ enum class NySkin : int { Brick = 0, Stone, Plaster, Metal, Wood, Pavement, Asph
                           BrickBurnt, BrickOrange, BrickWhite, BrickIron, BrickRoman,
                           Granite, RedGranite, RockFace, Marble, Travertine, Terracotta, BoardConcrete, Pebbled,
                           WalkOld, WalkDark, Bluestone,
-                          Clapboard, Shingles, Vinyl, Planks, Staves, Count };
+                          Clapboard, Shingles, Vinyl, Planks, Staves,
+                          Ironwork, Patina, Bronze, Spangled, ZincSheet, TreadPlate,
+                          KerbStone, SilverRoof, Ballast, Stucco, CinderBlock, Hoarding,
+                          AwningCloth, Enamel, SignBoard, SheetLino, Herringbone, PressedTin, DropCeiling, HexMosaic, Count };
 // Which of the first eight stands in where the tile was not baked.
 constexpr NySkin nyBase(NySkin s) {
     switch (s) {
     case NySkin::Terrazzo: case NySkin::Lino:                               return NySkin::Stone;
+    case NySkin::KerbStone: case NySkin::SheetLino:                         return NySkin::Stone;
+    case NySkin::Hoarding: case NySkin::SignBoard: case NySkin::Herringbone: return NySkin::Wood;
+    case NySkin::SilverRoof: case NySkin::Ballast: case NySkin::Stucco: case NySkin::CinderBlock: case NySkin::AwningCloth:
+    case NySkin::Enamel: case NySkin::PressedTin: case NySkin::DropCeiling: case NySkin::HexMosaic:
     case NySkin::Carpet: case NySkin::WallTile: case NySkin::Roofing: case NySkin::Brownstone:
     case NySkin::Sand: case NySkin::Soil:                                   return NySkin::Plaster;
     case NySkin::FaceBrick: case NySkin::BrickBurnt: case NySkin::BrickOrange: case NySkin::BrickWhite:
@@ -134,6 +141,7 @@ constexpr NySkin nyBase(NySkin s) {
     case NySkin::Terracotta: case NySkin::BoardConcrete: case NySkin::Pebbled: return NySkin::Stone;
     case NySkin::Hexes: case NySkin::WalkOld: case NySkin::WalkDark: case NySkin::Bluestone: return NySkin::Pavement;
     case NySkin::Clapboard: case NySkin::Shingles: case NySkin::Vinyl: case NySkin::Planks: case NySkin::Staves: return NySkin::Wood;
+    case NySkin::Ironwork: case NySkin::Patina: case NySkin::Bronze: case NySkin::Spangled: case NySkin::ZincSheet: case NySkin::TreadPlate: return NySkin::Metal;
     default:                                                                return s;
     }
 }

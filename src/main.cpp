@@ -3022,7 +3022,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     SurfaceTexture brownstoneSurface, paintedSurface, castSurface, terracottaSurface;
     // New York's own, see NySkin; without the tile an older one stands in.
     SurfaceTexture terrazzoSurface, carpetSurface, linoSurface, roofingSurface, facebrickSurface, hexSurface, sandSurface, bedSurface;
-    SurfaceTexture wallSurface[(int)NySkin::Count - (int)NySkin::BrickBurnt];      // the kinds of brick, stone, pavement and boards, in the order of NySkin
+    SurfaceTexture wallSurface[(int)NySkin::Count - (int)NySkin::BrickBurnt];      // the kinds of brick, stone, pavement, boards, metal and the rest, in the order of NySkin
     SurfaceTexture barkSurface, stoneSurface, windowSurface, doorSurface;
     SurfaceTexture shopSigns, wayfinding, awningSurface;
     {
@@ -3092,7 +3092,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                           tiles::flamed, tiles::redgranite, tiles::rockface, tiles::marble, tiles::travertine,
                                           tiles::terracotta, tiles::boardmarked, tiles::pebbled,
                                           tiles::walkold, tiles::walkdark, tiles::bluestone,
-                                          tiles::clapboard, tiles::shingles, tiles::vinyl, tiles::planks, tiles::staves };
+                                          tiles::clapboard, tiles::shingles, tiles::vinyl, tiles::planks, tiles::staves,
+                                          tiles::ironwork, tiles::patina, tiles::bronze, tiles::spangled, tiles::zincsheet, tiles::treadplate,
+                                          tiles::kerbstone, tiles::silverroof, tiles::ballast, tiles::stucco, tiles::cinderblock, tiles::hoarding,
+                                          tiles::awningcloth, tiles::enamel, tiles::signboard, tiles::sheetlino, tiles::herringbone,
+                                          tiles::pressedtin, tiles::dropceiling, tiles::hexmosaic };
             static_assert(sizeof(kinds) / sizeof(kinds[0]) == sizeof(wallSurface) / sizeof(wallSurface[0]), "one tile for each kind from BrickBurnt on");
             for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); ++i) loadTile(wallSurface[i], kinds[i], true);
         }
@@ -3115,7 +3119,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             loadSigns(wayfinding, "wayfinding.png");
         }
         loadTile(doorSurface, tiles::door, false, true);
-        loadTile(awningSurface, tiles::awning, true);
+        loadTile(awningSurface, newYork ? tiles::awningcloth : tiles::awning, true);
         fallback(paintSurface, "paintedmetal012", .70f, false, true);
         fallback(rubberSurface, "rubber004", 2.2f);
         if (paintSurface.valid()) paintSurface.setNormalStrength(1.80f);

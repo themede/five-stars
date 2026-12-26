@@ -56,7 +56,7 @@ void poolTable(NyDetail& d, NyPart& p) {
         for (float e : { -1.0f, 0.0f, 1.0f }) {
             const Vec3 o = kPool + Vec3(e * (L + .025f), 0, s * (W + (e == 0 ? .045f : .025f)));
             lathe(b, o, { { .062f, .004f }, { 0, .004f } }, Vec3(.02f, .02f, .02f), 14);
-            lathe(p.of(NySkin::Metal), o, { { .066f, .003f }, { .080f, .045f }, { .066f, .045f } }, kBrass, 14);
+            lathe(p.of(NySkin::Bronze), o, { { .066f, .003f }, { .080f, .045f }, { .066f, .045f } }, kBrass, 14);
         }
         for (float e : { -1.0f, 1.0f }) {
             const Vec3 leg = kPool + Vec3(e * (L - .12f), -kPool.y + kDeckY, s * (W - .10f));
@@ -185,7 +185,7 @@ void tavern(Quay& q) {
     for (int i = 0; i < 6; ++i) rod(w, Vec3(x0 + 12.4f + .10f * (float)i, D + .35f, z1 - .18f), Vec3(x0 + 12.4f + .10f * (float)i, D + 1.78f, z1 - .18f), .014f, .006f, i & 1 ? kWalnut * 2 : kFloor * 1.6f, 6);
     for (float y : { .55f, 1.45f }) box(w, Vec3(x0 + 12.65f, D + y, z1 - .16f), Vec3(.36f, .025f, .03f), kWalnut);
     box(w, Vec3(x0 + .16f, D + 1.75f, kDarts.z - 1.05f), Vec3(.025f, .42f, .30f), Vec3(.03f, .035f, .035f));
-    box(p.of(NySkin::Metal), Vec3(kDarts.x + 2.37f, D + .022f, kDarts.z), Vec3(.03f, .006f, .45f), kBrass);
+    box(p.of(NySkin::Bronze), Vec3(kDarts.x + 2.37f, D + .022f, kDarts.z), Vec3(.03f, .006f, .45f), kBrass);
     dartBoard(p);
     poolTable(q.d, p);
     cabinet(q.d, p);

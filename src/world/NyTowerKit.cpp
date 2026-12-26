@@ -332,7 +332,7 @@ void Storey::draw(size_t r) {
         for (float u = b.u0 + std::min(1.7f, .5f * du); u < b.u1; u += 3.6f)
             for (float v = b.v0 + std::min(1.9f, .5f * dv); v < b.v1; v += 3.6f) {       // sprinklers
                 const Vec3 p = w.h.at(u, b.y1, v);
-                rod(q.of(K::Metal), p, p - kUp * .05f, .022f, .012f, kBrass, 5);
+                rod(q.of(K::Bronze), p, p - kUp * .05f, .022f, .012f, kBrass, 5);
                 out.sprinklers.push_back(p);
             }
     w.h.room(b, me.look.ambient, me.look.muffle, me.name.substr(0, 31).c_str());

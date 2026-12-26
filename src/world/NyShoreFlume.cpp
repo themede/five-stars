@@ -37,7 +37,7 @@ void flume(Sheets& s) {
             facing(p.of(S::Metal), kUp, A.at(-kHalf, drop ? -.30f : -.06f, 0), A.at(kHalf, drop ? -.30f : -.06f, 0),
                 B.at(kHalf, drop ? -.30f : -.06f, 0), B.at(-kHalf, drop ? -.30f : -.06f, 0), drop ? hue::water * 2.6f : hue::water * 1.3f);
         else
-            for (float k : { -.12f, .12f }) beam(p.of(S::Metal), A.at(k, -.38f, 0), B.at(k, -.38f, 0), .03f, hue::iron);    // the chain's rails
+            for (float k : { -.12f, .12f }) beam(p.of(S::Ironwork), A.at(k, -.38f, 0), B.at(k, -.38f, 0), .03f, hue::iron);    // the chain's rails
         // Trestles where it is high: two raking legs, a cap, cross braces.
         const float high = a.pos.y - .5f;
         if ((int)d % 3 == 0 && high > .75f) {
@@ -68,8 +68,8 @@ void flume(Sheets& s) {
         if (lift) {
             for (float k : { 1.05f }) {
                 block(w, A.at(k, -.48f, .5f), A.right() * .30f, kUp * .03f, normalize(b.pos - a.pos) * .52f, wood);
-                beam(p.of(S::Metal), A.at(k + .30f, .5f, 0), B.at(k + .30f, .5f, 0), .02f, hue::iron);
-                if ((int)d % 2 == 0) beam(p.of(S::Metal), A.at(k + .30f, -.45f, 0), A.at(k + .30f, .5f, 0), .02f, hue::iron);
+                beam(p.of(S::Ironwork), A.at(k + .30f, .5f, 0), B.at(k + .30f, .5f, 0), .02f, hue::iron);
+                if ((int)d % 2 == 0) beam(p.of(S::Ironwork), A.at(k + .30f, -.45f, 0), A.at(k + .30f, .5f, 0), .02f, hue::iron);
             }
         }
         if (d > mk.lift && d < mk.splash && (int)d % 1 == 0) bulbs().push_back({ A.at(-kHalf - .12f, .32f, .5f), (uint8_t)((int)d & 3), 4 });
@@ -201,7 +201,7 @@ void flumeMoves(Moves& m) {
             for (float k : { -1.0f, 1.0f }) beam(wh.of(S::Wood), x * k, u * 2.4f + x * k, .06f, hue::timber * 1.4f);
         block(wh.of(S::Wood), u * 2.25f, x, u * .22f, cross(u, Vec3(1, 0, 0)) * .025f, hue::plank);
     }
-    rod(wh.of(S::Metal), Vec3(-.8f, 0, 0), Vec3(.8f, 0, 0), .09f, .09f, hue::iron, 8);
+    rod(wh.of(S::Ironwork), Vec3(-.8f, 0, 0), Vec3(.8f, 0, 0), .09f, .09f, hue::iron, 8);
     const int wheel = m.add(std::move(wh), 260);
     NyPart sp;    // a clot of spray, many of which make the splash
     uint32_t rng = 77;

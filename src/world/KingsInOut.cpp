@@ -141,7 +141,7 @@ void fence(House& w, float u0, float v0, float u1, float v1, float high, Fence k
             crate(o, l, x.first, x.second, y, y + .08f, .021f, .045f, col * .7f, 0);
         }
         const auto x = X(wide - .10f, wide - .06f);
-        crate(q.of(K::Metal), l, x.first, x.second, 1.0f, 1.14f, .021f, .05f, kIron, 0);
+        crate(q.of(K::Ironwork), l, x.first, x.second, 1.0f, 1.14f, .021f, .05f, kIron, 0);
     }
 }
 
@@ -364,7 +364,7 @@ void stringLights(House& w, const Vec3& pa, const Vec3& pb, float sag, int n, co
 void bulkhead(House& w, const Face& f, float x, float y, float power, const Vec3& light) {
     NyPart& q = w.h.forms.at(f.at(x, 0, 0));
     lathe(q.of(K::Metal), f.at(x, y + .04f, .10f), { { .16f, 0 }, { .04f, .09f }, { 0, .10f } }, kSage * .5f, 9);
-    rod(q.of(K::Metal), f.at(x, y + .09f, 0), f.at(x, y + .09f, .10f), .015f, .015f, kIron, 5);
+    rod(q.of(K::Ironwork), f.at(x, y + .09f, 0), f.at(x, y + .09f, .10f), .015f, .015f, kIron, 5);
     ball(q.glow, f.at(x, y, .10f), Vec3(.05f, .06f, .05f), light * .9f, 4, 7);
     w.s.out.lamps.push_back({ f.at(x, y - .16f, .22f), light, power, clampf(6.0f + .06f * power, 6.0f, 14.0f), 72, 30 });
 }
@@ -606,7 +606,7 @@ void doorOn(House& w, const Face& f, float x, float y, const Vec3& leaf) {
     crate(m, f, x - .50f, x + .50f, y, y + 2.12f, .0f, .05f, leaf * .7f, kNoFoot);
     bar(m, f, x - .42f, x + .42f, y + .02f, y + 2.04f, .05f, .065f, leaf, kNoFoot);
     for (int i = 0; i < 2; ++i) bar(m, f, x - .31f, x + .31f, y + .18f + .95f * (float)i, y + .98f + .95f * (float)i, .065f, .08f, leaf * 1.2f, 0);
-    ball(q.of(K::Metal), f.at(x + .35f, y + 1.02f, .10f), Vec3(.03f, .03f, .03f), kBrass, 4, 6);
+    ball(q.of(K::Bronze), f.at(x + .35f, y + 1.02f, .10f), Vec3(.03f, .03f, .03f), kBrass, 4, 6);
 }
 void bikeAt(House& w, const Face& f, const Vec3& paint) { nyshop::bicycle(w.pen(f), paint); }
 
@@ -628,12 +628,12 @@ void stoop(House& w, const Face& f, float x, float wide, float high, const Vec3&
         const Vec3 foot = f.at(x + s * (a - .06f), .19f, reach - .12f), head = f.at(x + s * (a - .06f), high, land),
                    wall_ = f.at(x + s * (a - .06f), high, .06f);
         for (const auto& e : { std::pair<Vec3, Vec3>(foot, head), std::pair<Vec3, Vec3>(head, wall_) }) {
-            beam(q.of(K::Metal), e.first + kUp * .92f, e.second + kUp * .92f, .026f, kIron);
-            beam(q.of(K::Metal), e.first + kUp * .12f, e.second + kUp * .12f, .016f, kIron);
+            beam(q.of(K::Ironwork), e.first + kUp * .92f, e.second + kUp * .92f, .026f, kIron);
+            beam(q.of(K::Ironwork), e.first + kUp * .12f, e.second + kUp * .12f, .016f, kIron);
             const int k = std::max(2, (int)(length(e.second - e.first) / .17f));
             for (int i = 0; i < k; ++i) {
                 const Vec3 p = lerp(e.first, e.second, ((float)i + .5f) / (float)k);
-                beam(q.of(K::Metal), p + kUp * .12f, p + kUp * .92f, .010f, kIron);
+                beam(q.of(K::Ironwork), p + kUp * .12f, p + kUp * .92f, .010f, kIron);
             }
         }
         lathe(q.of(K::Metal), f.at(x + s * (a - .06f), 0, reach - .06f),

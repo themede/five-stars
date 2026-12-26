@@ -297,7 +297,7 @@ void roofGrill(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         k.lathe(k[S::Metal], .60f + .13f * (float)i, .745f, pick(rng, -.25f, .1f),
                 { { .027f, 0 }, { .027f, .15f }, { .010f, .19f }, { .010f, .23f } }, i & 1 ? Vec3(.05f, .16f, .07f) : Vec3(.22f, .10f, .03f), 7);
     k.lathe(k[S::Plaster], 1.25f, .745f, .08f, { { .08f, 0 }, { .13f, .07f }, { 0, .05f } }, kWhite, 10);
-    for (float e : { -1.7f, 1.8f }) k.pipe(k[S::Metal], Vec3(e, 0, -.6f), Vec3(e, 2.5f, -.6f), .020f, kIron, 5);
+    for (float e : { -1.7f, 1.8f }) k.pipe(k[S::Ironwork], Vec3(e, 0, -.6f), Vec3(e, 2.5f, -.6f), .020f, kIron, 5);
     const std::vector<Vec3> l = hanging(Vec3(-1.7f, 2.45f, -.6f), Vec3(1.8f, 2.45f, -.6f), .3f, 9);
     wire(k, l, .006f, kDark);
     bulbs(k, l, .30f, .036f, 0);
@@ -390,7 +390,7 @@ void stoopFlags(Kit& k, const SeasonPlace& p, uint32_t& rng) {
 }
 void postFlags(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     const float y = p.size.y > 5.5f ? 4.6f : 3.35f, s = p.size.y > 5.5f ? 1.0f : .72f;
-    k.box(k[S::Metal], 0, y, 0, .09f, .06f, .09f, kIron, nystreet::Whole);
+    k.box(k[S::Ironwork], 0, y, 0, .09f, .06f, .09f, kIron, nystreet::Whole);
     for (float e : { -.32f, .32f }) {
         const Vec3 a(0, y, 0), b(.42f * s + .1f, y + .92f * s, e);
         k.pipe(k[S::Wood], a, b, .015f, kWood, 5);
@@ -495,7 +495,7 @@ void colourPost(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     const bool tall = p.size.y > 5.5f;
     const float y = tall ? 5.35f : 3.75f, w = tall ? .72f : .50f, drop = tall ? 1.9f : 1.15f;
     SimpleMeshData& m = k[S::Plaster];
-    for (float yy : { y, y - drop }) k.pipe(k[S::Metal], Vec3(.05f, yy, 0), Vec3(.16f + w, yy, 0), .014f, kIron, 4);
+    for (float yy : { y, y - drop }) k.pipe(k[S::Ironwork], Vec3(.05f, yy, 0), Vec3(.16f + w, yy, 0), .014f, kIron, 4);
     for (int c = 0; c < 6; ++c) {
         const float a = y - drop * (float)c / 6.0f, b = y - drop * (float)(c + 1) / 6.0f;
         for (int i = 0; i < 3; ++i) {

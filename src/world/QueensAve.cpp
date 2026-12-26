@@ -144,8 +144,8 @@ void nameboard(Shop& s, const Trade& t) {
     if (t.hood != 3 && (s.house.look & 1)) line(s.fine, s.fine.of(S::Plaster), t.line, 0, 3.06f, .430f, .15f, 1.7f * W, s.letters * .85f);
     if (look == 3) for (float e : { 2.95f, 3.76f }) s.mid.slab(s.mid.glow(), -W + .05f, W - .05f, e, e + .03f, .42f, .445f, s.letters, OnWall);
     if (look == 0) for (float x = -W + .6f; x < W; x += 1.5f) {           // swan necks over a painted board
-        s.fine.pipe(S::Metal, Vec3(x, 3.84f, .30f), Vec3(x, 4.02f, .72f), .012f, ink::iron, 4);
-        s.fine.turnedOn(S::Metal, x, 3.90f, .74f, { { .13f, 0 }, { .04f, .11f }, { 0, .13f } }, ink::iron, 7);
+        s.fine.pipe(S::Ironwork, Vec3(x, 3.84f, .30f), Vec3(x, 4.02f, .72f), .012f, ink::iron, 4);
+        s.fine.turnedOn(S::Ironwork, x, 3.90f, .74f, { { .13f, 0 }, { .04f, .11f }, { 0, .13f } }, ink::iron, 7);
         nymesh::ball(s.fine.glow(), s.fine.f.at(x, 3.91f, .74f), Vec3(.05f, .04f, .05f), ink::warm, 2, 5);
     }
     // A picture of the trade at one end, where there is room.
@@ -215,7 +215,7 @@ void upstairs(Shop& s, const Trade& t) {
         }
     Pen& p = s.fine;
     const float e = (s.house.look & 2 ? 1.0f : -1.0f) * (s.W - .28f);
-    p.pipe(S::Metal, Vec3(e, 3.84f, .07f), Vec3(e, s.house.high - .5f, .07f), .035f, ink::iron * 1.6f, 5);
+    p.pipe(S::Ironwork, Vec3(e, 3.84f, .07f), Vec3(e, s.house.high - .5f, .07f), .035f, ink::iron * 1.6f, 5);
     p.slab(S::Metal, e - .16f, e + .16f, 4.45f, 4.85f, .02f, .16f, Vec3(.30f, .31f, .30f), OnWall | nyshop::Under);
     for (int i = 0; i < 3; ++i) cable(p.of(S::Metal), p.f.at(e, 4.80f - .1f * (float)i, .14f), p.f.at(-s.f.half + 2 * s.f.half * s.g.f(),
         4.48f + 1.9f * (float)(i & 1), .10f), s.g.in(.05f, .22f), 5, ink::black);
@@ -224,7 +224,7 @@ void upstairs(Shop& s, const Trade& t) {
         p.pipe(S::Metal, Vec3(x, y - .2f, .02f), Vec3(x, y, .30f), .02f, ink::steel, 4);
         p.disc(p.of(S::Metal), Vec3(x, y, .34f), Vec3(.3f, .7f, 1), .34f, ink::steel * 1.3f, 12);
         p.disc(p.of(S::Metal), Vec3(x, y, .33f), Vec3(-.3f, -.7f, -1), .34f, ink::steel * .8f, 12);
-        p.pipe(S::Metal, Vec3(x, y - .1f, .4f), Vec3(x + .12f, y + .22f, .74f), .01f, ink::iron, 3);
+        p.pipe(S::Ironwork, Vec3(x, y - .1f, .4f), Vec3(x + .12f, y + .22f, .74f), .01f, ink::iron, 3);
     }
 }
 // A board on the roof, as high as the trains: it is for them.
@@ -234,15 +234,15 @@ void roofBoard(Shop& s) {
     const float w = s.W - .5f;
     const Vec3 c = kLoud[(s.house.look / 3) % 12];
     b.slab(S::Wood, -w, w, 1.3f, 3.7f, -.06f, .06f, c, Whole);
-    for (float x = -w + .3f; x <= w; x += (2 * w - .6f) / 3) { m.pipe(S::Metal, Vec3(x, 0, -.12f), Vec3(x, 3.6f, -.12f), .05f, ink::iron, 4);
-        m.pipe(S::Metal, Vec3(x, 0, -1.4f), Vec3(x, 3.0f, -.12f), .04f, ink::iron, 4); }
+    for (float x = -w + .3f; x <= w; x += (2 * w - .6f) / 3) { m.pipe(S::Ironwork, Vec3(x, 0, -.12f), Vec3(x, 3.6f, -.12f), .05f, ink::iron, 4);
+        m.pipe(S::Ironwork, Vec3(x, 0, -1.4f), Vec3(x, 3.0f, -.12f), .04f, ink::iron, 4); }
     const char* t = said[(s.house.look / 13) % 8];
     line(b, b.of(S::Plaster), t, 0, 2.72f, .072f, .8f, 1.86f * w, inkOn(c), { .2f });
     m.disc(m.of(S::Plaster), Vec3(-.7f * w, 1.88f, .070f), Vec3(0, 0, 1), .42f, kLoud[(s.house.look / 17) % 12], 14);
     m.face(m.of(S::Plaster), -.45f * w, .8f * w, 1.70f, 1.78f, .070f, inkOn(c));
     m.face(m.of(S::Plaster), -.45f * w, .5f * w, 1.92f, 2.0f, .070f, inkOn(c));
     for (float x : { -.6f * w, 0.0f, .6f * w }) {
-        m.pipe(S::Metal, Vec3(x, 1.3f, .06f), Vec3(x, 1.1f, .8f), .02f, ink::iron, 4);
+        m.pipe(S::Ironwork, Vec3(x, 1.3f, .06f), Vec3(x, 1.1f, .8f), .02f, ink::iron, 4);
         m.slab(m.glow(), x - .22f, x + .22f, 1.10f, 1.16f, .74f, .84f, ink::warm, Whole);
     }
 }
@@ -289,13 +289,13 @@ void flank(NyPart& far_, NyPart& near_, NyDetail& out, const Side& w, float half
     // The back stairs' door, its lamp, two windows, a gas meter, bins put out for Thursday.
     const float d = -half + 1.5f;
     p.slab(S::Metal, d - .5f, d + .5f, 0, 2.15f, 0, .07f, ground * .5f + Vec3(.03f, .03f, .03f), OnWall);
-    p.slab(S::Metal, d - .7f, d + .7f, 2.45f, 2.52f, 0, .7f, ink::iron, Whole);
+    p.slab(S::Ironwork, d - .7f, d + .7f, 2.45f, 2.52f, 0, .7f, ink::iron, Whole);
     nymesh::ball(p.glow(), p.f.at(d, 2.34f, .3f), Vec3(.09f, .08f, .09f), ink::warm, 3, 6);
     for (int i = 0; i < 2; ++i) {
         const float x = d + 1.5f + 1.25f * (float)i;
         if (x > x0 - .5f) break;
         p.face(p.glow(), x - .4f, x + .4f, 1.4f, 2.4f, .02f, ink::warm * .15f);
-        for (float e = -.36f; e < .4f; e += .18f) p.slab(S::Metal, x + e - .012f, x + e + .012f, 1.35f, 2.45f, .08f, .10f, ink::iron, OnWall);
+        for (float e = -.36f; e < .4f; e += .18f) p.slab(S::Ironwork, x + e - .012f, x + e + .012f, 1.35f, 2.45f, .08f, .10f, ink::iron, OnWall);
     }
     p.slab(S::Metal, d + .8f, d + 1.05f, .5f, .95f, 0, .2f, ink::steel, OnWall);
     for (int i = 0; i < 3; ++i) p.ball(S::Plaster, x0 + .5f + .62f * (float)i, .30f, .42f, .34f, .32f, .30f, ink::black * (1.0f + (float)(i & 1)), 4,

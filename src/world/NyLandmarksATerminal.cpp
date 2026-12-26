@@ -107,7 +107,7 @@ void front(Site& s, float w) {
         archRing(stone, f, a, .75f, 0, .22f, kLime * 1.04f, 28);
         archSheet(s.body.glow, f, a, -1.5f, kRoom * 2.6f, 28);
         archBars(metal, f, a, 4, 100, .16f, -1.5f, -1.0f, kBronze);
-        archBars(near_.of(NySkin::Metal), f, a, 16, 1.35f, .045f, -1.5f, -1.28f, kBronze);
+        archBars(near_.of(NySkin::Bronze), f, a, 16, 1.35f, .045f, -1.5f, -1.28f, kBronze);
         archRing(metal, f, { a.cx, a.half - .25f, a.foot, a.spring, a.rise - .25f }, .25f, -1.5f, -1.05f, kBronze, 28);
         block(stone, f.at(a.cx, a.spring + a.rise + .45f, .2f), f.r * .62f, Vec3(0, .95f, 0), f.n * .42f, kLime * 1.05f);
         blob(near_.of(NySkin::Stone), f.at(a.cx, a.spring + a.rise + .45f, .62f), f.r * .42f, Vec3(0, .55f, 0), f.n * .3f, kLime, 6, 10);
@@ -178,7 +178,7 @@ void concourse(Site& s, float w, float v1) {
             archRing(stone, f, a, .55f, 0, .16f, kLime * 1.04f, 18);
             archSheet(s.body.glow, f, a, -.9f, kRoom * 2.2f, 18);
             archBars(metal, f, a, 4, 3.4f, .10f, -.9f, -.6f, kBronze);
-            archBars(s.fine.at(f.at(c, 0, 0)).of(NySkin::Metal), f, a, 12, 1.13f, .03f, -.9f, -.78f, kBronze);
+            archBars(s.fine.at(f.at(c, 0, 0)).of(NySkin::Bronze), f, a, 12, 1.13f, .03f, -.9f, -.78f, kBronze);
             block(stone, f.at(c, a.spring + a.rise + .3f, .14f), f.r * .45f, Vec3(0, .65f, 0), f.n * .28f, kLime * 1.05f);
             // Paired pilasters over the piers.
             for (float q : { x + .25f, x + step - 1.35f }) {
@@ -207,7 +207,7 @@ void concourse(Site& s, float w, float v1) {
             NyPart& q = s.fine.at(f.at(c, 0, 0));
             bar(q.of(NySkin::Stone), f, c - 1.25f, c + 1.25f, kTop + .9f, kTop + 3.4f, 0, .14f, kLime * 1.04f);
             panel(q.glow, f, c - .95f, c + .95f, kTop + 1.2f, kTop + 3.1f, .16f, s.rnd() < .5f ? kRoom : kRoomCool * .6f);
-            bar(q.of(NySkin::Metal), f, c - .05f, c + .05f, kTop + 1.2f, kTop + 3.1f, .16f, .2f, kIron, kNoTop | kNoFoot);
+            bar(q.of(NySkin::Ironwork), f, c - .05f, c + .05f, kTop + 1.2f, kTop + 3.1f, .16f, .2f, kIron, kNoTop | kNoFoot);
         }
         moulding(stone, f, 0, f.len, kAttic - .7f, cornice(.7f, .5f), kLime, 1, 1);
     }
@@ -268,7 +268,7 @@ void wing(Site& s, float w, float v0, float v1) {
                 rollDoor(s, d, c - 2.3f, c + 2.3f, 2.9f);
             } else {
                 archSheet(s.body.glow, *f, a, -.7f, kRoom * 1.6f, 12);
-                archBars(s.fine.at(f->at(c, 0, 0)).of(NySkin::Metal), *f, a, 6, 1.05f, .05f, -.7f, -.55f, kIron);
+                archBars(s.fine.at(f->at(c, 0, 0)).of(NySkin::Ironwork), *f, a, 6, 1.05f, .05f, -.7f, -.55f, kIron);
             }
             if (i % 2 == 0) lantern(s, *f, x + .02f + (i ? 0.0f : .5f), 3.6f, .9f, kIron, i % 6 == 0);
         }
@@ -363,7 +363,7 @@ void yard(Site& s, float w, float v0, float v1) {
             archWall(bricks, f, x, x + step, eave, q, 0, .4f, brick, 12);
             archRing(stone, f, q, .3f, 0, .08f, kLimeDark, 12);
             archSheet(s.body.glow, f, q, -.4f, kRoom * 1.4f, 12);
-            archBars(s.fine.at(f.at(x, 0, 0)).of(NySkin::Metal), f, q, 4, .95f, .035f, -.4f, -.3f, kIron);
+            archBars(s.fine.at(f.at(x, 0, 0)).of(NySkin::Ironwork), f, q, 4, .95f, .035f, -.4f, -.3f, kIron);
             bar(bricks, f, x, x + .5f, 0, eave, 0, .18f, brick * 1.08f, kNoTop | kNoFoot);
         }
         dentils(s.fine.at(f.at(.5f * f.len, 0, 0)).of(NySkin::Brick), f, 0, f.len, eave - .55f, .55f, .3f, .3f, 0, .25f, brick);

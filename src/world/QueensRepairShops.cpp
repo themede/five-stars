@@ -51,7 +51,7 @@ void bench(Hand h, Dice& g, float len, const Vec3& top) {
         h.bits.slab(K::Metal, x - .014f, x + .014f, y - l, y, .03f, .045f, k == 1 ? ink::red : k == 2 ? ink::yellow : ink::chrome, fAll & ~fB);
         if (k == 0) { h.bits.disc(h.bits.of(K::Metal), Vec3(x, y, .05f), Vec3(0, 0, 1), .045f, ink::chrome, 6);
             h.bits.disc(h.bits.of(K::Metal), Vec3(x, y - l, .05f), Vec3(0, 0, 1), .038f, ink::chrome, 6); }
-        if (k == 3) h.bits.slab(K::Metal, x - .07f, x + .07f, y - .05f, y, .03f, .07f, ink::iron, fAll & ~fB);
+        if (k == 3) h.bits.slab(K::Ironwork, x - .07f, x + .07f, y - .05f, y, .03f, .07f, ink::iron, fAll & ~fB);
     }
     p.slab(K::Metal, .3f * w - .1f, .3f * w + .1f, .92f, 1.12f, .45f, .85f, ink::blue, fAll);
     p.slab(K::Metal, .3f * w - .13f, .3f * w + .13f, 1.05f, 1.14f, .85f, .92f, ink::steel, fAll);
@@ -71,12 +71,12 @@ void chest(Hand h, const Vec3& col) {
 void engine(Pen p) {
     p.slab(K::Metal, -.28f, .28f, 0, .42f, -.34f, .34f, Vec3(.24f, .22f, .20f), fAll);
     p.slab(K::Metal, -.2f, .2f, .42f, .56f, -.32f, .32f, ink::red * .7f, fAll);
-    p.pipe(K::Metal, Vec3(0, .2f, .34f), Vec3(0, .2f, .42f), .16f, ink::iron, 9);
+    p.pipe(K::Ironwork, Vec3(0, .2f, .34f), Vec3(0, .2f, .42f), .16f, ink::iron, 9);
     p.disc(p.of(K::Metal), Vec3(0, .2f, .42f), Vec3(0, 0, 1), .16f, ink::steel, 9);
     for (int i = 0; i < 4; ++i) {
         p.pipe(K::Metal, Vec3(.26f, .33f, -.24f + .16f * (float)i), Vec3(.40f, .22f, -.24f + .16f * (float)i), .03f, kRust, 4);
         p.pipe(K::Metal, Vec3(-.05f, .56f, -.24f + .16f * (float)i), Vec3(-.05f, .62f, -.24f + .16f * (float)i), .02f, ink::black, 4); }
-    p.ball(K::Metal, 0, .05f, -.05f, .2f, .16f, .3f, ink::iron, 4, 7);
+    p.ball(K::Ironwork, 0, .05f, -.05f, .2f, .16f, .3f, ink::iron, 4, 7);
 }
 void liftPosts(Hand h) {
     for (float s : { -1.0f, 1.0f }) {
@@ -175,7 +175,7 @@ void garage(Hand h) {
     e.kit.pipe(K::Metal, Vec3(0, .15f, -.8f), Vec3(0, 1.7f, -.7f), .07f, ink::orange, 6);
     e.kit.pipe(K::Metal, Vec3(0, 1.65f, -.75f), Vec3(0, 2.15f, .7f), .06f, ink::orange, 6);
     e.kit.pipe(K::Metal, Vec3(0, .9f, -.72f), Vec3(0, 1.85f, -.1f), .04f, ink::chrome, 6);
-    e.kit.pipe(K::Metal, Vec3(0, 2.13f, .65f), Vec3(0, 1.45f, .65f), .012f, ink::iron, 3); engine(e.kit.in(0, .85f, .65f));
+    e.kit.pipe(K::Ironwork, Vec3(0, 2.13f, .65f), Vec3(0, 1.45f, .65f), .012f, ink::iron, 3); engine(e.kit.in(0, .85f, .65f));
     e.solid(-.5f, .5f, 0, 2.0f, -.9f, 1.1f, Surface::Metal);
     e.look(1.4f, 0, .6f, "Two hundred kilos of someone's holiday money");
     Dice g(412);
@@ -190,7 +190,7 @@ void garage(Hand h) {
     h.solid(-10.5f, -9.9f, 0, .9f, -13.6f, -10.9f, Surface::Metal); h.solid(9.85f, 10.55f, 0, 1.3f, -9.9f, -6.95f, Surface::Metal);
     k.pipe(K::Metal, Vec3(-10.35f, .55f, -16.4f), Vec3(-10.35f, .55f, -14.9f), .3f, ink::red, 10);
     k.disc(k.of(K::Metal), Vec3(-10.35f, .55f, -14.9f), Vec3(0, 0, 1), .3f, ink::red, 10);
-    k.slab(K::Metal, -10.5f, -10.1f, .85f, 1.15f, -16.0f, -15.4f, ink::iron, fAll);
+    k.slab(K::Ironwork, -10.5f, -10.1f, .85f, 1.15f, -16.0f, -15.4f, ink::iron, fAll);
     h.solid(-10.65f, -10.05f, 0, 1.15f, -16.4f, -14.9f, Surface::Metal);
     for (float z : { -8.0f, -16.5f }) for (float x : { -7.5f, -1.8f, 7.3f }) hangingTube(h, x, kHigh - .95f, z, 2.4f, false,
         z > -10 && x > -3 && x < 0 ? 0.0f : 105.0f);
@@ -268,9 +268,9 @@ void bodyShop(Hand h) {
         const Vec3 c = i % 3 == 0 ? ink::red : i % 3 == 1 ? Vec3(.44f, .44f, .43f) : ink::sky;
         rack.kit.sheet(rack.kit.of(K::Metal), Vec3(.35f, 0, 1), Vec3(x, 1.5f, .1f), Vec3(x + .55f, 1.5f, .35f), Vec3(x + .5f, 2.6f, .33f),
             Vec3(x + .05f, 2.7f, .12f), c, true);
-        rack.kit.pipe(K::Metal, Vec3(x + .28f, 2.65f, .22f), Vec3(x + .28f, 3.0f, .22f), .01f, ink::iron, 3); }
-    rack.kit.pipe(K::Metal, Vec3(-2.0f, 3.0f, .22f), Vec3(2.2f, 3.0f, .22f), .03f, ink::iron, 5);
-    for (float x : { -2.0f, 2.2f }) rack.kit.pipe(K::Metal, Vec3(x, 0, .22f), Vec3(x, 3.0f, .22f), .03f, ink::iron, 5);
+        rack.kit.pipe(K::Ironwork, Vec3(x + .28f, 2.65f, .22f), Vec3(x + .28f, 3.0f, .22f), .01f, ink::iron, 3); }
+    rack.kit.pipe(K::Ironwork, Vec3(-2.0f, 3.0f, .22f), Vec3(2.2f, 3.0f, .22f), .03f, ink::iron, 5);
+    for (float x : { -2.0f, 2.2f }) rack.kit.pipe(K::Ironwork, Vec3(x, 0, .22f), Vec3(x, 3.0f, .22f), .03f, ink::iron, 5);
     for (int i = 0; i < 5; ++i) rack.kit.slab(K::Metal, -1.7f + .75f * (float)i, -1.62f + .75f * (float)i, .04f, .95f, .05f, .85f,
         i & 1 ? ink::blue : Vec3(.44f, .44f, .43f)); rack.solid(-2.0f, 2.2f, 0, 1.0f, 0, .85f, Surface::ThinMetal);
     Dice g(619);
@@ -300,13 +300,13 @@ void bodyShop(Hand h) {
     h.solid(9.8f, 10.4f, 0, .9f, -7.7f, -5.7f, Surface::Metal);
     k.pipe(K::Metal, Vec3(8.6f, .6f, -21.6f), Vec3(10.3f, .6f, -21.6f), .32f, ink::blue, 10);
     for (float x : { 8.6f, 10.3f }) k.disc(k.of(K::Metal), Vec3(x, .6f, -21.6f), Vec3(x > 9 ? 1.0f : -1.0f, 0, 0), .32f, ink::blue, 10);
-    k.slab(K::Metal, 9.0f, 9.7f, .92f, 1.3f, -21.8f, -21.4f, ink::iron, fAll); h.solid(8.6f, 10.3f, 0, 1.3f, -21.95f, -21.25f, Surface::Metal);
+    k.slab(K::Ironwork, 9.0f, 9.7f, .92f, 1.3f, -21.8f, -21.4f, ink::iron, fAll); h.solid(8.6f, 10.3f, 0, 1.3f, -21.95f, -21.25f, Surface::Metal);
     k.slab(K::Wood, 5.6f, 8.4f, .04f, 1.0f, -9.4f, -8.8f, ink::black * 3);
     k.slab(K::Wood, 5.55f, 8.45f, 1.0f, 1.06f, -9.45f, -8.7f, ink::orange, fAll); h.solid(5.55f, 8.45f, 0, 1.06f, -9.45f, -8.7f, Surface::Wood);
     nyshop::till(k, 7.8f, 1.06f, -9.1f, ink::iron);
     place(h.s.out, NyUse::Shop, h.at(6.8f, 0, -7.9f), "Mancini & Lim, paint by the pint", h.yaw(0, -1), (int)ShopKind::Hardware);
     k.slab(K::Plaster, 8.5f, 10.4f, .3f, .45f, -10.8f, -10.2f, ink::wine, fAll);
-    for (float x : { 8.6f, 10.2f }) k.slab(K::Metal, x, x + .08f, .04f, .3f, -10.7f, -10.3f, ink::iron);
+    for (float x : { 8.6f, 10.2f }) k.slab(K::Ironwork, x, x + .08f, .04f, .3f, -10.7f, -10.3f, ink::iron);
     h.seat(9.4f, 0, -9.9f, 0, 1, "Wait for the estimate"); h.solid(8.5f, 10.4f, 0, .45f, -10.8f, -10.2f, Surface::Wood);
     for (float z : { -7.6f, -17.0f }) for (float x : { -7.4f, -1.6f }) hangingTube(h, x, kHigh - .95f, z, 2.4f, false, 105.0f);
     hangingTube(h, 7.4f, kHigh - .95f, -7.6f, 2.4f, false, 105.0f);

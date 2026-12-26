@@ -88,7 +88,7 @@ Box3 Works::leafed(int space, int wall, float a, float b, const Vec3& leaf, bool
     crate(t.of(K::Wood), f, l, e, o.y0 + .02f, o.y1 - .03f, .06f, .10f, leaf, 0);
     for (int i = 0; i < 2; ++i)
         bar(t.of(K::Wood), f, l + .12f, e - .12f, o.y0 + .18f + .98f * (float)i, o.y0 + .98f + .98f * (float)i, .10f, .112f, leaf * 1.2f, 0);
-    ball(t.of(K::Metal), f.at(q - dir * .07f, o.y0 + 1.02f, .15f), Vec3(.032f, .032f, .032f), kBrass, 4, 7);
+    ball(t.of(K::Bronze), f.at(q - dir * .07f, o.y0 + 1.02f, .15f), Vec3(.032f, .032f, .032f), kBrass, 4, 7);
     return o;
 }
 void Works::window(int volume, int wall, float a, float b, float y0, float y1, int cols, int rows, const Vec3& frame, const Vec3& stone) {
@@ -295,10 +295,13 @@ void Works::inside(Space& r) {
             });
     }
     if (r.top) {
+        // A low room with a plain floor is an office, a ward or a class: boards hang under the slab.
+        const bool boards = b.y1 - b.y0 < 3.7f && (b.u1 - b.u0) * (b.v1 - b.v0) > 16.0f && r.f.ceiling.y > .45f &&
+                            (f.ground == Ground::Plain || f.ground == Ground::Carpet || f.ground == Ground::Checks);
         std::vector<NyRect> cut;
         for (const Box3& o : r.above) cut.push_back({ o.u0, o.v0, o.u1, o.v1 });
         for (const NyRect& e : nyWithout({ b.u0, b.v0, b.u1, b.v1 }, cut))
-            flat(h, q.of(K::Plaster), e.x0, e.x1, e.z0, e.z1, b.y1, false, r.f.ceiling);
+            flat(h, q.of(boards ? K::DropCeiling : K::Plaster), e.x0, e.x1, e.z0, e.z1, b.y1, false, r.f.ceiling);
     }
     h.room(b, r.ambient, r.muffle, r.name.c_str());
 }

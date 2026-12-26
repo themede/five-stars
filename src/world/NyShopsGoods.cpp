@@ -94,7 +94,7 @@ void goods(Pen& p, Dice& g, Stock k, float x0, float x1, float y, float z, float
             next(1, 3, .15f, .20f, .16f, .24f);
             const Vec3 fill = lerp(col, Vec3(.40f, .24f, .10f), .4f);
             half(p, paper, x + .5f * w, y, z - .5f * w, .44f * w, h, fill, ink::brass);
-            p.slab(S::Metal, x + .14f * w, x + .86f * w, y + h, y + h + .025f, z - .86f * w, z - .10f * w, ink::brass, Front | Top);
+            p.slab(S::Bronze, x + .14f * w, x + .86f * w, y + h, y + h + .025f, z - .86f * w, z - .10f * w, ink::brass, Front | Top);
             x += w * 1.05f;
         }
         break;

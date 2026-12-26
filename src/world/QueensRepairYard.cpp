@@ -37,7 +37,7 @@ void carWash(Hand h) {
         const float z = -2.2f - 6.4f * (float)i;
         k.pipe(K::Metal, Vec3(-2.35f, 3.2f, z), Vec3(2.35f, 3.2f, z), .06f, ink::chrome, 6);
         for (int j = 0; j < 7; ++j) {
-            k.pipe(K::Metal, Vec3(-1.8f + .6f * (float)j, 3.2f, z), Vec3(-1.8f + .6f * (float)j, 3.02f, z), .03f, ink::iron, 4);
+            k.pipe(K::Ironwork, Vec3(-1.8f + .6f * (float)j, 3.2f, z), Vec3(-1.8f + .6f * (float)j, 3.02f, z), .03f, ink::iron, 4);
             k.ball(K::Plaster, pick(seed, -2, 2), .03f, z + pick(seed, -1.2f, 1.2f), pick(seed, .15f, .4f), .05f, pick(seed, .15f, .35f), foam[i],
                 3, 7); }
         k.slab(k.glow(), -2.0f, 2.0f, 3.74f, 3.80f, z - 1.6f, z - 1.5f, i & 1 ? kCool : foam[i] * 1.3f, fAll);
@@ -133,7 +133,7 @@ void scrapYard(Hand h) {
     letters(t, "CASH FOR CARS - COPPER - BRASS - NO QUESTIONS WE CANNOT PRINT", -9.5f, .62f, -.20f, .42f, 29, ink::yellow);
     for (float x : { 6.9f, 14.6f }) { t.pipe(K::Metal, Vec3(x, 0, -.3f), Vec3(x, 5.8f, -.3f), .16f, kRust, 8);
         h.solid(x - .16f, x + .16f, 0, 5.8f, -.46f, -.14f, Surface::Metal);
-    } t.slab(K::Metal, 6.8f, 14.7f, 5.2f, 5.8f, -.38f, -.22f, ink::iron, fAll); letters(t, "IRONWOOD", 10.75f, 5.5f, -.20f, .42f, 6, ink::orange);
+    } t.slab(K::Ironwork, 6.8f, 14.7f, 5.2f, 5.8f, -.38f, -.22f, ink::iron, fAll); letters(t, "IRONWOOD", 10.75f, 5.5f, -.20f, .42f, 6, ink::orange);
     parked(h, -.0f + 10.75f, 6.9f - 9.4f, 0, nystreet::Car::Pickup, Vec3(.10f, .20f, .30f), 0, true);
     // The heap under the crane, the lorry it fills; the crane's foot.
     const Vec3 c(4, 0, -15); const float r = kCraneReach;
@@ -163,7 +163,7 @@ void scrapYard(Hand h) {
     h.solid(9.0f, 16.5f, 0, 3.0f, -29.2f, -28.0f, Surface::Metal);
     // The press, a weighbridge, the office on it, a gas set, a kettle barbecue made of a boiler.
     p.slab(K::Metal, 18.3f, 23.2f, .3f, 2.6f, -24.5f, -21.6f, ink::orange * .8f, fAll);
-    t.slab(K::Metal, 17.9f, 23.6f, 0, .3f, -24.9f, -21.2f, ink::iron);
+    t.slab(K::Ironwork, 17.9f, 23.6f, 0, .3f, -24.9f, -21.2f, ink::iron);
     t.slab(K::Metal, 18.6f, 20.9f, 2.6f, 4.2f, -24.0f, -22.1f, ink::orange * .7f, fAll);
     for (float z : { -23.6f, -22.5f }) t.pipe(K::Metal, Vec3(19.7f, 4.2f, z), Vec3(19.7f, 5.6f, z), .2f, ink::chrome, 9);
     h.solid(17.9f, 23.6f, 0, 3.0f, -24.9f, -21.2f, Surface::Metal); letters(t, "KEEP HANDS OUT", 21, 1.7f, -21.58f, .4f, 4, ink::black);
@@ -174,12 +174,12 @@ void scrapYard(Hand h) {
         if (i == 0) { q.trim.face(q.trim.of(K::Metal), -1.9f, .3f, 1.1f, 2.1f, d + .01f, kPane);
             q.trim.face(q.trim.of(K::Wood), .9f, 1.8f, .2f, 2.3f, d + .01f, ink::blue);
             letters(q.trim, "WEIGH IN", -.8f, 2.38f, d + .02f, .25f, 2.2f, ink::black);
-        } } o.trim.slab(K::Metal, -2.7f, 2.7f, 2.7f, 2.8f, -1.3f, 1.3f, ink::iron, fAll);
+        } } o.trim.slab(K::Ironwork, -2.7f, 2.7f, 2.7f, 2.8f, -1.3f, 1.3f, ink::iron, fAll);
     o.solid(-2.6f, 2.6f, 0, 2.8f, -1.2f, 1.2f, Surface::Metal);
     place(h.s.out, NyUse::Shop, o.at(1.4f, 0, 2.6f), "Ironwood Scrap: tools that still work", o.yaw(0, -1), (int)ShopKind::Surplus);
     h.look(8.2f, 0, -3.2f, "Ironwood. The crane is called Doris");
     for (float x : { -14.0f, 22.0f }) { t.pipe(K::Metal, Vec3(x, 0, -14), Vec3(x, 9.0f, -14), .11f, ink::steel, 7);
-        t.slab(K::Metal, x - .5f, x + .5f, 8.8f, 9.2f, -14.0f, -13.6f, ink::iron, fAll);
+        t.slab(K::Ironwork, x - .5f, x + .5f, 8.8f, 9.2f, -14.0f, -13.6f, ink::iron, fAll);
         t.face(t.glow(), x - .42f, x + .42f, 8.85f, 9.15f, -13.59f, kCool); h.street(x, 8.7f, -13.0f, kCool, 330, 24);
         h.solid(x - .11f, x + .11f, 0, 9, -14.11f, -13.89f, Surface::Metal); }
     for (int i = 0; i < 7; ++i) puddle(h.bits, pick(seed, -12, 14), pick(seed, -29, -24), pick(seed, .5f, 1.6f), seed, .04f + .002f * (float)i);

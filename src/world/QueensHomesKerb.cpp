@@ -102,7 +102,7 @@ void party(Kit& k, uint32_t& g, int nth) {
     const Vec3 paper = nth % 3 == 0 ? kVinyl : nth % 3 == 1 ? kBloom[0] * .9f : kPoolBlue;
     k.box(k[S::Plaster], 0, .74f, 0, 1.5f, .02f, .38f, paper, Whole);
     for (float s : { -1.0f, 1.0f }) face(k, k[S::Plaster], -1.5f, 1.5f, .50f, .74f, s * .385f, paper * .9f, s < 0);
-    for (float s : { -1.2f, 1.2f }) for (float q : { -.3f, .3f }) k.pipe(k[S::Metal], Vec3(s, 0, q), Vec3(s, .74f, q), .018f, kZinc, 3);
+    for (float s : { -1.2f, 1.2f }) for (float q : { -.3f, .3f }) k.pipe(k[S::ZincSheet], Vec3(s, 0, q), Vec3(s, .74f, q), .018f, kZinc, 3);
     k.solid(0, .38f, 0, 1.5f, .38f, .38f, Surface::Wood);
     for (int i = 0; i < 6; ++i) {
         const float x = -1.25f + .5f * (float)i, z = pick(g, -.18f, .18f);

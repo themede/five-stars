@@ -403,7 +403,7 @@ void fence(Layers& k) {
         ball(f.of(NySkin::Stone), p + Y * 3.10f, Vec3(.24f, .26f, .24f), kLime, 6, 10);
         k.out.solid(p + Y * 1.4f, Vec3(.30f, 1.4f, .30f), Surface::Stone);
         const Vec3 h = p - Vec3(s * .35f, 0, .35f), e = h - Z * 3.5f;
-        railing(f.of(NySkin::Metal), h + Y * .1f, e + Y * .1f, 1.9f, .32f, kIron, 2);
+        railing(f.of(NySkin::Ironwork), h + Y * .1f, e + Y * .1f, 1.9f, .32f, kIron, 2);
         k.out.solid((h + e) * .5f + Y * 1.0f, Vec3(.06f, 1.0f, 1.75f), Surface::Metal);
     }
     const Vec3 c(2034.0f, 4.35f, z);

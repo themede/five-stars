@@ -99,7 +99,7 @@ void dragon(VenueHouse& w, const Face& f, float cx, float y, float dir) {
 void lantern(VenueHouse& w, float u, float v, float drop, float r, float power) {
     const Vec3 c = w.h.at(u, kHigh - drop, v);
     NyPart& q = w.h.things.at(c);
-    rod(q.of(K::Metal), c + kUp * (.9f * r), Vec3(c.x, kHigh, c.z), .008f, .008f, kBrass, 5);
+    rod(q.of(K::Bronze), c + kUp * (.9f * r), Vec3(c.x, kHigh, c.z), .008f, .008f, kBrass, 5);
     lathe(q.glow, c, { { .35f * r, -.72f * r }, { .85f * r, -.45f * r }, { r, 0 }, { .85f * r, .45f * r }, { .35f * r, .72f * r } },
           Vec3(.95f, .20f, .10f) * .8f, 12);
     for (float e : { -.80f, .72f })
@@ -227,7 +227,7 @@ void dimSum(const Plan& plan, NyDetail& out) {
     for (float x : { 2.6f, 4.9f, 12.4f, 14.7f }) {
         const Vec3 c = o.at(x, 3.62f, .85f);
         lathe(s.glow, c, { { .10f, -.20f }, { .25f, -.12f }, { .29f, 0 }, { .25f, .12f }, { .10f, .20f } }, Vec3(.85f, .16f, .08f), 11);
-        rod(s.of(K::Metal), c + kUp * .2f, c + kUp * .4f, .01f, .01f, kBrass, 5);
+        rod(s.of(K::Bronze), c + kUp * .2f, c + kUp * .4f, .01f, .01f, kBrass, 5);
     }
     w.s.lamp(o.at(8.6f, 3.0f, 1.3f), 90, 9);
     for (int i = 0; i < 4; ++i)

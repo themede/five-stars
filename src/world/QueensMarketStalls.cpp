@@ -30,7 +30,7 @@ void flame(Pen& p, float x0, float x1, float y, float z) {
 }
 // A long box of coals on legs, its bed glowing.
 void grill(Pen& p, float x0, float x1, float y, float z) {
-    p.slab(S::Metal, x0, x1, y, y + .14f, z - .19f, z + .19f, ink::iron, OnWall | nyshop::Back);
+    p.slab(S::Ironwork, x0, x1, y, y + .14f, z - .19f, z + .19f, ink::iron, OnWall | nyshop::Back);
     p.sheet(p.glow(), kUp, Vec3(x0 + .02f, y + .10f, z - .17f), Vec3(x1 - .02f, y + .10f, z - .17f), Vec3(x1 - .02f, y + .10f, z + .17f),
         Vec3(x0 + .02f, y + .10f, z + .17f), Vec3(1.0f, .24f, .04f));
     p.slab(S::Metal, x0 - .02f, x1 + .02f, y + .14f, y + .155f, z - .21f, z - .19f, ink::steel, Whole);

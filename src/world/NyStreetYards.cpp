@@ -217,7 +217,7 @@ void carPark(Kit& k, uint32_t& rng, float w, float d) {
     k.solid(2.75f, .5f, d - .6f, .14f, .5f, .14f);
     for (int i = 0; i < 6; ++i) k.box(p, 2.3f - .56f * .5f - .14f - .56f * (float)(i - 1), .95f, d - .6f, .28f, .045f, .025f, i & 1 ? ink::red : ink::white, Front | Back | Top | Under);
     enclose(k, w, 0, d, 2.2f, 6.4f);
-    k.pipe(k[S::Metal], Vec3(4.0f, 0, d + .25f), Vec3(4.0f, 3.9f, d + .25f), .06f, ink::zinc, 6);
+    k.pipe(k[S::ZincSheet], Vec3(4.0f, 0, d + .25f), Vec3(4.0f, 3.9f, d + .25f), .06f, ink::zinc, 6);
     k.box(p, 4.0f, 3.2f, d + .25f, 1.0f, .85f, .07f, ink::blue, Whole);
     for (int s = 0; s < 2; ++s) {
         const float z = d + .25f + (s ? -.078f : .078f);
@@ -482,7 +482,7 @@ void feast(Kit& k, uint32_t& rng, float w, float d) {
             t.solid(0, .39f, 0, .9f, .39f, .80f, Surface::Wood);
         }
     // Bulbs on wires, post to post across the yard.
-    for (float s : { -1.0f, 1.0f }) for (float z : { 4.6f, d - .5f }) { k.pipe(k[S::Metal], Vec3(s * (w - .3f), 0, z), Vec3(s * (w - .3f), 4.4f, z), .05f, ink::iron, 5); k.solid(s * (w - .3f), 2.2f, z, .06f, 2.2f, .06f); }
+    for (float s : { -1.0f, 1.0f }) for (float z : { 4.6f, d - .5f }) { k.pipe(k[S::Ironwork], Vec3(s * (w - .3f), 0, z), Vec3(s * (w - .3f), 4.4f, z), .05f, ink::iron, 5); k.solid(s * (w - .3f), 2.2f, z, .06f, 2.2f, .06f); }
     const Vec3 post[4] = { { -w + .3f, 4.35f, 4.6f }, { w - .3f, 4.35f, 4.6f }, { w - .3f, 4.35f, d - .5f }, { -w + .3f, 4.35f, d - .5f } };
     for (int e = 0; e < 6; ++e) {
         const Vec3 a = post[e < 4 ? e : e - 4], b = post[e < 4 ? (e + 1) % 4 : e - 2];
@@ -520,7 +520,7 @@ void depot(Kit& k, uint32_t& rng, float w, float d) {
         k.box(k[S::Metal], x, y, 4.0f, 1.22f, 1.295f, 3.05f, c, Whole);
         for (float s : { -1.0f, 1.0f })
             for (int i = 0; i < 9; ++i) k.box(k[S::Metal], x + s * 1.245f, y, 1.35f + .66f * (float)i, .025f, 1.10f, .14f, c * 1.15f, Sides);
-        for (float s : { -.6f, .6f }) k.box(k[S::Metal], x + s, y, 7.07f, .02f, 1.2f, .02f, ink::zinc, Sides);
+        for (float s : { -.6f, .6f }) k.box(k[S::ZincSheet], x + s, y, 7.07f, .02f, 1.2f, .02f, ink::zinc, Sides);
     }
     k.solid(w - 2.0f, 2.61f, 4.0f, 1.27f, 2.61f, 3.05f);
     for (int i = 0; i < 4; ++i) { Kit t = k.in(-w + 2.5f + 3.2f * (float)i, 0, d - 1.4f); kerbItem(i & 1 ? Kerb::Drum : Kerb::Pallets).make(t, rng, i & 1 ? 1.26f : 2.6f); }
@@ -646,7 +646,7 @@ void site(Kit& k, uint32_t& rng, float w, float d) {
     const Vec3 board(.04f, .13f, .26f);
     auto hoard = [&](float ax, float az, float bx, float bz) {
         const Vec3 h(std::max(.5f * std::fabs(bx - ax), .04f), 1.2f, std::max(.5f * std::fabs(bz - az), .04f));
-        k.box(p, .5f * (ax + bx), 1.2f, .5f * (az + bz), h.x, h.y, h.z, board);
+        k.box(k[S::Hoarding], .5f * (ax + bx), 1.2f, .5f * (az + bz), h.x, h.y, h.z, board);
         k.box(k[S::Wood], .5f * (ax + bx), 2.43f, .5f * (az + bz), h.x + .03f, .03f, h.z + .03f, ink::white, Whole);
         k.solid(.5f * (ax + bx), 1.2f, .5f * (az + bz), std::max(h.x, .06f), 1.2f, std::max(h.z, .06f), Surface::Wood);
     };

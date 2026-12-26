@@ -268,7 +268,7 @@ struct Wedge {
         }
         box(s.big(NySkin::Wood), t + kUp * 4.3f, Vec3(1.8f, .12f, 1.8f), kOak);
         lathe(s.big(NySkin::Wood), t + kUp * 4.4f, { { 1.75f, 0 }, { 1.7f, 3.6f }, { 1.95f, 3.6f }, { .1f, 5.0f }, { 0, 5.1f } }, Vec3(.26f, .17f, .10f), 18);
-        for (float h : { .4f, 1.3f, 2.3f, 3.2f }) lathe(s.fineAt(t, NySkin::Metal), t + kUp * (4.4f + h), { { 1.72f, 0 }, { 1.78f, .02f }, { 1.78f, .08f }, { 1.70f, .1f } }, kIron, 18);
+        for (float h : { .4f, 1.3f, 2.3f, 3.2f }) lathe(s.fineAt(t, NySkin::Ironwork), t + kUp * (4.4f + h), { { 1.72f, 0 }, { 1.78f, .02f }, { 1.78f, .08f }, { 1.70f, .1f } }, kIron, 18);
         const Vec3 pole = s.at(66.5f, kSouthW + 2.6f, y);
         rod(metal, pole, pole + kUp * 11.0f, .11f, .05f, Vec3(.6f, .6f, .57f), 8);
         ball(metal, pole + kUp * 11.1f, Vec3(.2f, .2f, .2f), Vec3(.55f, .40f, .12f), 5, 8);
@@ -286,7 +286,7 @@ struct Wedge {
         facing(stone, kUp, f.at(-3.4f, 6.1f), f.at(3.4f, 6.1f), f.at(3.4f, 6.1f, 1.08f), f.at(-3.4f, 6.1f, 1.08f), kLime);
         raking(stone, f, -3.7f, 3.7f, 6.1f, 7.6f, .3f, 0, 1.3f, kLime);
         gable(stone, f, -3.4f, 3.4f, 6.1f, 7.5f, .9f, kTerraDark);
-        disc(s.fineAt(f.o, NySkin::Metal), f, 0, 6.65f, .38f, .93f, kVerdigris, 12);
+        disc(s.fineAt(f.o, NySkin::Patina), f, 0, 6.65f, .38f, .93f, kVerdigris, 12);
         text(s.fineAt(f.o, NySkin::Metal), f, 0, 4.95f, .42f, "HALLORAN BUILDING", Vec3(.50f, .36f, .12f), 1.08f, 1.13f);
         // Over the opening a pane in brass.
         slab(metal, f, -1.45f, 1.45f, kDoorTop, 4.6f, .05f, .12f, kGlass);

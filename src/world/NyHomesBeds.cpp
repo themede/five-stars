@@ -79,10 +79,10 @@ void drawBed(Pen p, int n, const Coat& c) {
             for (float s : { -w, w }) { bar(p, Vec3(s, 0, z), Vec3(s, hi, z), .022f, ink::iron, K::Metal, 6); p.ball(K::Metal, s, hi + .045f, z, .042f, .05f, .042f, ink::brass, 4, 7); }
             bar(p, Vec3(-w, hi - .06f, z), Vec3(w, hi - .06f, z), .017f, ink::iron);
             bar(p, Vec3(-w, .40f, z), Vec3(w, .40f, z), .014f, ink::iron);
-            for (int i = 1; i < 8; ++i) { const float x = -w + 2 * w * (float)i / 8.0f, up = hi - .06f - (i % 2 ? 0 : .10f); bar(p, Vec3(x, .40f, z), Vec3(x, up, z), .009f, ink::iron, K::Metal, 4); }
-            hoop(p, 0, hi - .06f, z, .17f, .010f, ink::iron, K::Metal, 7, 0, PI);
+            for (int i = 1; i < 8; ++i) { const float x = -w + 2 * w * (float)i / 8.0f, up = hi - .06f - (i % 2 ? 0 : .10f); bar(p, Vec3(x, .40f, z), Vec3(x, up, z), .009f, ink::iron, K::Ironwork, 4); }
+            hoop(p, 0, hi - .06f, z, .17f, .010f, ink::iron, K::Ironwork, 7, 0, PI);
         }
-        for (float s : { -w, w }) p.slab(K::Metal, s - .012f, s + .012f, .30f, .36f, .05f, 2.07f, ink::iron, Whole);
+        for (float s : { -w, w }) p.slab(K::Ironwork, s - .012f, s + .012f, .30f, .36f, .05f, 2.07f, ink::iron, Whole);
         bedding(p, 1.38f, .09f, 2.03f, .34f, .22f, c, 2);
         p.solid(-.74f, .74f, 0, .60f, .02f, 2.10f);
         break;
@@ -205,7 +205,7 @@ void drawSeat(Pen p, int n, const Coat& c) {
         for (float x : { -.99f, .99f }) { p.pipe(p.of(K::Plaster), Vec3(x, .67f, .01f), Vec3(x, .67f, .90f), .085f, .085f, c.a * 1.1f, 9); p.disc(p.of(K::Plaster), Vec3(x, .67f, .901f), Vec3(0, 0, 1), .085f, c.b, 9); }
         p.pipe(p.of(K::Plaster), Vec3(-.99f, .69f, .10f), Vec3(.99f, .69f, .10f), .085f, .085f, c.a * 1.1f, 9);
         for (int j = 0; j < 2; ++j) for (int i = 0; i < 9 - j; ++i) p.ball(K::Metal, -.72f + .18f * (float)i + .09f * (float)j, .53f + .08f * (float)j, .203f, .013f, .013f, .010f, c.b, 3, 5);
-        for (int i = 0; i < 15; ++i) for (float x : { -.99f, .99f }) p.ball(K::Metal, x, .10f + .033f * (float)i, .876f, .009f, .009f, .006f, ink::brass, 2, 4);
+        for (int i = 0; i < 15; ++i) for (float x : { -.99f, .99f }) p.ball(K::Bronze, x, .10f + .033f * (float)i, .876f, .009f, .009f, .006f, ink::brass, 2, 4);
         break;
     }
     case 3:                                                        // a daybed against the wall, bolsters

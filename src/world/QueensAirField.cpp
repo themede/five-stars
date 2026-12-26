@@ -41,7 +41,7 @@ void board(NyPatches& q, const Vec3& at, const char* t, const Vec3& plate, const
     NyPart& p = q.at(at);
     const float half = .5f * textWidth(t, .55f) + .3f;
     block(p.of(NySkin::Metal), at + kUp * .75f, Vec3(.10f, 0, 0), kUp * .45f, Vec3(0, 0, half), plate);
-    for (float e : { -.7f * half, .7f * half }) beam(p.of(NySkin::Metal), at + Vec3(0, 0, e), at + Vec3(0, .32f, e), .04f, kIron);
+    for (float e : { -.7f * half, .7f * half }) beam(p.of(NySkin::Ironwork), at + Vec3(0, 0, e), at + Vec3(0, .32f, e), .04f, kIron);
     for (float k : { 1.0f, -1.0f }) nykit::text(p.glow, at + Vec3(k * .115f, .48f, 0), Vec3(k, 0, 0), .55f, t, ink * .8f);
 }
 }
@@ -118,7 +118,7 @@ void runway(NyDetail& out) {
         const Vec3 c(3418, .45f, z0 - 9 - 5.0f * (float)i);
         NyPart& p = lights.at(c);
         block(p.of(NySkin::Metal), c, Vec3(.55f, 0, 0), Vec3(0, .18f, 0), Vec3(0, 0, .4f), kPaintYellow * .8f);
-        for (float e : { -.3f, .3f }) beam(p.of(NySkin::Metal), c + Vec3(e, -.45f, 0), c + Vec3(e, -.15f, 0), .04f, kIron);
+        for (float e : { -.3f, .3f }) beam(p.of(NySkin::Ironwork), c + Vec3(e, -.45f, 0), c + Vec3(e, -.15f, 0), .04f, kIron);
         facing(p.glow, Vec3(1, 0, 0), c + Vec3(.56f, -.13f, -.34f), c + Vec3(.56f, -.13f, .34f), c + Vec3(.56f, .13f, .34f),
             c + Vec3(.56f, .13f, -.34f), i < 2 ? red : white);
     }
@@ -143,7 +143,7 @@ void runway(NyDetail& out) {
     const Vec3 s(kSockX, 0, kSockZ);
     NyPart& p = big.at(s);
     rod(p.of(NySkin::Metal), s, s + kUp * (kSockY + .5f), .09f, .06f, kWhite, 8);
-    rod(p.of(NySkin::Metal), s + kUp * kSockY + Vec3(-.06f, 0, 0), s + kUp * kSockY + Vec3(.05f, 0, 0), .1f, .1f, kIron, 8);
+    rod(p.of(NySkin::Ironwork), s + kUp * kSockY + Vec3(-.06f, 0, 0), s + kUp * kSockY + Vec3(.05f, 0, 0), .1f, .1f, kIron, 8);
     block(p.glow, s + kUp * (kSockY + .62f), Vec3(.1f, 0, 0), Vec3(0, .1f, 0), Vec3(0, 0, .1f), red);
     for (int i = 0; i < 24; ++i) { const float a = TWO_PI * (float)i / 24, b = TWO_PI * (float)(i + 1) / 24;
         line(p, s + heading(a) * 5.5f, s + heading(b) * 5.5f, .7f, kPaintWhite, .03f); }
@@ -367,7 +367,7 @@ void apron(NyDetail& out) {
         Vec3 last = c + Vec3(-1, .7f, -.5f);
         for (int i = 1; i <= 8; ++i) { const float u = (float)i / 8; const Vec3 q = Vec3(lerpf(c.x - 1, kStandX[0] + 5.5f, u),
             i == 8 ? 2.2f : .10f + .5f * sq(1 - u) * (i < 3 ? 1.0f : 0.0f), 1845.5f - .9f * std::sin(u * 7));
-            rod(small_.at(c).of(NySkin::Metal), last, q, .05f, .05f, kIron, 5); last = q; }
+            rod(small_.at(c).of(NySkin::Ironwork), last, q, .05f, .05f, kIron, 5); last = q; }
     }
     // The covered walks: posts, a curved roof, glass to the shoulder; the road is left open.
     for (float x : kWalkX) {
@@ -448,7 +448,7 @@ void parking(NyDetail& out) {
         NyPart& p = small_.at(t);
         box(p.of(NySkin::Metal), t + kUp * .6f, Vec3(.25f, .6f, .2f), kPaintYellow); beam(p.of(NySkin::Metal), t + kUp * 1.0f,
             t + Vec3(-.5f, 3.8f, 0), .045f, kWhite);
-        for (float e : { -.9f, .9f }) beam(p.of(NySkin::Metal), t + Vec3(2.2f + e, 0, .4f), t + Vec3(2.2f + e, 2.6f, .4f), .05f, kIron);
+        for (float e : { -.9f, .9f }) beam(p.of(NySkin::Ironwork), t + Vec3(2.2f + e, 0, .4f), t + Vec3(2.2f + e, 2.6f, .4f), .05f, kIron);
         box(p.of(NySkin::Metal), t + Vec3(2.2f, 3.0f, .4f), Vec3(1.3f, .42f, .06f), Vec3(.04f, .14f, .36f));
         nykit::text(p.of(NySkin::Metal), t + Vec3(2.2f, 2.8f, .33f), Vec3(0, 0, -1), .4f, "PARK", kWhite);
         out.solid(t + kUp * .6f, Vec3(.25f, .6f, .2f), Surface::Metal);

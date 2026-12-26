@@ -100,7 +100,7 @@ void Inner::desk(const Vec3& p, const Vec3& dir, float hw, const Vec3& col, bool
     for (float q : { -1.0f, 1.0f }) {
         bit(w, f, q * (hw - .21f), .37f, 0, .19f, .36f, .33f, col * .92f);
         const Face back(f.at(q * (hw - .21f), 0, -.33f), -f.n);
-        for (int i = 0; i < 3; ++i) { slab(w, back, -.165f, .165f, .08f + .22f * (float)i, .27f + .22f * (float)i, 0, .015f, col * 1.15f); bit(tinyAt(p, NySkin::Metal), back, 0, .175f + .22f * (float)i, .025f, .04f, .01f, .01f, kBrass); }
+        for (int i = 0; i < 3; ++i) { slab(w, back, -.165f, .165f, .08f + .22f * (float)i, .27f + .22f * (float)i, 0, .015f, col * 1.15f); bit(tinyAt(p, NySkin::Bronze), back, 0, .175f + .22f * (float)i, .025f, .04f, .01f, .01f, kBrass); }
     }
     if (solidToo) solid(f, -hw, hw, 0, .77f, -.36f, .36f, Surface::Wood);
 }
@@ -245,7 +245,7 @@ void Inner::bust(const Vec3& p, const Vec3& dir, float h, const Vec3& col, int w
 }
 void Inner::ropes(const std::vector<Vec3>& posts, const Vec3& rope, bool solidToo) {
     for (size_t i = 0; i < posts.size(); ++i) {
-        lathe(tinyAt(posts[i], NySkin::Metal), posts[i], { { .15f, 0 }, { .14f, .03f }, { .025f, .06f }, { .022f, .86f }, { .045f, .9f }, { .03f, .95f }, { 0, .97f } }, kBrass, 8);
+        lathe(tinyAt(posts[i], NySkin::Bronze), posts[i], { { .15f, 0 }, { .14f, .03f }, { .025f, .06f }, { .022f, .86f }, { .045f, .9f }, { .03f, .95f }, { 0, .97f } }, kBrass, 8);
         if (i + 1 == posts.size()) break;
         std::vector<Vec3> sag;
         for (int k = 0; k <= 6; ++k) { const float t = (float)k / 6.0f; sag.push_back(lerp(posts[i], posts[i + 1], t) + kUpY * (.86f - .9f * t * (1 - t))); }

@@ -233,10 +233,10 @@ void loft(VenueHouse& w, int room) {
             beam(q.of(K::Metal), c + Vec3(.2f * std::sin(a), 0, .2f * std::cos(a)), c + Vec3(.17f * std::sin(a), .25f, .17f * std::cos(a)), .025f,
                  kIron);
         }
-        lathe(q.of(K::Metal), c, { { .26f, .22f }, { .30f, .35f }, { .27f, .62f }, { .30f, .90f }, { .22f, 1.02f }, { .07f, 1.05f } }, kIron * 1.4f,
+        lathe(q.of(K::Ironwork), c, { { .26f, .22f }, { .30f, .35f }, { .27f, .62f }, { .30f, .90f }, { .22f, 1.02f }, { .07f, 1.05f } }, kIron * 1.4f,
               14);
-        rod(q.of(K::Metal), c + kUp * 1.05f, c + kUp * 3.3f, .07f, .07f, kIron * 1.6f, 9);
-        rod(q.of(K::Metal), c + kUp * 3.3f, Vec3(c.x, c.y + 3.3f, c.z) - w.s.plan.r * .75f, .07f, .07f, kIron * 1.6f, 9);
+        rod(q.of(K::Ironwork), c + kUp * 1.05f, c + kUp * 3.3f, .07f, .07f, kIron * 1.6f, 9);
+        rod(q.of(K::Ironwork), c + kUp * 3.3f, Vec3(c.x, c.y + 3.3f, c.z) - w.s.plan.r * .75f, .07f, .07f, kIron * 1.6f, 9);
         for (int i = 0; i < 4; ++i)
             panel(q.glow, w.stand(1.2f, y, 17.6f, kToRight), -.12f + .065f * (float)i, -.08f + .065f * (float)i, .44f, .60f, .292f,
                   Vec3(1.0f, .36f, .06f));

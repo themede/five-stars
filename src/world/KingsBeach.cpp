@@ -126,7 +126,7 @@ void boardwalk(const NewYork& city, NyDetail& out) {
             for (float o : { -.5f, .5f }) bench(out, q, c + Vec3(0, 0, o), o < 0 ? PI : 0.0f, kPlank * 1.3f, kIron);
         }
         if (n % 7 == 1) { const Vec3 k(x + 4, kDeck, z1 - 3.0f); lathe(q.of(NySkin::Metal), k, { { .28f, 0 }, { .32f, .9f }, { .24f, 1.0f }, { 0, 1.0f } }, kPaint[3] * .7f, 9); out.solid(k + kUp * .5f, Vec3(.28f, .5f, .28f), Surface::Metal); }
-        if (n % 6 == 3) { const Vec3 k(x + 3, kDeck, z0 + 1.0f); beam(q.of(NySkin::Metal), k, k + kUp * 1.25f, .06f, kIron * 2); block(q.of(NySkin::Metal), k + kUp * 1.45f, Vec3(.10f, 0, 0), kUp * .10f, Vec3(0, 0, .26f), Vec3(.45f, .45f, .45f)); rod(q.of(NySkin::Metal), k + Vec3(0, 1.45f, .26f), k + Vec3(0, 1.45f, .34f), .07f, .09f, kIron * 2, 8); }      // a coin telescope
+        if (n % 6 == 3) { const Vec3 k(x + 3, kDeck, z0 + 1.0f); beam(q.of(NySkin::Ironwork), k, k + kUp * 1.25f, .06f, kIron * 2); block(q.of(NySkin::Ironwork), k + kUp * 1.45f, Vec3(.10f, 0, 0), kUp * .10f, Vec3(0, 0, .26f), Vec3(.45f, .45f, .45f)); rod(q.of(NySkin::Ironwork), k + Vec3(0, 1.45f, .26f), k + Vec3(0, 1.45f, .34f), .07f, .09f, kIron * 2, 8); }      // a coin telescope
     }
     (void)city;
     deck.into(out);
@@ -286,7 +286,7 @@ void pier(NyDetail& out) {
         facing(q.glow, o, at(i, 2.2f, 6.1f), at(i + 1, 2.2f, 6.1f), at(i + 1, 2.2f, 7.4f), at(i, 2.2f, 7.4f), Vec3(.55f, .48f, .34f));
         facing(q.of(NySkin::Metal), kUp + o * .8f, at(i, 2.7f, 7.4f), at(i + 1, 2.7f, 7.4f), c + kUp * 9.4f + o * .01f, c + kUp * 9.4f, kPaint[0] * .75f);
     }
-    rod(q.of(NySkin::Metal), c + kUp * 9.3f, c + kUp * 12.5f, .06f, .03f, kIron * 2, 6);
+    rod(q.of(NySkin::Ironwork), c + kUp * 9.3f, c + kUp * 12.5f, .06f, .03f, kIron * 2, 6);
     out.lamps.push_back({ c + kUp * 3.4f, kWarm, 280, 17, 70, 28 });
     for (float s : { -1.0f, 1.0f }) bench(out, fine.at(c), c + Vec3(0, 0, s * .5f), s > 0 ? 0.0f : PI, kPlank * 1.3f, kIron);
     out.places.push_back({ NyUse::Look, Vec3(X, kDeck, z0 + 1.4f), 1.5f, PI, 0, Vec3(), "The Lower Bay, from the end of the pier" });

@@ -113,7 +113,7 @@ void porchLife(const Plot& p, Kit& k, float x0, float x1, float d) {
     if (x1 - x0 < 1.6f) return;
     switch (p.h.look % 5) {
     case 0:                                                             // a swing seat on chains
-        for (float s : { -.62f, .62f }) k.pipe(k[S::Metal], Vec3(x + s, kPorch + .45f, .95f), Vec3(x + s, kEave - .2f, .95f), .009f, kIron, 3);
+        for (float s : { -.62f, .62f }) k.pipe(k[S::Ironwork], Vec3(x + s, kPorch + .45f, .95f), Vec3(x + s, kEave - .2f, .95f), .009f, kIron, 3);
         slab(k, k[S::Wood], x - .68f, x + .68f, kPorch + .42f, kPorch + .47f, .72f, 1.18f, kWhite, Whole);
         slab(k, k[S::Wood], x - .68f, x + .68f, kPorch + .52f, kPorch + .98f, .66f, .71f, kWhite, Whole);
         break;
@@ -302,7 +302,7 @@ void backGarden(const Plot& p) {
         case 4: pool(k, x, z + 1.0f, 2.0f); break;
         case 5: shed(k, x, end - 1.5f, 1.4f, 1.1f, lerp(h.tint, kVinyl, .4f)); break;
         case 6: {                                                       // washing on a tree of its own
-            k.pipe(k[S::Metal], Vec3(x, 0, z), Vec3(x, 2.1f, z), .03f, kZinc, 4);
+            k.pipe(k[S::ZincSheet], Vec3(x, 0, z), Vec3(x, 2.1f, z), .03f, kZinc, 4);
             for (int i = 0; i < 4; ++i) { const float t = HALF_PI * (float)i + .4f; k.pipe(k[S::Metal], Vec3(x, 1.5f, z),
                 Vec3(x + 1.35f * std::sin(t), 2.05f, z + 1.35f * std::cos(t)), .013f, kZinc, 3); }
             for (int i = 0; i < 2; ++i) { const float t = HALF_PI * (float)i + .4f;
@@ -430,7 +430,7 @@ void detached(const Plot& p) {
     const float nz = entry == Veranda ? 2.23f : entry == HalfPorch ? 2.11f : entry == Glazed ? 2.09f : entry == Portico ? 1.40f : .97f;
     number(k, dx, entry == Portico ? 2.98f : entry == Tower ? 2.90f : kEave - .11f, nz, .14f, 100 + (int)(h.at.x0 - 2400) / 85, 1 + 2 * (p.nth % 49),
         kIron);
-    slab(k, k[S::Metal], -H - .16f, -H, .9f, 1.35f, -1.6f, -1.3f, kZinc * .8f, Whole & ~Right);
+    slab(k, k[S::ZincSheet], -H - .16f, -H, .9f, 1.35f, -1.6f, -1.3f, kZinc * .8f, Whole & ~Right);
     frontYard(p, dx, pathZ);
     driveway(p, h.look % 131 == 5);
     backGarden(p);

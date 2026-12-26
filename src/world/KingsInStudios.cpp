@@ -612,7 +612,7 @@ void studios(const nya::Plan& plan, NyDetail& out) {
         for (int i = 0; i < 4; ++i)
             crate(t.of(K::Plaster), kb, -.14f + .008f * (float)i, .14f - .008f * (float)i, 1.24f, 1.52f, .08f + .05f * (float)i,
                 .12f + .05f * (float)i, i & 1 ? kBlack : kBlack * 1.6f, 0);
-        rod(t.of(K::Metal), kb.at(0, 1.38f, .28f), kb.at(0, 1.38f, .36f), .055f, .06f, kBrass, 10);
+        rod(t.of(K::Bronze), kb.at(0, 1.38f, .28f), kb.at(0, 1.38f, .36f), .055f, .06f, kBrass, 10);
         solidOn(w.s, c, -.25f, .25f, 0, 1.6f, -.3f, .25f);
         w.person(c, 0, .65f, Act::Work, "says think of someone you owe");
         serve(w, c, 1.1f, .4f, NyUse::Work, kPhoto, "Sit for a portrait");
@@ -746,10 +746,10 @@ void studios(const nya::Plan& plan, NyDetail& out) {
         w.person(t, .2f, -1.0f, Act::Work, "folds four hundred of the same thing", true);
         const Face b = w.free(23.6f, 3.0f, kToBack, kFoot);
         NyPart& p = w.thing(b);
-        crate(p.of(K::Metal), b, -.6f, .6f, .7f, .82f, -.45f, .45f, kIron * 2.0f, 0);
+        crate(p.of(K::Ironwork), b, -.6f, .6f, .7f, .82f, -.45f, .45f, kIron * 2.0f, 0);
         for (float x : { -.52f, .52f }) {
-            crate(p.of(K::Metal), b, x - .06f, x + .06f, 0, 1.4f, -.40f, -.28f, kIron * 1.6f, kNoFoot);
-            crate(p.of(K::Metal), b, x - .06f, x + .06f, 0, .7f, .30f, .42f, kIron * 1.6f, kNoFoot);
+            crate(p.of(K::Ironwork), b, x - .06f, x + .06f, 0, 1.4f, -.40f, -.28f, kIron * 1.6f, kNoFoot);
+            crate(p.of(K::Ironwork), b, x - .06f, x + .06f, 0, .7f, .30f, .42f, kIron * 1.6f, kNoFoot);
         }
         crate(p.of(K::Metal), b, -.6f, .6f, 1.05f, 1.3f, -.38f, -.30f, kSteel, 0);
         beam(p.of(K::Metal), b.at(.6f, 1.2f, -.34f), b.at(1.0f, 1.65f, -.1f), .025f, kRed);

@@ -1137,7 +1137,7 @@ void limbShop(const Den& d, const Care& c) {                    // where legs ar
         const Face q2 = d.at(.5f * d.wide, (i ? .62f : .34f) * d.deep, Side::Door);
         crate(k.part(q2).of(K::Wood), q2, -1.3f, 1.3f, .80f, .88f, -.45f, .45f, kOak, 0);
         for (float x : { -1.1f, 1.1f }) crate(k.part(q2).of(K::Wood), q2, x - .06f, x + .06f, 0, .80f, -.38f, .38f, c.wood * .7f, kNoFoot);
-        rod(k.part(q2).of(K::Plaster), q2.at(-.5f, .98f, 0), q2.at(.1f, .98f, .05f), .085f, .06f, kSkinTone, 9); crate(k.part(q2).of(K::Metal), q2, -.62f, -.46f, .88f, 1.10f, -.12f, .12f, kIron * 3, 0);
+        rod(k.part(q2).of(K::Plaster), q2.at(-.5f, .98f, 0), q2.at(.1f, .98f, .05f), .085f, .06f, kSkinTone, 9); crate(k.part(q2).of(K::Ironwork), q2, -.62f, -.46f, .88f, 1.10f, -.12f, .12f, kIron * 3, 0);
         k.solid(q2, -1.3f, 1.3f, 0, .9f, -.45f, .45f);
         TowerSpot& w = k.spot(q2, .2f, .80f, FolkAct::Counter, TowerUse::Work, "limb maker", true); w.from = 8; w.to = 16.5f; w.table = .88f;
     }

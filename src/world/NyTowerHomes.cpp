@@ -15,7 +15,7 @@ void shareOf(const Fit& f, const Vec3& at, float& tu, float& tv) {
     tu = clampf((p.x - f.b.u0) / (f.b.u1 - f.b.u0), 0.0f, 1.0f); tv = clampf((p.z - f.b.v0) / (f.b.v1 - f.b.v0), 0.0f, 1.0f);
 }
 void shadeOf(NyPart& q, const Vec3& foot, float high, float r, const Vec3& shade) {
-    lathe(q.of(K::Metal), foot, { { .42f * r, 0 }, { .40f * r, .02f }, { .012f, .035f }, { .012f, .62f * high } }, kBrass, 7);
+    lathe(q.of(K::Bronze), foot, { { .42f * r, 0 }, { .40f * r, .02f }, { .012f, .035f }, { .012f, .62f * high } }, kBrass, 7);
     lathe(q.of(K::Plaster), foot, { { r, .62f * high }, { .62f * r, high } }, shade, 10);
     lathe(q.glow, foot, { { 0, .63f * high }, { .92f * r, .63f * high } }, kWarm * .8f, 10);
     lathe(q.glow, foot, { { .55f * r, .985f * high }, { 0, .985f * high } }, kWarm * .5f, 10);
@@ -155,7 +155,7 @@ void gramophone(Storey& k, const Face& f, const Vec3& wood) {
 }
 void floorLamp(Storey& k, const Vec3& foot, const Vec3& shade, float power) {
     NyPart& q = k.w.h.thing(foot);
-    lathe(q.of(K::Metal), foot, { { .15f, 0 }, { .14f, .025f }, { .014f, .05f }, { .014f, 1.30f } }, kBrass, 8);
+    lathe(q.of(K::Bronze), foot, { { .15f, 0 }, { .14f, .025f }, { .014f, .05f }, { .014f, 1.30f } }, kBrass, 8);
     lathe(q.of(K::Plaster), foot, { { .23f, 1.28f }, { .13f, 1.58f } }, shade, 12);
     lathe(q.glow, foot, { { 0, 1.30f }, { .21f, 1.30f } }, kWarm * .8f, 12);
     lathe(q.glow, foot, { { .12f, 1.565f }, { 0, 1.565f } }, kWarm * .6f, 12);

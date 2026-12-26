@@ -8,6 +8,9 @@
 #include "materials/stones.h"
 #include "materials/walks.h"
 #include "materials/timber.h"
+#include "materials/metals.h"
+#include "materials/works.h"
+#include "materials/rooms.h"
 
 inline std::vector<TileRecipe> materialRecipes() {
     std::vector<TileRecipe> all;
@@ -19,5 +22,8 @@ inline std::vector<TileRecipe> materialRecipes() {
     materials::addStones(all);
     materials::addWalks(all);
     materials::addTimber(all);
+    materials::addMetals(all);
+    materials::addWorks(all);
+    materials::addRooms(all);
     return all;
 }

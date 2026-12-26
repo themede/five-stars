@@ -173,7 +173,7 @@ struct ParkRide : Ride {
         aero = add(all, plane(), 220);
         {
             NyPart p;                                                           // hung from the bar, a child on it
-            for (float x : { -.24f, .24f }) beam(p.of(S::Metal), Vec3(x, 0, 0), Vec3(x, -1.92f, 0), .012f, kIron * 2);
+            for (float x : { -.24f, .24f }) beam(p.of(S::Ironwork), Vec3(x, 0, 0), Vec3(x, -1.92f, 0), .012f, kIron * 2);
             box(p.of(S::Wood), Vec3(0, -1.94f, 0), Vec3(.27f, .025f, .11f), Vec3(.10f, .10f, .11f));
             append(p, anybody(Pose::Sit, 321), nykit::pose(Vec3(0, -1.92f, -.02f), 0, 0, 0, .66f));
             swing = add(all, std::move(p), 90);
@@ -195,7 +195,7 @@ struct ParkRide : Ride {
         }
         const Vec3 can[3] = { kYellow, Vec3(.58f, .22f, .06f), kBlue * 1.6f };
         for (int i = 0; i < 3; ++i) canoe[i] = add(all, kayak(can[i], 730u + (uint32_t)i * 17u), 150);
-        { NyPart p; rod(p.of(S::Metal), Vec3(-1.05f, 0, 0), Vec3(1.05f, 0, 0), .016f, .016f, kIron, 6);
+        { NyPart p; rod(p.of(S::Ironwork), Vec3(-1.05f, 0, 0), Vec3(1.05f, 0, 0), .016f, .016f, kIron, 6);
             for (float s : { -1.0f, 1.0f }) block(p.of(S::Plaster), Vec3(s * 1.2f, 0, 0), Vec3(.2f, 0, 0), kUp * .075f, Vec3(0, 0, .01f), kWhite);
             paddle = add(all, std::move(p), 90); }
         { NyPart p; Mesh& m = p.of(S::Plaster); ball(m, Vec3(), Vec3(.07f, .065f, .22f), kWhite, 4, 7);

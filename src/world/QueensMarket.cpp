@@ -203,7 +203,7 @@ void pitch(Pen& p, Dice& g, int kind) {
     } else if (kind % 4 == 1) {                        // boxes of records, a lamp, a chair nobody will buy
         for (int i = 0; i < 4; ++i) nyshop::carton(p, g, -1.1f + .72f * (float)i, .015f, -.35f, .28f, .17f, .22f);
         nyshop::chair(p.turned(.9f, 0, .45f, g.in(-.8f, .8f)), g.of(kLoud), false);
-        p.pipe(S::Metal, Vec3(-.7f, .015f, .4f), Vec3(-.7f, 1.35f, .4f), .015f, ink::brass, 4);
+        p.pipe(S::Bronze, Vec3(-.7f, .015f, .4f), Vec3(-.7f, 1.35f, .4f), .015f, ink::brass, 4);
         nymesh::lathe(p.of(S::Plaster), p.f.at(-.7f, 1.25f, .4f), { { .24f, 0 }, { .12f, .28f } }, ink::cream, 8);
     } else if (kind % 4 == 2) {                        // a folding table of radios, a television on the ground
         p.slab(S::Wood, -1.2f, 1.2f, .70f, .74f, -.65f, -.10f, ink::pine * .7f, Whole);
@@ -321,7 +321,7 @@ void market(const Here& h, NyDetail& out) {
     { const Vec3 at(1996.4f, 0, 1240); Pen p = penAt(shell.at(at), out, at, Vec3(-1, 0, 0)); arch(p, out, 4.4f, 5.6f, "THIS WAY TO DINNER", "RIVER GATE", false); }
     {   // The mast beside the arch; the box that turns on it is marketRide's.
         NyPart& p = shell.at(kPylon);
-        nymesh::rod(p.of(S::Metal), kPylon, kPylon + kUp * (kPylonHigh - 1.3f), .20f, .13f, ink::iron * 1.5f, 8);
+        nymesh::rod(p.of(S::Ironwork), kPylon, kPylon + kUp * (kPylonHigh - 1.3f), .20f, .13f, ink::iron * 1.5f, 8);
         nymesh::box(p.of(S::Stone), kPylon + kUp * .25f, Vec3(.55f, .25f, .55f), ink::stone);
         out.solid(kPylon + kUp * 3.0f, Vec3(.30f, 3.0f, .30f), Surface::Metal);
     }

@@ -99,7 +99,7 @@ struct Far {
             tier(0, high, 1, skin, col, false);
             const Vec3 t = foot + Vec3(pick(rng, -.4f, .4f) * hx, high, pick(rng, -.4f, .4f) * hz);
             if (rnd(rng) < .6f) {                                      // a water tank on its legs
-                for (float s : { -1.3f, 1.3f }) rod(p.of(NySkin::Metal), t + Vec3(s, 0, 0), t + Vec3(s, 3, 0), .35f, .35f, kIron, 4);
+                for (float s : { -1.3f, 1.3f }) rod(p.of(NySkin::Ironwork), t + Vec3(s, 0, 0), t + Vec3(s, 3, 0), .35f, .35f, kIron, 4);
                 lathe(p.of(NySkin::Wood), t + kUp * 3, { { 2.2f, 0 }, { 2.0f, 4.0f }, { 0, 5.6f } }, Vec3(.24f, .16f, .11f), 8);
             } else shell(p.of(skin), t + kUp * 1.8f, Vec3(3, 1.8f, 3), col * .8f);
         }

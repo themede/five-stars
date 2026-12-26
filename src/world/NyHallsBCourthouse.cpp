@@ -106,9 +106,9 @@ struct Bench {
         for (int i = 0; i < n; ++i) {
             const float t0 = TWO_PI * (float)i / (float)n, t1 = TWO_PI * (float)(i + 1) / (float)n;
             const Vec3 o = s.at(kMidA, 0, g), p = o + turned(t0) * (in + .1f), q = o + turned(t1) * (in + .1f), m = (p + q) * .5f;
-            rod(s.midAt(m, NySkin::Metal), p + kUpY * 1.05f, q + kUpY * 1.05f, .035f, .035f, kBrass, 5);
+            rod(s.midAt(m, NySkin::Bronze), p + kUpY * 1.05f, q + kUpY * 1.05f, .035f, .035f, kBrass, 5);
             for (int k = 0; k < 4; ++k) { const Vec3 b = lerp(p, q, (float)k / 4.0f); beam(s.tinyAt(m, NySkin::Metal), b, b + kUpY * 1.03f, k ? .012f : .03f, k ? kIron * 1.5f : kBrass); }
-            for (float h : { .12f, .8f }) beam(s.tinyAt(m, NySkin::Metal), p + kUpY * h, q + kUpY * h, .014f, kIron * 1.5f);
+            for (float h : { .12f, .8f }) beam(s.tinyAt(m, NySkin::Ironwork), p + kUpY * h, q + kUpY * h, .014f, kIron * 1.5f);
             s.out.solid(m + kUpY * .53f, Vec3(.5f * std::fabs(q.x - p.x) + .05f, .53f, .5f * std::fabs(q.z - p.z) + .05f), Surface::Metal);
         }
         for (int i = 0; i < 10; ++i) {                       // the gallery to stand on
@@ -209,7 +209,7 @@ struct Bench {
         s.wall(NySkin::Plaster, west, w0, w1, y, top, {}, 0, kOlive);
         s.partition(NySkin::Plaster, east, .6f, w0, w1, y, top, { cell }, kOlive, kGranDim);
         s.solid(a0 - .6f, a0, w0, w1, y, top); s.solid(a0 - .6f, a1 + .6f, w0, w1, top, top + .4f);
-        for (const Open& o : tall) { Open n = o; n.u = 0; const Face f = south.face(o.u); infill(s.fine.at(f.o).glow, f, n, -.28f, Vec3(.62f, .62f, .50f), 6); for (float u : { -.4f, .4f }) slab(s.midAt(f.at(0, 9), NySkin::Metal), f, u - .03f, u + .03f, 8.3f, 11.9f, -.27f, -.2f, kIron); for (float h : { 9.2f, 10.1f, 11.0f }) slab(s.midAt(f.at(0, 9), NySkin::Metal), f, -1.15f, 1.15f, h - .03f, h + .03f, -.27f, -.21f, kIron); surround(s.midAt(f.at(0, 9), NySkin::Wood), f, n, 0, .2f, 0, .1f, kOakPanel, 6); }
+        for (const Open& o : tall) { Open n = o; n.u = 0; const Face f = south.face(o.u); infill(s.fine.at(f.o).glow, f, n, -.28f, Vec3(.62f, .62f, .50f), 6); for (float u : { -.4f, .4f }) slab(s.midAt(f.at(0, 9), NySkin::Ironwork), f, u - .03f, u + .03f, 8.3f, 11.9f, -.27f, -.2f, kIron); for (float h : { 9.2f, 10.1f, 11.0f }) slab(s.midAt(f.at(0, 9), NySkin::Ironwork), f, -1.15f, 1.15f, h - .03f, h + .03f, -.27f, -.21f, kIron); surround(s.midAt(f.at(0, 9), NySkin::Wood), f, n, 0, .2f, 0, .1f, kOakPanel, 6); }
         const Wall* const walls[4] = { &north, &south, &west, &east };
         for (int i = 0; i < 4; ++i) { const bool alongA_ = i < 2; s.dado(NySkin::Wood, *walls[i], alongA_ ? a0 : w0, alongA_ ? a1 : w1, y, y + 3.4f, 1.5f, kOakPanel, i == 0 ? std::vector<Open>{ in } : i == 3 ? std::vector<Open>{ cell } : std::vector<Open>{}); }
         s.doorCase(NySkin::Wood, north.face(in.u), Open{ 0, y, 7.6f, 1.1f, -1 }, .24f, .14f, kOakPanel * 1.3f);
@@ -235,8 +235,8 @@ struct Bench {
             const Face f = Face::between(p, q);
             const float len = length(q - p);
             slab(s.midAt(mid, NySkin::Wood), f, 0, len, 0, 1.1f, -.04f, .04f, kOakPanel * 1.2f); panel(s.midAt(mid, NySkin::Wood), Face(f.at(0, 0, -.04f), -f.n), -len, 0, 0, 1.1f, 0, kOakPanel);
-            for (float u = .08f; u < len; u += .16f) lathe(s.tinyAt(mid, NySkin::Metal), f.at(u, 1.1f), { { .012f, 0 }, { .012f, .38f }, { .03f, .42f }, { 0, .55f } }, kIron * 1.5f, 4);
-            bar(s.tinyAt(mid, NySkin::Metal), f, 0, 1.4f, len, 1.4f, .015f, -.015f, .015f, kIron * 1.5f);
+            for (float u = .08f; u < len; u += .16f) lathe(s.tinyAt(mid, NySkin::Ironwork), f.at(u, 1.1f), { { .012f, 0 }, { .012f, .38f }, { .03f, .42f }, { 0, .55f } }, kIron * 1.5f, 4);
+            bar(s.tinyAt(mid, NySkin::Ironwork), f, 0, 1.4f, len, 1.4f, .015f, -.015f, .015f, kIron * 1.5f);
             s.solid(f, 0, len, 0, 1.6f, -.08f, .08f, Surface::Wood);
         }
         s.chair(s.at(87.4f, -13.1f, y), kSouth, kOakPanel, kOakPanel);
@@ -272,7 +272,7 @@ struct Bench {
         slab(back, b, -1.75f, 1.75f, .5f, 5.6f, 0, .08f, kLeather * .9f);
         slab(back, b, -2.6f, 2.6f, 5.6f, 6.15f, 0, .55f, kOakPanel * 1.4f); raking(back, b, -2.7f, 2.7f, 6.15f, 7.4f, .22f, 0, .6f, kOakPanel * 1.4f); gable(back, b, -2.5f, 2.5f, 6.15f, 7.3f, .1f, kOakPanel);
         disc(s.midAt(b.o, NySkin::Metal), b, 0, 3.9f, .75f, .16f, kGilt, 20); ring(s.midAt(b.o, NySkin::Metal), b, 0, 3.9f, .55f, .62f, .16f, .2f, kBrass * .6f, 20);
-        figure(s.midAt(b.o, NySkin::Metal), b.at(0, 3.4f, .2f), kWest, 1.0f, kBrass * .7f, Pose::Scales, 0);
+        figure(s.midAt(b.o, NySkin::Bronze), b.at(0, 3.4f, .2f), kWest, 1.0f, kBrass * .7f, Pose::Scales, 0);
         text(s.midAt(b.o, NySkin::Metal), b, 0, 5.74f, .26f, "HEAR THE OTHER SIDE", kGilt, .55f, .58f);
         for (float q : { -1.0f, 1.0f }) {                    // flags of city and state, neither of them real
             const Vec3 p = b.at(q * 3.4f, 0, .5f);
@@ -317,7 +317,7 @@ struct Bench {
         const Vec3 l0 = north.on(103.2f, y, 1.25f), l1 = north.on(103.2f, y + 3.7f, .45f), x(.24f, 0, 0);
         for (float q : { -1.0f, 1.0f }) rod(s.midAt(l0, NySkin::Wood), l0 + x * q, l1 + x * q, .03f, .03f, kPine, 5);
         for (int i = 1; i < 11; ++i) { const Vec3 c = lerp(l0, l1, (float)i / 11.0f); rod(s.tinyAt(l0, NySkin::Wood), c - x, c + x, .018f, .018f, kPine, 4); }
-        rod(s.midAt(l0, NySkin::Metal), north.on(96.8f, y + 3.55f, .48f), north.on(106.8f, y + 3.55f, .48f), .02f, .02f, kBrass, 5);
+        rod(s.midAt(l0, NySkin::Bronze), north.on(96.8f, y + 3.55f, .48f), north.on(106.8f, y + 3.55f, .48f), .02f, .02f, kBrass, 5);
         // The fire, with the founder over it.
         const Face f = east.face(0, y);
         Mesh& st = s.midAt(f.o, S);

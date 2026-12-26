@@ -157,10 +157,10 @@ void railings(Grounds& g) {
             const Vec3 p = lerp(a, b, (float)i / (float)bays);
             if (i % 3 == 0 || i == bays) { box(g.of(p, S::Stone), p + kUp * 1.15f, Vec3(.26f, 1.15f, .26f), kBrown * 1.4f);
                 hip(g.of(p, S::Granite), p + kUp * 2.3f, .26f, .26f, .28f, .07f, kGranite); }
-            else beam(g.of(p, S::Metal), p, p + kUp * (high + .2f), .05f, kIron);
+            else beam(g.of(p, S::Ironwork), p, p + kUp * (high + .2f), .05f, kIron);
             if (i == bays) break;
             const Vec3 q = lerp(a, b, (float)(i + 1) / (float)bays);
-            for (float y : { .18f, high - .25f }) beam(g.of(p, S::Metal), p + kUp * y, q + kUp * y, .028f, kIron);
+            for (float y : { .18f, high - .25f }) beam(g.of(p, S::Ironwork), p + kUp * y, q + kUp * y, .028f, kIron);
             Mesh& m = g.stones.at((p + q) * .5f).of(S::Metal);
             const int bars = (int)(length(q - p) / .22f);
             for (int k = 1; k < bars; ++k) f.slat(m, way * (dot(p - a, u) + .22f * (float)k), .1f, high + (k & 1 ? .10f : 0), 0, .012f, kIron);
@@ -174,7 +174,7 @@ void railings(Grounds& g) {
     // At the two small gates the leaves stand open.
     for (const Vec3& p : { Vec3(2827.4f, 0, z1), Vec3(2832.6f, 0, z1), Vec3(x1, 0, 1082.4f), Vec3(x1, 0, 1087.6f) }) {
         const Vec3 in = p.x > 2900 ? Vec3(-1, 0, 0) : Vec3(0, 0, -1);
-        railing(g.fine(p, S::Metal), p, p + in * 2.4f, 2.2f, .2f, kIron, 2, .012f);
+        railing(g.fine(p, S::Ironwork), p, p + in * 2.4f, 2.2f, .2f, kIron, 2, .012f);
         fenceSolid(g.d, p, p + in * 2.4f, 2.2f, .04f);
     }
 }
@@ -280,7 +280,7 @@ void chapel(Grounds& g) {
             for (float o : { -1.0f, 1.0f }) facing(q.glow, f.out * o, f.p(x0, y0, o * .02f), f.p(x0 + 1 / 3.0f, y0, o * .02f),
                 f.p(x0 + 1 / 3.0f, y0 + .3375f, o * .02f), f.p(x0, y0 + .3375f, o * .02f), col);
         }
-        for (float x : { -1 / 6.0f, 1 / 6.0f }) f.box(q.of(S::Metal), x, 2.85f, 0, .02f, 1.35f, .035f, kIron);
+        for (float x : { -1 / 6.0f, 1 / 6.0f }) f.box(q.of(S::Ironwork), x, 2.85f, 0, .02f, 1.35f, .035f, kIron);
         f.box(st, 0, 1.45f, .22f, .62f, .07f, .1f, kLime);
         // A pointed hood over each, and a buttress between them.
         for (float e : { -1.0f, 1.0f }) beam(st, f.p(e * .62f, 4.2f, .23f), f.p(0, 4.85f, .23f), .08f, kLime);
@@ -322,8 +322,8 @@ void chapel(Grounds& g) {
     box(q.of(S::Wood), c + Vec3(-3.2f, .65f, hz - 1.1f), Vec3(.75f, .6f, .35f), kOak * .5f); g.d.solid(c + Vec3(-3.2f, .65f, hz - 1.1f),
         Vec3(.75f, .65f, .35f), Surface::Wood);
     for (float zz : { -4.5f, 1.0f, 6.0f }) { const Vec3 o = c + Vec3(0, 4.0f, zz); roomLamp(g.d, o, kWarm, 95, 11);
-        hoop(q.of(S::Metal), o + kUp * .1f, Vec3(.6f, 0, 0), Vec3(0, 0, .6f), .02f, kIron * 1.6f, 10);
-        beam(q.of(S::Metal), o + kUp * .1f, o + kUp * 1.2f, .012f, kIron); for (int i = 0; i < 6; ++i) ball(q.glow, onRing(o, .6f, (float)i, 6, .2f),
+        hoop(q.of(S::Ironwork), o + kUp * .1f, Vec3(.6f, 0, 0), Vec3(0, 0, .6f), .02f, kIron * 1.6f, 10);
+        beam(q.of(S::Ironwork), o + kUp * .1f, o + kUp * 1.2f, .012f, kIron); for (int i = 0; i < 6; ++i) ball(q.glow, onRing(o, .6f, (float)i, 6, .2f),
         Vec3(.03f, .06f, .03f), kWarm, 4, 5); }
     mat(q.of(S::Wood), c.x - hx + .2f, c.z - hz + .2f, c.x + hx - .2f, c.z + hz - .2f, high - .02f, kOak * .5f);
     facing(q.of(S::Wood), -kUp, Vec3(c.x - hx + .2f, high - .04f, c.z - hz + .2f), Vec3(c.x + hx - .2f, high - .04f, c.z - hz + .2f),

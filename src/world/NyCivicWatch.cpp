@@ -128,7 +128,7 @@ void precinct(const Plan& plan, NyDetail& out) {
     for (float e : { -1.0f, 1.0f }) { bar(st, f, cx + e * 1.32f - .2f, cx + e * 1.32f + .2f, .15f, 3.0f, 0, .28f, kLime); }
     course(w, f, cx - 1.7f, cx + 1.7f, 3.0f, .45f, .42f, kLime);
     bar(st, f, cx - 1.5f, cx + 1.5f, 3.75f, 4.6f, 0, .10f, kLime * 1.05f, 0);
-    named(w.s.fine.at(f.at(cx, 0, 0)).of(K::Metal), f, cx, 3.96f, .42f, 2.6f, "PRECINCT 47", .115f, kBronze);
+    named(w.s.fine.at(f.at(cx, 0, 0)).of(K::Bronze), f, cx, 3.96f, .42f, 2.6f, "PRECINCT 47", .115f, kBronze);
     for (float e : { -1.0f, 1.0f }) { // green globes, as they have always been
         const Vec3 c = f.at(cx + e * 1.95f, 2.75f, .42f);
         NyPart& q = w.s.fine.at(c);
@@ -142,7 +142,7 @@ void precinct(const Plan& plan, NyDetail& out) {
     {
         const Vec3 a = f.at(cx, 5.6f, .05f), b = f.at(cx, 7.6f, 1.9f);
         NyPart& q = w.s.fine.at(a);
-        rod(q.of(K::Metal), a, b, .04f, .03f, kBrass, 7);
+        rod(q.of(K::Bronze), a, b, .04f, .03f, kBrass, 7);
         for (int i = 0; i < 6; ++i) {
             const Vec3 p = lerp(a, b, .3f + .11f * (float)i), r = lerp(a, b, .41f + .11f * (float)i);
             for (float e : { -1.0f, 1.0f })
@@ -157,12 +157,12 @@ void precinct(const Plan& plan, NyDetail& out) {
     solidOn(w.s, d, -4.0f, 4.0f, 0, .16f, -2.0f, -.85f);
     for (float x : { -3.6f, 3.6f }) {
         NyPart& q = w.h.things.at(d.at(x, 0, 0));
-        rod(q.of(K::Metal), d.at(x, 1.28f, -.2f), d.at(x, 1.62f, -.2f), .025f, .025f, kBrass, 6);
+        rod(q.of(K::Bronze), d.at(x, 1.28f, -.2f), d.at(x, 1.62f, -.2f), .025f, .025f, kBrass, 6);
         ball(q.glow, d.at(x, 1.75f, -.2f), Vec3(.14f, .14f, .14f), Vec3(.10f, .70f, .26f), 6, 10);
     }
     for (int i = 0; i <= 8; ++i)
-        rod(w.thing(d).of(K::Metal), d.at(-3.8f + .95f * (float)i, .22f, .35f), d.at(-3.8f + .95f * (float)i, .95f, .35f), .02f, .02f, kBrass, 6);
-    rod(w.thing(d).of(K::Metal), d.at(-3.9f, .95f, .35f), d.at(3.9f, .95f, .35f), .028f, .028f, kBrass, 7);
+        rod(w.thing(d).of(K::Bronze), d.at(-3.8f + .95f * (float)i, .22f, .35f), d.at(-3.8f + .95f * (float)i, .95f, .35f), .02f, .02f, kBrass, 6);
+    rod(w.thing(d).of(K::Bronze), d.at(-3.9f, .95f, .35f), d.at(3.9f, .95f, .35f), .028f, .028f, kBrass, 7);
     papers(w.thing(d).of(K::Plaster), d, -1.2f, 1.29f, -.45f, 5, 3);
     crate(w.thing(d).of(K::Plaster), d, -.3f, .5f, 1.28f, 1.34f, -.65f, -.12f, kLeather);
     crate(w.thing(d).of(K::Plaster), d, -.27f, .47f, 1.34f, 1.35f, -.62f, -.15f, kPaper, 0);
@@ -423,9 +423,9 @@ void firehouse(const Plan& plan, NyDetail& out) {
         rod(m, w.h.at(1.0f, 4.32f, 1.62f), w.h.at(5.6f, 4.32f, 1.62f), .25f, .25f, kRed * .9f, 14);
         for (float u : { 1.0f, 5.6f }) crate(m, w.stand(u, 0, 1.6f, kToFront), -.05f, .05f, .04f, 4.6f, -.10f, .10f, kSteel * .6f);
         NyPart& q = w.s.fine.at(f.at(7.2f, 0, 0));
-        lathe(q.of(K::Metal), f.at(7.15f, 3.55f, .22f), { { .16f, 0 }, { .14f, .05f }, { .09f, .15f }, { .04f, .20f }, { 0, .2f } }, kBrass * 1.3f,
+        lathe(q.of(K::Bronze), f.at(7.15f, 3.55f, .22f), { { .16f, 0 }, { .14f, .05f }, { .09f, .15f }, { .04f, .20f }, { 0, .2f } }, kBrass * 1.3f,
                 12);
-        beam(q.of(K::Metal), f.at(7.15f, 3.78f, 0), f.at(7.15f, 3.78f, .26f), .025f, kIron);
+        beam(q.of(K::Ironwork), f.at(7.15f, 3.78f, 0), f.at(7.15f, 3.78f, .26f), .025f, kIron);
     }
     // The hose tower stands over the back of the house.
     {
@@ -434,7 +434,7 @@ void firehouse(const Plan& plan, NyDetail& out) {
         for (int i = 0; i < 4; ++i) {
             const Face t = plan.wall(i, .3f, 3.1f, 25.6f, 28.6f);
             for (int k = 0; k < 6; ++k)
-                bar(w.s.of(K::Metal), t, .5f, t.len - .5f, y + 2.6f + .24f * (float)k, y + 2.74f + .24f * (float)k, 0, .05f, kIron);
+                bar(w.s.of(K::Ironwork), t, .5f, t.len - .5f, y + 2.6f + .24f * (float)k, y + 2.74f + .24f * (float)k, 0, .05f, kIron);
             moulding(w.s.of(K::Stone), t, 0, t.len, y + 4.4f, cornice(.3f, .2f), kLime, 1, 1);
         }
     }
@@ -445,9 +445,9 @@ void firehouse(const Plan& plan, NyDetail& out) {
     {
         const Vec3 a = w.h.at(8.4f, .04f, 13.3f);
         NyPart& q = w.h.things.at(a);
-        rod(q.of(K::Metal), a, a + kUp * 8.3f, .045f, .045f, kBrass * 1.25f, 10);
+        rod(q.of(K::Bronze), a, a + kUp * 8.3f, .045f, .045f, kBrass * 1.25f, 10);
         lathe(q.of(K::Plaster), a, { { .62f, 0 }, { .60f, .10f }, { 0, .11f } }, kRubber * 2.2f, 16);
-        lathe(q.of(K::Metal), a + kUp * 4.96f, { { .10f, .0f }, { .05f, .05f } }, kBrass, 10);
+        lathe(q.of(K::Bronze), a + kUp * 4.96f, { { .10f, .0f }, { .05f, .05f } }, kBrass, 10);
         w.s.solid(8.33f, 8.47f, .04f, 8.3f, 13.23f, 13.37f, Surface::Metal);
         Mesh& m = w.h.form(8, 13).of(K::Wood);
         const Plan& p = plan;

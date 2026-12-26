@@ -227,8 +227,8 @@ void instrument(Fit& f, int kind) {
     static const FolkAct act[3] = { FolkAct::Sax, FolkAct::Violin, FolkAct::Guitar };
     hoursOf(k.spot(s, 0, 0, act[kind % 3], TowerUse::Home, "musician"), 14, 17);
     NyPart& q = k.part(s);
-    rod(q.of(K::Metal), s.at(0, 0, .8f), s.at(0, 1.05f, .8f), .012f, .012f, kIron * 2, 6);
-    block(q.of(K::Metal), s.at(0, 1.20f, .8f), s.r * .22f, kUp * .15f + s.n * .06f, s.n * .008f, kIron * 2);
+    rod(q.of(K::Ironwork), s.at(0, 0, .8f), s.at(0, 1.05f, .8f), .012f, .012f, kIron * 2, 6);
+    block(q.of(K::Ironwork), s.at(0, 1.20f, .8f), s.r * .22f, kUp * .15f + s.n * .06f, s.n * .008f, kIron * 2);
     papers(q.of(K::Plaster), turnedBack(shifted(s, 0, .77f)), 0, 1.10f, 0, 2, 3);
 }
 void house(Storey& k, const Flat& f, Who who, const Taste& t, const People& p, int hall) {
@@ -593,7 +593,7 @@ void superintendent(Storey& k, int room, float at) {
     if (const Fit::Put q = f.any(0, 1.0f, .12f, .7f, .6f, 1.9f)) {
         NyPart& o = k.part(q.f);
         bar(o.of(K::Wood), q.f, -.5f, .5f, 1.10f, 1.90f, 0, .03f, kWalnut * 1.4f, 0);
-        for (int r = 0; r < 5; ++r) for (int c = 0; c < 9; ++c) if ((r * 5 + c * 3) % 7) bar(o.of(K::Metal), q.f, -.44f + .11f * (float)c, -.42f + .11f * (float)c, 1.16f + .15f * (float)r, 1.22f + .15f * (float)r, .03f, .038f, kBrass, 0);
+        for (int r = 0; r < 5; ++r) for (int c = 0; c < 9; ++c) if ((r * 5 + c * 3) % 7) bar(o.of(K::Bronze), q.f, -.44f + .11f * (float)c, -.42f + .11f * (float)c, 1.16f + .15f * (float)r, 1.22f + .15f * (float)r, .03f, .038f, kBrass, 0);
         k.act(q.f, 0, .75f, TowerAct::Read, "Look over the board of keys", 721, .8f);
     }
 }
@@ -604,7 +604,7 @@ void workshop(Storey& k, int room, float at) {
         NyPart& q = k.part(p.f);
         crate(q.of(K::Wood), p.f, -1.3f, 1.3f, .84f, .92f, .02f, .75f, kOak, 0);
         for (float x : { -1.2f, 0.0f, 1.2f }) crate(q.of(K::Wood), p.f, x - .05f, x + .05f, 0, .84f, .08f, .68f, kOak * .8f, kNoFoot);
-        crate(q.of(K::Metal), p.f, .85f, 1.05f, .92f, 1.10f, .52f, .80f, kIron * 2, 0);                       // a vice
+        crate(q.of(K::Ironwork), p.f, .85f, 1.05f, .92f, 1.10f, .52f, .80f, kIron * 2, 0);                       // a vice
         bar(q.of(K::Wood), p.f, -1.25f, 1.25f, 1.15f, 2.0f, 0, .02f, kCard, 0);
         for (int i = 0; i < 14; ++i) {                             // tools, each in its painted outline
             const float x = -1.12f + .17f * (float)i, h = .16f + .05f * (float)((i * 5) % 4);

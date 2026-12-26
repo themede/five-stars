@@ -27,7 +27,7 @@ void counter(Pen p, Dice& g, float len, float deep, float high, Counter k, const
         for (float y : { .55f, .80f }) if (y < high - .15f) p.slab(S::Metal, -h, h, y - .008f, y, .03f, deep - .06f, Vec3(.30f, .38f, .38f), Front | Top);
         for (float x = -h; x <= h + .01f; x += len / std::max(1.0f, std::round(len / 1.1f))) {
             const float at = clampf(x, -h + .012f, h - .012f);
-            p.slab(S::Metal, at - .012f, at + .012f, .28f, high - .05f, deep - .024f, deep, ink::brass, Standing);
+            p.slab(S::Bronze, at - .012f, at + .012f, .28f, high - .05f, deep - .024f, deep, ink::brass, Standing);
         }
         p.floor(S::Plaster, -h, h, .03f, deep - .01f, .285f, Vec3(.20f, .03f, .05f));
     } else {
@@ -108,7 +108,7 @@ void chair(Pen p, const Vec3& col, bool round) {
 }
 void table(Pen p, float hx, float hz, float high, const Vec3& top, bool round) {
     if (round) {
-        p.turnedOn(S::Metal, 0, 0, 0, { { .24f, 0 }, { .22f, .025f }, { .035f, .06f }, { .035f, high - .04f } }, ink::iron, 9);
+        p.turnedOn(S::Ironwork, 0, 0, 0, { { .24f, 0 }, { .22f, .025f }, { .035f, .06f }, { .035f, high - .04f } }, ink::iron, 9);
         p.turnedOn(S::Wood, 0, high - .035f, 0, { { 0, 0 }, { hx, 0 }, { hx, .035f }, { 0, .035f } }, top, 14);
     } else {
         p.slab(S::Wood, -hx, hx, high - .04f, high, -hz, hz, top, Whole);
@@ -124,7 +124,7 @@ void booth(Pen p, Dice& g, float len, const Vec3& seat, const Vec3& top) {
         const float in = s * (h - .52f), out = s * h;
         const float x0 = std::min(in, out), x1 = std::max(in, out);
         p.slab(S::Plaster, x0, x1, .30f, .46f, 0, deep, seat, Standing | Under);
-        p.slab(S::Metal, x0 + .04f, x1 - .04f, 0, .30f, .02f, deep - .05f, ink::iron, Left | Right | Front);
+        p.slab(S::Ironwork, x0 + .04f, x1 - .04f, 0, .30f, .02f, deep - .05f, ink::iron, Left | Right | Front);
         const float b0 = s > 0 ? h - .12f : -h, b1 = b0 + .12f;
         p.slab(S::Plaster, b0, b1, .46f, 1.12f, 0, deep, seat * .85f, Standing);
         // Quilted: a pale piping every hand's breadth.
@@ -160,7 +160,7 @@ void pendant(Pen p, float x, float y, float z, float drop, const Vec3& shade, co
         nymesh::ball(p.glow(), p.at(Vec3(x, b - .12f, z)), Vec3(.13f, .13f, .13f), light, 5, 9);
         p.turnedOn(S::Metal, x, b - .02f, z, { { .07f, 0 }, { .04f, .05f }, { 0, .06f } }, shade, 7);
     } else {                                                  // a bare bulb in a cage of its own light
-        p.turnedOn(S::Metal, x, b - .05f, z, { { .025f, 0 }, { .025f, .07f }, { 0, .08f } }, ink::brass, 6);
+        p.turnedOn(S::Bronze, x, b - .05f, z, { { .025f, 0 }, { .025f, .07f }, { 0, .08f } }, ink::brass, 6);
         nymesh::ball(p.glow(), p.at(Vec3(x, b - .10f, z)), Vec3(.045f, .06f, .045f), light, 4, 7);
     }
 }
@@ -226,7 +226,7 @@ void screen(Pen p, Dice& g, float x, float y, float z, float w, float h, const V
 }
 void clock(Pen p, float x, float y, float z, float r) {
     SimpleMeshData& m = p.of(S::Plaster);
-    p.disc(p.of(S::Metal), Vec3(x, y, z + .012f), Vec3(0, 0, 1), r, ink::iron, 16);
+    p.disc(p.of(S::Ironwork), Vec3(x, y, z + .012f), Vec3(0, 0, 1), r, ink::iron, 16);
     p.disc(m, Vec3(x, y, z + .018f), Vec3(0, 0, 1), .9f * r, ink::white, 16);
     for (int i = 0; i < 12; ++i) {
         const float t = TWO_PI * (float)i / 12.0f, s = std::sin(t), c = std::cos(t);
@@ -237,8 +237,8 @@ void clock(Pen p, float x, float y, float z, float r) {
     p.sheet(m, Vec3(0, 0, 1), Vec3(x, y - .03f * r, z + .026f), Vec3(x, y + .03f * r, z + .026f), Vec3(x - .5f * r, y + .22f * r, z + .026f), Vec3(x - .5f * r, y + .17f * r, z + .026f), ink::black);
 }
 void fan(Pen p, float x, float y, float z, float r) {
-    p.pipe(S::Metal, Vec3(x, y - .30f, z), Vec3(x, y, z), .015f, ink::brass, 5);
-    p.turnedOn(S::Metal, x, y - .42f, z, { { 0, 0 }, { .09f, .03f }, { .10f, .10f }, { .04f, .14f }, { 0, .14f } }, ink::brass, 9);
+    p.pipe(S::Bronze, Vec3(x, y - .30f, z), Vec3(x, y, z), .015f, ink::brass, 5);
+    p.turnedOn(S::Bronze, x, y - .42f, z, { { 0, 0 }, { .09f, .03f }, { .10f, .10f }, { .04f, .14f }, { 0, .14f } }, ink::brass, 9);
     for (int i = 0; i < 4; ++i) {
         const float t = HALF_PI * (float)i + .35f, c = std::cos(t), s = std::sin(t);
         const Vec3 d(c, 0, s), e(-s * .07f, 0, c * .07f), o(x, y - .36f, z);

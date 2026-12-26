@@ -151,7 +151,7 @@ void diner(NyDetail& out) {
         // The name in letters taller than the cook, on legs along the roof.
         for (int i = 0; i < 9; ++i) p.pipe(S::Metal, Vec3(-5.2f + 1.3f * (float)i, top + .3f, -1.35f), Vec3(-5.2f + 1.3f * (float)i, top + 1.75f,
             -1.35f), .03f, ink::iron, 4);
-        for (float y : { top + .75f, top + 1.70f }) p.slab(S::Metal, -5.5f, 5.5f, y, y + .05f, -1.38f, -1.32f, ink::iron, Whole);
+        for (float y : { top + .75f, top + 1.70f }) p.slab(S::Ironwork, -5.5f, 5.5f, y, y + .05f, -1.38f, -1.32f, ink::iron, Whole);
         neon(p, "MERIDIAN DINER", 0, top + 1.26f, -1.30f, .92f, 11.0f, kNeon[0]);
         // Over the door: a hood, a clock, a mat; tubs with small trees either side.
         p.slab(S::Metal, -1.15f, 1.15f, 2.44f, 2.60f, .05f, 1.05f, kChrome, Whole); p.slab(p.glow(), -1.13f, 1.13f, 2.40f, 2.44f, .95f, 1.03f,
@@ -166,7 +166,7 @@ void diner(NyDetail& out) {
     }
     {   // The mast that the star turns on.
         Pen p = street(w, (plan.o.x - 2333.0f), 2.0f);
-        p.pipe(p.of(S::Metal), Vec3(0, 0, 0), Vec3(0, 6.9f, 0), .16f, .10f, ink::iron * 1.6f, 8);
+        p.pipe(p.of(S::Ironwork), Vec3(0, 0, 0), Vec3(0, 6.9f, 0), .16f, .10f, ink::iron * 1.6f, 8);
         p.slab(S::Stone, -.4f, .4f, 0, .4f, -.4f, .4f, ink::stone, Standing);
         p.solid(-.4f, .4f, 0, 3.0f, -.4f, .4f, Surface::Metal);
     }
@@ -260,7 +260,7 @@ void diner(NyDetail& out) {
         for (int i = 0; i < 7; ++i) p.slab(S::Plaster, 1.5f + .42f * (float)(i % 3), 1.88f + .42f * (float)(i % 3), .30f * (float)(i / 3),
             .28f + .30f * (float)(i / 3), -.5f, -.12f, i & 1 ? ink::blue * 1.4f : kLoud[0], Whole);
         NyPart& q = w.s.fine.at(plan.at(C, 0, 22.7f));
-        rail(out, q.of(S::Metal), plan.at(.2f, 0, 22.8f), plan.at(24.0f, 0, 22.8f), ink::iron * 1.5f, 2.4f, 5);
+        rail(out, q.of(S::Ironwork), plan.at(.2f, 0, 22.8f), plan.at(24.0f, 0, 22.8f), ink::iron * 1.5f, 2.4f, 5);
     }
 }
 
@@ -371,7 +371,7 @@ void dumplings(NyDetail& out) {
         for (float x : { -1.7f, 1.7f }) p.pipe(S::Metal, Vec3(x, 2.25f, 0), Vec3(x, 3.0f, 0), .012f, ink::steel, 4);
       for (int i = 0; i < 9; ++i) { const float x = -1.6f + .40f * (float)i; if (i % 3 == 0) { p.pipe(S::Metal, Vec3(x, 1.75f, 0), Vec3(x, 2.23f, 0),
           .010f, ink::chrome, 4); p.ball(S::Metal, x, 1.70f, 0, .07f, .06f, .05f, ink::chrome, 3, 7); }
-          else { p.pipe(p.of(S::Metal), Vec3(x, 1.92f, -.02f), Vec3(x, 1.92f, .05f), .17f, .10f, ink::iron * 1.6f, 11);
+          else { p.pipe(p.of(S::Ironwork), Vec3(x, 1.92f, -.02f), Vec3(x, 1.92f, .05f), .17f, .10f, ink::iron * 1.6f, 11);
           p.pipe(S::Metal, Vec3(x, 2.05f, 0), Vec3(x, 2.23f, 0), .012f, ink::black, 4); } } }
     for (int i = 0; i < 5; ++i) { Pen p = in(w, 1.9f + .62f * (float)i, 12.95f, nya::kToBack); if (i < 3) nyshop::crate(p, g, 0, 0, 0, .27f, .22f,
         .30f, kFruit[(i * 3 + 3) % 8]); else p.turnedOn(S::Plaster, 0, 0, 0, { { .22f, 0 }, { .27f, .12f }, { .26f, .42f }, { .12f, .56f },

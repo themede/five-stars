@@ -437,8 +437,8 @@ void lorry(Hand h, Load l, const Vec3& cab, const Vec3& body, const char* name) 
         p.disc(m, c, Vec3(0, .2f, -1), ra[5], ink::iron, 12);
         p.sheet(m, Vec3(0, .5f, -1), Vec3(-.4f, 2.0f, -3.0f), Vec3(.4f, 2.0f, -3.0f), Vec3(.25f, 1.1f, -4.1f), Vec3(-.25f, 1.1f, -4.1f),
             ink::steel, true);
-        for (float s : { -.7f, .7f }) { p.pipe(K::Metal, Vec3(s, .9f, -2.9f), Vec3(s * .5f, 2.4f, -2.7f), .05f, ink::iron, 4);
-            p.pipe(K::Metal, Vec3(s, .9f, 1.6f), Vec3(s * .4f, 1.7f, 1.5f), .05f, ink::iron, 4); }
+        for (float s : { -.7f, .7f }) { p.pipe(K::Ironwork, Vec3(s, .9f, -2.9f), Vec3(s * .5f, 2.4f, -2.7f), .05f, ink::iron, 4);
+            p.pipe(K::Ironwork, Vec3(s, .9f, 1.6f), Vec3(s * .4f, 1.7f, 1.5f), .05f, ink::iron, 4); }
     }
     h.solid(-w, w, .3f, l == Load::Flat ? 1.1f : 3.3f, -3.85f, 1.9f, Surface::ThinMetal);
     h.solid(-w, w, .3f, 2.5f, 1.9f, 3.75f, Surface::ThinMetal);
@@ -450,14 +450,14 @@ void forklift(Hand h, const Vec3& paint, float lift) {
     p.slab(K::Plaster, -.25f, .25f, .95f, 1.08f, -.45f, .05f, ink::black, fAll);
     p.slab(K::Plaster, -.25f, .25f, 1.08f, 1.5f, -.52f, -.42f, ink::black, fAll);
     for (float x : { -.5f, .5f }) {
-        p.pipe(K::Metal, Vec3(x, .95f, .5f), Vec3(x, 2.1f, .3f), .035f, ink::iron, 4);
-        p.pipe(K::Metal, Vec3(x, 1.2f, -.95f), Vec3(x, 2.1f, -.7f), .035f, ink::iron, 4);
-        p.slab(K::Metal, x * .7f - .05f, x * .7f + .05f, .08f, 2.5f, .72f, .84f, ink::iron);
+        p.pipe(K::Ironwork, Vec3(x, .95f, .5f), Vec3(x, 2.1f, .3f), .035f, ink::iron, 4);
+        p.pipe(K::Ironwork, Vec3(x, 1.2f, -.95f), Vec3(x, 2.1f, -.7f), .035f, ink::iron, 4);
+        p.slab(K::Ironwork, x * .7f - .05f, x * .7f + .05f, .08f, 2.5f, .72f, .84f, ink::iron);
         p.slab(K::Metal, x * .7f - .06f, x * .7f + .06f, lift, lift + .05f, .84f, 1.95f, ink::steel, fAll);
         for (float z : { -.7f, .4f }) tyre(p, Vec3(x * 1.05f, .26f, z), Vec3(1, 0, 0), .26f, .2f, true);
     }
-    p.slab(K::Metal, -.5f, .5f, 2.1f, 2.14f, -.72f, .32f, ink::iron, fAll);
-    p.slab(K::Metal, -.45f, .45f, lift, lift + .7f, .84f, .88f, ink::iron, fAll);
+    p.slab(K::Ironwork, -.5f, .5f, 2.1f, 2.14f, -.72f, .32f, ink::iron, fAll);
+    p.slab(K::Ironwork, -.45f, .45f, lift, lift + .7f, .84f, .88f, ink::iron, fAll);
     h.solid(-.6f, .6f, 0, 2.1f, -1.1f, .85f, Surface::Metal);
 }
 void ladder(Pen& p, float x, float z, float y0, float y1, const Vec3& col, float side, bool cage) {
@@ -526,14 +526,14 @@ void bunting(Pen& p, const Vec3& a, const Vec3& b, float sag, uint32_t seed) {
             side * pick(seed, -.12f, .12f);
         const Vec3 c = cloths[dice(seed, 5)];
         for (float s : { 1.0f, -1.0f }) nymesh::tri(m, p.f.dir(side.x, side.y, side.z) * s, p.at(u), p.at(v), p.at(w), c);
-        p.pipe(p.of(K::Metal), u, at((float)(i + 1) / (float)n), .008f, .008f, ink::iron, 3);
+        p.pipe(p.of(K::Ironwork), u, at((float)(i + 1) / (float)n), .008f, .008f, ink::iron, 3);
     }
 }
 void bulbs(Pen& p, const Vec3& a, const Vec3& b, float sag, const Vec3& light) {
     const int n = std::max(3, (int)(length(b - a) / .9f));
     auto at = [&](int i) { const float t = (float)i / (float)n; return lerp(a, b, t) - Vec3(0, sag * 4 * t * (1 - t), 0); };
     for (int i = 0; i < n; ++i) {
-        p.pipe(p.of(K::Metal), at(i), at(i + 1), .008f, .008f, ink::iron, 3);
+        p.pipe(p.of(K::Ironwork), at(i), at(i + 1), .008f, .008f, ink::iron, 3);
         if (i) nymesh::ball(p.glow(), p.at(at(i) - Vec3(0, .07f, 0)), Vec3(.05f, .07f, .05f), light, 3, 5);
     }
 }

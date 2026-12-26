@@ -416,7 +416,7 @@ void garden(Hand& h) {
     c.trim.slab(K::Wood, -.015f, .015f, .1f, 2.6f, .06f, .075f, ink::black, fR | fL | fF);
     tiled(c.trim, -2.2f, 2.2f, 2.85f, 3.65f, .02f, .4f, kCobalt, kTurquoise, kIvory);
     board(c.trim, "COMMUNITY HALL", 0, 4.05f, .02f, 4.6f, .5f, kIvory, kDome * .6f);
-    c.street(0, 2.75f, .9f, kWarm, 90, 9); c.trim.slab(K::Metal, -.2f, .2f, 2.62f, 2.8f, .0f, .5f, ink::iron, fAll);
+    c.street(0, 2.75f, .9f, kWarm, 90, 9); c.trim.slab(K::Ironwork, -.2f, .2f, 2.62f, 2.8f, .0f, .5f, ink::iron, fAll);
     c.trim.floor(K::Metal, -.15f, .15f, .1f, .45f, 2.615f, kIvory, true);
     { Pen q = beside(c.trim, 1, 11.5f);
         for (int i = 0; i < 4; ++i) for (float yy : { 1.1f, 4.3f }) {

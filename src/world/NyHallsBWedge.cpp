@@ -83,9 +83,9 @@ struct Floor {
         s.solid(kCarA + h - .05f, kCarA + h + .05f, kCarW[which] - h, kCarW[which] + h, y, y + 2.8f, Surface::Metal);
         const Face f = sides[0];
         // The gate, folded against one side; the dial over it.
-        for (int k = 0; k < 5; ++k) beam(s.tinyAt(f.o, NySkin::Metal), f.at(h - .08f - .05f * (float)k, .02f, -.08f), f.at(h - .08f - .05f * (float)k, 2.25f, -.08f), .014f, kBrass);
+        for (int k = 0; k < 5; ++k) beam(s.tinyAt(f.o, NySkin::Bronze), f.at(h - .08f - .05f * (float)k, .02f, -.08f), f.at(h - .08f - .05f * (float)k, 2.25f, -.08f), .014f, kBrass);
         disc(s.tinyAt(f.o, NySkin::Plaster), f, 0, 3.05f, .24f, .05f, kPaper, 14);
-        ring(s.tinyAt(f.o, NySkin::Metal), f, 0, 3.05f, .24f, .30f, 0, .07f, kBrass, 14);
+        ring(s.tinyAt(f.o, NySkin::Bronze), f, 0, 3.05f, .24f, .30f, 0, .07f, kBrass, 14);
         bar(s.tinyAt(f.o, NySkin::Metal), f, 0, 3.05f, which ? .15f : -.13f, 3.18f, .014f, .055f, .07f, kBlack);
         if (!here) return;
         // The car: a wooden box with a mirror, a lamp and a seat for the boy.
@@ -98,8 +98,8 @@ struct Floor {
         facing(w, -kUpY, c + Vec3(-h, 2.3f, -h), c + Vec3(h, 2.3f, -h), c + Vec3(h, 2.3f, h), c + Vec3(-h, 2.3f, h), kCream);
         facing(w, kUpY, c + Vec3(-h, 2.34f, -h), c + Vec3(h, 2.34f, -h), c + Vec3(h, 2.34f, h), c + Vec3(-h, 2.34f, h), wood * .6f);
         lathe(s.mid.at(c).glow, c + kUpY * 2.3f, { { 0, -.12f }, { .14f, -.07f }, { .18f, 0 } }, kMilkGlass, 10);
-        bit(s.tinyAt(c, NySkin::Metal), Face(c + Vec3(.7f, 1.0f, -h + .16f), kNorth), 0, .1f, 0, .07f, .1f, .05f, kBrass);
-        rod(s.tinyAt(c, NySkin::Metal), c + Vec3(.7f, 1.1f, -h + .2f), c + Vec3(.78f, 1.28f, -h + .32f), .015f, .025f, kBrass, 6);
+        bit(s.tinyAt(c, NySkin::Bronze), Face(c + Vec3(.7f, 1.0f, -h + .16f), kNorth), 0, .1f, 0, .07f, .1f, .05f, kBrass);
+        rod(s.tinyAt(c, NySkin::Bronze), c + Vec3(.7f, 1.1f, -h + .2f), c + Vec3(.78f, 1.28f, -h + .32f), .015f, .025f, kBrass, 6);
     }
     Vec3 car(int which, float at) const { return s.at(kCarA - .1f, kCarW[which], at); }
 };
@@ -132,8 +132,8 @@ void lobby(Inner& s) {
         }
     }
     for (const Wall& w : { south, lane }) s.strip(NySkin::Metal, w, w.k == south.k ? a0 : f.u(a0), w.k == south.k ? a1 : f.u(a1), top - .3f, top - .12f, .08f, kGilt);
-    s.doorCase(NySkin::Metal, south.face(kSouthDoorA), Open{ 0, 0, kDoorTop, kDoorHalf, -1 }, .16f, .10f, kBrass);
-    s.doorCase(NySkin::Metal, lane.face(f.u(kLaneDoorA)), Open{ 0, 0, kDoorTop, kDoorHalf, -1 }, .16f, .10f, kBrass);
+    s.doorCase(NySkin::Bronze, south.face(kSouthDoorA), Open{ 0, 0, kDoorTop, kDoorHalf, -1 }, .16f, .10f, kBrass);
+    s.doorCase(NySkin::Bronze, lane.face(f.u(kLaneDoorA)), Open{ 0, 0, kDoorTop, kDoorHalf, -1 }, .16f, .10f, kBrass);
 
     // A ship's prow and a sun in the floor between the two doors.
     const Vec3 c = s.at(95.0f, -20.0f, h + .012f);
@@ -152,7 +152,7 @@ void lobby(Inner& s) {
     s.sign(over, 0, 3.75f, .3f, "HALLORAN 1903", kGreenMarble, kGilt);
     // Letters fall down a glass chute from every floor into this box.
     const Face mail = south.face(98.6f);
-    slab(s.midAt(mail.o, NySkin::Metal), mail, -.42f, .42f, .55f, 1.7f, 0, .42f, kBrass);
+    slab(s.midAt(mail.o, NySkin::Bronze), mail, -.42f, .42f, .55f, 1.7f, 0, .42f, kBrass);
     slab(s.midAt(mail.o, NySkin::Metal), mail, -.13f, .13f, 1.7f, top, .02f, .16f, Vec3(.34f, .40f, .38f));
     text(s.tinyAt(mail.o, NySkin::Metal), mail, 0, 1.38f, .13f, "LETTERS", kBlack, .42f, .432f);
     slab(s.tinyAt(mail.o, NySkin::Metal), mail, -.2f, .2f, 1.18f, 1.24f, .42f, .44f, kBlack);
@@ -208,7 +208,7 @@ void lobby(Inner& s) {
     slab(s.midAt(shine.o, NySkin::Wood), shine, -1.5f, 1.5f, 0, .3f, 0, 1.3f, kWalnut);
     for (float q : { -.7f, .7f }) {
         s.chair(shine.at(q, .3f, .45f), shine.n, kMahogany, kLeather, true);
-        for (float e : { -.12f, .12f }) { rod(s.tinyAt(shine.o, NySkin::Metal), shine.at(q + e, .3f, 1.1f), shine.at(q + e, .52f, 1.1f), .02f, .02f, kBrass, 5); bit(s.tinyAt(shine.o, NySkin::Metal), shine, q + e, .54f, 1.1f, .05f, .015f, .13f, kBrass); }
+        for (float e : { -.12f, .12f }) { rod(s.tinyAt(shine.o, NySkin::Bronze), shine.at(q + e, .3f, 1.1f), shine.at(q + e, .52f, 1.1f), .02f, .02f, kBrass, 5); bit(s.tinyAt(shine.o, NySkin::Bronze), shine, q + e, .54f, 1.1f, .05f, .015f, .13f, kBrass); }
     }
     s.sign(shine, 0, 2.15f, .16f, "SHINE", kWalnut, kGilt);
     s.solid(88.0f, 90.6f, f.lane(89.3f) - 1.1f, f.lane(89.3f) + .4f, 0, .8f, Surface::Wood);
@@ -401,8 +401,8 @@ struct Paper {
         const float top = kOfficeTop - .55f;
         for (int i = 0; i < 3; ++i) {
             const float a = 88.2f + .22f * (float)i;
-            bent(s.midAt(s.at(a, -15.2f), NySkin::Metal), { s.at(a, -15.2f, y + 1.0f), s.at(a, -15.2f, top - .3f - .1f * (float)i), s.at(a + .25f, -15.2f, top - .1f * (float)i), s.at(kCarA + 2.0f, -15.2f, top - .1f * (float)i) }, .045f, kBrass, 6);
-            lathe(s.tinyAt(s.at(a, -15.2f), NySkin::Metal), s.at(a, -15.2f, y + .85f), { { .05f, 0 }, { .08f, .05f }, { .08f, .15f }, { .045f, .2f } }, kBrass, 8);
+            bent(s.midAt(s.at(a, -15.2f), NySkin::Bronze), { s.at(a, -15.2f, y + 1.0f), s.at(a, -15.2f, top - .3f - .1f * (float)i), s.at(a + .25f, -15.2f, top - .1f * (float)i), s.at(kCarA + 2.0f, -15.2f, top - .1f * (float)i) }, .045f, kBrass, 6);
+            lathe(s.tinyAt(s.at(a, -15.2f), NySkin::Bronze), s.at(a, -15.2f, y + .85f), { { .05f, 0 }, { .08f, .05f }, { .08f, .15f }, { .045f, .2f } }, kBrass, 8);
         }
         const char* const city[4] = { "HERE", "LONDON", "TOKYO", "CAIRO" };
         const float hour[4] = { 10.15f, 3.15f, 12.15f, 5.15f };
@@ -483,7 +483,7 @@ void roof(Inner& s) {
     // The bar along the east wall, bottles before a mirror.
     const Face b(s.at(105.0f, -17.2f, y), kWest);
     s.counter(b, -.6f, 4.8f, 1.08f, .6f, kMahogany, kBlack * 3);
-    rod(s.tinyAt(b.o, NySkin::Metal), b.at(-.6f, .2f, .16f), b.at(4.8f, .2f, .16f), .022f, .022f, kBrass, 6);
+    rod(s.tinyAt(b.o, NySkin::Bronze), b.at(-.6f, .2f, .16f), b.at(4.8f, .2f, .16f), .022f, .022f, kBrass, 6);
     for (int i = 0; i < 6; ++i) s.stool(b.at(-.2f + .92f * (float)i, 0, .5f), .74f, kLeather);
     const Face shelf = east.face(-19.3f, y);
     slab(s.midAt(shelf.o, NySkin::Metal), shelf, -2.6f, 2.6f, 1.1f, 2.7f, 0, .03f, Vec3(.34f, .39f, .42f));
@@ -585,7 +585,7 @@ void terrace(Inner& s) {
     // Lamps on strings from the attic to the balustrade.
     for (float a = 80.0f; a < 118; a += 6.0f) {
         const Vec3 c0 = s.at(a, kSouthW + kAtticIn, y + 3.2f), c1 = s.at(a + 3.0f, kSouthW + .1f, y + 2.6f), c2 = s.at(a + 6.0f, kSouthW + kAtticIn, y + 3.2f);
-        rod(s.midAt(c1, NySkin::Metal), s.at(a + 3.0f, kSouthW + .1f, y + 1.1f), c1, .02f, .02f, kIron, 5);
+        rod(s.midAt(c1, NySkin::Ironwork), s.at(a + 3.0f, kSouthW + .1f, y + 1.1f), c1, .02f, .02f, kIron, 5);
         for (const Vec3& e : { c0, c2 }) for (int k = 0; k < 6; ++k) {
             const float t = (float)k / 6.0f, t1 = (float)(k + 1) / 6.0f;
             const Vec3 q0 = lerp(e, c1, t) - kUpY * (1.2f * t * (1 - t)), q1 = lerp(e, c1, t1) - kUpY * (1.2f * t1 * (1 - t1));

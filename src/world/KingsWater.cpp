@@ -9,7 +9,7 @@ namespace {
 constexpr float kEdge = kings::kBankX;
 
 void bollard(NyDetail& out, NyPart& p, const Vec3& at) {
-    lathe(p.of(NySkin::Metal), at, { { .24f, 0 }, { .19f, .1f }, { .16f, .42f }, { .27f, .50f }, { .27f, .58f }, { 0, .66f } }, kIron, 9);
+    lathe(p.of(NySkin::Ironwork), at, { { .24f, 0 }, { .19f, .1f }, { .16f, .42f }, { .27f, .50f }, { .27f, .58f }, { 0, .66f } }, kIron, 9);
     out.solid(at + kUp * .32f, Vec3(.2f, .32f, .2f), Surface::Metal);
 }
 
@@ -37,7 +37,7 @@ void promenade(const NewYork& city, NyDetail& out) {
     for (float z = 40; z < 449; z += 12.0f) {
         if (std::fabs(z + 6 - 240) < 18) continue;                     // the bridge's towers
         const Vec3 a(kEdge + 1.0f, 0, z), b(kEdge + 1.0f, 0, std::min(z + 11.7f, 449.0f));
-        rail(out, p.at(a).of(NySkin::Metal), a, b, kIron, 2.0f, 4);
+        rail(out, p.at(a).of(NySkin::Ironwork), a, b, kIron, 2.0f, 4);
         if (((int)z / 12) % 2 == 0) bench(out, p.at(a), a + Vec3(3.4f, 0, 5), -HALF_PI, kPlank, kIron);
         else if (clear(a.x + 3.0f, z + 5)) lampPost(out, p.at(a), a + Vec3(2.8f, 0, 5), 4.3f, kIron);
     }
@@ -171,7 +171,7 @@ void market(const NewYork& city, NyDetail& out) {
             NyPart& q = p.at(at);
             const Vec3 a = kPaint[dice(rng, 8)], face(0, 0, -s);
             const Side f(at, face);
-            for (float r : { -2.4f, 2.4f }) for (float o : { -1.4f, 1.4f }) beam(q.of(NySkin::Metal), f.p(r, 0, o), f.p(r, 2.5f, o), .03f, kIron * 2);
+            for (float r : { -2.4f, 2.4f }) for (float o : { -1.4f, 1.4f }) beam(q.of(NySkin::Ironwork), f.p(r, 0, o), f.p(r, 2.5f, o), .03f, kIron * 2);
             for (int k = 0; k < 6; ++k) for (float o : { -1.0f, 1.0f })
                 cloth(q.of(NySkin::Plaster), f.p(-2.6f + .87f * (float)k, 3.2f, 0), f.p(-2.6f + .87f * (float)(k + 1), 3.2f, 0), f.p(-2.6f + .87f * (float)(k + 1), 2.45f, o * 1.8f), f.p(-2.6f + .87f * (float)k, 2.45f, o * 1.8f), k & 1 ? kPaint[5] : a);
             f.box(q.of(NySkin::Wood), 0, .82f, .5f, 2.2f, .04f, .55f, kPlank);
@@ -191,7 +191,7 @@ void market(const NewYork& city, NyDetail& out) {
         const Vec3 l(x, 5.0f, kings::kPlazaZ);
         const float up = city.decks().ceiling(l.x, l.z, 1.0f);
         if (up > 50 || up < 5.6f) continue;
-        beam(p.at(l).of(NySkin::Metal), l, Vec3(l.x, up, l.z), .02f, kIron);
+        beam(p.at(l).of(NySkin::Ironwork), l, Vec3(l.x, up, l.z), .02f, kIron);
         lathe(p.at(l).of(NySkin::Metal), l - kUp * .1f, { { .38f, 0 }, { .1f, .25f }, { 0, .26f } }, kPaint[3] * .6f, 10);
         ball(p.at(l).glow, l - kUp * .12f, Vec3(.16f, .1f, .16f), kWarm * .85f, 4, 8);
         out.lamps.push_back({ l - kUp * .2f, kWarm, 190, 14, 66, 28 });
@@ -346,8 +346,8 @@ void quays(NyDetail& out) {
     // Masts with floodlights.
     for (const Vec3& at : { Vec3(1930, 0, -246), Vec3(2040, 0, -246), Vec3(2064, 0, -350), Vec3(1940, 0, -452), Vec3(2040, 0, -452), Vec3(1950, 0, -560), Vec3(1950, 0, -630) }) {
         NyPart& q = p.at(at);
-        rod(q.of(NySkin::Metal), at, at + kUp * 11, .16f, .09f, kIron * 2, 8);
-        box(q.of(NySkin::Metal), at + kUp * 11, Vec3(.9f, .08f, .3f), kIron * 2);
+        rod(q.of(NySkin::Ironwork), at, at + kUp * 11, .16f, .09f, kIron * 2, 8);
+        box(q.of(NySkin::Ironwork), at + kUp * 11, Vec3(.9f, .08f, .3f), kIron * 2);
         for (float s : { -.6f, .6f }) box(q.glow, at + Vec3(s, 10.82f, 0), Vec3(.25f, .1f, .2f), Vec3(.80f, .74f, .60f));
         out.lamps.push_back({ at + kUp * 10.6f, Vec3(1, .88f, .7f), 620, 32, 70, 34 });
         out.solid(at + kUp * 5.5f, Vec3(.18f, 5.5f, .18f), Surface::Metal);
@@ -486,8 +486,8 @@ struct Luffing : Ride {
         top.at.resize(2);
         all.push_back(std::move(top));
         NyModel rope;                                                  // the falls: one metre, stretched
-        beam(rope.part.of(NySkin::Metal), Vec3(-.12f, -1, 0), Vec3(-.12f, 0, 0), .025f, kIron * 1.5f);
-        beam(rope.part.of(NySkin::Metal), Vec3(.12f, -1, 0), Vec3(.12f, 0, 0), .025f, kIron * 1.5f);
+        beam(rope.part.of(NySkin::Ironwork), Vec3(-.12f, -1, 0), Vec3(-.12f, 0, 0), .025f, kIron * 1.5f);
+        beam(rope.part.of(NySkin::Ironwork), Vec3(.12f, -1, 0), Vec3(.12f, 0, 0), .025f, kIron * 1.5f);
         rope.at.resize(2);
         all.push_back(std::move(rope));
         NyModel grab;                                                  // a clamshell

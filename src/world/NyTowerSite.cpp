@@ -101,7 +101,7 @@ void carpenter(const Den& d) {
     const Face t = d.at(.5f * d.wide, .55f * d.deep, Side::Door);
     Mesh& m = k.part(t).of(K::Wood);
     crate(m, t, -1.0f, 1.0f, .78f, .86f, -.32f, .32f, kOak, 0); for (float x : { -.85f, .85f }) for (float s : { -.24f, .24f }) crate(m, t, x - .05f, x + .05f, 0, .78f, s - .05f, s + .05f, kPly, kNoFoot);
-    crate(m, t, -.6f, .9f, .86f, .90f, -.10f, .12f, kPly * 1.4f, 0); crate(k.part(t).of(K::Metal), t, -.8f, -.55f, .86f, .96f, .02f, .10f, kIron * 3, 0);
+    crate(m, t, -.6f, .9f, .86f, .90f, -.10f, .12f, kPly * 1.4f, 0); crate(k.part(t).of(K::Ironwork), t, -.8f, -.55f, .86f, .96f, .02f, .10f, kIron * 3, 0);
     for (int i = 0; i < 16; ++i) block(m, t.at(k.g.in(-1.2f, 1.2f), .012f, k.g.in(.2f, .9f)), t.r * .05f + t.n * k.g.in(-.03f, .03f), kUp * .006f, t.n * .015f, kPly * 1.6f);
     k.solid(t, -1.0f, 1.0f, 0, .88f, -.32f, .32f);
     hand(k, t, -.1f, .62f, FolkAct::Counter, "joiner").table = .86f;

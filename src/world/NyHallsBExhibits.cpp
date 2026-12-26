@@ -263,7 +263,7 @@ struct Shown {
         bit(s.midAt(altar, NySkin::Wood), Face(altar, kWest), 0, 1.62f, 0, .22f, .22f, .16f, Vec3(.12f, .20f, .34f));
         s.out.solid(altar + kUpY * .9f, Vec3(.6f, .9f, .9f));
         s.lamp(altar + Vec3(-.95f, 2.6f, 0), 60, 6); ball(s.mid.at(altar).glow, altar + Vec3(-.9f, 3.0f, 0), Vec3(.09f, .12f, .09f), kFlame, 4, 7);
-        rod(s.midAt(altar, NySkin::Metal), altar + Vec3(-.9f, 3.1f, 0), s.at(x1 - 2.6f, w, top), .012f, .012f, kIron, 4);
+        rod(s.midAt(altar, NySkin::Ironwork), altar + Vec3(-.9f, 3.1f, 0), s.at(x1 - 2.6f, w, top), .012f, .012f, kIron, 4);
         s.look(s.at(x1 - 3.0f, w, deck), kEast, "The boat that carries the sun home");
         // Water on two sides, where the river would be, with reeds.
         for (float q : { -1.0f, 1.0f }) {
@@ -513,7 +513,7 @@ void museumGarden(Inner& s) {
     }
     // Figures of steel hung on wires, that turn when a door is opened.
     const Vec3 m0 = s.at(173.0f, 6.0f, 11.6f);
-    rod(s.midAt(m0, NySkin::Metal), m0, m0 + kUpY * 3.6f, .015f, .015f, kIron, 4);
+    rod(s.midAt(m0, NySkin::Ironwork), m0, m0 + kUpY * 3.6f, .015f, .015f, kIron, 4);
     const Vec3 bright[4] = { { .60f, .10f, .06f }, { .07f, .16f, .42f }, { .72f, .52f, .10f }, { .05f, .05f, .055f } };
     std::vector<std::pair<Vec3, float>> arms{ { m0, 3.4f } };
     for (int i = 0; i < 5; ++i) {
@@ -521,9 +521,9 @@ void museumGarden(Inner& s) {
         const Vec3 d = turned(1.1f * (float)i + .4f), l = p - d * (.35f * len) - kUpY * .1f, r = p + d * (.65f * len) - kUpY * .1f;
         bent(s.midAt(m0, NySkin::Metal), { l, p, r }, .02f, kBlack * 2);
         const Vec3 plate = l - kUpY * .5f; const float k = .28f * len * .7f;
-        rod(s.midAt(m0, NySkin::Metal), l, plate + kUpY * k * .6f, .008f, .008f, kIron, 3);
+        rod(s.midAt(m0, NySkin::Ironwork), l, plate + kUpY * k * .6f, .008f, .008f, kIron, 3);
         for (const Vec3& side : { rightOfDir(d), -rightOfDir(d) }) { const Face f(plate, side); std::vector<P2> o; for (int j = 0; j < 9; ++j) { const float t = TWO_PI * (float)j / 9.0f; o.push_back({ std::sin(t) * k * (1 + .3f * std::sin(2 * t)) * (side.x > 0 ? 1.0f : -1.0f), std::cos(t) * k * .65f }); } patch(s.midAt(m0, NySkin::Metal), f, .01f, o, bright[i % 4]); }
-        rod(s.midAt(m0, NySkin::Metal), r, r - kUpY * .7f, .008f, .008f, kIron, 3);
+        rod(s.midAt(m0, NySkin::Ironwork), r, r - kUpY * .7f, .008f, .008f, kIron, 3);
         arms.push_back({ r - kUpY * .7f, len * .78f });
     }
     // Coffee. The counter looks at the pool.

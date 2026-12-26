@@ -126,7 +126,7 @@ void bin(Kit& k, float x, float z, const Vec3& col) {
     for (float s : { -.2f, .2f }) k.disc(k[S::Plaster], Vec3(x + s * 1.4f, .10f, z - .22f), Vec3(s, 0, 0), .10f, ink::black, 6);
 }
 void trashCan(Kit& k, float x, float z) {
-    k.lathe(k[S::Metal], x, 0, z, { { .22f, 0 }, { .26f, .58f }, { .285f, .60f }, { 0, .70f } }, kZinc * .75f, 6);
+    k.lathe(k[S::ZincSheet], x, 0, z, { { .22f, 0 }, { .26f, .58f }, { .285f, .60f }, { 0, .70f } }, kZinc * .75f, 6);
 }
 void gardenChair(Kit& p, float x, float z, float yaw, const Vec3& col) {
     Kit k = p.in(x, 0, z, yaw);                                         // one piece of plastic, with arms
@@ -248,7 +248,7 @@ void shed(Kit& k, float x, float z, float hx, float hz, const Vec3& col) {
 void arbour(Kit& k, float x0, float x1, float z0, float z1, uint32_t& rng) {
     // Pipes and wire with a vine over them, grapes under it, a table in the shade.
     const float y = 2.25f;
-    for (float x : { x0, x1 }) for (float z : { z0, z1 }) k.pipe(k[S::Metal], Vec3(x, 0, z), Vec3(x, y, z), .028f, kZinc * .8f, 3);
+    for (float x : { x0, x1 }) for (float z : { z0, z1 }) k.pipe(k[S::ZincSheet], Vec3(x, 0, z), Vec3(x, y, z), .028f, kZinc * .8f, 3);
     for (int i = 0; i < 2; ++i) for (int j = 0; j < 2; ++j) {
         const float a = lerpf(x0, x1, .25f + .5f * (float)i), b = lerpf(z0, z1, .25f + .5f * (float)j);
         k.ball(k[S::Grass], a, y + pick(rng, .02f, .12f), b, .31f * (x1 - x0), .18f, .31f * (z1 - z0), kLeafy * pick(rng, .7f, 1.0f), 2, 6);
@@ -283,7 +283,7 @@ void trampoline(Kit& k, float x, float z, float r) {
     for (int i = 0; i < 5; ++i) {
         const float a = TWO_PI * (float)i / 5, b = TWO_PI * (float)(i + 1) / 5;
         const Vec3 p(x + r * std::sin(a), 0, z + r * std::cos(a)), q(x + r * std::sin(b), 0, z + r * std::cos(b));
-        k.pipe(k[S::Metal], p, p + kUp * 2.4f, .025f, kZinc, 3);
+        k.pipe(k[S::ZincSheet], p, p + kUp * 2.4f, .025f, kZinc, 3);
         k.sheet(k[S::Metal], (p + q) * .5f - Vec3(x, 0, z), p + kUp * 2.31f, q + kUp * 2.31f, q + kUp * 2.35f, p + kUp * 2.35f, ink::black * 1.5f,
             true);
     }
@@ -306,7 +306,7 @@ void dogHouse(Kit& p, float x, float z, float yaw, const Vec3& col) {
     slab(k, k[S::Wood], -.36f, .36f, 0, .55f, -.45f, .45f, col, Sides);
     folded(k, false, 0, .55f, 0, .45f, { { -.36f, 0 }, { 0, .32f }, { .36f, 0 } }, .07f, kShingle[1], S::Wood, col, kWhite);
     face(k, k[S::Metal], -.17f, .17f, .02f, .44f, .465f, ink::black);
-    k.lathe(k[S::Metal], .5f, 0, .75f, { { .13f, 0 }, { .10f, .07f }, { 0, .05f } }, kZinc, 6);
+    k.lathe(k[S::ZincSheet], .5f, 0, .75f, { { .13f, 0 }, { .10f, .07f }, { 0, .05f } }, kZinc, 6);
 }
 void slide(Kit& k, float x, float z) {
     Mesh& p = k[S::Plaster];
@@ -321,8 +321,8 @@ void slide(Kit& k, float x, float z) {
     for (float t = .3f; t < 1.5f; t += .3f) k.box(p, x, t, z - .75f + .375f * t, .24f, .015f, .05f, b, Top | Back);
 }
 void hoop(Kit& k, float x, float z, float y, bool pole) {
-    if (pole) { k.pipe(k[S::Metal], Vec3(x, 0, z - .75f), Vec3(x, y + .3f, z - .75f), .055f, kIron * 1.6f, 6);
-        k.pipe(k[S::Metal], Vec3(x, y + .3f, z - .75f), Vec3(x, y + .35f, z - .04f), .04f, kIron * 1.6f, 4); }
+    if (pole) { k.pipe(k[S::Ironwork], Vec3(x, 0, z - .75f), Vec3(x, y + .3f, z - .75f), .055f, kIron * 1.6f, 6);
+        k.pipe(k[S::Ironwork], Vec3(x, y + .3f, z - .75f), Vec3(x, y + .35f, z - .04f), .04f, kIron * 1.6f, 4); }
     slab(k, k[S::Plaster], x - .82f, x + .82f, y - .12f, y + .90f, z - .04f, z, kVinyl, Whole);
     for (int i = 0; i < 4; ++i) {                                       // the square over the ring
         const float hx = i < 2 ? .30f : .025f, hy = i < 2 ? .025f : .21f, cx = i < 2 ? 0 : i == 2 ? -.275f : .275f,
@@ -339,13 +339,14 @@ void hoop(Kit& k, float x, float z, float y, bool pole) {
 }
 void garage(Kit& k, float x0, float x1, float z0, float z1, const Vec3& wall, const Vec3& door, int look) {
     const float w = .5f * (x1 - x0), x = .5f * (x0 + x1), high = 2.35f;
-    slab(k, k[S::Brick], x0, x1, 0, high, z0, z1, wall, Sides);
+    const S made = look % 5 < 2 ? S::Brick : look % 5 < 4 ? S::CinderBlock : S::Stucco;
+    slab(k, k[made], x0, x1, 0, high, z0, z1, wall, Sides);
     if (look % 3 == 0) folded(k, false, x, high, .5f * (z0 + z1), .5f * (z1 - z0), { { -w, 0 }, { 0, .75f * w }, { w, 0 } }, .10f,
         kShingle[look % 6], S::Wood, kVinyl, kWhite * .85f);
     else {                                                              // a flat roof draining to the back
         k.sheet(k[S::Metal], Vec3(0, 1, 0), Vec3(x0, high + .02f, z0), Vec3(x1, high + .02f, z0), Vec3(x1, high + .02f, z1),
             Vec3(x0, high + .02f, z1), kPitch);
-        slab(k, k[S::Brick], x0, x1, high, high + .28f, z1 - .22f, z1 + .02f, wall * .95f, Whole);
+        slab(k, k[made], x0, x1, high, high + .28f, z1 - .22f, z1 + .02f, wall * .95f, Whole);
     }
     const float d = std::min(1.28f, w - .2f);
     face(k, k[S::Wood], x - d - .10f, x + d + .10f, 0, 2.16f, z1 + .015f, kWhite * .85f);

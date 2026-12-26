@@ -133,16 +133,16 @@ void cells(Inner& s) {
     for (float x : { c0 + .1f, cm + .1f }) {                  // a plank on chains, a blanket, a bucket, days counted on the wall
         const Face f(s.at(x + 1.3f, w0 + .02f, y), kNorth);
         slab(s.midAt(f.o, NySkin::Wood), f, -.95f, .95f, .42f, .5f, 0, .7f, kPine * .7f); slab(s.tinyAt(f.o, NySkin::Plaster), f, -.9f, .3f, .5f, .56f, .03f, .68f, Vec3(.30f, .30f, .34f)); slab(s.tinyAt(f.o, NySkin::Plaster), f, .45f, .9f, .5f, .62f, .08f, .6f, kPaper * .8f);
-        for (float u : { -.9f, .9f }) rod(s.tinyAt(f.o, NySkin::Metal), f.at(u, .5f, .68f), f.at(u, 1.5f, 0), .012f, .012f, kIron * 1.5f, 4);
+        for (float u : { -.9f, .9f }) rod(s.tinyAt(f.o, NySkin::Ironwork), f.at(u, .5f, .68f), f.at(u, 1.5f, 0), .012f, .012f, kIron * 1.5f, 4);
         s.solid(f, -.95f, .95f, 0, .55f, 0, .7f, Surface::Wood);
         lathe(s.tinyAt(f.o, NySkin::Metal), s.at(x + .4f, w0 + 1.6f, y), { { .12f, 0 }, { .16f, .3f }, { .15f, .3f }, { 0, .06f } }, kSteelGrey, 8);
         for (int i = 0; i < 17; ++i) { const float u = -.8f + .055f * (float)i + .1f * (float)(i / 5); if (i % 5 == 4) bar(s.tinyAt(f.o, NySkin::Plaster), f, u - .22f, 1.72f, u - .03f, 1.95f, .008f, 0, .004f, kPaper); else bar(s.tinyAt(f.o, NySkin::Plaster), f, u, 1.7f, u, 1.97f, .008f, 0, .004f, kPaper); }
-        const Open slit{ 0, 2.6f, 3.0f, .4f, -1 }; infill(s.mid.at(f.o).glow, f, slit, .012f, Vec3(.40f, .50f, .56f)); for (int i = -1; i <= 1; ++i) slab(s.tinyAt(f.o, NySkin::Metal), f, .2f * (float)i - .015f, .2f * (float)i + .015f, 2.6f, 3.0f, .015f, .05f, kIron); surround(s.tinyAt(f.o, NySkin::Granite), f, slit, 0, .1f, 0, .06f, kGranDim);
+        const Open slit{ 0, 2.6f, 3.0f, .4f, -1 }; infill(s.mid.at(f.o).glow, f, slit, .012f, Vec3(.40f, .50f, .56f)); for (int i = -1; i <= 1; ++i) slab(s.tinyAt(f.o, NySkin::Ironwork), f, .2f * (float)i - .015f, .2f * (float)i + .015f, 2.6f, 3.0f, .015f, .05f, kIron); surround(s.tinyAt(f.o, NySkin::Granite), f, slit, 0, .1f, 0, .06f, kGranDim);
     }
     const Vec3 g = s.at(94.5f, -16.4f, y);
     s.desk(g, kNorth, .62f, kOak2); s.chair(g - Vec3(0, 0, .9f), kNorth, kOak2, kLeather); s.papers(g + kUpY * .775f, .2f, 3); s.telephone(g + Vec3(-.4f, .77f, 0), kSouth);
     const Face keys = r.west.face(-16.0f, y);
-    slab(s.tinyAt(keys.o, NySkin::Wood), keys, -.5f, .5f, 1.5f, 2.0f, 0, .04f, kOak2); for (int i = 0; i < 6; ++i) ring(s.tinyAt(keys.o, NySkin::Metal), keys, -.38f + .15f * (float)i, 1.72f, .035f, .05f, .05f, .06f, kBrass, 8);
+    slab(s.tinyAt(keys.o, NySkin::Wood), keys, -.5f, .5f, 1.5f, 2.0f, 0, .04f, kOak2); for (int i = 0; i < 6; ++i) ring(s.tinyAt(keys.o, NySkin::Bronze), keys, -.38f + .15f * (float)i, 1.72f, .035f, .05f, .05f, .06f, kBrass, 8);
     s.sign(r.south.face(94.6f, y), 0, 2.2f, .14f, "NO TALKING", kBlack, kPaper);
     globe(s, 94.8f, -14.4f, top, .7f, 60); globe(s, 98.4f, -13.1f, top, .7f, 60); s.lamp(s.at(96.9f, -16.0f, top - .5f), 30, 6); s.pendant(s.at(96.9f, -16.0f, top), .25f, .12f, kIron);
     s.seat(s.at(96.6f, -16.7f, y), kNorth, "The bunk in the open cell");
@@ -194,7 +194,7 @@ void courtUpstairs(Inner& s) {
     for (const Open& o : windows) {
         Open n = o; n.u = 0; const Face f = r.west.face(o.u); surround(s.midAt(f.at(0, 14), NySkin::Wood), f, n, 0, .16f, 0, .08f, kWalnut * 1.4f);
         for (float q : { -1.0f, 1.0f }) for (int k = 0; k < 4; ++k) { const float u = q * (1.12f + .13f * (float)k); slab(s.tinyAt(f.at(0, 14), NySkin::Plaster), f, u - .06f, u + .06f, g + .1f, 16.1f, .09f, .15f + .05f * (float)(k % 2), Vec3(.10f, .22f, .16f)); }
-        rod(s.tinyAt(f.at(0, 14), NySkin::Metal), f.at(-1.75f, 16.15f, .16f), f.at(1.75f, 16.15f, .16f), .025f, .025f, kBrass, 6);
+        rod(s.tinyAt(f.at(0, 14), NySkin::Bronze), f.at(-1.75f, 16.15f, .16f), f.at(1.75f, 16.15f, .16f), .025f, .025f, kBrass, 6);
     }
     const Open door{ 0, g, 13.5f, .9f, -1 };
     s.wall(NySkin::Plaster, r.east, -w, w, g, top, { door }, 0, paper); s.wall(NySkin::Plaster, r.north, a0, a1, g, top, {}, 0, paper); s.wall(NySkin::Plaster, r.south, a0, a1, g, top, {}, 0, paper);

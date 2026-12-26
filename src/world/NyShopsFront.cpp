@@ -136,14 +136,14 @@ void emblem(Shop& s, Pen e) {
 void awning(Shop& s, Pen p) {
     const Look& l = s.look;
     const float x0 = -.5f * s.W + .12f, x1 = .5f * s.W - .12f, wall = s.zf + .01f, out = -1.05f, top = kHead + .02f, low = 2.62f, hem = 2.44f;
-    SimpleMeshData& m = p.of(S::Plaster);
+    SimpleMeshData& m = p.of(S::AwningCloth);
     const int n = std::max(4, (int)((x1 - x0) / .42f)) | 1;
     auto colour = [&](int i) { return l.awning == Awning::Striped && i % 2 ? l.awnB : l.awnA; };
     if (l.awning == Awning::Flat) {
         p.slab(S::Metal, x0, x1, 2.68f, 2.90f, out, wall, l.awnA, Whole);
         p.floor(S::Metal, x0 + .1f, x1 - .1f, out + .1f, wall - .02f, 2.672f, ink::white * .7f, true);
         for (float x = x0 + .8f; x < x1 - .4f; x += 1.4f) p.floor(S::Metal, x - .10f, x + .10f, .5f * (out + wall) - .1f, .5f * (out + wall) + .1f, 2.664f, ink::cream, true);
-        for (float x : { x0 + .5f, x1 - .5f }) p.pipe(S::Metal, Vec3(x, 2.9f, out + .12f), Vec3(x, 3.75f, wall), .014f, ink::iron, 4);
+        for (float x : { x0 + .5f, x1 - .5f }) p.pipe(S::Ironwork, Vec3(x, 2.9f, out + .12f), Vec3(x, 3.75f, wall), .014f, ink::iron, 4);
         return;
     }
     const int bend = l.awning == Awning::Round ? 4 : 1;
@@ -181,9 +181,9 @@ void sign(Shop& s, Pen p) {
         p.slab(S::Metal, x0 - .02f, x1 + .02f, kBandTop - .03f, kBandTop, z - .01f, s.zf, ink::steel, Whole);
         t.weight = .23f; most = .44f;
     } else {
-        p.slab(l.sign == SignKind::Neon ? S::Metal : S::Wood, x0, x1, kHead + .04f, kBandTop - .06f, z, s.zf, l.board, Whole);
-        p.slab(S::Wood, x0 - .05f, x1 + .05f, kBandTop - .06f, kBandTop + .02f, z - .10f, s.zf, l.frame * 1.2f, Whole);
-        p.slab(S::Wood, x0 - .02f, x1 + .02f, kHead - .02f, kHead + .04f, z - .04f, s.zf, l.frame * 1.2f, Whole);
+        p.slab(l.sign == SignKind::Neon ? S::Metal : S::SignBoard, x0, x1, kHead + .04f, kBandTop - .06f, z, s.zf, l.board, Whole);
+        p.slab(S::SignBoard, x0 - .05f, x1 + .05f, kBandTop - .06f, kBandTop + .02f, z - .10f, s.zf, l.frame * 1.2f, Whole);
+        p.slab(S::SignBoard, x0 - .02f, x1 + .02f, kHead - .02f, kHead + .04f, z - .04f, s.zf, l.frame * 1.2f, Whole);
     }
     if (l.sign == SignKind::Script) { t.slant = .22f; t.weight = .15f; t.gap = .24f; most = .46f; }
     if (l.sign == SignKind::Raised) { t.gap = .46f; most = .36f; }
@@ -242,10 +242,10 @@ void buildShell(Shop& s) {
         p.sheet(p.of(S::Plaster), Vec3(1, 0, 0), Vec3(-in, 0, za), Vec3(-in, 0, zb), Vec3(-in, ceil, zb), Vec3(-in, ceil, za), wall);
         p.sheet(p.of(S::Plaster), Vec3(-1, 0, 0), Vec3(in, 0, za), Vec3(in, 0, zb), Vec3(in, ceil, zb), Vec3(in, ceil, za), wall);
         p.floor(skin, -in, in, za, zb, .02f, floor_);
-        p.floor(S::Plaster, -in, in, za, zb, ceil, l.ceiling, true);
+        p.floor(l.tin ? S::PressedTin : l.lights == Lights::Tubes ? S::DropCeiling : S::Plaster, -in, in, za, zb, ceil, l.ceiling, true);
     };
     // Under tiles and boards their bed shows in the joints; the back room has bare concrete.
-    const S laid = l.floor == FloorKind::Checks || l.floor == FloorKind::Lino ? S::Lino : l.floor == FloorKind::Concrete ? S::Pavement : S::Stone;
+    const S laid = l.floor == FloorKind::Checks ? S::Lino : l.floor == FloorKind::Lino ? S::SheetLino : l.floor == FloorKind::Concrete ? S::Pavement : S::Stone;
     inner(zi, s.z1, l.wall, laid, l.floorA, s.ceil);
     inner(s.z1 + .15f, s.z2, Vec3(.46f, .45f, .41f), S::Pavement, Vec3(.26f, .25f, .24f), s.ceil);
     p.floor(S::Stone, -w + .01f, w - .01f, .0f, zi, .02f, ink::stone * .8f);
@@ -328,7 +328,7 @@ void buildFront(Shop& s) {
     p.slab(wood, x0, x1, 2.18f, 2.30f, zi, z1, leaf, Whole);
     p.slab(wood, x0, x1, .32f, 2.18f, zi, zi + .10f, leaf, Whole);
     p.slab(wood, x0, x1, .32f, 2.18f, z1 - .10f, z1, leaf, Whole);
-    p.pipe(S::Metal, Vec3(hinge + s.a * .05f, .95f, z1 - .16f), Vec3(hinge + s.a * .05f, 1.25f, z1 - .16f), .013f, ink::brass, 5);
+    p.pipe(S::Bronze, Vec3(hinge + s.a * .05f, .95f, z1 - .16f), Vec3(hinge + s.a * .05f, 1.25f, z1 - .16f), .013f, ink::brass, 5);
     p.solid(x0, x1, 0, 2.3f, zi, z1, Surface::Glass);
     // "OPEN", in neon, in the narrower window.
     const Span o = q.x0 == sp[0].x0 ? sp[1] : sp[0];

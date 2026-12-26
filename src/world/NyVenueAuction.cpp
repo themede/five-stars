@@ -433,11 +433,11 @@ void auction(const Plan& plan, NyDetail& out) {
         rod(q.of(K::Wood), h - o.r * .45f, h + o.r * .45f, .28f, .28f, kMahog * 2, 16);
         for (float e : { -.47f, .47f }) rod(q.of(K::Metal), h + o.r * (e - .05f), h + o.r * (e + .05f), .31f, .31f, kGiltA, 16);
         rod(q.of(K::Wood), h - kUp * .25f, h - kUp * 1.6f, .06f, .09f, kMahog * 2, 9);
-        beam(q.of(K::Metal), h + kUp * .28f, o.at(5.9f, 8.2f, 0), .03f, kIron);
+        beam(q.of(K::Ironwork), h + kUp * .28f, o.at(5.9f, 8.2f, 0), .03f, kIron);
     }
     for (float x : { 2.5f, 9.3f }) {
         const float y = 5.95f;
-        rod(q.of(K::Metal), o.at(x, y + .4f, .05f), o.at(x, y + 1.7f, 1.5f), .03f, .03f, kIron, 6);
+        rod(q.of(K::Ironwork), o.at(x, y + .4f, .05f), o.at(x, y + 1.7f, 1.5f), .03f, .03f, kIron, 6);
         const Vec3 p = o.at(x, y + 1.6f, 1.4f), u = o.n;
         for (float s : { 1.0f, -1.0f })
             facing(q.of(K::Plaster), o.r * s, p, p - u * 1.0f - kUp * .75f, p - u * 1.0f - kUp * 1.95f, p - kUp * 1.2f,

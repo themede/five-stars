@@ -161,7 +161,7 @@ void mausoleum(Grounds& g, const Hill& hill, const Vec3& at, const Vec3& out, in
     for (float x : { -.26f, .26f }) for (int k = 0; k < 4; ++k) f.box(b, x, y + .35f + .5f * (float)k, d - .23f, .17f, .17f, .015f,
         Vec3(.17f, .28f, .23f));
     f.box(b, 0, y + 1.05f, d - .22f, .02f, 1.05f, .02f, kIron);
-    text(g.fine(at, S::Metal), f.p(0, y + h + .06f, d + .455f), out, .2f, kNames[i % 14], kIron);
+    text(g.fine(at, S::Ironwork), f.p(0, y + h + .06f, d + .455f), out, .2f, kNames[i % 14], kIron);
     for (float x : { -w - .1f, w + .1f }) { lathe(g.fine(at, S::Stone), f.p(x, y, d + .75f), { { .14f, 0 }, { .08f, .1f }, { .22f, .4f },
         { .24f, .46f }, { 0, .42f } }, col * .9f, 9); ball(g.fine(at, S::Grass), f.p(x, y + .52f, d + .75f), Vec3(.22f, .16f, .22f), kLeaf * .8f, 3,
         7); }

@@ -176,8 +176,8 @@ void dodgems(Sheets& s) {
     for (float x : { -11.0f, -5.6f, 5.6f, 11.0f }) h.fence(x - (x > 0 ? 2.4f : 2.6f), -.15f, x + (x > 0 ? 2.6f : 2.4f), -.15f, 1.05f, hue::teal, 1);
     h.wall(S::Stone, 0, .08f, .3f, w - 1, .08f, .3f, hue::stone);
     const float top = 4.5f;
-    for (float x = -w + .2f; x < w; x += 1.24f) h.box(S::Metal, x, top - .55f, -.5f * d, .012f, .012f, .5f * d - .3f, hue::iron * 3);
-    for (float z = -d + .5f; z < 0; z += 1.24f) h.box(S::Metal, 0, top - .53f, z, w - .3f, .012f, .012f, hue::iron * 3);
+    for (float x = -w + .2f; x < w; x += 1.24f) h.box(S::Ironwork, x, top - .55f, -.5f * d, .012f, .012f, .5f * d - .3f, hue::iron * 3);
+    for (float z = -d + .5f; z < 0; z += 1.24f) h.box(S::Ironwork, 0, top - .53f, z, w - .3f, .012f, .012f, hue::iron * 3);
     h.box(S::Metal, 0, top + .1f, -.5f * d, w + .38f, .1f, .5f * d + .38f, hue::cream);
     h.gable(S::Metal, 0, top + .2f, -.5f * d, w + .3f, .5f * d + .3f, 2.2f, .1f, hue::teal, S::Wood, hue::cream);
     for (float z : { .45f, -d - .45f }) {
@@ -190,7 +190,7 @@ void dodgems(Sheets& s) {
         if (name[i] == ' ') continue;
         const float x = 8.8f - 2.2f * (float)i, up = top + 1.7f + .22f * (i & 1 ? 1.0f : -1.0f);
         h.pole(S::Metal, Vec3(x, up, .55f), Vec3(x, up, .75f), .98f, paintOf(i * 3), 18);
-        h.bar(S::Metal, Vec3(x, top, .5f), Vec3(x, up, .5f), .06f, hue::iron);
+        h.bar(S::Ironwork, Vec3(x, top, .5f), Vec3(x, up, .5f), .06f, hue::iron);
         const char one[2] = { name[i], 0 };
         h.neon(one, x, up - .6f, .78f, 1.2f, bulbOf(i));
         for (int k = 0; k < 10; ++k) h.bulb(x + 1.0f * std::sin(.628f * (float)k), up + 1.0f * std::cos(.628f * (float)k), .8f, k, i % 6);
@@ -207,7 +207,7 @@ void dodgems(Sheets& s) {
     // The man with the switch.
     Hand c = Hand(s, s.fine, h.f.to(-w - 1.3f, 0, -1.6f));
     c.wall(S::Wood, 0, .5f, 0, .7f, .5f, .9f, hue::yellow);
-    c.box(S::Metal, 0, 1.1f, 0, .4f, .1f, .5f, hue::iron);
+    c.box(S::Ironwork, 0, 1.1f, 0, .4f, .1f, .5f, hue::iron);
     c.bar(S::Metal, Vec3(.1f, 1.2f, 0), Vec3(.2f, 1.55f, .1f), .02f, hue::red);
     c.words("NO HEAD-ON BUMPING", 0, .55f, .92f, .11f, hue::black);
 }

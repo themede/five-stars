@@ -35,4 +35,21 @@ inline NyWall nyWalk(NyZone zone, const Vec3& block, const Vec3& at) {
     return { k.skin == NySkin::Pavement ? Vec3(s, s, s * .97f) : Vec3(s, s, s), k.skin };
 }
 
+// The doors of the cellars: two leaves of tread plate in the pavement before a shop, each
+// 74 by 112 cm, flat enough to walk over.
+struct NyHatch { Vec3 at, side, aside; float worn; };
+inline std::vector<NyHatch> nyHatches(const NyBlock& b) {
+    std::vector<NyHatch> out;
+    if (b.zone != NyZone::Midrise && b.zone != NyZone::Strip && b.zone != NyZone::Shops) return out;
+    for (const CityFacade& f : b.facades) {
+        if (f.kind == CityFacade::Tower || nywall::unit(f.center, 61) > .38f) continue;
+        const Vec3 side(std::fabs(f.out.z), 0, std::fabs(f.out.x)), aside(std::fabs(f.out.x), 0, std::fabs(f.out.z));
+        const float deep = dot(f.half, aside), wide = dot(f.half, side);
+        if (wide < 2.6f) continue;
+        out.push_back({ Vec3(f.center.x, .018f, f.center.z) + f.out * (deep + .80f) + side * ((nywall::unit(f.center, 62) - .5f) * (2 * wide - 3.0f)),
+                        side, aside, .070f + .035f * nywall::unit(f.center, 63) });
+    }
+    return out;
+}
+
 } // namespace pm

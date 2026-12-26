@@ -278,7 +278,7 @@ void laundryFloor(Storey& k, const Looks& l, const Ring& r) {
             const Face f = k.at(lerpf(o.u0, o.u1, j ? .72f : .24f), o.v0 + 4.0f + 2.9f * (float)i, kToBack);
             NyPart& q = k.part(f);
             crate(q.of(K::Wood), f, -.55f, .55f, .72f, .76f, -.52f, .02f, kOak * 1.3f, 0);
-            for (float x : { -.45f, .45f }) for (float d : { -.45f, -.05f }) beam(q.of(K::Metal), f.at(x, 0, d), f.at(.8f * x, .72f, d), .014f, kIron * 2);
+            for (float x : { -.45f, .45f }) for (float d : { -.45f, -.05f }) beam(q.of(K::Ironwork), f.at(x, 0, d), f.at(.8f * x, .72f, d), .014f, kIron * 2);
             crate(q.of(K::Metal), f, -.05f, .32f, .76f, .80f, -.34f, -.18f, kBlack * 1.4f, 0);
             crate(q.of(K::Metal), f, .24f, .32f, .80f, 1.02f, -.32f, -.20f, kBlack * 1.4f, 0);
             crate(q.of(K::Metal), f, -.06f, .32f, 1.0f, 1.07f, -.31f, -.21f, kBlack * 1.4f, 0);
@@ -390,7 +390,7 @@ void staffFloor(Storey& k, const Looks& l, const Ring& r) {
             const Range2 a = stretch(u, o, u.yonder, 1.6f, D - 1.2f);
             buffet(k.w, shifted(y, 0, .8f), a.a, a.b, .90f, .75f, K::Wood, kOak, kOak * 1.5f, 6);
             NyPart& q = k.part(shifted(y, .5f * (a.a + a.b)));
-            for (int j = 0; j < 5; ++j) lathe(q.of(K::Metal), y.at(lerpf(a.a + .5f, a.b - .5f, (float)j / 4.0f), .90f, .35f), { { .10f, 0 }, { .03f, .05f }, { .05f + .02f * (float)(j % 3), .22f }, { .02f, .40f } }, j % 2 ? kBrass : kTileWhite, 10);
+            for (int j = 0; j < 5; ++j) lathe(q.of(K::Bronze), y.at(lerpf(a.a + .5f, a.b - .5f, (float)j / 4.0f), .90f, .35f), { { .10f, 0 }, { .03f, .05f }, { .05f + .02f * (float)(j % 3), .22f }, { .02f, .40f } }, j % 2 ? kBrass : kTileWhite, 10);
             for (int j = 0; j < 6; ++j) { const Face c = u.at(1.2f + 1.0f * (float)(j % 2), D - 1.4f - 1.0f * (float)(j / 2), j % 4); chair(k.part(c), c, Seat::Slat, kGold * (.7f + .1f * (float)(j % 3))); }
             shift(k.spot(y, lerpf(a.a, a.b, .4f), 1.2f, FolkAct::Counter, TowerUse::Work, "upholsterer", true), 7, 16).table = .9f;
             k.act(y, lerpf(a.a, a.b, .7f), 1.25f, TowerAct::Sew, "Mend a torn curtain", 4, .8f);
@@ -514,7 +514,7 @@ void bathsFloor(Storey& k, const Looks& l, const Ring& r) {
         }
         for (int i = 0; i < 4; ++i) shift(k.spot(f, 3.2f + 2.4f * (float)i, 1.45f, i % 2 ? FolkAct::Sit : FolkAct::SitTalk, TowerUse::Wait, "in a towel"), 9, 21).seat = .42f;
         const Face s = k.at(o.u1 - 1.5f, o.v0 + 5.4f, kToLeft);
-        crate(k.part(s).of(K::Metal), s, -.45f, .45f, 0, .75f, -.4f, .4f, kIron * 2, kNoFoot);
+        crate(k.part(s).of(K::Ironwork), s, -.45f, .45f, 0, .75f, -.4f, .4f, kIron * 2, kNoFoot);
         for (int i = 0; i < 16; ++i) ball(k.part(s).of(K::Granite), s.at(k.g.in(-.34f, .34f), .78f + k.g.in(0, .1f), k.g.in(-.3f, .3f)), Vec3(.10f, .07f, .09f), kGranite * k.g.in(.8f, 1.4f), 4, 6);
         bar(k.part(s).glow, s, -.36f, .36f, .15f, .40f, .40f, .41f, Vec3(1.0f, .28f, .05f), 0);
         k.solid(s, -.45f, .45f, 0, .85f, -.4f, .4f, Surface::Metal);
@@ -524,7 +524,7 @@ void bathsFloor(Storey& k, const Looks& l, const Ring& r) {
         NyPart& q = k.w.h.things.at(tub);
         lathe(q.of(K::Wood), tub, { { 1.0f, 0 }, { 1.06f, .5f }, { 1.0f, 1.0f }, { .92f, 1.0f }, { .90f, .84f } }, kOak * 1.4f, 20);
         lathe(q.of(K::Metal), tub, { { .92f, .84f }, { 0, .85f } }, Vec3(.16f, .40f, .46f), 20);
-        for (float y : { .18f, .74f }) lathe(q.of(K::Metal), tub, { { 1.05f, y }, { 1.075f, y + .02f }, { 1.075f, y + .07f }, { 1.05f, y + .09f } }, kBrass, 20);
+        for (float y : { .18f, .74f }) lathe(q.of(K::Bronze), tub, { { 1.05f, y }, { 1.075f, y + .02f }, { 1.075f, y + .07f }, { 1.05f, y + .09f } }, kBrass, 20);
         k.w.s.out.solid(tub + kUp * .5f, Vec3(.80f, .5f, .80f));
         k.act(k.at(.5f * (o.u0 + o.u1) + .9f, o.v0 + 9.4f, kToFront), 0, 1.45f, TowerAct::Bath, "Get into the ice water", 4, .8f);
         bench(k.w, k.wall(a.left, 1), 2.0f, 5.0f, kOak * 1.4f, true);
@@ -568,8 +568,8 @@ void bathsFloor(Storey& k, const Looks& l, const Ring& r) {
         for (int i = 0; i < 2; ++i) {                        // iron, in order of size
             const Face d = k.at(o.u1 - 5.2f - 5.2f * (float)i, o.v1 - 1.3f, kToFront);
             NyPart& q = k.part(d);
-            crate(q.of(K::Metal), d, -1.3f, 1.3f, .50f, .54f, -.35f, .05f, kIron * 2, 0);
-            for (float x : { -1.2f, 1.2f }) beam(q.of(K::Metal), d.at(x, 0, -.15f), d.at(x, .5f, -.15f), .03f, kIron * 2);
+            crate(q.of(K::Ironwork), d, -1.3f, 1.3f, .50f, .54f, -.35f, .05f, kIron * 2, 0);
+            for (float x : { -1.2f, 1.2f }) beam(q.of(K::Ironwork), d.at(x, 0, -.15f), d.at(x, .5f, -.15f), .03f, kIron * 2);
             for (int j = 0; j < 7; ++j) { const float rr = .05f + .011f * (float)j; for (float e : { -.12f, .12f }) rod(q.of(K::Metal), d.at(-1.1f + .36f * (float)j, .54f + rr, e - .18f), d.at(-1.1f + .36f * (float)j, .54f + rr, e - .10f), rr, rr, kBlack * 1.6f, 9); rod(q.of(K::Metal), d.at(-1.1f + .36f * (float)j, .54f + rr, -.30f), d.at(-1.1f + .36f * (float)j, .54f + rr, .02f), .014f, .014f, kChrome, 5); }
             k.solid(d, -1.3f, 1.3f, 0, .7f, -.35f, .05f, Surface::Metal);
             k.act(d, 0, .8f, TowerAct::Exercise, "Lift the heavy ones", 3, .8f);

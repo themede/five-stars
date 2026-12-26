@@ -114,7 +114,7 @@ void bank(const Plan& plan, NyDetail& out) {
     for (float u : { .55f, 3.35f, W - 3.35f, W - .55f }) pilasterOn(w, f, u, .42f, 1.1f, 7.7f, .22f, kLime * 1.05f);
     Mesh& st = w.s.fine.at(f.at(C, 0, 0)).of(K::Stone);
     bar(st, f, 0, W, 7.7f, 8.6f, 0, .24f, kLime);
-    named(w.s.fine.at(f.at(C, 0, 0)).of(K::Metal), f, C, 7.92f, .46f, W - 1.6f, "SEAWARD SAVINGS BANK", .26f, kBronze);
+    named(w.s.fine.at(f.at(C, 0, 0)).of(K::Bronze), f, C, 7.92f, .46f, W - 1.6f, "SEAWARD SAVINGS BANK", .26f, kBronze);
     course(w, f, 0, W, 8.6f, .42f, .52f, kLime * 1.05f);
     dentils(st, f, .1f, W - .1f, 8.46f, .13f, .12f, .12f, .24f, .36f, kLime * 1.05f);
     course(w, f, 0, W, 11.2f, .40f, .30f, kLime);
@@ -254,7 +254,7 @@ void postOffice(const Plan& plan, NyDetail& out) {
     quoins(w, f, 0, 1.2f, 9.0f, .75f, kLime, false);
     quoins(w, f, W, 1.2f, 9.0f, .75f, kLime, true);
     bar(st, f, 0, W, 5.65f, 6.55f, 0, .10f, kLime);
-    named(w.s.fine.at(f.at(C, 0, 0)).of(K::Metal), f, C, 5.84f, .52f, W - 2.0f, "CITY POST OFFICE", .12f, kBronze);
+    named(w.s.fine.at(f.at(C, 0, 0)).of(K::Bronze), f, C, 5.84f, .52f, W - 2.0f, "CITY POST OFFICE", .12f, kBronze);
     course(w, f, 0, W, 6.55f, .24f, .24f, kLime);
     course(w, f, 0, W, 9.0f, .40f, .45f, kLime);
     dentils(st, f, .1f, W - .1f, 8.88f, .12f, .12f, .12f, 0, .14f, kLime);
@@ -267,7 +267,7 @@ void postOffice(const Plan& plan, NyDetail& out) {
     {
         const Vec3 a = f.at(C, 6.6f, .12f), b = f.at(C, 8.3f, 1.7f);
         NyPart& q = w.s.fine.at(a);
-        rod(q.of(K::Metal), a, b, .035f, .025f, kBrass, 7);
+        rod(q.of(K::Bronze), a, b, .035f, .025f, kBrass, 7);
         ball(q.of(K::Metal), b, Vec3(.07f, .07f, .07f), kGold, 5, 8);
         const Vec3 dn = normalize(Vec3(0, -1, 0));
         for (int i = 0; i < 6; ++i) {

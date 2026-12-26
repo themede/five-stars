@@ -134,7 +134,7 @@ void lobby(Inside& h) {
     // Desk, couches, the mobile, the model.
     const Face d = h.stand(20.6f, kDeck, 52.3f, kToFront);
     counter(h, d, -2.8f, 2.8f, 1.08f, .7f, NySkin::Stone, kTravDark, kLeather * 1.5f, 0);
-    bar(h.thing(d.o).of(NySkin::Metal), d, -2.8f, 2.8f, .86f, .92f, 0, .02f, kBronze * 2, 0);
+    bar(h.thing(d.o).of(NySkin::Bronze), d, -2.8f, 2.8f, .86f, .92f, 0, .02f, kBronze * 2, 0);
     { const Face k{ d.at(-1.6f, 1.08f, -.3f), d.r, d.n, 0 }; NyPart& t = h.thing(d.o); lathe(t.of(NySkin::Plaster), k.o, { { .10f, 0 }, { .16f, .18f }, { .07f, .34f }, { .09f, .40f } }, kChalk, 12); for (int i = 0; i < 9; ++i) { const float a = TWO_PI * (float)i / 9.0f; beam(t.of(NySkin::Plaster), k.at(0, .36f, 0), k.at(.26f * std::cos(a), .80f + .12f * (float)(i % 3), .26f * std::sin(a)), .010f, Vec3(.14f, .22f, .08f)); lathe(t.of(NySkin::Plaster), k.at(.26f * std::cos(a), .80f + .12f * (float)(i % 3), .26f * std::sin(a)), { { .05f, 0 }, { .06f, .04f }, { 0, .07f } }, i % 2 ? kSignal : kChalk, 6); } }
     h.place(NyUse::Look, 20.6f, kDeck, 51.0f, kToBack, "Building desk");
     for (float u : { 37.6f, 41.4f }) for (float v : { 47.6f, 51.0f }) daybed(h, h.stand(u, kDeck + .03f, v, v < 49 ? kToBack : kToFront), 1.8f, kLeather);
@@ -321,7 +321,7 @@ void birchRoom(Inside& h) {
     // The bar at the left end: a square of walnut, rods of brass hung over it.
     const Face k = h.stand(12.6f, 0, 91, kToRight);
     counter(h, k, -5.2f, 5.2f, 1.1f, .7f, NySkin::Wood, kWalnut * 1.5f, kLeather * 1.6f, 0);
-    for (int i = 0; i < 21; ++i) bar(h.thing(k.o).of(NySkin::Metal), k, -5.05f + .50f * (float)i, -4.99f + .50f * (float)i, .14f, 1.0f, 0, .02f, kBrass, 0);
+    for (int i = 0; i < 21; ++i) bar(h.thing(k.o).of(NySkin::Bronze), k, -5.05f + .50f * (float)i, -4.99f + .50f * (float)i, .14f, 1.0f, 0, .02f, kBrass, 0);
     for (int i = 0; i < 9; ++i) chair(h.thing(k.at(-4.6f + 1.15f * (float)i, 0, .6f)), { k.at(-4.6f + 1.15f * (float)i, y, .6f), k.r, -k.n, 0 }, Seat::Stool, kSignal * .7f);
     const Face w = h.stand(8.4f, 0, 91, kToRight);
     crate(q.of(NySkin::Wood), w, -5.6f, 5.6f, 0, 3.3f, -.9f, 0, kWalnut * 1.4f, 0);

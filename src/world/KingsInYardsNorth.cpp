@@ -101,7 +101,7 @@ void drying(House& w, const Yard& y) {
                  Box3{ 16.5f, 16.6f, 0, .14f, v - .9f, v + .9f }, Box3{ 18.4f, 18.5f, 0, .14f, v - .9f, v + .9f } })
             w.s.box(w.h.form(17.5f, v).of(K::Wood), k.u0, k.u1, k.y0, k.y1, k.v0, k.v1, kOldWood);
         w.ground(K::Plaster, 16.6f, 18.4f, v - .9f, v + .9f, Vec3(.56f, .46f, .30f), .045f);
-        rod(w.h.thing(17.5f, v).of(K::Metal), w.h.at(17.5f, 0, v), w.h.at(17.5f, .36f, v), .016f, .016f, kIron, 6);
+        rod(w.h.thing(17.5f, v).of(K::Ironwork), w.h.at(17.5f, 0, v), w.h.at(17.5f, .36f, v), .016f, .016f, kIron, 6);
         for (int i = 0; i < 4; ++i) {
             const Vec3 c = w.h.at(17.5f + .5f * std::sin(2.4f * (float)i + v), .058f, v + .5f * std::cos(2.4f * (float)i));
             for (int k = 0; k < 7; ++k) {
@@ -290,7 +290,7 @@ void roses(House& w, const Yard& y) {
     const Vec3 d = w.h.at(42.3f, 0, 55.3f);    // the sundial, an hour slow in summer
     lathe(w.h.things.at(d).of(K::Stone), d,
         { { .28f, 0 }, { .26f, .08f }, { .12f, .14f }, { .10f, .82f }, { .24f, .90f }, { .24f, .97f }, { 0, .97f } }, kLime * .9f, 10);
-    lathe(w.h.things.at(d).of(K::Metal), d + kUp * .97f, { { .20f, 0 }, { .20f, .012f }, { 0, .012f } }, kBrass * .8f, 14);
+    lathe(w.h.things.at(d).of(K::Bronze), d + kUp * .97f, { { .20f, 0 }, { .20f, .012f }, { 0, .012f } }, kBrass * .8f, 14);
     tri(w.h.things.at(d).of(K::Metal), w.s.plan.r, d + kUp * .98f - w.s.plan.in * .12f, d + kUp * .98f + w.s.plan.in * .12f,
         d + kUp * 1.13f + w.s.plan.in * .12f, kBrass);
     tri(w.h.things.at(d).of(K::Metal), w.s.plan.r * -1.0f, d + kUp * .98f - w.s.plan.in * .12f - w.s.plan.r * .004f,
@@ -638,7 +638,7 @@ void popcorn(House& w, const Face& f) {
         rod(q.of(K::Plaster), c + f.n * .04f, c + f.n * .045f, .20f, .20f, kRed * .8f, 14);
     }
     for (float x : { -.50f, .46f })
-        for (float d : { -.28f, .24f }) crate(q.of(K::Metal), f, x, x + .04f, .95f, 1.75f, d, d + .04f, kBrass, 0);
+        for (float d : { -.28f, .24f }) crate(q.of(K::Bronze), f, x, x + .04f, .95f, 1.75f, d, d + .04f, kBrass, 0);
     crate(q.of(K::Wood), f, -.60f, .60f, 1.75f, 1.95f, -.35f, .35f, kRed, 0);
     written(q.of(K::Plaster), f, 0, 1.79f, .13f, 1.0f, "POPCORN", .356f, kCream);
     for (int i = 0; i < 60; ++i)

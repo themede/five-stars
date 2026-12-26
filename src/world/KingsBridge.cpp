@@ -168,7 +168,7 @@ void memorialArch(NyDetail& out) {
     box(s, Vec3(X, top + 6.9f, Z), Vec3(7.5f, .8f, 2.0f), kLime * .95f);
     for (float x = -15.2f; x <= 15.2f; x += .8f) for (float k : { -1.0f, 1.0f }) box(f, Vec3(X + x, top + 1.68f, Z + k * (D + .38f)), Vec3(.17f, .12f, .20f), kLime);
     for (float k : { -1.0f, 1.0f }) {
-        text(fine.of(NySkin::Metal), Vec3(X, top + 3.4f, Z + k * (D - .22f)), Vec3(0, 0, k), .95f, "TO THOSE WHO CROSSED THE WATER", kIron, .03f);
+        text(fine.of(NySkin::Ironwork), Vec3(X, top + 3.4f, Z + k * (D - .22f)), Vec3(0, 0, k), .95f, "TO THOSE WHO CROSSED THE WATER", kIron, .03f);
         for (const Pier& p : piers) {                                  // columns on pedestals before each pier, a shield above
             const float z = Z + k * (D + .55f), r = p.half > 1.5f ? .42f : .30f;
             box(f, Vec3(X + p.c, 1.0f, z), Vec3(r + .18f, 1.0f, .5f), kLime * .9f);

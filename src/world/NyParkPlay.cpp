@@ -371,7 +371,7 @@ void buildStatues(Lawn& l) {
         box(s, at + kUp * (.46f + 2 * h.y), Vec3(h.x + .12f, .08f, h.z + .12f), kStone * 1.08f);
         l.d.solid(at + kUp * (.27f + h.y), Vec3(h.x + .18f, .27f + h.y, h.z + .18f));
         const float w = std::fabs(out.x) * h.x + std::fabs(out.z) * h.z;
-        text(l.small(at, NySkin::Metal), at + out * (w + .012f) + kUp * (.30f + h.y), out, std::min(.15f, 1.8f * w / ((float)std::strlen(name) * .95f)), name, kBronze * 1.5f);
+        text(l.small(at, NySkin::Bronze), at + out * (w + .012f) + kUp * (.30f + h.y), out, std::min(.15f, 1.8f * w / ((float)std::strlen(name) * .95f)), name, kBronze * 1.5f);
         return at + kUp * (.54f + 2 * h.y);
     };
     struct Figure { float x, z; int stance; float yaw; const char* name; };

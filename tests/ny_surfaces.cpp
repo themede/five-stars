@@ -14,7 +14,8 @@ using namespace pm;
 static const char* names[] = { "brick", "stone", "plaster", "metal", "wood", "pavement", "asphalt", "grass",
                               "terrazzo", "carpet", "lino", "walltile", "roofing", "brownstone", "facebrick", "hexes", "sand", "soil",
                               "burnt", "orange", "white", "ironspot", "roman", "granite", "redgranite", "rockface", "marble", "travertine", "terracotta", "board", "pebbled",
-                              "old walk", "dark walk", "bluestone", "clapboard", "shingles", "vinyl", "planks", "staves" };
+                              "old walk", "dark walk", "bluestone", "clapboard", "shingles", "vinyl", "planks", "staves", "ironwork", "patina", "bronze", "spangled", "zinc sheet", "tread plate",
+    "kerbstone", "silver roof", "ballast", "stucco", "cinder block", "hoarding", "awning cloth", "enamel", "sign board", "sheet lino", "herringbone", "pressed tin", "drop ceiling", "hex mosaic" };
 
 int main(int argc, char** argv) {
     RoadNet net; NewYork city; NewYork::layRoads(net); city.build(net);
@@ -81,13 +82,15 @@ int main(int argc, char** argv) {
         for (const NyBox& k : b->boxes) {
             if (!k.drawn) continue;
             boxes[(int)k.skin] += 8. * k.half.y * (k.half.x + k.half.z);
-            if (k.roof) roofs += 4. * k.half.x * k.half.z;
+            if (k.roof) roofs += 4. * k.half.x * k.half.z, floor[(int)nyRoof(k).skin] += 4. * k.half.x * k.half.z;
         }
-    // The pavements, as NewYorkRender lays them.
+    // The pavements, the hatches in them and the kerbs, as NewYorkRender lays them.
     uint32_t id = 0;
     for (const NyBlock* b : city.allBlocks()) {
         const uint32_t n = id++;
         if (b->zone == NyZone::Shore) continue;
+        floor[(int)NySkin::TreadPlate] += 1.65 * (double)nyHatches(*b).size();
+        for (const NyEdges::Run& r : NyEdges(*b, net).runs()) floor[(int)NySkin::KerbStone] += .2 * r.len;
         const Vec3 c(0.5f * (b->px0 + b->px1), 0.012f, 0.5f * (b->pz0 + b->pz1));
         const std::vector<float> cx = nyStretches(b->px0, b->px1, 51u + n), cz = nyStretches(b->pz0, b->pz1, 52u + n);
         for (size_t i = 0; i + 1 < cx.size(); ++i)
@@ -95,12 +98,15 @@ int main(int argc, char** argv) {
     }
     for (int s = 0; s < (int)NySkin::Count; ++s)
         std::printf("%-10s parts: up %9.0f  other %9.0f   blocks: walls %9.0f m2\n", names[s], floor[s], wall[s], boxes[s]);
-    std::printf("roofs of the blocks %.0f m2, %zu rooms\n", roofs, d.rooms.size());
-    // A tile nothing wears is memory for nothing. Three thousand square metres is a station's floor.
+    size_t meshes = 0;
+    for (const NyPart& p : d.parts) for (const SimpleMeshData& m : p.skin) meshes += !m.idx.empty();
+    std::printf("roofs of the blocks %.0f m2, %zu rooms, %zu parts of %zu meshes\n", roofs, d.rooms.size(), d.parts.size(), meshes);
+    // A tile nothing wears is memory for nothing. Three thousand square metres is a station's floor;
+    // the small tiles of things seen from a step away, from the metals on, need less.
     int idle = 0;
     for (int s = 0; s < (int)NySkin::Count; ++s) {
-        const double worn = floor[s] + wall[s] + boxes[s] + (s == (int)NySkin::Roofing ? roofs : 0);
-        if (worn < 3000 && s != (int)NySkin::Soil) { ++idle;          // the soil is the tile of the ground, loaded anyway
+        const double worn = floor[s] + wall[s] + boxes[s], least = s < (int)NySkin::Ironwork ? 3000 : 400;
+        if (worn < least && s != (int)NySkin::Soil) { ++idle;          // the soil is the tile of the ground, loaded anyway
             std::printf("  FAIL  hardly anything wears %s (%.0f m2)\n", names[s], worn); }
     }
     std::printf("%d failed\n", idle);

@@ -507,7 +507,7 @@ void school(const nya::Plan& plan, NyDetail& out) {
             NyPart& p = w.thing(t);
             lathe(
                 p.of(K::Metal), t.at(.6f, .755f, 0), { { .07f, 0 }, { .07f, .03f }, { .02f, .05f }, { .02f, .20f }, { 0, .20f } }, kBlack * 2.0f, 8);
-            rod(p.of(K::Metal), t.at(.6f, .92f, .02f), t.at(.6f, 1.12f, -.06f), .022f, .022f, kBrass, 7);
+            rod(p.of(K::Bronze), t.at(.6f, .92f, .02f), t.at(.6f, 1.12f, -.06f), .022f, .022f, kBrass, 7);
             for (int j = 0; j < 4; ++j) {
                 rod(p.of(K::Stone), t.at(-.7f + .2f * (float)j, .755f, .15f), t.at(-.7f + .2f * (float)j, .86f, .15f), .04f, .04f, kFoam, 8);
                 for (int k = 0; k < 2; ++k)

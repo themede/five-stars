@@ -300,7 +300,7 @@ void midway(const NewYork& city, NyDetail& out) {
             for (int i = 1; i <= k; ++i) {                             // sagging
                 const float t = (float)i / (float)k;
                 const Vec3 g = lerp(a, to, t) + kUp * (6.1f - 1.1f * 4 * t * (1 - t));
-                beam(q.of(NySkin::Metal), last, g, .012f, kIron);
+                beam(q.of(NySkin::Ironwork), last, g, .012f, kIron);
                 if (i < k) ball(q.glow, g - kUp * .10f, Vec3(.07f, .09f, .07f), kPaint[i % 8] * 1.15f + Vec3(.05f, .05f, .05f), 3, 5);
                 last = g;
             }
@@ -498,7 +498,7 @@ struct Turners : Ride {
             box(p.of(NySkin::Wood), Vec3(0, .9f, -.26f), Vec3(.75f, .3f, .04f), kPaint[2]);
             for (float s : { -.72f, .72f }) beam(m, Vec3(s, .5f, 0), Vec3(s * .8f, 1.55f, 0), .03f, kIron * 2);
             beam(m, Vec3(-.62f, 1.5f, 0), Vec3(.62f, 1.5f, 0), .04f, kIron * 2);
-            ball(p.of(NySkin::Metal), Vec3(0, 7.6f, 0), Vec3(.3f, .2f, .3f), kIron * 2, 4, 8);
+            ball(p.of(NySkin::Ironwork), Vec3(0, 7.6f, 0), Vec3(.3f, .2f, .3f), kIron * 2, 4, 8);
             c.at.resize(kCanopies / 2);
             all.push_back(std::move(c));
         }

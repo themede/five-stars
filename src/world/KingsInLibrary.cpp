@@ -37,7 +37,7 @@ void openBook(NyPart& q, const Face& f, float x, float y, float d, float size, c
     }
 }
 void readingLamp(NyPart& q, const Vec3& o, const Vec3& r) {    // brass, with a green glass hood
-    lathe(q.of(K::Metal), o, { { .09f, 0 }, { .08f, .025f }, { .015f, .04f }, { .015f, .34f }, { 0, .35f } }, kBrass, 10);
+    lathe(q.of(K::Bronze), o, { { .09f, 0 }, { .08f, .025f }, { .015f, .04f }, { .015f, .34f }, { 0, .35f } }, kBrass, 10);
     const Vec3 n = cross(r, kUp);
     for (int i = 0; i < 5; ++i) {
         const float a = PI * (float)i / 5.0f, b = PI * (float)(i + 1) / 5.0f;
@@ -58,7 +58,7 @@ void cardIndex(House& w, const Face& f, float x0, int cols, const Vec3& wood) {
             const float a = x0 + .24f * (float)i + .012f, y = .18f + .163f * (float)r, out = (i * 5 + r * 3) % 17 == 0 ? .22f : 0;
             crate(q.of(K::Wood), f, a, a + .216f, y, y + .145f, .46f, .475f + out, wood * 1.3f, 0);
             crate(q.of(K::Plaster), f, a + .05f, a + .166f, y + .07f, y + .115f, .475f + out, .480f + out, kPaper, 0);
-            ball(q.of(K::Metal), f.at(a + .108f, y + .035f, .487f + out), Vec3(.012f, .012f, .012f), kBrass, 3, 6);
+            ball(q.of(K::Bronze), f.at(a + .108f, y + .035f, .487f + out), Vec3(.012f, .012f, .012f), kBrass, 3, 6);
         }
     solidOn(w.s, f, x0, x1, 0, 1.22f, 0, .5f);
 }
@@ -122,7 +122,7 @@ void library(const nya::Plan& plan, NyDetail& out) {
     }
     course(w, f, 0, W, 8.55f, .85f, .30f, stone);
     course(w, f, 0, W, 4.12f, .22f, .13f, stone);
-    named(q.of(K::Metal), f, c, 8.76f, .42f, 20.0f, "ROPEWALK BRANCH  PUBLIC LIBRARY", .31f, kBronze * 2.2f);
+    named(q.of(K::Bronze), f, c, 8.76f, .42f, 20.0f, "ROPEWALK BRANCH  PUBLIC LIBRARY", .31f, kBronze * 2.2f);
     for (float s : { -1.0f, 1.0f }) {    // an owl on a pile of three books
         const Face o = shifted(f, c + 2.35f * s, .16f);
         Mesh& m = q.of(K::Stone);
@@ -167,7 +167,7 @@ void library(const nya::Plan& plan, NyDetail& out) {
         for (int i = 0; i < 5; ++i)
             crate(t.of(K::Plaster), D, .75f + .01f * (float)i, 1.15f - .015f * (float)i, 1.02f + .045f * (float)i, 1.063f + .045f * (float)i, -.44f,
                 -.16f, w.g.of(kCloths), 0);
-        crate(t.of(K::Metal), D, -.62f, -.40f, 1.02f, 1.16f, -.40f, -.24f, kIron, 0);
+        crate(t.of(K::Ironwork), D, -.62f, -.40f, 1.02f, 1.16f, -.40f, -.24f, kIron, 0);
         readingLamp(t, D.at(-1.35f, 1.02f, -.32f), D.r);
     }
     serve(w, D, .3f, .5f, NyUse::Work, kGuide, "Reshelve a trolley: the long way round");
@@ -358,12 +358,12 @@ void library(const nya::Plan& plan, NyDetail& out) {
             for (int j = 0; j < 3 + i % 2; ++j)
                 crate(p.of(K::Plaster), k, 1.05f + .36f * (float)i, 1.33f + .36f * (float)i, .94f + .05f * (float)j, .985f + .05f * (float)j, .14f,
                     .40f, w.g.of(kCloths), 0);
-        crate(p.of(K::Metal), k, -2.3f, -1.6f, .92f, 1.0f, .12f, .62f, kIron, 0);
-        for (float x : { -2.24f, -1.70f }) crate(p.of(K::Metal), k, x, x + .04f, 1.0f, 1.62f, .33f, .41f, kIron, 0);
-        crate(p.of(K::Metal), k, -2.24f, -1.66f, 1.62f, 1.70f, .31f, .43f, kIron, 0);
+        crate(p.of(K::Ironwork), k, -2.3f, -1.6f, .92f, 1.0f, .12f, .62f, kIron, 0);
+        for (float x : { -2.24f, -1.70f }) crate(p.of(K::Ironwork), k, x, x + .04f, 1.0f, 1.62f, .33f, .41f, kIron, 0);
+        crate(p.of(K::Ironwork), k, -2.24f, -1.66f, 1.62f, 1.70f, .31f, .43f, kIron, 0);
         rod(p.of(K::Metal), k.at(-1.95f, 1.22f, .37f), k.at(-1.95f, 1.92f, .37f), .025f, .025f, kSteel, 8);
         beam(p.of(K::Metal), k.at(-2.25f, 1.92f, .37f), k.at(-1.65f, 1.92f, .37f), .018f, kSteel);
-        crate(p.of(K::Metal), k, -2.18f, -1.72f, 1.14f, 1.22f, .18f, .56f, kIron * 1.3f, 0);
+        crate(p.of(K::Ironwork), k, -2.18f, -1.72f, 1.14f, 1.22f, .18f, .56f, kIron * 1.3f, 0);
         crate(p.of(K::Plaster), k, -2.12f, -1.78f, 1.0f, 1.14f, .2f, .5f, kOxblood, 0);
         for (int i = 0; i < 3; ++i) {
             lathe(p.of(K::Metal), k.at(-1.1f + .24f * (float)i, .92f, .30f), { { .07f, 0 }, { .075f, .11f }, { .065f, .11f }, { 0, .03f } }, kCopper,
@@ -438,7 +438,7 @@ void library(const nya::Plan& plan, NyDetail& out) {
             for (int i = 0; i < 9; ++i) {
                 crate(p.of(K::Wood), k, x + .03f, x + 1.82f, .10f + .098f * (float)i, .185f + .098f * (float)i, 1.0f, 1.014f, wood * 1.3f, 0);
                 for (float s : { .45f, 1.4f })
-                    crate(p.of(K::Metal), k, x + s - .06f, x + s + .06f, .125f + .098f * (float)i, .15f + .098f * (float)i, 1.014f, 1.03f, kBrass, 0);
+                    crate(p.of(K::Bronze), k, x + s - .06f, x + s + .06f, .125f + .098f * (float)i, .15f + .098f * (float)i, 1.014f, 1.03f, kBrass, 0);
             }
         }
         solidOn(w.s, k, -1.9f, 1.9f, 0, 1.0f, 0, 1.03f);

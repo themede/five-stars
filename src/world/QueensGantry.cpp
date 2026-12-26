@@ -141,7 +141,7 @@ void gardenCar(Grounds& g, float x, float z, const Vec3& col) {
 void angler(Grounds& g, const Vec3& p, float yaw, uint32_t s) {
     append(g.small.at(p), anybody(Pose::Hold, s), nykit::pose(p, yaw));
     const Vec3 f = heading(yaw), a = p + f * .3f + kUp * 1.15f, b = a + f * 1.5f + kUp * 1.5f, c = p + f * 5.0f;
-    rod(g.fine(p, S::Metal), a, b, .014f, .005f, kIron, 5);
+    rod(g.fine(p, S::Ironwork), a, b, .014f, .005f, kIron, 5);
     beam(g.fine(p, S::Metal), b, Vec3(c.x, -.34f, c.z), .004f, kWhite);
     ball(g.fine(p, S::Plaster), Vec3(c.x, -.33f, c.z), Vec3(.05f, .06f, .05f), kRed, 4, 6);
     lathe(g.fine(p, S::Metal), p - f * .5f + cross(kUp, f) * .5f, { { .13f, 0 }, { .16f, .3f }, { .14f, .3f }, { 0, .05f } }, s & 1 ? kBlue : kWhite,

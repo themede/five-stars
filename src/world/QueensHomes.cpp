@@ -127,8 +127,8 @@ void homes(const Here& here, NyDetail& out) {
                     const float w = edge(all[e + 1], false) - edge(all[e], true), x0 = p.next * p.half, x1 = p.next * (p.half + w);
                     Kit b = p.body(), f = p.fine();
                     fence(b, f, std::min(x0, x1), std::max(x0, x1), -.8f, Fence::Iron, kBrickRed);
-                    for (float y : { 1.4f, 1.9f }) b.box(b[S::Metal], .5f * (x0 + x1), y, -.8f, .5f * w, .02f, .02f, kIron, kSides3);
-                    for (int j = 0; j < 7; ++j) slat(b, b[S::Metal], lerpf(x0, x1, ((float)j + .5f) / 7), .95f, 2.05f, -.8f, .014f, kIron);
+                    for (float y : { 1.4f, 1.9f }) b.box(b[S::Ironwork], .5f * (x0 + x1), y, -.8f, .5f * w, .02f, .02f, kIron, kSides3);
+                    for (int j = 0; j < 7; ++j) slat(b, b[S::Ironwork], lerpf(x0, x1, ((float)j + .5f) / 7), .95f, 2.05f, -.8f, .014f, kIron);
                     b.flat(b[S::Stone], std::min(x0, x1), -p.deep, std::max(x0, x1), p.front, .034f, kDrive * .8f);
                     trashCan(f, .5f * (x0 + x1), -1.6f);
                     p.fenceSolid(x0, -.8f, x1, -.8f, 2.05f);

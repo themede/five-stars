@@ -527,10 +527,10 @@ void roundTable(NyPart& q, const Vec3& o, float r, const Vec3& top, bool cloth) 
             tri(c, kUp, o + kUp * .75f, a, b, top);
             facing(c, a + b - o * 2.0f - kUp * 1.5f, a, b, rim(i + 1, .28f, .09f), rim(i, .28f, .09f), top * .93f);
         }
-        lathe(q.of(NySkin::Metal), o, { { .24f, 0 }, { .05f, .05f }, { .05f, .3f } }, kIron, 7);
+        lathe(q.of(NySkin::Ironwork), o, { { .24f, 0 }, { .05f, .05f }, { .05f, .3f } }, kIron, 7);
         return;
     }
-    lathe(q.of(NySkin::Metal), o, { { .26f * std::min(1.4f, r / .4f), 0 }, { .04f, .06f }, { .04f, .70f } }, kIron, 7);
+    lathe(q.of(NySkin::Ironwork), o, { { .26f * std::min(1.4f, r / .4f), 0 }, { .04f, .06f }, { .04f, .70f } }, kIron, 7);
     lathe(q.of(NySkin::Stone), o, { { r - .03f, .70f }, { r, .74f }, { 0, .74f } }, top, 14);
 }
 void pew(Inside& h, float u, float y, float v, float turn, float len, const Vec3& wood) {
@@ -664,7 +664,7 @@ void stanchions(Inside& h, const std::vector<Vec3>& posts, const Vec3& rope) {
     for (size_t i = 0; i < posts.size(); ++i) {
         const Vec3& o = posts[i];
         NyPart& q = h.thing(o);
-        lathe(q.of(NySkin::Metal), o, { { .15f, 0 }, { .15f, .02f }, { .03f, .06f }, { .022f, .90f }, { .045f, .93f }, { 0, 1.0f } }, kBrass, 7);
+        lathe(q.of(NySkin::Bronze), o, { { .15f, 0 }, { .15f, .02f }, { .03f, .06f }, { .022f, .90f }, { .045f, .93f }, { 0, 1.0f } }, kBrass, 7);
         if (!i) continue;
         const Vec3 a = posts[i - 1] + kUp * .88f, b = o + kUp * .88f;
         Vec3 last = a;

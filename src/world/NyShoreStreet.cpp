@@ -355,7 +355,7 @@ void terminus(Sheets& s) {
             .03f, hue::black);
     }
     for (float x : { -26.0f, 26.0f })
-        h.neon(x < 0 ? "SURF ROW" : "TERMINUS", x, 9.6f, .3f, 1.5f, bulbOf(1), .06f), h.box(S::Metal, x, 9.4f, .2f, 7.0f, .06f, .06f, hue::iron);
+        h.neon(x < 0 ? "SURF ROW" : "TERMINUS", x, 9.6f, .3f, 1.5f, bulbOf(1), .06f), h.box(S::Ironwork, x, 9.4f, .2f, 7.0f, .06f, .06f, hue::iron);
     for (float x : { -w + 1.5f, w - 1.5f }) {
         h.turned(S::Stone, x, high, -1.2f, { { 1.3f, 0 }, { 1.3f, 1.6f }, { 1.5f, 1.8f }, { 1.1f, 2.4f }, { .5f, 3.4f }, { .1f, 4.2f }, { 0, 4.3f } },
             hue::green, 14);
@@ -396,7 +396,7 @@ void terminus(Sheets& s) {
         }
     for (float x : { -33.0f, -16.5f, 0.0f, 16.5f, 33.0f })
         for (float z : { -6.0f, -16.0f }) {
-            q.bar(S::Metal, Vec3(x, high - .5f, z), Vec3(x, 6.6f, z), .02f, hue::iron);
+            q.bar(S::Ironwork, Vec3(x, high - .5f, z), Vec3(x, 6.6f, z), .02f, hue::iron);
             q.turned(S::Metal, x, 6.5f, z, { { .7f, 0 }, { .6f, .12f }, { .08f, .22f }, { 0, .22f } }, hue::green, 14);
             q.globe(x, 6.4f, z, .24f, hue::warm, 260, 14, true);
         }
@@ -447,8 +447,8 @@ void terminus(Sheets& s) {
             for (float e : { -.72f, .72f }) h.bar(S::Metal, Vec3(x + t + e, .20f, z1), Vec3(x + t + e, .20f, z0 - 2.0f), .045f, hue::steel);
             h.wall(S::Wood, x + t, .85f, z0 - 1.7f, 1.3f, .22f, .16f, hue::red);
             for (float e : { -.8f, .8f }) {
-                h.bar(S::Metal, Vec3(x + t + e, 0, z0 - 1.6f), Vec3(x + t + e, 1.1f, z0 - 1.6f), .10f, hue::iron);
-                h.pole(S::Metal, Vec3(x + t + e, .85f, z0 - 1.85f), Vec3(x + t + e, .85f, z0 - 2.2f), .16f, hue::iron, 9);
+                h.bar(S::Ironwork, Vec3(x + t + e, 0, z0 - 1.6f), Vec3(x + t + e, 1.1f, z0 - 1.6f), .10f, hue::iron);
+                h.pole(S::Ironwork, Vec3(x + t + e, .85f, z0 - 1.85f), Vec3(x + t + e, .85f, z0 - 2.2f), .16f, hue::iron, 9);
             }
             block(q.glow(), q.f.p(x + t, 1.25f, z0 - 1.7f), q.f.r * .09f, kUp * .09f, q.f.f * .09f, Vec3(.9f, .1f, .05f));
         }
@@ -457,7 +457,7 @@ void terminus(Sheets& s) {
     // One old car stands at the middle platform's west side, its doors open: benches of cane, straps, enamel.
     const float cx = -7.65f, cz = mid - 2.0f, len = 11.5f, half = 1.45f, fl = 1.10f;
     Hand c = q.in(cx, 0, cz);
-    c.wall(S::Metal, 0, fl - .12f, 0, half, .12f, len, hue::iron, Surface::Metal);
+    c.wall(S::Ironwork, 0, fl - .12f, 0, half, .12f, len, hue::iron, Surface::Metal);
     c.floor(S::Wood, -half, -len, half, len, fl + .012f, hue::rust * 1.2f);
     for (float e : { -1.0f, 1.0f }) {
         for (int i = 0; i < 5; ++i) {
@@ -479,7 +479,7 @@ void terminus(Sheets& s) {
         for (float x : { -.8f, .8f }) c.box(S::Metal, x, fl + 1.5f, e * (len + .06f), .36f, .36f, .02f, hue::pane);
         block(c.glow(), c.f.p(0, fl + 2.0f, e * (len + .07f)), c.f.r * .3f, kUp * .11f, c.f.f * .01f, hue::warm * .9f);
         for (float z : { -8.0f, 8.0f })
-            for (float k : { -1.0f, 1.0f }) c.pole(S::Metal, Vec3(e * .6f, .62f, z + k), Vec3(e * .8f, .62f, z + k), .42f, hue::iron, 14);
+            for (float k : { -1.0f, 1.0f }) c.pole(S::Ironwork, Vec3(e * .6f, .62f, z + k), Vec3(e * .8f, .62f, z + k), .42f, hue::iron, 14);
         c.bar(S::Metal, Vec3(e * .6f, fl + 1.95f, -len + .5f), Vec3(e * .6f, fl + 1.95f, len - .5f), .018f, hue::gold);
         for (float z = -10; z < 10.5f; z += 1.0f) c.bar(S::Plaster, Vec3(e * .6f, fl + 1.95f, z), Vec3(e * .6f, fl + 1.72f, z), .014f, hue::cream);
     }

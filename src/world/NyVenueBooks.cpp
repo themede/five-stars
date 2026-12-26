@@ -111,8 +111,8 @@ void oldBooks(const Plan& plan, NyDetail& out) {
             beam(s.of(K::Plaster), c + n * .25f + kUp * (.15f + .13f * (float)i) - o.r * .0f,
                  c + n * 1.1f + o.r * .07f + kUp * (.17f + .14f * (float)i), .012f, kSlate);
     }
-    rod(s.of(K::Metal), o.at(1.0f, 6.4f, 0), o.at(1.0f, 6.4f, 1.7f), .025f, .025f, kIron, 6);
-    for (float d : { .5f, 1.5f }) rod(s.of(K::Metal), o.at(1.05f, 6.4f, d), o.at(1.05f, 6.25f, d), .01f, .01f, kIron, 5);
+    rod(s.of(K::Ironwork), o.at(1.0f, 6.4f, 0), o.at(1.0f, 6.4f, 1.7f), .025f, .025f, kIron, 6);
+    for (float d : { .5f, 1.5f }) rod(s.of(K::Ironwork), o.at(1.05f, 6.4f, d), o.at(1.05f, 6.25f, d), .01f, .01f, kIron, 5);
     barrow(w, o, 2.0f, 5, "turning over the penny books");
     barrow(w, o, 7.6f, 9, "reading in the street");
     w.s.lamp(o.at(4.6f, 2.9f, .8f), 60, 7);

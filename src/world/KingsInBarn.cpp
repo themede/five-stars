@@ -120,9 +120,9 @@ void trolleyCar(House& w, const Face& f, float half, Car kind) {
         written(metal, e, 0, .62f, .16f, .6f, kind == Car::Diner ? "219" : "307", .006f, kGold * 1.4f);
         crate(metal, e, -.9f, .9f, .20f, .30f, .0f, .28f, kIron * 1.6f, 0);
         const Face c = shifted(turnedBack(e), .5f, .22f);
-        crate(in.of(K::Metal), c, -.14f, .14f, kFloorY, 1.45f, 0, .26f, kIron * 2.0f, kNoFoot);
-        rod(in.of(K::Metal), c.at(0, 1.45f, .13f), c.at(0, 1.50f, .13f), .12f, .12f, kBrass, 10);
-        beam(in.of(K::Metal), c.at(0, 1.53f, .13f), c.at(.18f, 1.53f, .22f), .016f, kBrass);
+        crate(in.of(K::Ironwork), c, -.14f, .14f, kFloorY, 1.45f, 0, .26f, kIron * 2.0f, kNoFoot);
+        rod(in.of(K::Bronze), c.at(0, 1.45f, .13f), c.at(0, 1.50f, .13f), .12f, .12f, kBrass, 10);
+        beam(in.of(K::Bronze), c.at(0, 1.53f, .13f), c.at(.18f, 1.53f, .22f), .016f, kBrass);
         solidOn(w.s, c, -.14f, .14f, kFloorY, 1.5f, 0, .26f, Surface::Metal);
     }
     if (kind == Car::Shining)
@@ -136,13 +136,13 @@ void trolleyCar(House& w, const Face& f, float half, Car kind) {
                         s * .82f - .30f + .088f * (float)k + .07f, kPine * 1.2f, 0);
                 }
                 for (float e : { -.22f, .16f })
-                    crate(in.of(K::Metal), f, x + e, x + e + .04f, kFloorY, kFloorY + .42f, s * .82f - .28f, s * .82f + .28f, kIron * 1.6f, kNoFoot);
+                    crate(in.of(K::Ironwork), f, x + e, x + e + .04f, kFloorY, kFloorY + .42f, s * .82f - .28f, s * .82f + .28f, kIron * 1.6f, kNoFoot);
                 solidOn(w.s, f, x - .3f, x + .22f, kFloorY, kFloorY + .46f, s * .82f - .33f, s * .82f + .33f, Surface::Wood);
-                beam(in.of(K::Metal), f.at(x - .28f, kFloorY + .92f, s * .52f), f.at(x - .28f, 2.7f, s * .52f), .014f, kBrass);
+                beam(in.of(K::Bronze), f.at(x - .28f, kFloorY + .92f, s * .52f), f.at(x - .28f, 2.7f, s * .52f), .014f, kBrass);
             }
     if (kind == Car::Shining) {
         for (float s : { -1.0f, 1.0f }) {
-            beam(in.of(K::Metal), f.at(-end, 2.28f, s * .5f), f.at(end, 2.28f, s * .5f), .014f, kBrass);
+            beam(in.of(K::Bronze), f.at(-end, 2.28f, s * .5f), f.at(end, 2.28f, s * .5f), .014f, kBrass);
             for (int i = 0; i < 14; ++i) {
                 const float x = -end + .4f + (2 * end - .8f) * (float)i / 13.0f;
                 beam(in.of(K::Plaster), f.at(x, 2.28f, s * .5f), f.at(x, 2.06f, s * .5f), .008f, kLeather * 2.0f);
@@ -306,11 +306,11 @@ void trolleyBarn(const nya::Plan& plan, NyDetail& out) {
                 const float x = -3.1f + .62f * (float)i, y = .7f + .58f * (float)r;
                 const int s = (i + r * 4) % 5;
                 if (s == 0) {
-                    rod(p.of(K::Metal), l.at(x, y + .2f, .04f), l.at(x, y + .2f, .12f), .13f, .15f, kBrass, 11);
+                    rod(p.of(K::Bronze), l.at(x, y + .2f, .04f), l.at(x, y + .2f, .12f), .13f, .15f, kBrass, 11);
                     rod(p.of(K::Metal), l.at(x, y + .2f, .12f), l.at(x, y + .2f, .14f), .10f, .10f, kChrome, 10);
                 }
                 if (s == 1) {
-                    beam(p.of(K::Metal), l.at(x - .1f, y + .05f, .07f), l.at(x + .1f, y + .38f, .07f), .022f, kBrass);
+                    beam(p.of(K::Bronze), l.at(x - .1f, y + .05f, .07f), l.at(x + .1f, y + .38f, .07f), .022f, kBrass);
                     ball(p.of(K::Wood), l.at(x + .1f, y + .4f, .09f), Vec3(.04f, .04f, .05f), kWalnut * 2.0f, 5, 8);
                 }
                 if (s == 2)

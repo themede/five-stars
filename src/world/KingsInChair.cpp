@@ -167,7 +167,7 @@ void barber(const nya::Plan& plan, NyDetail& out) {
     for (int i = 0; i < 12; ++i) {
         const float x = -3.12f + .567f * (float)i;
         crate(mq.of(K::Wood), M, x - .24f, x + .24f, .16f, .74f, .36f, .375f, kWalnut * 2.1f, 0);
-        ball(mq.of(K::Metal), M.at(x + .17f, .48f, .39f), Vec3(.018f, .018f, .018f), kBrass, 3, 6);
+        ball(mq.of(K::Bronze), M.at(x + .17f, .48f, .39f), Vec3(.018f, .018f, .018f), kBrass, 3, 6);
     }
     static const char* const who[3] = { "is being shaved, and cannot answer", "wants it like last time", "asks for a little off the ears" };
     static const char* const cuts[3] = { "strops the razor on the beat", "holds a mirror to the back of a head", "tells the one about the bishop" };
@@ -260,7 +260,7 @@ void barber(const nya::Plan& plan, NyDetail& out) {
     for (int i = 0; i < 6; ++i)
         crate(w.h.thing(6.3f, 13.0f).of(K::Plaster), w.wallAt(back, 1, 13.4f), -.24f + .055f * (float)i, -.205f + .055f * (float)i, 1.10f, 1.27f,
             .24f, .246f, kCream * .7f, 0);
-    lathe(w.h.thing(6.3f, 13.0f).of(K::Metal), w.wallAt(back, 1, 13.4f).at(.17f, 1.13f, .24f), { { .035f, 0 }, { .03f, .05f }, { 0, .05f } }, kBrass,
+    lathe(w.h.thing(6.3f, 13.0f).of(K::Bronze), w.wallAt(back, 1, 13.4f).at(.17f, 1.13f, .24f), { { .035f, 0 }, { .03f, .05f }, { 0, .05f } }, kBrass,
         9);
     look(w, w.wallAt(back, 1, 13.4f), 0, .85f, "The radio: only horses");
     bulkhead(w, w.outer(v, 2), w.on(v, 2, 5.5f), 2.75f, 40);
@@ -291,8 +291,8 @@ void tattooist(const nya::Plan& plan, NyDetail& out) {
     const Face f = w.outer(v, 0);
     NyPart& bq = w.h.form(W - 1.2f, 0);
     const float bx = W - 1.25f;
-    beam(bq.of(K::Metal), f.at(bx, 5.05f, 0), f.at(bx, 5.05f, 1.35f), .022f, kIron);
-    for (float d : { .45f, 1.1f }) beam(bq.of(K::Metal), f.at(bx, 5.05f, d), f.at(bx, 4.78f, d), .010f, kIron);
+    beam(bq.of(K::Ironwork), f.at(bx, 5.05f, 0), f.at(bx, 5.05f, 1.35f), .022f, kIron);
+    for (float d : { .45f, 1.1f }) beam(bq.of(K::Ironwork), f.at(bx, 5.05f, d), f.at(bx, 4.78f, d), .010f, kIron);
     static const float wing[][6] = { { .75f, 4.45f, .05f, 4.95f, .60f, 4.62f }, { .75f, 4.45f, 1.50f, 4.90f, .92f, 4.60f },
         { .55f, 4.65f, .98f, 4.66f, .72f, 4.20f }, { .92f, 4.72f, 1.22f, 4.60f, .85f, 4.52f }, { .72f, 4.35f, .30f, 3.85f, .62f, 4.32f },
         { .74f, 4.35f, .62f, 3.80f, .80f, 4.40f } };
@@ -409,7 +409,7 @@ void tattooist(const nya::Plan& plan, NyDetail& out) {
     for (int i = 0; i < 6; ++i) {
         crate(sq.of(K::Wood), S2, -.58f, .58f, .06f + .13f * (float)i, .18f + .13f * (float)i, -.36f, .36f, kOak * 1.4f, 0);
         for (float x : { -.3f, .3f })
-            crate(sq.of(K::Metal), S2, x - .06f, x + .06f, .11f + .13f * (float)i, .13f + .13f * (float)i, .36f, .38f, kBrass, 0);
+            crate(sq.of(K::Bronze), S2, x - .06f, x + .06f, .11f + .13f * (float)i, .13f + .13f * (float)i, .36f, .38f, kBrass, 0);
     }
     papers(sq.of(K::Plaster), S2, -.1f, .845f, 0, 7, 97);
     solidOn(w.s, S2, -.58f, .58f, 0, .84f, -.36f, .38f);

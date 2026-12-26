@@ -245,7 +245,7 @@ void Site::bollards(const Vec3& p, const Vec3& q, float pitch) {
     const int n = std::max(1, (int)std::lround(run / pitch));
     for (int i = 0; i <= n; ++i) {
         const Vec3 c = lerp(p, q, (float)i / (float)n);
-        lathe(tinyAt(c, NySkin::Metal), c, { { .13f, 0 }, { .13f, .08f }, { .085f, .14f }, { .085f, .72f }, { .11f, .76f }, { .11f, .8f }, { 0, .92f } }, kIron, 6);
+        lathe(tinyAt(c, NySkin::Ironwork), c, { { .13f, 0 }, { .13f, .08f }, { .085f, .14f }, { .085f, .72f }, { .11f, .76f }, { .11f, .8f }, { 0, .92f } }, kIron, 6);
         out.solid(c + kUp * .45f, Vec3(.1f, .45f, .1f), Surface::Metal);
     }
 }

@@ -46,7 +46,7 @@ inline K floorSkin(const Finish& f) {
     switch (f.ground) {
     case Ground::Carpet: return K::Carpet;
     case Ground::Checks: return f.grain < .75f ? K::Lino : K::Terrazzo;
-    case Ground::Plain:  return hi - lo > .20f * hi ? K::Lino : K::Pavement;
+    case Ground::Plain:  return hi - lo > .20f * hi ? K::SheetLino : K::Pavement;
     default:             return K::Terrazzo;
     }
 }

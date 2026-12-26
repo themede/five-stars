@@ -94,8 +94,8 @@ void window(Shop& s, Pen p, float len, float deep) {
             if (i % 3 == 2) { for (float k : { -.09f, .09f }) p.ball(S::Plaster, x + k, .13f, .40f, .08f, .12f, .09f, Vec3(.30f, .10f, .04f), 5, 8); return; }
             const float t = g.in(.75f, 1.2f);
             p.slab(S::Wood, x - .09f, x + .09f, 0, .08f, .32f, .50f, ink::black, Standing);
-            p.turnedOn(S::Metal, x, .08f, .41f, { { .05f * t, 0 }, { .015f, .05f * t }, { .015f, .12f * t }, { .10f * t, .22f * t }, { .11f * t, .38f * t }, { .10f * t, .38f * t }, { 0, .24f * t } }, ink::brass * 1.4f, 10);
-            for (float k : { -1.0f, 1.0f }) p.pipe(S::Metal, Vec3(x + k * .10f * t, .42f * t, .41f), Vec3(x + k * .16f * t, .30f * t, .41f), .010f, ink::brass * 1.4f, 4);
+            p.turnedOn(S::Bronze, x, .08f, .41f, { { .05f * t, 0 }, { .015f, .05f * t }, { .015f, .12f * t }, { .10f * t, .22f * t }, { .11f * t, .38f * t }, { .10f * t, .38f * t }, { 0, .24f * t } }, ink::brass * 1.4f, 10);
+            for (float k : { -1.0f, 1.0f }) p.pipe(S::Bronze, Vec3(x + k * .10f * t, .42f * t, .41f), Vec3(x + k * .16f * t, .30f * t, .41f), .010f, ink::brass * 1.4f, 4);
         });
         break;
     case ShopKind::Betting:
@@ -152,15 +152,15 @@ void window(Shop& s, Pen p, float len, float deep) {
             if (i % 2 == 0) guitar(p, x, 1.18f, .22f, i % 4 ? Vec3(.40f, .04f, .03f) : Vec3(.58f, .26f, .06f));
             else { p.slab(paper, x - .20f, x + .20f, 0, .12f, .25f, .60f, Vec3(.18f, .02f, .05f), Standing); for (int k = 0; k < 8; ++k) p.turnedOn(S::Metal, x - .13f + .087f * (float)(k % 4), .12f, .35f + .14f * (float)(k / 4), { { .022f, 0 }, { .026f, .014f }, { 0, .034f } }, k % 3 ? ink::brass * 1.4f : ink::chrome, 7); p.turnedOn(S::Metal, x, .12f, .30f, { { .04f, 0 }, { .015f, .05f }, { .015f, .20f }, { .05f, .26f }, { 0, .24f } }, ink::chrome, 8); }
         });
-        for (float x = -h; x < h - .05f; x += .20f) for (float k : { 0.0f, 1.0f }) { const float x1 = std::min(x + .20f, h); p.pipe(S::Metal, Vec3(k > 0 ? x1 : x, 0, .665f), Vec3(k > 0 ? x : x1, .70f, .665f), .006f, ink::iron * 2, 3); p.pipe(S::Metal, Vec3(k > 0 ? x : x1, .70f, .665f), Vec3(k > 0 ? x1 : x, 1.40f, .665f), .006f, ink::iron * 2, 3); }
+        for (float x = -h; x < h - .05f; x += .20f) for (float k : { 0.0f, 1.0f }) { const float x1 = std::min(x + .20f, h); p.pipe(S::Ironwork, Vec3(k > 0 ? x1 : x, 0, .665f), Vec3(k > 0 ? x : x1, .70f, .665f), .006f, ink::iron * 2, 3); p.pipe(S::Ironwork, Vec3(k > 0 ? x : x1, .70f, .665f), Vec3(k > 0 ? x1 : x, 1.40f, .665f), .006f, ink::iron * 2, 3); }
         break;
     case ShopKind::Pharmacy:
         along(.8f, [&](float x, int i) {
             if (i % 2) { goods(p, g, Stock::Pills, x - .32f, x + .32f, 0, .45f, .2f, .3f); return; }
             // The coloured globes that say chemist from across the avenue.
-            p.turnedOn(S::Metal, x, 0, .36f, { { .09f, 0 }, { .03f, .04f }, { .03f, .10f }, { .07f, .13f } }, ink::brass, 10);
+            p.turnedOn(S::Bronze, x, 0, .36f, { { .09f, 0 }, { .03f, .04f }, { .03f, .10f }, { .07f, .13f } }, ink::brass, 10);
             nymesh::ball(p.of(S::Metal), p.at(Vec3(x, .30f, .36f)), Vec3(.17f, .19f, .17f), i % 4 ? Vec3(.05f, .42f, .16f) : Vec3(.60f, .06f, .05f), 7, 12);
-            p.turnedOn(S::Metal, x, .48f, .36f, { { .03f, 0 }, { .03f, .08f }, { .06f, .10f }, { 0, .20f } }, ink::brass, 9);
+            p.turnedOn(S::Bronze, x, .48f, .36f, { { .03f, 0 }, { .03f, .08f }, { .06f, .10f }, { 0, .20f } }, ink::brass, 9);
         });
         break;
     case ShopKind::Electronics:
@@ -203,17 +203,17 @@ void buildBackRoom(Shop& s) {
         rear.slab(S::Metal, -rw * .5f, rw * .5f, 0, .92f, 0, .78f, ink::steel, Standing);
         for (int i = 0; i < 4; ++i) { const float x = rw * (.125f + .25f * (float)i - .5f); rear.turnedOn(S::Metal, x, .92f, .40f, { { .13f, 0 }, { .13f, .03f }, { .05f, .03f }, { 0, .01f } }, ink::black, 10); rear.disc(rear.of(S::Metal), Vec3(x, .80f, .79f), Vec3(0, 0, 1), .035f, ink::black, 8); }
         rear.turnedOn(S::Metal, -rw * .375f, .95f, .40f, { { .15f, 0 }, { .15f, .26f }, { .14f, .26f }, { .13f, .20f }, { 0, .20f } }, ink::chrome, 12);
-        rear.slab(S::Metal, -rw * .42f, rw * .42f, .25f, .65f, .78f, .80f, ink::iron, OnWall);
+        rear.slab(S::Ironwork, -rw * .42f, rw * .42f, .25f, .65f, .78f, .80f, ink::iron, OnWall);
         rear.sheet(rear.of(S::Metal), Vec3(0, .5f, 1), Vec3(-rw * .55f, 2.0f, .90f), Vec3(rw * .55f, 2.0f, .90f), Vec3(rw * .3f, 2.7f, .35f), Vec3(-rw * .3f, 2.7f, .35f), ink::steel);
         rear.slab(S::Metal, -rw * .55f, rw * .55f, 1.88f, 2.0f, 0, .90f, ink::steel, Whole);
         rear.solid(-rw * .5f, rw * .5f, 0, .92f, 0, .78f, Surface::Metal);
-        for (int i = 0; i < 6; ++i) { const float x = rw * .62f + .14f * (float)i, r = .06f + .012f * (float)(i % 4); if (x > .5f * rl) break; rear.pipe(S::Metal, Vec3(x, 1.9f, .04f), Vec3(x, 1.62f, .04f), .008f, ink::iron, 3); rear.disc(rear.of(S::Metal), Vec3(x, 1.62f - r, .05f), Vec3(0, 0, 1), r, ink::iron * 2, 10); }
+        for (int i = 0; i < 6; ++i) { const float x = rw * .62f + .14f * (float)i, r = .06f + .012f * (float)(i % 4); if (x > .5f * rl) break; rear.pipe(S::Ironwork, Vec3(x, 1.9f, .04f), Vec3(x, 1.62f, .04f), .008f, ink::iron, 3); rear.disc(rear.of(S::Ironwork), Vec3(x, 1.62f - r, .05f), Vec3(0, 0, 1), r, ink::iron * 2, 10); }
     } else shelves(rear, g, rl, rack, Stock::Crates, s.kind == ShopKind::Books ? Stock::Books : s.kind == ShopKind::Shoes ? Stock::Shoes : wet ? Stock::Bottles : Stock::Crates);
     Pen side = p.in(u * h, 0, mid, u > 0 ? 3 : 1);
     if (wet) {                                                  // a boiler, a sink, a mop
         side.pipe(side.of(S::Metal), Vec3(-.6f, .15f, .42f), Vec3(-.6f, 1.75f, .42f), .30f, .30f, ink::white, 14);
         side.turnedOn(S::Metal, -.6f, 1.75f, .42f, { { .30f, 0 }, { .20f, .10f }, { 0, .13f } }, ink::white, 14);
-        for (float x : { -.72f, -.48f }) side.pipe(S::Metal, Vec3(x, 1.8f, .42f), Vec3(x, s.ceil, .42f), .022f, ink::brass, 6);
+        for (float x : { -.72f, -.48f }) side.pipe(S::Bronze, Vec3(x, 1.8f, .42f), Vec3(x, s.ceil, .42f), .022f, ink::brass, 6);
         side.solid(-.9f, -.3f, 0, 1.8f, .1f, .72f, Surface::Metal);
     } else {
         for (int i = 0; i < 5; ++i) carton(side, g, -.62f + .55f * (float)(i % 3), .44f * (float)(i / 3), .30f, .25f, .21f, .22f);
@@ -240,7 +240,7 @@ void buildBackRoom(Shop& s) {
         for (float x : { -.45f, .45f }) d.slab(S::Wood, x - .18f, x + .18f, 0, .72f, .05f, .58f, ink::oak * .8f, Standing);
         d.solid(-.65f, .65f, 0, .76f, .02f, .62f);
         for (int i = 0; i < 4; ++i) d.slab(S::Plaster, -.5f + .02f * (float)i, -.2f + .02f * (float)i, .76f + .012f * (float)i, .772f + .012f * (float)i, .15f, .40f, i % 2 ? ink::white : ink::cream, Standing);
-        d.pipe(S::Metal, Vec3(.35f, .76f, .2f), Vec3(.35f, 1.12f, .15f), .012f, ink::brass, 4);
+        d.pipe(S::Bronze, Vec3(.35f, .76f, .2f), Vec3(.35f, 1.12f, .15f), .012f, ink::brass, 4);
         d.pipe(d.of(S::Metal), Vec3(.35f, 1.12f, .15f), Vec3(.28f, 1.06f, .32f), .03f, .08f, ink::green * 1.4f, 8);
         chair(d.in(0, 0, .95f, 2), ink::walnut, false);
         d.slab(S::Plaster, -.16f, .16f, 1.45f, 1.85f, 0, .012f, ink::white, OnWall);
@@ -256,7 +256,7 @@ void buildBackRoom(Shop& s) {
     w.solid(-.40f, .40f, 0, .88f, 0, .52f, Surface::Metal);
     w.slab(S::Metal, -.28f, .28f, 1.35f, 1.85f, 0, .02f, ink::mirror, OnWall);
     Pen y = p.in(-u * (h - .75f), 0, zb, 2);
-    y.slab(S::Metal, -.50f, .50f, 0, 2.15f, 0, .06f, ink::iron * 1.8f, Standing);
+    y.slab(S::Ironwork, -.50f, .50f, 0, 2.15f, 0, .06f, ink::iron * 1.8f, Standing);
     y.slab(S::Metal, -.44f, .44f, .04f, 2.08f, .06f, .075f, ink::red * .6f, OnWall);
     for (float yy : { .7f, 1.45f }) y.slab(S::Metal, -.52f, .52f, yy, yy + .06f, .075f, .11f, ink::steel, Whole);
 }

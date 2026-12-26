@@ -82,9 +82,9 @@ void vitrines(Site& s, const Face& f, float x0, float x1, float high) {
         const float a = x0 + step * (float)i + .8f, b = a + step - 1.6f;
         NyPart& p = s.fine.at(f.at(a, 0, 0));
         bar(p.of(NySkin::Stone), f, a - .8f, a - .25f, 0, high, 0, .16f, kBlack * 2.0f, kNoFoot | kNoTop);
-        bar(p.of(NySkin::Metal), f, a, b, 1.0f, 4.7f, 0, .10f, kBronze);
+        bar(p.of(NySkin::Bronze), f, a, b, 1.0f, 4.7f, 0, .10f, kBronze);
         panel(p.glow, f, a + .14f, b - .14f, 1.16f, 4.54f, .12f, kRoom * 1.6f);
-        bar(p.of(NySkin::Metal), f, a + .14f, b - .14f, 3.6f, 3.68f, .10f, .16f, kBronze, kNoEnds);
+        bar(p.of(NySkin::Bronze), f, a + .14f, b - .14f, 3.6f, 3.68f, .10f, .16f, kBronze, kNoEnds);
         for (int k = 0; k < 3; ++k) {                              // stepped plaque over it
             const float w = .5f * (b - a) - .35f * (float)k, c = .5f * (a + b);
             bar(p.of(NySkin::Metal), f, c - w, c + w, 4.7f + .16f * (float)k, 4.86f + .16f * (float)k, 0, .14f - .03f * (float)k, kSteel * .8f, kNoFoot);

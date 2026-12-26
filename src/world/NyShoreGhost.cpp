@@ -170,7 +170,7 @@ void ghostHotel(Sheets& s) {
     // The rail in the floor, all the way round, and the floor boards of the porch.
     for (float q = 0; q < t.length(); q += 1.2f) {
         const Pose a = t.at(q), b = t.at(std::min(q + 1.2f, t.length()));
-        beam(s.mid.at(a.pos).of(S::Metal), a.pos + kUp * .015f, b.pos + kUp * .015f, .03f, hue::iron);
+        beam(s.mid.at(a.pos).of(S::Ironwork), a.pos + kUp * .015f, b.pos + kUp * .015f, .03f, hue::iron);
     }
     // Inside: the walls between the corridors, papered, with a dado, and lamps that hardly try.
     auto z = [&](int i) { return -4.6f - 4.7f * (float)i; };
@@ -266,7 +266,7 @@ void ghostHotel(Sheets& s) {
     {
         Hand q = at(Kitchen);
         q.box(S::Metal, 0, .45f, 0, 1.2f, .45f, .4f, hue::steel * .5f);
-        q.turned(S::Metal, -.5f, .9f, 0, { { .30f, 0 }, { .32f, .38f }, { .28f, .38f }, { .27f, .28f }, { 0, .28f } }, hue::iron, 12);
+        q.turned(S::Ironwork, -.5f, .9f, 0, { { .30f, 0 }, { .32f, .38f }, { .28f, .38f }, { .27f, .28f }, { 0, .28f } }, hue::iron, 12);
         q.turned(S::Metal, -.5f, 1.18f, 0, { { .26f, 0 }, { 0, .01f } }, Vec3(.14f, .40f, .06f), 12);
         q.box(S::Wood, .55f, .94f, .05f, .38f, .04f, .26f, hue::plank);
         for (int i = 0; i < 6; ++i) {
@@ -281,7 +281,7 @@ void ghostHotel(Sheets& s) {
         for (float zz : { -.4f, .4f }) q.box(S::Wood, 0, .55f, zz, 1.15f, .30f, .04f, kOldWood * 1.6f);
         q.box(S::Plaster, 0, .40f, 0, 1.05f, .05f, .34f, hue::plum);
         for (float x : { -1.5f, 1.5f }) {
-            q.pole(S::Metal, Vec3(x, 0, .1f), Vec3(x, 1.3f, .1f), .025f, hue::iron, 6);
+            q.pole(S::Ironwork, Vec3(x, 0, .1f), Vec3(x, 1.3f, .1f), .025f, hue::iron, 6);
             q.turned(S::Plaster, x, 1.3f, .1f, { { .04f, 0 }, { .035f, .3f }, { 0, .31f } }, kBone, 7);
             q.orb(S::Plaster, x, 1.0f, .1f, .02f, .02f, .02f, kBone, 3, 4);
             block(q.glow(), q.f.p(x, 1.66f, .1f), q.f.r * .015f, kUp * .04f, q.f.f * .015f, Vec3(1, .6f, .2f));

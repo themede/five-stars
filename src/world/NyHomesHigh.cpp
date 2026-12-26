@@ -65,7 +65,7 @@ void buildWalkup(Builder& b) {
     Pen p = b.f(); bar(p, Vec3(10.68f, 0, .33f), Vec3(10.68f, 2.7f, .33f), .035f, ink::steel, K::Metal, 7); for (int i = 0; i < 7; ++i) b.t().face(b.fine.of(K::Plaster), 6.95f + .07f * (float)i, 7.02f + .07f * (float)i, 2.30f + .04f * (float)((i * 5) % 4), 2.31f + .04f * (float)((i * 5) % 4), .2515f, wall * .55f);
     // Outside: boards on the tar, a rail round them, washing, bulbs.
     b.slab(11, 14.15f, 0, 8, -.25f, 0, Vec3(), Vec3(), brick * .8f, K::Brick); b.floor(11, 14.15f, 0, 8, Boards::Deck, Vec3(.34f, .28f, .21f), Vec3(.26f, .21f, .16f));
-    railing(b.f(14.10f, 0, 0, 3), .05f, 7.95f, 1.05f, ink::iron, K::Metal); for (float z : { .05f, 7.95f }) railing(b.f(0, 0, z), 11.0f, 14.06f, 1.05f, ink::iron, K::Metal);
+    railing(b.f(14.10f, 0, 0, 3), .05f, 7.95f, 1.05f, ink::iron, K::Ironwork); for (float z : { .05f, 7.95f }) railing(b.f(0, 0, z), 11.0f, 14.06f, 1.05f, ink::iron, K::Ironwork);
     washing(b.t(11.5f, 0, 1.55f), b.g, 2.2f); bulbs(b.f(), Vec3(11.02f, 2.45f, 3.9f), Vec3(14.10f, 1.75f, 7.9f), .25f, 8); bar(p, Vec3(14.10f, 1.05f, 7.9f), Vec3(14.10f, 1.78f, 7.9f), .012f, ink::iron);
     b.f().lamp(12.4f, 2.0f, 6.0f, ink::warm, 45, 7);
     chimney(b.s(4.0f, 2.92f, 7.2f), 1.1f, .6f, 1.1f, brick * .9f); aerial(b.f(8.8f, 2.92f, 2.0f), 2.4f); aerial(b.f(1.2f, 2.92f, 5.2f), 1.8f);
@@ -119,9 +119,9 @@ void buildLoft(Builder& b) {
     const float up = 2.55f; const Vec3 plank(.42f, .29f, .16f);
     b.slab(12.3f, 17.7f, .3f, 7.6f, up - .2f, up, lime, Vec3(), Vec3(.09f, .095f, .10f), K::Metal);
     b.base = up; b.floor(12.3f, 17.7f, .3f, 7.6f, Boards::Along, plank, plank * .8f); b.base = 0;
-    railing(b.f(12.35f, up, 0, 3), .32f, 7.55f, 1.05f, ink::iron, K::Metal); railing(b.f(0, up, 7.55f), 12.38f, 13.55f, 1.05f, ink::iron, K::Metal); railing(b.f(0, up, 7.55f), 14.85f, 17.68f, 1.05f, ink::iron, K::Metal);
+    railing(b.f(12.35f, up, 0, 3), .32f, 7.55f, 1.05f, ink::iron, K::Ironwork); railing(b.f(0, up, 7.55f), 12.38f, 13.55f, 1.05f, ink::iron, K::Ironwork); railing(b.f(0, up, 7.55f), 14.85f, 17.68f, 1.05f, ink::iron, K::Ironwork);
     flight(b.f(14.2f, 0, 11.65f, 2), 1.2f, 15, up / 15.0f, .27f, plank, Vec3(.10f, .10f, .11f), false);
-    { Pen r = b.f(); for (float x : { 13.57f, 14.83f }) { bar(r, Vec3(x, .95f, 11.65f), Vec3(x, up + .98f, 7.62f), .022f, ink::iron, K::Metal, 6); for (int i = 0; i < 6; ++i) { const float t = (float)i / 5.0f, z = 11.55f - 3.85f * t, y = std::floor((11.65f - z) / .27f + 1) * up / 15.0f; bar(r, Vec3(x, y, z), Vec3(x, .95f + (11.65f - z) / 4.03f * (up + .03f), z), .011f, ink::iron); } } }
+    { Pen r = b.f(); for (float x : { 13.57f, 14.83f }) { bar(r, Vec3(x, .95f, 11.65f), Vec3(x, up + .98f, 7.62f), .022f, ink::iron, K::Ironwork, 6); for (int i = 0; i < 6; ++i) { const float t = (float)i / 5.0f, z = 11.55f - 3.85f * t, y = std::floor((11.65f - z) / .27f + 1) * up / 15.0f; bar(r, Vec3(x, y, z), Vec3(x, .95f + (11.65f - z) / 4.03f * (up + .03f), z), .011f, ink::iron); } } }
     const float tall = b.high; b.high = up - .2f; const Face_ tile = tiled(Vec3(.18f, .34f, .36f), Vec3(.56f, .57f, .54f));
     b.wallZ(14.25f, .3f, 3.4f, .1f, tile, room(lime, skirt), { door(1.95f, 3.1f) }); b.wallX(3.45f, 14.2f, 17.7f, .1f, room(lime, skirt), tile); b.high = tall;
     b.f(0, .004f).floor(K::Stone, 14.3f, 17.7f, .3f, 3.4f, 0, Vec3(.12f, .14f, .15f)); toilet(b.f(14.8f, 0, .3f)); tub(b.f(16.72f, 0, .3f), 1.75f, true, Vec3(.55f, .56f, .54f)); basin(b.f(17.7f, 0, 2.0f, 3), b.t(17.7f, 0, 2.0f, 3)); b.f().lamp(16.0f, 2.1f, 2.0f, ink::warm, 50, 5);
@@ -133,7 +133,7 @@ void buildLoft(Builder& b) {
     for (int i = 0; i < 12; ++i) p.slab(K::Wood, .3f, 17.7f, 4.74f, 4.89f, .80f + 1.2f * (float)i, .90f + 1.2f * (float)i, Vec3(.30f, .20f, .12f), Front | Back | Under);
     auto column = [&](float x, float z, float h) { p.turnedOn(K::Metal, x, 0, z, { { .16f, 0 }, { .16f, .10f }, { .085f, .18f }, { .075f, h - .35f }, { .10f, h - .30f }, { .17f, h - .06f }, { .17f, h } }, Vec3(.10f, .14f, .13f), 10); p.solid(x - .08f, x + .08f, 0, h, z - .08f, z + .08f, Surface::Metal); };
     column(8.6f, 4.0f, 4.52f); column(8.6f, 9.75f, 4.52f); column(12.45f, .9f, up - .2f); column(12.45f, 5.6f, up - .2f);
-    p.slab(K::Metal, .3f, 12.3f, 4.30f, 4.46f, 10.42f, 10.50f, ink::iron, Whole); p.slab(K::Metal, 5.0f, 5.35f, 4.05f, 4.30f, 10.32f, 10.60f, ink::yellow * .7f, Whole); bar(p, Vec3(5.17f, 4.05f, 10.46f), Vec3(5.17f, 3.1f, 10.46f), .012f, ink::iron); hoop(p, 5.17f, 3.03f, 10.46f, .07f, .015f, ink::iron, K::Metal, 8, -PI, HALF_PI);
+    p.slab(K::Ironwork, .3f, 12.3f, 4.30f, 4.46f, 10.42f, 10.50f, ink::iron, Whole); p.slab(K::Ironwork, 5.0f, 5.35f, 4.05f, 4.30f, 10.32f, 10.60f, ink::yellow * .7f, Whole); bar(p, Vec3(5.17f, 4.05f, 10.46f), Vec3(5.17f, 3.1f, 10.46f), .012f, ink::iron); hoop(p, 5.17f, 3.03f, 10.46f, .07f, .015f, ink::iron, K::Ironwork, 8, -PI, HALF_PI);
     radiator(b.f(.3f, 0, 7.55f, 1), 1.8f); radiator(b.f(.3f, 0, 12.2f, 1), 1.8f); radiator(b.f(9.2f, 0, .3f), 1.8f);
     b.ceilingLamp(5.0f, 7.5f, 4.9f, Ceil::Factory, 170, 14); b.ceilingLamp(9.8f, 11.4f, 4.9f, Ceil::Factory, 150, 12); b.ceilingLamp(8.0f, 2.6f, 4.9f, Ceil::Factory, 120, 12); b.ceilingLamp(15.6f, 5.3f, up - .2f, Ceil::Tube, 80, 8, Vec3(1, .90f, .74f)); b.ceilingLamp(15.2f, 5.0f, 4.72f, Ceil::Globe, 70, 8); b.ceilingLamp(16.2f, 11.4f, 4.9f, Ceil::Factory, 110, 11);
     // The painted name of the firm, still on the inside of the wall.
@@ -195,13 +195,13 @@ void buildPenthouse(Builder& b) {
     b.slab(0, 15.3f, D, 13.4f, -.25f, 0, Vec3(), Vec3(), stone, K::Stone);
     Pen p = b.f(); for (int j = 0; j < 6; ++j) for (int i = 0; i < 20; ++i) p.floor(K::Stone, .765f * (float)i + .006f, .765f * (float)(i + 1) - .006f, D + .667f * (float)j + .006f, D + .667f * (float)(j + 1) - .006f, 0, Vec3(.46f, .44f, .40f) * b.g.in(.9f, 1.05f));
     p.floor(K::Stone, 0, 15.3f, D, 13.4f, -.008f, Vec3(.16f, .15f, .14f));
-    railing(b.f(0, 0, 13.35f), .05f, 15.25f, 1.08f, ink::iron, K::Metal); railing(b.f(.05f, 0, 0, 3), D + .02f, 13.31f, 1.08f, ink::iron, K::Metal); railing(b.f(15.25f, 0, 0, 3), D + .02f, 13.31f, 1.08f, ink::iron, K::Metal);
+    railing(b.f(0, 0, 13.35f), .05f, 15.25f, 1.08f, ink::iron, K::Ironwork); railing(b.f(.05f, 0, 0, 3), D + .02f, 13.31f, 1.08f, ink::iron, K::Ironwork); railing(b.f(15.25f, 0, 0, 3), D + .02f, 13.31f, 1.08f, ink::iron, K::Ironwork);
     planter(b.f(1.2f, 0, 12.90f), b.g, 5.0f, Vec3(.20f, .20f, .20f)); planter(b.f(8.3f, 0, 12.90f), b.g, 5.4f, Vec3(.20f, .20f, .20f));
     for (float x : { 10.6f, 14.5f }) for (float z : { 9.75f, 12.35f }) { p.slab(K::Wood, x - .06f, x + .06f, 0, 2.35f, z - .06f, z + .06f, ink::oak * .8f); p.solid(x - .06f, x + .06f, 0, 2.35f, z - .06f, z + .06f); }
     for (float z : { 9.75f, 12.35f }) p.slab(K::Wood, 10.3f, 14.8f, 2.35f, 2.50f, z - .05f, z + .05f, ink::oak * .8f, Whole); for (int i = 0; i < 9; ++i) p.slab(K::Wood, 10.5f + .5f * (float)i, 10.57f + .5f * (float)i, 2.50f, 2.62f, 9.5f, 12.6f, ink::oak, Whole);
     p.slab(K::Wood, 11.3f, 13.6f, .38f, .44f, 9.62f, 10.08f, ink::oak, Whole); for (float x : { 11.4f, 13.4f }) p.slab(K::Wood, x, x + .10f, 0, .38f, 9.66f, 10.04f, ink::oak * .8f); p.solid(11.3f, 13.6f, 0, .44f, 9.62f, 10.08f);
     bulbs(p, Vec3(10.6f, 2.32f, 9.75f), Vec3(14.5f, 2.32f, 12.35f), .30f, 9); bulbs(p, Vec3(14.5f, 2.32f, 9.75f), Vec3(10.6f, 2.32f, 12.35f), .30f, 9); p.lamp(12.5f, 1.95f, 11.1f, ink::warm, 60, 8); p.lamp(3.2f, 2.3f, 9.9f, ink::warm, 45, 7);
-    p.slab(K::Metal, 3.1f, 3.3f, 2.95f, 3.05f, D, D + .30f, ink::iron, Whole);
+    p.slab(K::Ironwork, 3.1f, 3.3f, 2.95f, 3.05f, D, D + .30f, ink::iron, Whole);
     b.s(0, 3.32f, 0).slab(K::Metal, 6.0f, 8.6f, 0, 1.3f, 3.0f, 5.0f, Vec3(.30f, .31f, .32f)); aerial(b.f(12.5f, 3.32f, 3.0f), 2.8f);
     furnitureLedges(b, Vec3(.40f, .27f, .16f)); b.rooms(.62f, .55f);
     b.street(Vec3(-190.0f, 0, 391.5f), "GREEN COURT", true, Vec3(.05f, .14f, .10f)); b.lifts("Penthouse", "the street");

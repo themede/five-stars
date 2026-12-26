@@ -219,14 +219,14 @@ void drawKitchen(Pen p, int n, const Coat& c) {
         p.slab(K::Metal, .150f, .168f, .12f, .14f, .085f, .115f, ink::black, Whole); p.disc(p.of(K::Metal), Vec3(.09f, .09f, .1815f), Vec3(0, 0, 1), .014f, ink::chrome, 9);
         break;
     case 2:                                                        // a rail of copper
-        bar(p, Vec3(-.54f, .59f, .04f), Vec3(.54f, .59f, .04f), .009f, ink::iron, K::Metal, 6);
+        bar(p, Vec3(-.54f, .59f, .04f), Vec3(.54f, .59f, .04f), .009f, ink::iron, K::Ironwork, 6);
         for (float x : { -.50f, .50f }) bar(p, Vec3(x, .59f, 0), Vec3(x, .59f, .04f), .008f, ink::iron);
         for (int i = 0; i < 5; ++i) {
             const float r = .125f - .017f * (float)i, x = -.41f + .235f * (float)i - .012f * (float)(i * i), y = .59f - .20f + .012f * (float)i - r;
             const Vec3 copper = Vec3(.56f, .24f, .10f) * g.in(.85f, 1.1f);
             for (int k = 0; k < 14; ++k) { const float a = TWO_PI * (float)k / 14.0f, b = TWO_PI * (float)(k + 1) / 14.0f; p.sheet(p.of(K::Metal), Vec3(std::cos(a), std::sin(a), 0), Vec3(x + r * std::cos(a), y + r * std::sin(a), .012f), Vec3(x + r * std::cos(b), y + r * std::sin(b), .012f), Vec3(x + r * .93f * std::cos(b), y + r * .93f * std::sin(b), .075f), Vec3(x + r * .93f * std::cos(a), y + r * .93f * std::sin(a), .075f), copper); }
             p.disc(p.of(K::Metal), Vec3(x, y, .075f), Vec3(0, 0, 1), r * .93f, copper * 1.2f, 14); p.disc(p.of(K::Metal), Vec3(x, y, .0757f), Vec3(0, 0, 1), r * .5f, copper * .9f, 12);
-            bar(p, Vec3(x, y + r * .9f, .03f), Vec3(x, .572f, .03f), .009f, ink::iron); hoop(p, x, .585f, .034f, .016f, .004f, ink::iron, K::Metal, 6);
+            bar(p, Vec3(x, y + r * .9f, .03f), Vec3(x, .572f, .03f), .009f, ink::iron); hoop(p, x, .585f, .034f, .016f, .004f, ink::iron, K::Ironwork, 6);
         }
         break;
     case 3:                                                        // a mixer

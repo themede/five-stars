@@ -155,5 +155,48 @@ face brick 2.1, stone 2.0 and as much again in the parts made by hand, grass 1.6
 
 ## Journal
 
-| round | tile | before | after | check |
+Recipes: `forge/lib/materials/{bricks,stones,walks,timber,metals}.h`. A tile of these brings its own colour; the
+tint given with it is a grey as bright as the tile (`NyWalls.h`, `NyWalks.h`). Bake with
+`forge textures bricks stones walks timber metals --export`, one family at a time.
+
+| round | tile | before | after | repeat, FAIL over 1.85 |
 |---|---|---|---|---|
+| 1 | bark of street trees | a grey tube | plates and furrows, branches | - |
+| 2 | leaves of street trees | cards | single leaves, falling in autumn | - |
+| 3 | `brickburnt` | one red | dark, burnt headers, tight black joint | 1.22 |
+| 4 | `brickorange` | one red | orange, wide pale joint | ok |
+| 5 | `brickwhite` | - | white glaze with crazing and chips | ok |
+| 6 | `brickiron` | - | black ironspot | ok |
+| 7 | `brickroman` | - | long thin buff brick | ok |
+| 8 | `flamedgranite` | limestone in grey | flamed granite: bases, steps, plinths | 1.43 |
+| 9 | `redgranite` | - | polished red: feet of towers, shop bases | ok |
+| 10 | `rockface` | limestone | split granite: quay, foundations | 1.55 |
+| 11 | `marble` | limestone in white | white, slanting veins | 1.73 |
+| 12 | `travertine` | - | bands and holes | 1.81 |
+| 13 | `terracotta` | limestone | glazed blocks of the twenties | 1.22 |
+| 14 | `boardmarked` | smooth concrete | the boards of the form | ok |
+| 15 | `pebbled` | - | panels of exposed stones | ok |
+| 16 | road (`roadWear`) | curls of noise, like marble | seams along lanes, jagged cracks, tar, cut trenches, worn tracks | - |
+| 17 | `walkold` | one concrete | worn to its gravel | ok |
+| 18 | `walkdark` | - | black mix with a glitter | ok |
+| 19 | `bluestone` | - | split flags of odd widths | 1.81 |
+| 20 | `clapboard` | oak board | lapped boards under old paint | ok |
+| 21 | `shingles` | oak board | asbestos cement, wavy edge | 1.23 |
+| 22 | `vinyl` | oak board | pressed panels | ok |
+| 23 | `planks` | oak board | boardwalk and pier, silver from salt | ok |
+| 24 | `staves` | oak board | roof tanks, with their hoops | 1.28 |
+| 25 | `ironwork` | grey iron | black coats, chips to rust | ok |
+| 26 | `patina` | grey iron in green | folded copper sheets | 1.25 |
+| 27 | `bronze` | grey iron in yellow | brushed, rubbed bright | ok |
+| 28 | `spangled` | grey iron | zinc crystals: ducts, fans, tanks | ok |
+| 29 | `zincsheet` | grey iron | soldered squares | 1.35 |
+| 30 | `treadplate` | - | hatch of a cellar, two leaves before a shop | ok |
+
+### Traps
+
+- On a wall of the game v grows upwards: a tile hangs upside down. Whatever has a top is painted with `v = 1 - v`.
+- A new kind goes at the end of `NySkin`, its tile at the same place in `kinds` in main.cpp, its name in
+  `tests/ny_surfaces.cpp`, its stand-in in `nyBase`. That test fails when a kind covers less than 3000 m2.
+- Every kind in a chunk is a draw call: a block keeps to three kinds of wall.
+- Packed tiles are kept as `packed*.cache` beside their pictures; the first start after a bake encodes them again
+  and takes a minute or two on a busy machine.

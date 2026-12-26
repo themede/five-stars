@@ -116,7 +116,7 @@ void frameHouse(const KingsHouse& h, NyDetail& out, NyPart& far_, NyPart& p, uin
     ball(p.glow, f.p(.78f, floor + 1.9f, .14f), Vec3(.07f, .1f, .07f), kWarm * .8f, 4, 6);
     const float seat = (h.look & 1 ? .62f : -.62f) * w;
     if (h.look % 3 == 0) {
-        for (float s : { -.65f, .65f }) beam(p.of(NySkin::Metal), f.p(seat + s, floor + .55f, 1.0f), f.p(seat + s, eave, 1.0f), .010f, kIron);
+        for (float s : { -.65f, .65f }) beam(p.of(NySkin::Ironwork), f.p(seat + s, floor + .55f, 1.0f), f.p(seat + s, eave, 1.0f), .010f, kIron);
         f.box(t, seat, floor + .46f, 1.0f, .7f, .03f, .24f, wood); f.box(t, seat, floor + .76f, .78f, .7f, .25f, .025f, wood);
     } else if (h.look % 3 == 1) for (float s : { -.42f, .42f }) {
         f.box(t, seat + s, floor + .42f, .95f, .24f, .025f, .24f, kPlank); f.box(t, seat + s, floor + .72f, .72f, .24f, .30f, .02f, kPlank);
@@ -289,7 +289,7 @@ void shops(const NewYork& city, NyDetail& out) {
         if (h.look % 9 == 0) {
             const Side b(t + h.out * (h.out.x != 0 ? .5f * (h.at.x1 - h.at.x0) - 1.2f : 0), h.out);
             b.box(r.of(NySkin::Wood), 0, 2.7f, 0, 3.1f, 1.3f, .07f, kPaint[h.look % 8]);
-            for (float s : { -2.4f, 0.0f, 2.4f }) { beam(r.of(NySkin::Metal), b.p(s, 0, -.15f), b.p(s, 4, -.15f), .06f, kIron); beam(r.of(NySkin::Metal), b.p(s, 0, -1.6f), b.p(s, 3, -.15f), .05f, kIron); }
+            for (float s : { -2.4f, 0.0f, 2.4f }) { beam(r.of(NySkin::Ironwork), b.p(s, 0, -.15f), b.p(s, 4, -.15f), .06f, kIron); beam(r.of(NySkin::Ironwork), b.p(s, 0, -1.6f), b.p(s, 3, -.15f), .05f, kIron); }
             text(r.of(NySkin::Metal), b.p(0, 2.35f, .09f), h.out, .72f, word({ "DRINK FIZZ", "TIDE SOAP", "KELPO", "SMOKED EEL", "GOOD BEDS" }, h.look % 5), kWhite, .01f);
         } else { box(r.of(NySkin::Brick), t + Vec3(1.2f, .7f, 1.8f), Vec3(.35f, .7f, .35f), Vec3(.36f, .17f, .12f)); if (h.look & 1) hip(r.of(NySkin::Metal), t + Vec3(-1.0f, .02f, -1.0f), 1.0f, .8f, .5f, 0, Vec3(.30f, .34f, .36f)); }
     }
@@ -339,7 +339,7 @@ void lofts(const NewYork& city, NyDetail& out) {
         // Roof: a timber tank on a frame, and a bulkhead.
         const Vec3 t = c + Vec3(pick(rng, -.3f, .3f) * (h.at.x1 - h.at.x0), h.high, pick(rng, -.3f, .3f) * (h.at.z1 - h.at.z0));
         if (h.look % 3 != 1) {
-            for (int k = 0; k < 4; ++k) { const Vec3 o = heading(HALF_PI * ((float)k + .5f)) * 1.5f; beam(g.of(NySkin::Metal), t + o * 1.2f, t + o + kUp * 3.2f, .09f, kIron * 2); beam(g.of(NySkin::Metal), t + o + kUp * 3.1f, t + heading(HALF_PI * ((float)k + 1.5f)) * 1.5f + kUp * 3.1f, .08f, kIron * 2); }
+            for (int k = 0; k < 4; ++k) { const Vec3 o = heading(HALF_PI * ((float)k + .5f)) * 1.5f; beam(g.of(NySkin::Ironwork), t + o * 1.2f, t + o + kUp * 3.2f, .09f, kIron * 2); beam(g.of(NySkin::Ironwork), t + o + kUp * 3.1f, t + heading(HALF_PI * ((float)k + 1.5f)) * 1.5f + kUp * 3.1f, .08f, kIron * 2); }
             lathe(g.of(NySkin::Wood), t + kUp * 3.2f, { { 1.75f, 0 }, { 1.6f, 3.2f }, { 1.8f, 3.2f }, { 0, 4.5f } }, Vec3(.28f, .19f, .13f), 14);
         } else for (int k = 0; k < 3; ++k) {                           // north lights
             const Vec3 q = t + Vec3(0, 0, -4.0f + 4.0f * (float)k), u(0, 2.0f, 0), w(4.0f, 0, 0), d(0, 0, 3.4f);

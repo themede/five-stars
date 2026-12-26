@@ -257,7 +257,7 @@ void alley(const nya::Plan& plan, NyDetail& out) {
         flat(w.h, w.h.form(4, 1.5f + 2.98f * (float)i).of(K::Stone), 4.05f, 4.55f, .5f + 2.98f * (float)i, 3.36f + 2.98f * (float)i, .038f, true,
             kConcrete * w.g.in(.6f, .8f));    // the gutter
     for (float v : { 14.0f, 38.0f, 66.0f }) {
-        flat(w.h, q.of(K::Metal), 4.0f, 4.6f, v, v + .6f, .043f, true, kIron);
+        flat(w.h, q.of(K::Ironwork), 4.0f, 4.6f, v, v + .6f, .043f, true, kIron);
         for (int k = 0; k < 5; ++k)
             flat(w.h, q.of(K::Plaster), 4.06f, 4.54f, v + .07f + .11f * (float)k, v + .11f + .11f * (float)k, .047f, true, kBlack);
     }
@@ -462,7 +462,7 @@ void emptyLot(const nya::Plan& plan, NyDetail& out) {
         lathe(w.thing(f).of(K::Metal), f.at(0, .12f, 0), { { .28f, 0 }, { .46f, .22f }, { .52f, .46f }, { .56f, .48f }, { .50f, .44f }, { 0, .40f } },
             i == 1 ? kMint : kTileWhite, 13);
         for (float a : { .8f, 2.4f, 3.9f, 5.5f })
-            ball(w.thing(f).of(K::Metal), f.o + Vec3(.26f * std::sin(a), .07f, .26f * std::cos(a)), Vec3(.05f, .07f, .05f), kBrass, 4, 6);
+            ball(w.thing(f).of(K::Bronze), f.o + Vec3(.26f * std::sin(a), .07f, .26f * std::cos(a)), Vec3(.05f, .07f, .05f), kBrass, 4, 6);
         solidOn(w.s, f, -.5f, .5f, 0, .6f, -.5f, .5f, Surface::Metal);
         for (int k = 0; k < 16; ++k) {
             const float a = 2.4f * (float)k, r = .10f * std::sqrt((float)k);

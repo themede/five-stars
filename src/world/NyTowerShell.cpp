@@ -112,7 +112,7 @@ void hoarding(Site& s, const TowerAt& t) {
         const int boards = std::max(1, (int)((o.b - o.a) / .6f));
         for (int i = 0; i < boards; ++i) {
             const float a = o.a + (o.b - o.a) * (float)i / (float)boards, b = o.a + (o.b - o.a) * (float)(i + 1) / (float)boards;
-            panel(q.of(K::Wood), f, a + .01f, b - .01f, .62f, 2.5f, .05f + .012f * (float)(i & 1), Vec3(.10f, .22f, .32f) * (.85f + .1f * (float)(i % 3)));
+            panel(q.of(K::Hoarding), f, a + .01f, b - .01f, .62f, 2.5f, .05f + .012f * (float)(i & 1), Vec3(.10f, .22f, .32f) * (.85f + .1f * (float)(i % 3)));
         }
     }
     sign(*std::make_unique<Inside>(s), f, .28f * t.plan.w, 2.7f, .28f, "ONE LARCH PLACE  -  OPENING IN SPRING", kPaper, kNavy, false);
@@ -222,7 +222,7 @@ void buildNyTowerShut(int tower, NyPart& q) {
         panel(q.glow, f, o.a + .05f, o.b - .05f, y0 + .05f, o.y1 + kFoot - .05f, -.125f, kRoom);
     }
     float v0 = 0, v1 = 0;
-    if (towerSideDoor(t, v0, v1)) panel(q.of(K::Metal), t.plan.wall(1, 0, t.plan.w, 0, t.plan.deep), v0, v1, 0, kSideDoorHigh + kFoot, -.13f, kIron * 1.5f);
+    if (towerSideDoor(t, v0, v1)) panel(q.of(K::Ironwork), t.plan.wall(1, 0, t.plan.w, 0, t.plan.deep), v0, v1, 0, kSideDoorHigh + kFoot, -.13f, kIron * 1.5f);
 }
 
 } // namespace pm

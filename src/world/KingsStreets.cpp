@@ -195,7 +195,7 @@ void courts(const NewYork& city, NyDetail& out) {
             line(c.x - hx, c.z + s * hz, c.x + hx, c.z + s * hz); line(c.x + s * hx, c.z - hz, c.x + s * hx, c.z + hz);
             line(c.x + s * hx, c.z - 1.8f, c.x + s * (hx - 5.8f), c.z - 1.8f); line(c.x + s * hx, c.z + 1.8f, c.x + s * (hx - 5.8f), c.z + 1.8f); line(c.x + s * (hx - 5.8f), c.z - 1.8f, c.x + s * (hx - 5.8f), c.z + 1.8f);
             const Vec3 b(c.x + s * (hx + 1.0f), 0, c.z), in(-s, 0, 0);
-            beam(p.of(NySkin::Metal), b, b + kUp * 3.2f, .07f, kIron * 2); beam(p.of(NySkin::Metal), b + kUp * 3.1f, b + in * 1.9f + kUp * 3.3f, .05f, kIron * 2);
+            beam(p.of(NySkin::Ironwork), b, b + kUp * 3.2f, .07f, kIron * 2); beam(p.of(NySkin::Ironwork), b + kUp * 3.1f, b + in * 1.9f + kUp * 3.3f, .05f, kIron * 2);
             block(p.of(NySkin::Wood), b + in * 2.0f + kUp * 3.45f, Vec3(0, 0, .9f), kUp * .53f, in * .025f, kWhite);
             for (int k = 0; k < 10; ++k) { const Vec3 o = b + in * 2.4f + kUp * 3.05f; beam(p.of(NySkin::Metal), o + heading(TWO_PI * (float)k / 10) * .23f, o + heading(TWO_PI * (float)(k + 1) / 10) * .23f, .012f, kPaint[4]); beam(p.of(NySkin::Plaster), o + heading(TWO_PI * (float)k / 10) * .23f, o + heading(TWO_PI * ((float)k + .5f) / 10) * .14f - kUp * .4f, .006f, kWhite); }
             out.solid(b + kUp * 1.6f, Vec3(.1f, 1.6f, .1f), Surface::Metal);

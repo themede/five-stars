@@ -212,7 +212,7 @@ void arcade(Inside& h) {
         const Face f = inner(h.p, b, w);
         std::vector<Gap> g;
         for (int i = 0; i < 3; ++i) { const float x = along(b, w, 93.9f + 2.8f * (float)(i - 1)); g.push_back({ x - 1.36f, x + 1.36f, 0, 4.4f }); }
-        holed(q.of(NySkin::Metal), f, 0, f.len, 0, b.y1, g, 0, kBronze * 1.8f);
+        holed(q.of(NySkin::Bronze), f, 0, f.len, 0, b.y1, g, 0, kBronze * 1.8f);
     }
     for (int i = 0; i < 5; ++i) coffers(h, q, { b.u0 + 12.4f * (float)i, b.u0 + 12.4f * (float)(i + 1), 0, 0, b.v0, b.v1 }, b.y1 - .02f, 3, 2, .5f, .2f, kBronze * 2.6f, kCream, false);
     auto floor_ = [](int i, int k, int, int) { return (i + k) % 3 == 0 ? kBlack * 2.4f : (i - k + 60) % 3 == 0 ? kRose * 1.1f : kGranite * 1.4f; };
@@ -234,7 +234,7 @@ void arcade(Inside& h) {
         const Vec3 col = paint[(i * 3 + (far_ ? 1 : 0)) % 4];
         stock(h, f, x + .1f, x + w - .1f, .85f, 3, .58f, .32f, kind[i % 7], kWalnut * 1.6f);
         for (const Gap& g : { Gap{ x - .1f, x + w + .1f, .0f, .80f }, Gap{ x - .1f, x + w + .1f, 2.75f, 3.5f } }) bar(c.of(NySkin::Wood), f, g.x0, g.x1, g.y0, g.y1, 0, .52f, col, 0);
-        for (int k = 0; k <= 3; ++k) bar(c.of(NySkin::Metal), f, x + w * (float)k / 3.0f - .05f, x + w * (float)k / 3.0f + .05f, .80f, 2.75f, k % 3 ? .44f : 0, .52f, kBrass, kNoTop | kNoFoot);
+        for (int k = 0; k <= 3; ++k) bar(c.of(NySkin::Bronze), f, x + w * (float)k / 3.0f - .05f, x + w * (float)k / 3.0f + .05f, .80f, 2.75f, k % 3 ? .44f : 0, .52f, kBrass, kNoTop | kNoFoot);
         print(c.of(NySkin::Metal), f, x + .5f * (w - textWidth(name[i % 7], .34f)), 2.96f, .34f, name[i % 7], .53f, kGold);
         panel(c.glow, f, x + .2f, x + w - .2f, 2.66f, 2.74f, .43f, kWarm * .7f);
         solidOn(h.s, f, x - .1f, x + w + .1f, 0, 3.5f, 0, .52f);

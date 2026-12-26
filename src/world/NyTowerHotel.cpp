@@ -61,7 +61,7 @@ void billiards(Storey& k, const Face& f, float lampY) {
     beam(m, f.at(-.9f, .88f, .30f), f.at(.45f, .87f, .12f), .010f, kOak * 1.6f);
     k.solid(f, -a, a, 0, .855f, -b, b);
     for (float x : { -.75f, .75f }) {
-        rod(q.of(K::Metal), f.at(x, 1.75f, 0), f.at(x, lampY, 0), .008f, .008f, kBrass, 4);
+        rod(q.of(K::Bronze), f.at(x, 1.75f, 0), f.at(x, lampY, 0), .008f, .008f, kBrass, 4);
         lathe(q.of(K::Metal), f.at(x, 1.62f, 0), { { .30f, 0 }, { .24f, .10f }, { .05f, .16f }, { 0, .17f } }, kBottle * 1.6f, 12);
         ball(q.glow, f.at(x, 1.66f, 0), Vec3(.06f, .06f, .06f), kWarm, 4, 7);
     }
@@ -726,7 +726,7 @@ void telephones(Storey& k, int room) {                       // every call in th
         panel(q.of(K::Metal), f, x - .42f, x + .42f, .84f, 1.70f, .345f, kBlack);
         for (int r = 0; r < 7; ++r) for (int c = 0; c < 9; ++c) {
             const bool lit = (r * 7 + c * 5 + i * 3) % 11 == 0;
-            bar(lit ? q.glow : q.of(K::Metal), f, x - .39f + .09f * (float)c, x - .365f + .09f * (float)c, .92f + .11f * (float)r, .945f + .11f * (float)r, .345f, .355f, lit ? kNeonGold : kBrass, 0);
+            bar(lit ? q.glow : q.of(K::Bronze), f, x - .39f + .09f * (float)c, x - .365f + .09f * (float)c, .92f + .11f * (float)r, .945f + .11f * (float)r, .345f, .355f, lit ? kNeonGold : kBrass, 0);
         }
         for (int c = 0; c < 6; ++c) {                        // cords hang from one hole and end in another
             const Vec3 a = f.at(x - .32f + .125f * (float)c, .76f, .50f), z = f.at(x - .39f + .09f * (float)((c * 5 + i) % 9), .93f + .11f * (float)((c * 3 + i) % 7), .36f), s = (a + z) * .5f - kUp * .10f + f.n * .08f;
@@ -769,7 +769,7 @@ void groundOf(Storey& k) {
     reception(k, shifted(east, ex, 2.35f), 6.4f, kWalnut * 1.5f, kMarble * .5f, "Take a room for the night", "desk clerk");
     k.out.dos.back().id = 10;
     keyRack(k, east, ex - 3.0f, ex + 3.0f, 1.05f, 7, kWalnut * 1.6f);
-    for (float x : { -2.0f, 2.0f }) dial(k.part(east).of(K::Metal), k.part(east).glow, east.at(ex + x, 2.68f, .06f), east.r, east.n, .17f, kBrass);
+    for (float x : { -2.0f, 2.0f }) dial(k.part(east).of(K::Bronze), k.part(east).glow, east.at(ex + x, 2.68f, .06f), east.r, east.n, .17f, kBrass);
     signOver(k.w, east, ex, 2.60f, .15f, "RECEPTION", kWalnut, kGold * 1.4f);
     reception(k, shifted(west, wx, 2.1f), 2.4f, kWalnut * 1.5f, kMarble * .5f, "Ask the concierge", "concierge");
     k.out.dos.back().id = 11;

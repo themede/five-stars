@@ -821,13 +821,13 @@ void chapelOn(const Den& d) {                                   // the altar sta
     crate(q.of(K::Plaster), a, -1.08f, 1.08f, 1.02f, 1.05f, -.42f, .38f, kLinen, 0);
     crate(q.of(K::Plaster), a, -.35f, .35f, .55f, 1.03f, .32f, .39f, Vec3(.30f, .10f, .34f), 0);
     k.solid(a, -1.08f, 1.08f, 0, 1.05f, -.42f, .38f);
-    for (float x : { -.8f, .8f }) { lathe(q.of(K::Metal), a.at(x, 1.05f, 0), { { .08f, 0 }, { .02f, .05f }, { .02f, .28f }, { .05f, .32f }, { 0, .32f } }, kBrass, 9); rod(q.of(K::Plaster), a.at(x, 1.37f, 0), a.at(x, 1.62f, 0), .018f, .018f, kLinen, 7); ball(q.glow, a.at(x, 1.66f, 0), Vec3(.014f, .035f, .014f), kNeonGold, 3, 6); }
+    for (float x : { -.8f, .8f }) { lathe(q.of(K::Bronze), a.at(x, 1.05f, 0), { { .08f, 0 }, { .02f, .05f }, { .02f, .28f }, { .05f, .32f }, { 0, .32f } }, kBrass, 9); rod(q.of(K::Plaster), a.at(x, 1.37f, 0), a.at(x, 1.62f, 0), .018f, .018f, kLinen, 7); ball(q.glow, a.at(x, 1.66f, 0), Vec3(.014f, .035f, .014f), kNeonGold, 3, 6); }
     k.lamp(k.t.inPlan(a.o).x, 2.0f, k.t.inPlan(a.o).z, 60, 7);
     // Little lights for those upstairs.
     const Face c = d.at(d.wide - 2.6f, .75f, Side::Back);
     NyPart& z = k.part(c);
     for (int i = 0; i < 3; ++i) { crate(z.of(K::Metal), c, -.6f, .6f, .70f + .12f * (float)i, .72f + .12f * (float)i, .10f - .16f * (float)i, .24f - .16f * (float)i, kIron * 2, 0); for (int j = 0; j < 8; ++j) { const Vec3 o = c.at(-.52f + .15f * (float)j, .72f + .12f * (float)i, .17f - .16f * (float)i); rod(z.of(K::Plaster), o, o + kUp * .06f, .025f, .025f, kRed, 6); if ((i * 3 + j * 5) % 4) ball(z.glow, o + kUp * .08f, Vec3(.012f, .022f, .012f), kNeonGold, 3, 5); } }
-    for (float x : { -.55f, .55f }) beam(z.of(K::Metal), c.at(x, 0, 0), c.at(x, 1.0f, -.15f), .02f, kIron * 2);
+    for (float x : { -.55f, .55f }) beam(z.of(K::Ironwork), c.at(x, 0, 0), c.at(x, 1.0f, -.15f), .02f, kIron * 2);
     k.solid(c, -.6f, .6f, 0, 1.0f, -.24f, .26f, Surface::Metal);
     k.act(c, 0, .80f, TowerAct::Read, "Light a candle for somebody upstairs", 770, .9f);
     const Face w = d.wall(Side::Hi), dw = d.wall(Side::Door);

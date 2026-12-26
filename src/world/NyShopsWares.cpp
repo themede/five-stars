@@ -70,7 +70,7 @@ void hardware(Shop& s) {
         for (int k = 0; k < ny; ++k) {
             const float x = len * (((float)i + .5f) / (float)nx - .5f), y = .12f + .21f * (float)k;
             b.slab(S::Wood, x - .122f, x + .122f, y, y + .188f, .34f, .355f, wood * g.in(.85f, 1.35f), Front | Top);
-            b.slab(S::Metal, x - .02f, x + .02f, y + .07f, y + .10f, .355f, .375f, ink::brass, Front | Top);
+            b.slab(S::Bronze, x - .02f, x + .02f, y + .07f, y + .10f, .355f, .375f, ink::brass, Front | Top);
         }
     b.slab(S::Wood, -.5f * len, .5f * len, 2.25f, 3.05f, 0, .02f, ink::cream, OnWall);
     for (int i = 0; i < 26; ++i) for (int k = 0; k < 2; ++k) {     // keys
@@ -139,7 +139,7 @@ void pawn(Shop& s) {
             const bool watches = g.chance(.35f);
             for (int i = 0; i < (watches ? 3 : 8); ++i) {
                 const float u = watches ? x - .11f + .11f * (float)i : x - .13f + .087f * (float)(i % 4), v = watches ? .5f * (z0 + z1) : lerpf(z0, z1, i < 4 ? .33f : .72f);
-                if (watches) { c.floor(S::Plaster, u - .015f, u + .015f, v - .10f, v + .10f, y + .036f, ink::walnut); c.disc(c.of(S::Metal), Vec3(u, y + .042f, v), Vec3(0, 1, 0), .028f, ink::brass * 1.3f, 8); }
+                if (watches) { c.floor(S::Plaster, u - .015f, u + .015f, v - .10f, v + .10f, y + .036f, ink::walnut); c.disc(c.of(S::Bronze), Vec3(u, y + .042f, v), Vec3(0, 1, 0), .028f, ink::brass * 1.3f, 8); }
                 else c.turnedOn(S::Metal, u, y + .03f, v, { { .016f, 0 }, { .020f, .010f }, { .008f, .024f }, { 0, .026f } }, i % 3 ? ink::brass * 1.4f : ink::chrome, 6);
             }
         }
@@ -148,7 +148,7 @@ void pawn(Shop& s) {
     const float hatch = -s.a * .24f * len;                      // the one gap in the bars
     for (float x = -.5f * len; x <= .5f * len + .01f; x += .125f) {
         if (std::fabs(x - hatch) < .26f) continue;
-        c.pipe(S::Metal, Vec3(x, 1.05f, .11f), Vec3(x, 2.05f, .11f), .009f, ink::brass, 4);
+        c.pipe(S::Bronze, Vec3(x, 1.05f, .11f), Vec3(x, 2.05f, .11f), .009f, ink::brass, 4);
     }
     for (float x : { hatch - .28f, hatch + .28f }) c.slab(S::Wood, x - .03f, x + .03f, 1.05f, 2.05f, .06f, .16f, ink::walnut, Standing);
     c.slab(S::Wood, hatch - .28f, hatch + .28f, 1.52f, 1.58f, .06f, .16f, ink::walnut, Whole);
@@ -167,8 +167,8 @@ void pawn(Shop& s) {
     shelves(b, g, len, sh, Stock::Gadgets, Stock::Gadgets);
     for (int i = 0; i < 4; ++i) {                              // trumpets lying on top
         const float x = len * (.22f * (float)i - .33f);
-        b.pipe(b.of(S::Metal), Vec3(x - .22f, 1.83f, .22f), Vec3(x + .10f, 1.83f, .22f), .012f, .014f, ink::brass * 1.4f, 6);
-        b.pipe(b.of(S::Metal), Vec3(x + .10f, 1.83f, .22f), Vec3(x + .24f, 1.83f, .22f), .014f, .065f, ink::brass * 1.4f, 9);
+        b.pipe(b.of(S::Bronze), Vec3(x - .22f, 1.83f, .22f), Vec3(x + .10f, 1.83f, .22f), .012f, .014f, ink::brass * 1.4f, 6);
+        b.pipe(b.of(S::Bronze), Vec3(x + .10f, 1.83f, .22f), Vec3(x + .24f, 1.83f, .22f), .014f, .065f, ink::brass * 1.4f, 9);
         for (int k = 0; k < 3; ++k) b.pipe(S::Metal, Vec3(x - .06f + .045f * (float)k, 1.78f, .22f), Vec3(x - .06f + .045f * (float)k, 1.90f, .22f), .011f, ink::chrome, 5);
     }
     // The other wall: shelves of sets and cameras, a leather jacket or two, clocks.
@@ -181,7 +181,7 @@ void pawn(Shop& s) {
         const float x = -.5f * wl + .35f + .62f * (float)i;
         if (i % 3 == 0) shirt(w, x, 2.92f, .12f, .42f, .72f, g.chance(.6f) ? Vec3(.10f, .05f, .03f) : ink::black * 1.6f, true);
         else if (i % 3 == 1) clock(w, x, 2.45f, 0, g.in(.13f, .19f));
-        else { w.slab(S::Wood, x - .16f, x + .16f, 2.15f, 2.75f, 0, .12f, ink::walnut * 1.4f, OnWall); w.disc(w.of(S::Plaster), Vec3(x, 2.56f, .124f), Vec3(0, 0, 1), .10f, ink::cream, 11); w.disc(w.of(S::Metal), Vec3(x, 2.27f, .124f), Vec3(0, 0, 1), .05f, ink::brass, 9); }
+        else { w.slab(S::Wood, x - .16f, x + .16f, 2.15f, 2.75f, 0, .12f, ink::walnut * 1.4f, OnWall); w.disc(w.of(S::Plaster), Vec3(x, 2.56f, .124f), Vec3(0, 0, 1), .10f, ink::cream, 11); w.disc(w.of(S::Bronze), Vec3(x, 2.27f, .124f), Vec3(0, 0, 1), .05f, ink::brass, 9); }
     }
     // Down the middle: a drum kit, a bicycle, a glass case.
     s.rows(off + .75f, .62f, 1.0f, s.z0 + 2.8f, s.z1 - 1.7f, [&](Pen p, float l) {
@@ -259,7 +259,7 @@ void electronics(Shop& s) {
     const int n = std::max(3, (int)(wl / .82f));
     for (int r = 0; r < 3; ++r) {
         const float y = .30f + .74f * (float)r;
-        w.slab(S::Metal, -.5f * wl, .5f * wl, y - .04f, y, 0, .52f, ink::iron * 2, Whole);
+        w.slab(S::Ironwork, -.5f * wl, .5f * wl, y - .04f, y, 0, .52f, ink::iron * 2, Whole);
         for (int i = 0; i < n; ++i) television(w, g, wl * (((float)i + .5f) / (float)n - .5f), y, .46f, g.in(.62f, .76f));
     }
     w.solid(-.5f * wl, .5f * wl, 0, 2.4f, 0, .54f);
@@ -336,10 +336,10 @@ void surplus(Shop& s) {
     for (int i = 0; i < 4; ++i) {                              // steel cans with a handle
         const float x = -1.2f + .30f * (float)(i % 3), y = 1.02f + (i == 3 ? .19f : 0.0f);
         c.slab(S::Metal, x - .13f, x + .13f, y, y + .18f, .14f, .30f, steelBox * g.in(.9f, 1.4f), Standing);
-        c.pipe(S::Metal, Vec3(x - .07f, y + .20f, .22f), Vec3(x + .07f, y + .20f, .22f), .008f, ink::iron, 4);
+        c.pipe(S::Ironwork, Vec3(x - .07f, y + .20f, .22f), Vec3(x + .07f, y + .20f, .22f), .008f, ink::iron, 4);
         c.face(c.of(S::Plaster), x - .08f, x + .06f, y + .08f, y + .11f, .304f, ink::yellow);
     }
-    for (int i = 0; i < 6; ++i) c.pipe(c.of(S::Metal), Vec3(-.15f + .035f * (float)i, 1.02f, .42f), Vec3(-.15f + .035f * (float)i, 1.09f, .42f), .010f, .007f, ink::brass * 1.4f, 6);
+    for (int i = 0; i < 6; ++i) c.pipe(c.of(S::Bronze), Vec3(-.15f + .035f * (float)i, 1.02f, .42f), Vec3(-.15f + .035f * (float)i, 1.09f, .42f), .010f, .007f, ink::brass * 1.4f, 6);
     Pen b = s.wall(1, c0, c0 + len, .03f);
     ShelfLook sh;
     sh.high = 1.4f; sh.deep = .40f; sh.rows = 3; sh.col = steelBox * 2; sh.foot = .08f;
@@ -349,13 +349,13 @@ void surplus(Shop& s) {
         const float y = 1.74f + .32f * (float)i, k = i % 2 ? 1.0f : -1.0f;
         b.slab(S::Wood, -.62f * k - .20f, -.62f * k + .20f, y - .055f, y + .035f, .05f, .09f, ink::oak * 1.1f, Whole);
         b.slab(S::Wood, std::min(-.42f * k, .35f * k), std::max(-.42f * k, .35f * k), y - .01f, y + .035f, .05f, .09f, ink::oak * 1.1f, Whole);
-        b.pipe(S::Metal, Vec3(-.42f * k, y + .045f, .07f), Vec3(.82f * k, y + .045f, .07f), .013f, ink::iron * 2, 6);
-        for (float x : { -.5f, .4f }) b.pipe(S::Metal, Vec3(x, y - .02f, .03f), Vec3(x, y - .02f, .12f), .010f, ink::brass, 4);
+        b.pipe(S::Ironwork, Vec3(-.42f * k, y + .045f, .07f), Vec3(.82f * k, y + .045f, .07f), .013f, ink::iron * 2, 6);
+        for (float x : { -.5f, .4f }) b.pipe(S::Bronze, Vec3(x, y - .02f, .03f), Vec3(x, y - .02f, .12f), .010f, ink::brass, 4);
     }
     // Coats by the yard down one wall, boots under them.
     const float w0 = s.z0 + 1.6f, w1 = s.z1 - .4f, wl = w1 - w0;
     Pen w = s.wall(-1, w0, w1, .03f);
-    w.pipe(S::Metal, Vec3(-.5f * wl, 1.95f, .30f), Vec3(.5f * wl, 1.95f, .30f), .018f, ink::iron * 2, 6);
+    w.pipe(S::Ironwork, Vec3(-.5f * wl, 1.95f, .30f), Vec3(.5f * wl, 1.95f, .30f), .018f, ink::iron * 2, 6);
     for (float x = -.5f * wl + .12f; x < .5f * wl - .08f; x += .235f) {
         const Vec3 k = g.of(cloth) * g.in(.8f, 1.25f);
         const float drop = g.in(.85f, 1.12f);
@@ -370,7 +370,7 @@ void surplus(Shop& s) {
         if (g.chance(.45f)) { w.turnedOn(S::Metal, x, 2.19f, .22f, { { .17f, 0 }, { .15f, .08f }, { .09f, .15f }, { 0, .17f } }, olive * 1.3f, 11); continue; }
         w.slab(S::Plaster, x - .17f, x + .17f, 2.19f, 2.62f, .05f, .34f, g.of(cloth), Standing);
         w.slab(S::Plaster, x - .18f, x + .18f, 2.46f, 2.64f, .04f, .37f, g.of(cloth) * 1.2f, Standing);
-        w.slab(S::Metal, x - .02f, x + .02f, 2.38f, 2.50f, .37f, .38f, ink::brass, OnWall);
+        w.slab(S::Bronze, x - .02f, x + .02f, 2.38f, 2.50f, .37f, .38f, ink::brass, OnWall);
     }
     // Tables and crates down the middle, a net slung over them.
     s.rows(1.65f, .60f, 1.0f, s.z0 + 2.8f, s.z1 - 1.8f, [&](Pen p, float l) {

@@ -360,7 +360,7 @@ struct Church {
             ball(m, p + kUp * 0.55f, Vec3(.24f, .20f, .04f), kVerdigris * 0.8f, 2, 4);
             ball(m, p + kUp * 0.98f, Vec3(.08f, .13f, .08f), kVerdigris * 0.8f, 2, 4);
         }
-        beam(s.big(NySkin::Metal), s.at(a0, 0, peak), s.at(a1, 0, peak), .14f, kVerdigris * 0.8f);
+        beam(s.big(NySkin::Patina), s.at(a0, 0, peak), s.at(a1, 0, peak), .14f, kVerdigris * 0.8f);
     }
 
     void transept(float side) {

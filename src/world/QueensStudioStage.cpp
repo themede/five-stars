@@ -71,7 +71,7 @@ void livingRoom(Hand h) {
         k.pipe(K::Wood, Vec3(3.54f, y, z - .13f), Vec3(3.54f, y + .85f, z - .13f), .025f, ink::cream, 4);
     } k.pipe(K::Wood, Vec3(3.54f, 1.05f, 5.5f), Vec3(3.54f, 2.72f, 3.2f), .04f, ink::walnut, 5);
     t.slab(K::Wood, 3.5f, 4.45f, 1.7f, 1.8f, 2.4f, 3.2f, ink::oak, fAll); h.solid(3.5f, 4.45f, 1.65f, 1.8f, 2.4f, 3.2f, Surface::Wood);
-    k.pipe(K::Metal, Vec3(-3.9f, .06f, 1.0f), Vec3(-3.9f, 1.55f, 1.0f), .02f, ink::brass, 5);
+    k.pipe(K::Bronze, Vec3(-3.9f, .06f, 1.0f), Vec3(-3.9f, 1.55f, 1.0f), .02f, ink::brass, 5);
     k.pipe(k.of(K::Plaster), Vec3(-3.9f, 1.45f, 1.0f), Vec3(-3.9f, 1.85f, 1.0f), .30f, .17f, ink::cream, 10);
     k.pipe(k.glow(), Vec3(-3.9f, 1.46f, 1.0f), Vec3(-3.9f, 1.5f, 1.0f), .2f, .2f, kWarm, 8);
     h.look(1.6f, 0, 5.3f, "Scene 41: she comes down a stair that stops at the ceiling");
@@ -195,7 +195,7 @@ void stageInside(Hand h) {
     } h.solid(15.0f, 17.4f, 0, 1.0f, -8.9f, -4.6f, Surface::Metal);
     // The catwalk: two sides and two crossings of grating, lamps hung under, a stair up the east wall.
     const float cy = 7.6f;
-    auto deck = [&](float x0, float x1, float z0, float z1) { t.slab(K::Metal, x0, x1, cy - .12f, cy, z0, z1, ink::iron * 2.4f, fAll);
+    auto deck = [&](float x0, float x1, float z0, float z1) { t.slab(K::Ironwork, x0, x1, cy - .12f, cy, z0, z1, ink::iron * 2.4f, fAll);
         h.solid(x0, x1, cy - .2f, cy, z0, z1, Surface::Metal); };
     auto guard = [&](const Vec3& a, const Vec3& c) { const float l = length(c - a); const int n = std::max(1, (int)(l / 2.2f));
         for (float y : { .55f, 1.05f }) t.pipe(K::Metal, a + kUp * y, c + kUp * y, .022f, ink::yellow * .8f, 3);
@@ -210,24 +210,24 @@ void stageInside(Hand h) {
         Vec3(x0, cy, z.second));
     for (float z : { zA - 3.7f, zA - 2.3f, zB - .7f, zB + .7f }) guard(Vec3(-w + 1.6f, cy, z), Vec3(x0, cy, z));
     for (float z : { zA - 3, zB }) for (int i = 0; i < 8; ++i) { const float x = -15 + 4.2f * (float)i;
-        k.pipe(K::Metal, Vec3(x, cy - .12f, z), Vec3(x, cy - .6f, z), .025f, ink::iron, 4);
+        k.pipe(K::Ironwork, Vec3(x, cy - .12f, z), Vec3(x, cy - .6f, z), .025f, ink::iron, 4);
         k.pipe(k.of(K::Metal), Vec3(x, cy - .55f, z), Vec3(x, cy - 1.0f, z + (z < -30 ? .25f : -.25f)), .15f, .22f, ink::black * 3, 8);
         k.disc(i % 3 ? k.glow() : k.of(K::Metal), Vec3(x, cy - 1.0f, z + (z < -30 ? .25f : -.25f)), Vec3(0, -1, z < -30 ? .5f : -.5f), .2f,
             i % 3 ? Vec3(1, .88f, .66f) : ink::pane, 8); }
     for (float z = -d + 3; z < -3; z += 6) for (float q : { -1.0f, 1.0f }) if (q < 0 || z < -17) t.pipe(K::Metal, Vec3(q * (w - .9f), cy, z),
         Vec3(q * (w - .9f), high + (q * q > .9f ? 1.2f : 0), z), .03f, ink::iron, 3);
     const int n = 39; for (int i = 0; i < n; ++i) { const float y = cy * (float)(i + 1) / n, z = -5.9f - .27f * (float)i;
-        k.slab(K::Metal, x0, w - .1f, y - .06f, y, z - .28f, z, ink::iron * 2.4f, fAll);
+        k.slab(K::Ironwork, x0, w - .1f, y - .06f, y, z - .28f, z, ink::iron * 2.4f, fAll);
         h.solid(x0, w - .1f, std::max(0.0f, y - .4f), y, z - .28f, z, Surface::Metal);
         if (i % 5 == 0) k.pipe(K::Metal, Vec3(x0, y, z - .18f), Vec3(x0, y + 1.0f, z - .18f), .022f, ink::yellow * .8f, 3);
     } t.pipe(K::Metal, Vec3(x0, 1.2f, -6.0f), Vec3(x0, cy + 1.0f, -16.4f), .025f, ink::yellow * .8f, 3);
-    t.pipe(K::Metal, Vec3(x0, .1f, -5.9f), Vec3(x0, cy - .1f, -16.6f), .06f, ink::iron * 2, 4);
+    t.pipe(K::Ironwork, Vec3(x0, .1f, -5.9f), Vec3(x0, cy - .1f, -16.6f), .06f, ink::iron * 2, 4);
     place(h.s.out, NyUse::Look, h.at(-3, cy, zB), "From up here nothing has a ceiling");
     // Under the roof the trusses, seen when one looks up.
     for (int i = 0; i < 8; ++i) { const float z = -4.0f - 6.6f * (float)i; Vec3 last(-w, high, z);
         for (int j = 1; j <= 8; ++j) { const float a = PI * (float)j / 8; const Vec3 q(-w * std::cos(a), high + 4.7f * std::sin(a), z);
-            t.pipe(K::Metal, last, q, .08f, ink::iron * 2, 4); if (j < 8) t.pipe(K::Metal, q, Vec3(q.x, high, z), .04f, ink::iron * 2, 3);
-            last = q; } t.pipe(K::Metal, Vec3(-w, high, z), Vec3(w, high, z), .08f, ink::iron * 2, 4); }
+            t.pipe(K::Ironwork, last, q, .08f, ink::iron * 2, 4); if (j < 8) t.pipe(K::Ironwork, q, Vec3(q.x, high, z), .04f, ink::iron * 2, 3);
+            last = q; } t.pipe(K::Ironwork, Vec3(-w, high, z), Vec3(w, high, z), .08f, ink::iron * 2, 4); }
 }
 
 namespace {
@@ -313,7 +313,7 @@ void propStore(Hand h) {
         const float x0 = c ? 1.2f : -7.6f, x1 = c ? 7.6f : -1.2f, z = -8.0f - 4.4f * (float)r; Hand q = h.in(.5f * (x0 + x1), 0, z);
         const float l = .5f * (x1 - x0);
         for (int i = 0; i <= 3; ++i) { const float x = lerpf(-l, l, (float)i / 3);
-            for (float o : { -.45f, .45f }) q.kit.slab(K::Metal, x - .03f, x + .03f, .03f, 3.1f, o - .03f, o + .03f, ink::iron * 3, fSides); }
+            for (float o : { -.45f, .45f }) q.kit.slab(K::Ironwork, x - .03f, x + .03f, .03f, 3.1f, o - .03f, o + .03f, ink::iron * 3, fSides); }
         for (float y : { .2f, .85f, 1.5f, 2.15f, 2.8f }) q.kit.slab(K::Wood, -l, l, y - .04f, y, -.48f, .48f, kPlank * .8f, fAll);
         q.solid(-l, l, 0, 3.0f, -.48f, .48f, Surface::Wood);
         for (int f = 0; f < 5; ++f) for (int s : { -1, 1 }) { const float y = .2f + .65f * (float)f; const int kind = n++ % 15;
@@ -353,7 +353,7 @@ void propStore(Hand h) {
         c.pipe(c.of(K::Plaster), Vec3(1.3f, -.06f, 0), Vec3(2.1f, -.14f, 0), .12f, .06f, hide * 1.4f, 6);
         for (float x : { -.6f, .6f }) {
             for (float s : { -1.0f, 1.0f }) c.pipe(K::Plaster, Vec3(x, -.1f, s * .25f), Vec3(x + .15f, -.32f, s * .5f), .06f, hide, 5);
-            c.pipe(K::Metal, Vec3(x, .2f, 0), Vec3(x, 1.3f, 0), .012f, ink::iron, 3); } }
+            c.pipe(K::Ironwork, Vec3(x, .2f, 0), Vec3(x, 1.3f, 0), .012f, ink::iron, 3); } }
     for (int r = 0; r < 3; ++r) { const float z = -8.5f - 5.2f * (float)r;
         k.pipe(K::Metal, Vec3(10.2f, 1.95f, z - 2.1f), Vec3(10.2f, 1.95f, z + 2.1f), .025f, ink::chrome, 5);
         for (float o : { -2.1f, 2.1f }) k.pipe(K::Metal, Vec3(10.2f, .04f, z + o), Vec3(10.2f, 1.95f, z + o), .025f, ink::chrome, 5);

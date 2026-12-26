@@ -11,7 +11,7 @@ Spot searchlight() { return { Vec3(kTowerX, 19.0f, kTowerZ), HALF_PI }; }
 void lightStand(Pen& p, float x, float z, float high, float yaw, bool lit) {
     Pen q = p.turned(x, 0, z, yaw);
     for (int i = 0; i < 3; ++i) { const float a = TWO_PI * (float)i / 3.0f;
-        q.pipe(K::Metal, Vec3(.45f * std::cos(a), .02f, .45f * std::sin(a)), Vec3(0, .7f, 0), .016f, ink::iron, 3); }
+        q.pipe(K::Ironwork, Vec3(.45f * std::cos(a), .02f, .45f * std::sin(a)), Vec3(0, .7f, 0), .016f, ink::iron, 3); }
     q.pipe(K::Metal, Vec3(0, .3f, 0), Vec3(0, high, 0), .02f, ink::steel, 4);
     q.pipe(q.of(K::Metal), Vec3(0, high + .16f, -.16f), Vec3(0, high + .06f, .14f), .13f, .19f, ink::black * 2, 8);
     q.disc(lit ? q.glow() : q.of(K::Metal), Vec3(0, high + .055f, .15f), Vec3(0, -.3f, 1), .17f, lit ? Vec3(1, .9f, .7f) : ink::pane, 8);
@@ -20,7 +20,7 @@ void lightStand(Pen& p, float x, float z, float high, float yaw, bool lit) {
 }
 void filmCamera(Pen p, bool dolly) {
     const float y = 1.25f;
-    if (dolly) { p.slab(K::Metal, -.45f, .45f, .16f, .26f, -.9f, .6f, ink::iron, fAll);
+    if (dolly) { p.slab(K::Ironwork, -.45f, .45f, .16f, .26f, -.9f, .6f, ink::iron, fAll);
         for (float x : { -.45f, .45f }) for (float z : { -.7f, .4f }) p.pipe(K::Plaster, Vec3(x - .04f, .1f, z), Vec3(x + .04f, .1f, z), .10f,
             ink::black, 8); p.pipe(K::Metal, Vec3(0, .26f, 0), Vec3(0, y, 0), .09f, ink::steel, 8);
         p.slab(K::Plaster, -.2f, .2f, .7f, .78f, -.8f, -.42f, ink::black * 2, fAll);
@@ -28,12 +28,12 @@ void filmCamera(Pen p, bool dolly) {
     else for (int i = 0; i < 3; ++i) { const float a = TWO_PI * (float)i / 3.0f + .5f;
         p.pipe(K::Wood, Vec3(.55f * std::cos(a), 0, .55f * std::sin(a)), Vec3(.05f * std::cos(a), y, .05f * std::sin(a)), .03f, ink::oak, 4); }
     p.slab(K::Metal, -.12f, .12f, y, y + .32f, -.35f, .28f, ink::black * 2.4f, fAll);
-    p.pipe(K::Metal, Vec3(0, y + .17f, .28f), Vec3(0, y + .17f, .52f), .075f, ink::iron, 9);
+    p.pipe(K::Ironwork, Vec3(0, y + .17f, .28f), Vec3(0, y + .17f, .52f), .075f, ink::iron, 9);
     p.disc(p.of(K::Metal), Vec3(0, y + .17f, .52f), Vec3(0, 0, 1), .07f, ink::sky * .7f, 9);
     p.slab(K::Metal, -.16f, .16f, y + .06f, y + .30f, .52f, .54f, ink::black * 2, fAll);
     for (float z : { -.22f, .10f }) { p.pipe(K::Metal, Vec3(-.045f, y + .47f, z), Vec3(.045f, y + .47f, z), .16f, ink::black * 3, 11);
-        for (float s : { -1.0f, 1.0f }) p.disc(p.of(K::Metal), Vec3(s * .045f, y + .47f, z), Vec3(s, 0, 0), .16f, ink::iron, 11); }
-    p.pipe(K::Metal, Vec3(-.12f, y + .02f, -.3f), Vec3(-.3f, y - .2f, -.8f), .015f, ink::iron, 3);
+        for (float s : { -1.0f, 1.0f }) p.disc(p.of(K::Ironwork), Vec3(s * .045f, y + .47f, z), Vec3(s, 0, 0), .16f, ink::iron, 11); }
+    p.pipe(K::Ironwork, Vec3(-.12f, y + .02f, -.3f), Vec3(-.3f, y - .2f, -.8f), .015f, ink::iron, 3);
     p.slab(K::Plaster, .12f, .30f, y + .12f, y + .26f, -.3f, -.1f, ink::black * 2, fAll);
 }
 void directorsChair(Hand& h, float x, float z, int quarters, const char* name, const Vec3& c, const char* sit) {
@@ -132,7 +132,7 @@ void gate(Sheets& s) {
         const float a = -7.3f + 14.6f * (float)i / 12.0f, c = a + 14.6f / 12.0f, u = (a + c) / 14.6f, y = 7.6f + 1.5f * (1 - u * u);
         b.slab(K::Plaster, a, c, y - 1.1f, y, -1.6f, -.6f, kStucco, fAll); t.slab(K::Metal, a, c, y, y + .12f, -1.7f, -.5f, kGold, fAll); }
     h.solid(-7.3f, 7.3f, 6.5f, 9.2f, -1.6f, -.6f); letters(t, "SILVERLINE", 0, 9.95f, -1.0f, 1.55f, 11.5f, kTrim, .22f);
-    for (float x = -5.4f; x < 5.6f; x += 1.2f) t.pipe(K::Metal, Vec3(x, 8.4f, -1.1f), Vec3(x, 10.6f, -1.1f), .035f, ink::iron, 3);
+    for (float x = -5.4f; x < 5.6f; x += 1.2f) t.pipe(K::Ironwork, Vec3(x, 8.4f, -1.1f), Vec3(x, 10.6f, -1.1f), .035f, ink::iron, 3);
     letters(t, "PICTURES", 0, 8.2f, -.585f, .62f, 5, kGold, .2f); t.slab(t.glow(), -4.6f, 4.6f, 8.62f, 8.67f, -.58f, -.55f, kWarm, fAll);
     // The booth: windows all round, a stool, a clipboard, a telephone that rings all day.
     const Coat out{ K::Plaster, kTrim * 1.3f }, in{ K::Plaster, ink::cream }; Hand o = h.in(0, 0, -5.0f);
@@ -197,7 +197,7 @@ void offices(Sheets& s) {
     for (int i = 0; i < 3; ++i) t.slab(K::Stone, -5.3f - .06f * (float)i, 5.3f + .06f * (float)i, 14.0f + .25f * (float)i,
         14.12f + .25f * (float)i, 1.0f, 1.2f, kTrim, fAll & ~fB);
     letters(t, "SILVERLINE", 0, 15.4f, .42f, .95f, 7.8f, kTrim, .22f);
-    t.turnedOn(K::Metal, 0, 17.4f, kTowerX - 2303, { { 1.3f, 0 }, { 1.3f, .3f }, { .5f, .5f }, { .45f, 1.0f }, { 0, 1.0f } }, ink::iron, 12);
+    t.turnedOn(K::Ironwork, 0, 17.4f, kTowerX - 2303, { { 1.3f, 0 }, { 1.3f, .3f }, { .5f, .5f }, { .45f, 1.0f }, { 0, 1.0f } }, ink::iron, 12);
     for (float s_ : { -.82f, .82f }) t.pipe(K::Metal, Vec3(0, 18.3f, kTowerX - 2303) + Vec3(.0f, 0, 0), Vec3(s_ * .9f, 19.0f, kTowerX - 2303),
         .07f, ink::iron, 5);
     // The door under its round canopy; steps, a carpet, planters, two flags.
@@ -293,12 +293,12 @@ void stage(Hand h, int number, bool barrelled, bool open) {
     t.slab(K::Metal, -w - .1f, w + .1f, high - .2f, high + .02f, 0, .4f, kTrim, fAll & ~fB);
     t.disc(t.of(K::Plaster), Vec3(-15.5f, 8.6f, .02f), Vec3(0, 0, 1), 3.0f, kTrim, 28); char n[4]; std::snprintf(n, sizeof n, "%d", number);
     letters(t, n, -15.5f, 8.6f, .04f, 3.8f, 3.4f, ink::cream, .2f); letters(t, "STAGE", -15.5f, 4.9f, .03f, .9f, 4.6f, kTrim, .2f);
-    const float x0 = open ? 4.3f : -4.2f, x1 = x0 + 8.4f; t.slab(K::Metal, -4.6f, 13.2f, 7.8f, 8.05f, .02f, .42f, ink::iron, fAll & ~fB);
+    const float x0 = open ? 4.3f : -4.2f, x1 = x0 + 8.4f; t.slab(K::Ironwork, -4.6f, 13.2f, 7.8f, 8.05f, .02f, .42f, ink::iron, fAll & ~fB);
     t.slab(K::Metal, x0, x1, .1f, 7.8f, .10f, .36f, kTrim * 1.2f, fAll);
     for (int i = 0; i < 7; ++i) t.slab(K::Metal, x0 + .3f + 1.2f * (float)i, x0 + .42f + 1.2f * (float)i, .3f, 7.6f, .36f, .42f, kTrim,
         fAll & ~fB); if (open) h.solid(x0, x1, 0, 7.8f, .1f, .36f, Surface::Metal);
     // The small door people use, with a red lamp over it that means it.
-    const float dx = 12.65f; if (!open) t.slab(K::Metal, dx - .65f, dx + .65f, .02f, 2.4f, .36f, .42f, ink::iron, fAll & ~fB);
+    const float dx = 12.65f; if (!open) t.slab(K::Ironwork, dx - .65f, dx + .65f, .02f, 2.4f, .36f, .42f, ink::iron, fAll & ~fB);
     k.slab(k.glow(), dx - .22f, dx + .22f, 2.75f, 3.05f, open ? .04f : .42f, open ? .24f : .6f, number == 2 || open ? ink::neonRed : ink::red *
         .3f, fAll & ~fB); board(k, "SILENCE", dx, 3.45f, open ? .03f : .42f, 1.9f, .5f, ink::white, ink::red, "WHEN LAMP IS LIT");
     h.street(dx, 3.9f, 1.4f, kWarm, 90, 9); h.street(-15.5f, 11.5f, 2.0f, kWarm, 160, 14);
@@ -306,7 +306,7 @@ void stage(Hand h, int number, bool barrelled, bool open) {
     Pen f = beside(t, 1, w); f.slab(K::Metal, 8.0f, 9.4f, 4.5f, 5.9f, .4f, 1.7f, ink::steel, fAll);
     f.slab(K::Metal, 9.4f, 26, 4.6f, 5.8f, .5f, 1.6f, ink::steel * 1.1f, fAll); f.slab(K::Metal, 18, 23, 0, 2.6f, .5f, 2.6f, ink::steel * .9f);
     f.slab(K::Metal, 8.1f, 9.3f, 0, 4.5f, .5f, 1.6f, ink::steel * .9f, fSides);
-    for (int i = 0; i < 3; ++i) f.disc(f.of(K::Metal), Vec3(19.0f + 1.5f * (float)i, 2.62f, 1.5f), Vec3(0, 1, 0), .6f, ink::iron, 12);
+    for (int i = 0; i < 3; ++i) f.disc(f.of(K::Ironwork), Vec3(19.0f + 1.5f * (float)i, 2.62f, 1.5f), Vec3(0, 1, 0), .6f, ink::iron, 12);
     h.solid(w + .4f, w + 2.6f, 0, 2.6f, -23, -18, Surface::Metal); ladder(f, 30, .55f, 0, high + .6f, ink::iron, 1, true);
     if (barrelled) for (int i = 0; i < 4; ++i) t.turnedOn(K::Metal, 0, high + 5.2f, -7.0f - 13.0f * (float)i, { { .7f, 0 }, { .7f, .9f }, { 1.2f,
                 1.0f }, { .2f, 1.6f }, { 0, 1.6f } }, ink::steel, 10);
@@ -331,8 +331,8 @@ void trailer(Hand h, const char* who, const Vec3& stripe) {
         t.sheet(t.of(K::Metal), Vec3(q, 1, 0), Vec3(q * l, 2.6f, -w), Vec3(q * l, 2.6f, w), Vec3(q * (l - .3f), 2.85f, w - .25f),
             Vec3(q * (l - .3f), 2.85f, -w + .25f), ink::steel * 1.2f); t.face(t.of(K::Plaster), -l, l, 1.05f, 1.25f, q * (w + .01f), stripe, q); }
     for (float x : { -.9f, .1f }) for (float q : { -1.0f, 1.0f }) tyre(k, Vec3(x, .36f, q * (w - .12f)), Vec3(1, 0, 0) * 0 + Vec3(0, 0, 1), .36f,
-        .22f, true); k.pipe(K::Metal, Vec3(l, .55f, 0), Vec3(l + 1.0f, .5f, 0), .05f, ink::iron, 4);
-    k.pipe(K::Metal, Vec3(l + .9f, 0, 0), Vec3(l + .9f, .5f, 0), .04f, ink::iron, 4);
+        .22f, true); k.pipe(K::Ironwork, Vec3(l, .55f, 0), Vec3(l + 1.0f, .5f, 0), .05f, ink::iron, 4);
+    k.pipe(K::Ironwork, Vec3(l + .9f, 0, 0), Vec3(l + .9f, .5f, 0), .04f, ink::iron, 4);
     k.slab(K::Metal, 1.2f, 2.0f, .55f, 2.35f, w, w + .04f, ink::steel, fAll & ~fB);
     for (int i = 0; i < 5; ++i) { const float a = TWO_PI * (float)i / 5 + HALF_PI;
         nymesh::tri(k.of(K::Metal), k.f.z, k.at(Vec3(1.6f + .10f * std::cos(a - .63f), 1.8f + .10f * std::sin(a - .63f), w + .05f)),

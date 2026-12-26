@@ -56,7 +56,7 @@ void sideshow(Sheets& s) {
             for (float e : { -1.0f, 1.0f })
                 g.bar(S::Plaster, Vec3(x + e * .3f, y + .35f, .22f), Vec3(x + e * .95f, y + .35f + up * .9f, .22f), .08f, coat);
             if (i == 0) {
-                g.bar(S::Metal, Vec3(x - 1.9f, y - 1.4f, .2f), Vec3(x + 1.9f, y - 1.4f, .2f), .02f, hue::iron);
+                g.bar(S::Ironwork, Vec3(x - 1.9f, y - 1.4f, .2f), Vec3(x + 1.9f, y - 1.4f, .2f), .02f, hue::iron);
                 g.bar(S::Wood, Vec3(x - 1.5f, y + .5f, .26f), Vec3(x + 1.5f, y + .38f, .26f), .025f, hue::timber);
             }
             if (i == 1) g.bar(S::Metal, Vec3(x, y + 1.0f, .28f), Vec3(x, y + 1.75f, .28f), .03f, hue::steel);

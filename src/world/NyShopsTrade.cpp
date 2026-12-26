@@ -99,7 +99,7 @@ void books(Shop& s) {
     c.slab(S::Plaster, -.42f, .42f, .42f, 1.02f, -.40f, -.20f, cloth, Whole);
     for (float k : { -1.0f, 1.0f }) c.slab(S::Plaster, k * .40f - .08f, k * .40f + .08f, .10f, .62f, -.34f, .40f, cloth * .85f, Whole);
     c.solid(-.48f, .48f, 0, .60f, -.40f, .40f);
-    c.pipe(S::Metal, Vec3(.68f, .03f, -.1f), Vec3(.68f, 1.5f, -.1f), .014f, ink::brass, 5);
+    c.pipe(S::Bronze, Vec3(.68f, .03f, -.1f), Vec3(.68f, 1.5f, -.1f), .014f, ink::brass, 5);
     c.turnedOn(S::Plaster, .68f, 1.42f, -.1f, { { .20f, 0 }, { .12f, .24f } }, ink::cream, 10);
     c.seat(0, .75f, 0, 1, "Armchair");
 }
@@ -234,7 +234,7 @@ void clothes(Shop& s) {
     for (int i = 0; i < cabins; ++i) {
         const float x = -side * (.5f * w - .55f - 1.05f * (float)i);
         for (float e : { -.5f, .5f }) b.slab(S::Wood, x + e - .025f, x + e + .025f, 0, 2.3f, 0, .95f, wood * 1.3f, Standing);
-        b.pipe(S::Metal, Vec3(x - .5f, 2.2f, .93f), Vec3(x + .5f, 2.2f, .93f), .014f, ink::brass, 5);
+        b.pipe(S::Bronze, Vec3(x - .5f, 2.2f, .93f), Vec3(x + .5f, 2.2f, .93f), .014f, ink::brass, 5);
         for (int q = 0; q < 7; ++q) {                           // a curtain, half drawn
             const float u = x - .47f + .085f * (float)q, z = .93f + (q % 2 ? .03f : -.03f), z2 = .93f + (q % 2 ? -.03f : .03f);
             b.sheet(b.of(S::Plaster), Vec3(0, 0, 1), Vec3(u, .15f, z), Vec3(u + .085f, .15f, z2), Vec3(u + .085f, 2.18f, z2), Vec3(u, 2.18f, z), s.look.dado * 1.2f + Vec3(.05f, .02f, .02f), true);
@@ -380,7 +380,7 @@ void flowers(Shop& s) {
     Pen p = s.pen();
     for (int i = 0; i < 3; ++i) {
         const float x = -s.a * s.half * .35f, z = lerpf(s.z0 + 1.8f, s.z1 - 1.0f, (float)i / 2.0f);
-        p.pipe(S::Metal, Vec3(x, 2.75f, z), Vec3(x, s.ceil, z), .008f, ink::iron, 3);
+        p.pipe(S::Ironwork, Vec3(x, 2.75f, z), Vec3(x, s.ceil, z), .008f, ink::iron, 3);
         plant(p, g, x, 2.52f, z, .85f, ink::card * .8f);
         for (int k = 0; k < 6; ++k) { const float a = 1.05f * (float)k; const Vec3 o(x + .20f * std::cos(a), 2.74f, z + .20f * std::sin(a)), t(-.03f * std::sin(a), 0, .03f * std::cos(a)); p.sheet(p.of(S::Plaster), Vec3(std::cos(a), 0, std::sin(a)), o - t, o + t, o + t + Vec3(.05f * std::cos(a), -.35f, .05f * std::sin(a)), o - t + Vec3(.05f * std::cos(a), -.35f, .05f * std::sin(a)), ink::leaf * 1.4f, true); }
     }

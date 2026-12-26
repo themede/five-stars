@@ -695,7 +695,7 @@ void NewYork::buildPark(NyBlock& b, uint32_t& rng) {
     auto fence = [&](float x0, float z0, float x1, float z1) {
         b.boxes.push_back(makeBox(Vec3(0.5f * (x0 + x1), 0.55f, 0.5f * (z0 + z1)),
                                   Vec3(std::max(0.5f * (x1 - x0), 0.05f), 0.55f, std::max(0.5f * (z1 - z0), 0.05f)),
-                                  Vec3(.05f, .07f, .06f), NySkin::Metal));
+                                  Vec3(.05f, .07f, .06f), NySkin::Ironwork));
         b.boxes.back().fence = true;
     };
     for (float z : { b.z0 + 0.4f, b.z1 - 0.4f }) { fence(b.x0, z, c.x - 5, z); fence(c.x + 5, z, b.x1, z); }
@@ -790,7 +790,7 @@ void NewYork::buildShore(uint32_t& rng) {
         // The bulkhead's face, its cap and the railing on it.
         b.boxes.push_back(makeBox(Vec3(kShoreX - 0.2f, -5.6f, zc), Vec3(0.35f, 5.58f, 80), kStoneTint[3], NySkin::RockFace, false));
         b.boxes.push_back(makeBox(Vec3(kShoreX - 0.35f, 0.10f, zc), Vec3(0.45f, 0.10f, 80), kStoneTint[1], NySkin::Stone, false));
-        b.boxes.push_back(makeBox(Vec3(kShoreX - 0.4f, 0.60f, zc), Vec3(0.06f, 0.52f, 80), Vec3(.07f, .11f, .12f), NySkin::Metal));
+        b.boxes.push_back(makeBox(Vec3(kShoreX - 0.4f, 0.60f, zc), Vec3(0.06f, 0.52f, 80), Vec3(.07f, .11f, .12f), NySkin::Ironwork));
         b.boxes.back().fence = true;
         for (float z = b.z0 + 8; z < b.z1; z += 16.0f) {
             const bool lawn = std::fmod(std::fabs(z), 96.0f) < 48.0f;

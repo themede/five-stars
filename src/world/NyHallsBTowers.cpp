@@ -87,7 +87,7 @@ struct Towers {
             for (int k = 0; k < 3; ++k) bit(s.tinyAt(f.o, NySkin::Plaster), f, -.16f + .28f * (float)(i % 3), 1.10f + .06f * (float)k, -.2f - .08f * (float)k, .10f, .07f, .004f, Vec3(.3f + .1f * (float)k, .2f + .1f * (float)i, .45f - .1f * (float)k));
         }
         s.sign(Face(f.at(0, 0, -1.2f), kNorth), 0, 2.45f, .16f, "CANDLES AND CARDS", kOldOak, kGilt);
-        for (float u : { -1.3f, 1.3f }) rod(s.tinyAt(f.o, NySkin::Metal), f.at(u, 2.6f, -1.17f), f.at(u, 3.6f, -1.17f), .01f, .01f, kIron, 4);
+        for (float u : { -1.3f, 1.3f }) rod(s.tinyAt(f.o, NySkin::Ironwork), f.at(u, 2.6f, -1.17f), f.at(u, 3.6f, -1.17f), .01f, .01f, kIron, 4);
         s.place(NyUse::Shop, f.at(0, 0, .55f), kSouth, "Candles and cards");
     }
     void landing(float x0, float x1, float w0, float w1, float y) {
@@ -119,7 +119,7 @@ struct Towers {
         const Vec3 cover = b + kUpY * 3.1f;
         spire(s.midAt(c, NySkin::Wood), cover, .62f, 2.6f, 8, kOldOak * 1.3f, 5);
         lathe(s.midAt(c, NySkin::Wood), cover, { { 0, -.12f }, { .60f, -.10f }, { .66f, .02f }, { .6f, .08f } }, kGilt, 8);
-        rod(s.midAt(c, NySkin::Metal), cover + kUpY * 2.55f, s.at(17.6f, 14.4f, 12.6f), .018f, .018f, kIron, 5);
+        rod(s.midAt(c, NySkin::Ironwork), cover + kUpY * 2.55f, s.at(17.6f, 14.4f, 12.6f), .018f, .018f, kIron, 5);
         s.lamp(s.at(18.9f, 13.0f, 5.6f), 150, 11);
         s.pendant(s.at(18.9f, 13.0f, 12.6f), 6.4f, .22f, kBrass);
         const Wall outer = s.alongA(kInTowerW1, kSouth);

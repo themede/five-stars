@@ -42,7 +42,7 @@ struct Works_ : Ride {
         {   // The crane: a cab, a counterweight, a lattice boom that ends kCraneReach out.
             Pen p = make(420);
             p.slab(K::Metal, -1.3f, 1.3f, 0, 1.9f, -2.6f, .8f, ink::yellow * .85f, fAll);
-            p.slab(K::Metal, -1.2f, 1.2f, .1f, 1.5f, -3.6f, -2.6f, ink::iron, fAll);
+            p.slab(K::Ironwork, -1.2f, 1.2f, .1f, 1.5f, -3.6f, -2.6f, ink::iron, fAll);
             p.slab(K::Metal, -1.35f, -.15f, .4f, 2.4f, .8f, 1.9f, ink::yellow * .85f, fAll);
             p.face(p.of(K::Metal), -1.3f, -.2f, .9f, 2.3f, 1.91f, kPane);
             for (float s : { -1.0f, 1.0f }) p.sheet(p.of(K::Metal), Vec3(s, 0, 0), Vec3(s > 0 ? -.14f : -1.36f, .9f, .9f),
@@ -57,17 +57,17 @@ struct Works_ : Ride {
                     p.pipe(K::Metal, on(t, x, i & 1 ? 1.0f : -1.0f), on(u, x, i & 1 ? -1.0f : 1.0f), .028f, ink::yellow * .85f, 3); }
                 p.pipe(K::Metal, on(t, -1, 1), on(u, 1, 1), .028f, ink::yellow * .85f, 3);
             }
-            p.pipe(K::Metal, tip - Vec3(.2f, 0, 0), tip + Vec3(.2f, 0, 0), .35f, ink::iron, 10);
-            for (float s : { -1.0f, 1.0f }) p.disc(p.of(K::Metal), tip + Vec3(s * .2f, 0, 0), Vec3(s, 0, 0), .35f, ink::iron, 10);
-            p.pipe(K::Metal, Vec3(0, 1.9f, -2.2f), Vec3(0, 4.6f, -1.2f), .08f, ink::iron, 5);
-            p.pipe(K::Metal, Vec3(0, 4.6f, -1.2f), tip, .02f, ink::iron, 3);
+            p.pipe(K::Ironwork, tip - Vec3(.2f, 0, 0), tip + Vec3(.2f, 0, 0), .35f, ink::iron, 10);
+            for (float s : { -1.0f, 1.0f }) p.disc(p.of(K::Ironwork), tip + Vec3(s * .2f, 0, 0), Vec3(s, 0, 0), .35f, ink::iron, 10);
+            p.pipe(K::Ironwork, Vec3(0, 1.9f, -2.2f), Vec3(0, 4.6f, -1.2f), .08f, ink::iron, 5);
+            p.pipe(K::Ironwork, Vec3(0, 4.6f, -1.2f), tip, .02f, ink::iron, 3);
         }
-        { Pen p = make(300); for (float x : { -.06f, .06f }) p.pipe(K::Metal, Vec3(x, 0, 0), Vec3(x, 1, 0), .02f, ink::iron, 3); }
+        { Pen p = make(300); for (float x : { -.06f, .06f }) p.pipe(K::Ironwork, Vec3(x, 0, 0), Vec3(x, 1, 0), .02f, ink::iron, 3); }
         {   // Half a grab: three fingers. The other half is this one turned round.
             Pen p = make(300);
             p.slab(K::Metal, -.3f, .3f, .55f, 1.1f, 0, .3f, kRust, fAll);
-            for (float x : { -.55f, 0.0f, .55f }) { p.pipe(K::Metal, Vec3(.4f * x, .75f, .15f), Vec3(x, .35f, 1.05f), .11f, ink::iron, 5);
-                p.pipe(p.of(K::Metal), Vec3(x, .35f, 1.05f), Vec3(.8f * x, -.65f, .65f), .11f, .03f, ink::iron, 5); }
+            for (float x : { -.55f, 0.0f, .55f }) { p.pipe(K::Ironwork, Vec3(.4f * x, .75f, .15f), Vec3(x, .35f, 1.05f), .11f, ink::iron, 5);
+                p.pipe(p.of(K::Ironwork), Vec3(x, .35f, 1.05f), Vec3(.8f * x, -.65f, .65f), .11f, .03f, ink::iron, 5); }
         }
         {   // The wash's frame, on rails.
             Pen p = make(70);
@@ -88,30 +88,30 @@ struct Works_ : Ride {
                 4);
             for (int i = 0; i < 12; ++i) for (float x : { -.12f, .12f }) p.pipe(K::Metal, Vec3(x, i & 1 ? .12f : -.12f, -2.4f + .78f * (float)i),
                 Vec3(x, i & 1 ? -.12f : .12f, -1.62f + .78f * (float)i), .016f, ink::steel, 3);
-            p.slab(K::Metal, -.3f, .3f, -.35f, .35f, -2.9f, -2.3f, ink::iron, fAll);
+            p.slab(K::Ironwork, -.3f, .3f, -.35f, .35f, -2.9f, -2.3f, ink::iron, fAll);
             p.slab(K::Metal, -.2f, .2f, -.2f, .2f, -.2f, .2f, ink::red, fAll);
         }
         {   // Camera, its platform, whoever sits behind it left as a coat on the seat.
             Pen p = make(120);
-            p.slab(K::Metal, -.5f, .5f, -.62f, -.55f, -.9f, .7f, ink::iron, fAll);
-            p.pipe(K::Metal, Vec3(0, -.55f, .3f), Vec3(0, .1f, .3f), .06f, ink::iron, 6);
+            p.slab(K::Ironwork, -.5f, .5f, -.62f, -.55f, -.9f, .7f, ink::iron, fAll);
+            p.pipe(K::Ironwork, Vec3(0, -.55f, .3f), Vec3(0, .1f, .3f), .06f, ink::iron, 6);
             p.slab(K::Metal, -.14f, .14f, .1f, .48f, -.15f, .55f, ink::black * 2, fAll);
-            p.pipe(K::Metal, Vec3(0, .3f, .55f), Vec3(0, .3f, .85f), .10f, ink::iron, 9);
+            p.pipe(K::Ironwork, Vec3(0, .3f, .55f), Vec3(0, .3f, .85f), .10f, ink::iron, 9);
             p.disc(p.of(K::Metal), Vec3(0, .3f, .85f), Vec3(0, 0, 1), .10f, kPane * 2, 9);
             for (float z : { -.02f, .32f }) { p.pipe(K::Metal, Vec3(-.05f, .66f, z), Vec3(.05f, .66f, z), .18f, ink::black * 2, 10);
-                for (float s : { -1.0f, 1.0f }) p.disc(p.of(K::Metal), Vec3(s * .05f, .66f, z), Vec3(s, 0, 0), .18f, ink::iron, 10); }
+                for (float s : { -1.0f, 1.0f }) p.disc(p.of(K::Ironwork), Vec3(s * .05f, .66f, z), Vec3(s, 0, 0), .18f, ink::iron, 10); }
             p.slab(K::Plaster, -.22f, .22f, -.15f, -.05f, -.75f, -.35f, ink::green, fAll);
             p.slab(K::Plaster, -.22f, .22f, -.05f, .4f, -.80f, -.70f, ink::green * .8f, fAll);
-            p.pipe(K::Metal, Vec3(0, -.55f, -.55f), Vec3(0, -.15f, -.55f), .05f, ink::iron, 5);
+            p.pipe(K::Ironwork, Vec3(0, -.55f, -.55f), Vec3(0, -.15f, -.55f), .05f, ink::iron, 5);
         }
         {   // A searchlight; its beam is a long thin cone of its own light.
             Pen p = make(300);
             p.pipe(p.of(K::Metal), Vec3(0, 0, -.5f), Vec3(0, 0, .55f), .42f, .62f, ink::steel, 14);
-            p.disc(p.of(K::Metal), Vec3(0, 0, -.5f), Vec3(0, 0, -1), .42f, ink::iron, 14);
+            p.disc(p.of(K::Ironwork), Vec3(0, 0, -.5f), Vec3(0, 0, -1), .42f, ink::iron, 14);
             p.disc(p.glow(), Vec3(0, 0, .52f), Vec3(0, 0, 1), .58f, Vec3(.85f, .92f, 1), 14);
             for (int i = 0; i < 4; ++i) p.pipe(K::Metal, Vec3(-.6f, -.45f + .3f * (float)i, .56f), Vec3(.6f, -.45f + .3f * (float)i, .56f), .012f,
                 ink::iron, 3);
-            for (float s : { -1.0f, 1.0f }) p.pipe(K::Metal, Vec3(s * .52f, 0, 0), Vec3(s * .72f, 0, 0), .07f, ink::iron, 6);
+            for (float s : { -1.0f, 1.0f }) p.pipe(K::Ironwork, Vec3(s * .52f, 0, 0), Vec3(s * .72f, 0, 0), .07f, ink::iron, 6);
         }
         {   // A cock on an arrow.
             Pen p = make(500); const Vec3 g(.62f, .43f, .10f);
@@ -134,8 +134,8 @@ struct Works_ : Ride {
             p.turnedOn(K::Metal, 0, 0, 0, ring, brass, 14); std::reverse(ring.begin(), ring.end()); for (auto& q : ring) q.r *= .93f;
             p.turnedOn(K::Metal, 0, -.03f * big, 0, ring, brass * .45f, 14);
             p.slab(K::Wood, -.5f * big, .5f * big, -.35f * big, -.0f, -.10f * big, .10f * big, ink::walnut, fAll);
-            p.ball(K::Metal, 0, -1.68f * big, 0, .13f * big, .16f * big, .13f * big, ink::iron, 4, 7);
-            p.pipe(K::Metal, Vec3(0, -1.6f * big, 0), Vec3(0, -.4f * big, 0), .03f * big, ink::iron, 4);
+            p.ball(K::Ironwork, 0, -1.68f * big, 0, .13f * big, .16f * big, .13f * big, ink::iron, 4, 7);
+            p.pipe(K::Ironwork, Vec3(0, -1.6f * big, 0), Vec3(0, -.4f * big, 0), .03f * big, ink::iron, 4);
             if (big < .9f) p.pipe(K::Plaster, Vec3(0, -1.75f * big, 0), Vec3(0, -3.2f * big, 0), .02f, ink::red, 4);
         }
         { Pen p = make(260);

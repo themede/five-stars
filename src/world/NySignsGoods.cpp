@@ -111,16 +111,16 @@ void bistro(Stall& s, float half) {
     const int n = std::max(1, (int)(half / .72f));
     for (int i = 0; i < n; ++i) {
         const float x = -half + 2 * half * ((float)i + .5f) / (float)n; const Vec3 c = i & 1 ? hue::green : hue::red;
-        nymesh::drum(s.of(S::Metal), s.w.at(x, .36f, .40f), .02f, .36f, 0, hue::iron, 6);
-        nymesh::drum(s.of(S::Metal), s.w.at(x, .015f, .40f), .17f, .015f, .01f, hue::iron, 10);
+        nymesh::drum(s.of(S::Ironwork), s.w.at(x, .36f, .40f), .02f, .36f, 0, hue::iron, 6);
+        nymesh::drum(s.of(S::Ironwork), s.w.at(x, .015f, .40f), .17f, .015f, .01f, hue::iron, 10);
         nymesh::drum(s.of(S::Stone), s.w.at(x, .73f, .40f), .27f, .013f, 0, hue::white, 14);
         for (float e : { -1.0f, 1.0f }) {
             const float cx = x + e * .47f;
             nymesh::drum(s.of(S::Wood), s.w.at(cx, .45f, .40f), .17f, .012f, 0, c, 10);
             for (float a : { -1.0f, 1.0f }) {
-                bar(s.of(S::Metal), s.w, { cx - .11f, 0 }, .40f + a * .11f, { cx - .08f, .44f }, .40f + a * .10f, .010f, hue::iron);
-                bar(s.of(S::Metal), s.w, { cx + .11f, 0 }, .40f + a * .11f, { cx + .08f, .44f }, .40f + a * .10f, .010f, hue::iron);
-                bar(s.of(S::Metal), s.w, { cx + e * .14f, .44f }, .40f + a * .11f, { cx + e * .19f, .84f }, .40f + a * .09f, .010f, hue::iron); }
+                bar(s.of(S::Ironwork), s.w, { cx - .11f, 0 }, .40f + a * .11f, { cx - .08f, .44f }, .40f + a * .10f, .010f, hue::iron);
+                bar(s.of(S::Ironwork), s.w, { cx + .11f, 0 }, .40f + a * .11f, { cx + .08f, .44f }, .40f + a * .10f, .010f, hue::iron);
+                bar(s.of(S::Ironwork), s.w, { cx + e * .14f, .44f }, .40f + a * .11f, { cx + e * .19f, .84f }, .40f + a * .09f, .010f, hue::iron); }
             nymesh::block(s.of(S::Wood), s.w.at(cx + e * .185f, .80f, .40f), s.w.u * .010f, kUpward * .055f, s.w.n * .12f, c);
         }
         nymesh::lathe(s.of(S::Plaster), s.w.at(x + .08f, .745f, .36f), { { .03f, 0 }, { .042f, .07f } }, hue::white, 7);
@@ -135,7 +135,7 @@ void barrels(Stall& s, float half, const Trade& t) {
     for (int i = 0; i < n; ++i) {
         const float x = -half + 2 * half * ((float)i + .5f) / (float)n; const Vec3 at = s.w.at(x, 0, .40f);
         nymesh::lathe(s.of(S::Wood), at, { { .19f, 0 }, { .235f, .25f }, { .235f, .42f }, { .195f, .68f } }, hue::timber * 1.3f, 12);
-        for (float y : { .12f, .56f }) nymesh::lathe(s.of(S::Metal), s.w.at(x, y, .40f), { { .222f, 0 }, { .226f, .035f } }, hue::iron, 12);
+        for (float y : { .12f, .56f }) nymesh::lathe(s.of(S::Ironwork), s.w.at(x, y, .40f), { { .222f, 0 }, { .226f, .035f } }, hue::iron, 12);
         if (t.dress == Dress::Bottles) for (int b = 0; b < 5; ++b) { const float a = TWO_PI * (float)b / 5;
             nymesh::lathe(s.of(S::Plaster), at + s.w.u * (std::cos(a) * .11f) + s.w.n * (std::sin(a) * .11f) + kUpward * .66f,
             { { .035f, 0 }, { .035f, .16f }, { .012f, .21f }, { .012f, .27f } }, b & 1 ? hue::bottle * 2 : hue::wine, 6); }

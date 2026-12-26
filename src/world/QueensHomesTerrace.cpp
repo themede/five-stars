@@ -71,7 +71,7 @@ void stoop(const Plot& p, Kit& b, Kit& k, float x, float z, int look) {
 
 void cooler(Kit& k, float x, float y) {
     slab(k, k[S::Metal], x - .31f, x + .31f, y, y + .38f, .04f, .42f, kVinyl * .92f, kFace3 | Top);
-    face(k, k[S::Metal], x - .24f, x + .24f, y + .05f, y + .30f, .43f, kZinc * .5f);
+    face(k, k[S::ZincSheet], x - .24f, x + .24f, y + .05f, y + .30f, .43f, kZinc * .5f);
 }
 
 // What the owner has done with the ground between the stoop and the pavement.
@@ -330,7 +330,7 @@ void terraceYard(const Plot& p) {
     switch (kind) {
     case 0: case 1: {                                                   // from the back wall to an iron pole, for sheets
         const Vec3 a(-dx * .5f, 2.9f, .1f), b(-dx * .5f - .8f, 2.6f, end - .5f);
-        k.pipe(k[S::Metal], Vec3(b.x, 0, b.z), b + kUp * .2f, .045f, kIron * 1.5f, 4);
+        k.pipe(k[S::Ironwork], Vec3(b.x, 0, b.z), b + kUp * .2f, .045f, kIron * 1.5f, 4);
         washing(k, a, b, g);
         if (kind) { gardenChair(k, dx * .5f, patio - .6f, PI, kVinyl); barbecue(k, -dx, patio - .7f, h.look); }
         break;
@@ -344,7 +344,7 @@ void terraceYard(const Plot& p) {
     case 6:
         table(k, 0, patio - .9f, .9f, .5f, .74f, kVinyl);
         for (float s : { -1.0f, 1.0f }) { lawnChair(k, s * .5f, patio - .15f, PI, kCloth[h.look % 8]); }
-        k.pipe(k[S::Metal], Vec3(0, .7f, patio - .9f), Vec3(0, 2.2f, patio - .9f), .02f, kZinc, 3);
+        k.pipe(k[S::ZincSheet], Vec3(0, .7f, patio - .9f), Vec3(0, 2.2f, patio - .9f), .02f, kZinc, 3);
         { Kit q = k.in(0, 0, patio - .9f); nystreet::parasol(q, 0, 0, 1.25f, 2.05f, ink::cream, kCloth[(h.look / 3) % 8]); }
         break;
     case 7: slide(k, .3f * H, mid - .6f); dogHouse(k, -.5f * H, end - .9f, PI, kCloth[1]); break;

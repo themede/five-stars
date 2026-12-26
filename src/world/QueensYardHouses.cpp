@@ -41,7 +41,7 @@ void sash(Layers& k, const Vec3& at, const Vec3& r, const Hole& h, int cols, int
 void dishLamp(Layers& k, const Vec3& hook, float drop, float power, float range) {
     NyPart& c = k.fine.at(hook);
     const Vec3 at = hook - Y * drop;
-    beam(c.of(NySkin::Metal), at + Y * .2f, hook, .012f, kIron);
+    beam(c.of(NySkin::Ironwork), at + Y * .2f, hook, .012f, kIron);
     lathe(c.of(NySkin::Metal), at, { { .40f, 0 }, { .30f, .12f }, { .08f, .22f } }, kSash, 11);
     lathe(c.of(NySkin::Metal), at, { { .29f, .118f }, { .395f, 0 } }, kWhite, 11);
     ball(c.glow, at + Y * .02f, Vec3(.13f, .13f, .13f), Vec3(1.0f, .86f, .62f), 5, 8);
@@ -159,7 +159,7 @@ void shed(Layers& k) {
             z + s * (pit + .16f)), Vec3(.60f, .44f, .05f));
         for (float x = fx0 + 2; x < fx1; x += 4.4f) {
             const Vec3 c(x, .52f, z + s * (pit - .012f));
-            block(k.close.at(c).of(NySkin::Metal), c, X * .34f, Y * .10f, Z * .012f, kIron * 3);
+            block(k.close.at(c).of(NySkin::Ironwork), c, X * .34f, Y * .10f, Z * .012f, kIron * 3);
             facing(k.close.at(c).glow, Z * -s, c - X * .28f - Y * .06f - Z * (s * .016f), c + X * .28f - Y * .06f - Z * (s * .016f),
                 c + X * .28f + Y * .06f - Z * (s * .016f), c - X * .28f + Y * .06f - Z * (s * .016f), Vec3(1.0f, .92f, .72f));
         }
@@ -308,7 +308,7 @@ void signalBox(Layers& k) {
     // ---- the frame: levers in a row, each colour for what it moves; some are pulled ----
     uint32_t r = seedAt(x0, 4, 4);
     const float fz = z0 + 1.05f;
-    box(f.of(NySkin::Metal), Vec3(mid.x - .4f, y + .17f, fz), Vec3(4.1f, .17f, .24f), kIron * 1.8f);
+    box(f.of(NySkin::Ironwork), Vec3(mid.x - .4f, y + .17f, fz), Vec3(4.1f, .17f, .24f), kIron * 1.8f);
     k.out.solid(Vec3(mid.x - .4f, y + .55f, fz), Vec3(4.1f, .55f, .26f), Surface::Metal);
     static const Vec3 paint[5] = { { .52f, .05f, .03f }, { .05f, .10f, .26f }, { .05f, .05f, .05f }, { .60f, .46f, .07f }, { .54f, .53f, .50f } };
     for (int i = 0; i < 26; ++i) {
@@ -344,10 +344,10 @@ void signalBox(Layers& k) {
         ball(c.glow, d + Vec3(.5f, 1.08f, .12f), Vec3(.05f, .05f, .05f), kWarm, 4, 7);
         k.out.solid(d + Y * .4f, Vec3(.75f, .4f, .42f), Surface::Wood);
         const Vec3 s(x1 - 3.6f, y, z1 - .65f);
-        lathe(c.of(NySkin::Metal), s, { { .30f, 0 }, { .24f, .12f }, { .30f, .3f }, { .30f, .75f }, { .22f, .88f }, { .07f, .92f } }, kIron * 1.4f,
+        lathe(c.of(NySkin::Ironwork), s, { { .30f, 0 }, { .24f, .12f }, { .30f, .3f }, { .30f, .75f }, { .22f, .88f }, { .07f, .92f } }, kIron * 1.4f,
             12);
-        rod(c.of(NySkin::Metal), s + Y * .9f, s + Y * (high + .0f), .06f, .06f, kIron * 1.4f, 8);
-        rod(f.of(NySkin::Metal), s + Y * (high + .3f), s + Y * (high + 2.3f), .08f, .08f, kIron * 2, 8);
+        rod(c.of(NySkin::Ironwork), s + Y * .9f, s + Y * (high + .0f), .06f, .06f, kIron * 1.4f, 8);
+        rod(f.of(NySkin::Ironwork), s + Y * (high + .3f), s + Y * (high + 2.3f), .08f, .08f, kIron * 2, 8);
         box(c.glow, s + Vec3(0, .45f, -.30f), Vec3(.10f, .07f, .015f), Vec3(1.0f, .36f, .08f));
         k.out.solid(s + Y * .45f, Vec3(.28f, .45f, .28f), Surface::Metal);
         const Vec3 q(mid.x, y + 1.9f, z1 - t - .02f);

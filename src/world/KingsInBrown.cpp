@@ -114,7 +114,7 @@ void bedroomFire(House& w, int space, int wall, float c, const Vec3& stone, bool
     nyshop::clock(w.pen(shifted(f, 0, .17f)), 0, 1.23f, 0, .11f);
     crate(q.of(K::Wood), f, -.15f, .15f, 1.09f, 1.38f, .06f, .165f, kWalnut * 1.5f, 0);
     for (float s : { -1.0f, 1.0f }) {
-        lathe(q.of(K::Metal), f.at(s * .68f, 1.09f, .15f), { { .05f, 0 }, { .015f, .02f }, { .02f, .16f }, { .03f, .18f }, { 0, .18f } }, kBrass, 8);
+        lathe(q.of(K::Bronze), f.at(s * .68f, 1.09f, .15f), { { .05f, 0 }, { .015f, .02f }, { .02f, .16f }, { .03f, .18f }, { 0, .18f } }, kBrass, 8);
         rod(q.of(K::Plaster), f.at(s * .68f, 1.27f, .15f), f.at(s * .68f, 1.27f + g.in(.08f, .20f), .15f), .012f, .011f, kPaper, 6);
         lathe(q.of(K::Stone), f.at(s * .40f, 1.09f, .16f), { { .03f, 0 }, { .06f, .06f }, { .03f, .14f }, { .04f, .17f }, { 0, .14f } },
             s > 0 ? Vec3(.08f, .20f, .44f) : Vec3(.50f, .20f, .12f), 9);
@@ -143,7 +143,7 @@ void dresser(House& w, const Face& f, float x0, float x1, const Vec3& wood, cons
         const float a = lerpf(x0, x1, (float)i / (float)n) + .03f, b = lerpf(x0, x1, (float)(i + 1) / (float)n) - .03f;
         crate(q.of(K::Wood), f, a, b, .08f, .62f, .46f, .475f, wood * 1.25f, 0);
         crate(q.of(K::Wood), f, a, b, .66f, .84f, .46f, .475f, wood * 1.25f, 0);
-        ball(q.of(K::Metal), f.at(.5f * (a + b), .75f, .49f), Vec3(.015f, .015f, .015f), kBrass, 3, 6);
+        ball(q.of(K::Bronze), f.at(.5f * (a + b), .75f, .49f), Vec3(.015f, .015f, .015f), kBrass, 3, 6);
     }
     for (int r = 0; r < 3; ++r) {
         const float y = 1.10f + .32f * (float)r;
@@ -333,10 +333,10 @@ void boardingHouse(const nya::Plan& plan, NyDetail& out) {
     crate(kq.of(K::Wood), K0, -.55f, .55f, 1.25f, 1.95f, .004f, .03f, kWalnut * 1.8f, 0);
     for (int i = 0; i < 11; ++i) {
         const float x = -.42f + .168f * (float)(i % 6), y = i < 6 ? 1.72f : 1.42f;
-        rod(kq.of(K::Metal), K0.at(x, y + .06f, .03f), K0.at(x, y + .06f, .06f), .005f, .005f, kBrass, 4);
+        rod(kq.of(K::Bronze), K0.at(x, y + .06f, .03f), K0.at(x, y + .06f, .06f), .005f, .005f, kBrass, 4);
         if (i % 4 == 2) continue;
-        rod(kq.of(K::Metal), K0.at(x, y + .035f, .045f), K0.at(x, y + .035f, .052f), .022f, .022f, kBrass, 8);
-        beam(kq.of(K::Metal), K0.at(x, y + .02f, .048f), K0.at(x, y - .06f, .048f), .005f, kBrass);
+        rod(kq.of(K::Bronze), K0.at(x, y + .035f, .045f), K0.at(x, y + .035f, .052f), .022f, .022f, kBrass, 8);
+        beam(kq.of(K::Bronze), K0.at(x, y + .02f, .048f), K0.at(x, y - .06f, .048f), .005f, kBrass);
     }
     look(w, K0, 0, .9f, "Three keys missing, three rooms paid");
     const Face R = w.wallAt(b.front, 3, 8.7f);

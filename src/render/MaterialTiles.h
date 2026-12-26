@@ -101,4 +101,30 @@ inline constexpr Tile vinyl      {"vinyl",      2.40f, 1024};                  /
 inline constexpr Tile planks     {"planks",     2.10f, 2048};                  // the boardwalk
 inline constexpr Tile staves     {"staves",     1.60f, 1024};                  // tanks on the roofs, with their hoops
 // ---- end of timber
+// ---- metals (forge/lib/materials/metals.h): each with its own colour
+inline constexpr Tile ironwork   {"ironwork",   1.00f, 1024};                  // black coats over rust: rails, fire escapes
+inline constexpr Tile patina     {"patina",     2.40f, 1024};                  // copper roofs
+inline constexpr Tile bronze     {"bronze",     1.00f, 1024};                  // doors, lamps
+inline constexpr Tile spangled   {"spangled",   1.00f, 1024};                  // ducts, bins, poles
+inline constexpr Tile zincsheet  {"zincsheet",  2.40f, 1024};                  // cornices, flat roofs
+inline constexpr Tile treadplate {"treadplate", 0.80f, 1024};                  // cellar hatches, steps
+// ---- end of metals
+// ---- works (forge/lib/materials/works.h): kerbs, roofs, plain walls
+inline constexpr Tile kerbstone  {"kerbstone",  2.40f, 1024};                  // eight courses, a stone each: see NyEdges
+inline constexpr Tile silverroof {"silverroof", 6.00f, 2048};                  // aluminium paint over felt
+inline constexpr Tile ballast    {"ballast",    2.40f, 1024};                  // river gravel on a roof
+inline constexpr Tile stucco     {"stucco",     2.40f, 1024};                  // near white, takes the tint
+inline constexpr Tile cinderblock{"cinderblock",2.40f, 1024};
+inline constexpr Tile hoarding   {"hoarding",   2.44f, 1024};                  // two sheets of plywood, near white
+// ---- end of works
+// ---- rooms (forge/lib/materials/rooms.h): cloth, signs, floors and ceilings; all but the oak near white
+inline constexpr Tile awningcloth{"awningcloth",1.20f, 1024};
+inline constexpr Tile enamel     {"enamel",     1.60f, 1024};
+inline constexpr Tile signboard  {"signboard",  1.60f, 1024};
+inline constexpr Tile sheetlino  {"sheetlino",  2.40f, 1024};
+inline constexpr Tile herringbone{"herringbone",1.80f, 2048};                  // oak sticks 7.5 x 45 cm
+inline constexpr Tile pressedtin {"pressedtin", 1.22f, 1024};                  // squares of two feet
+inline constexpr Tile dropceiling{"dropceiling",2.44f, 1024};                  // boards of two feet on rails
+inline constexpr Tile hexmosaic  {"hexmosaic",  1.02f, 1024};
+// ---- end of rooms
 } // namespace pm::tiles

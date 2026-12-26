@@ -77,9 +77,9 @@ void drawTable(Pen p, int n, const Coat& c) {
         const float w = .47f, d = .27f;
         p.slab(K::Plaster, -w, w, .02f, .47f, -d, d, c.a, Whole);
         for (float x : { -w, -.16f, .12f, w - .04f }) p.slab(K::Wood, x, x + .04f, .015f, .485f, -d - .006f, d + .006f, ink::oak * .9f, Whole);
-        p.slab(K::Metal, -w - .004f, w + .004f, .33f, .345f, -d - .004f, d + .004f, ink::brass * .7f, Left | Right | Front | Back);
-        for (float x : { -w, w }) for (float z : { -d, d }) for (float y : { .04f, .45f }) p.ball(K::Metal, x, y, z, .025f, .025f, .02f, ink::brass, 3, 5);
-        p.slab(K::Metal, -.05f, .05f, .29f, .40f, d, d + .016f, ink::brass, Whole);
+        p.slab(K::Bronze, -w - .004f, w + .004f, .33f, .345f, -d - .004f, d + .004f, ink::brass * .7f, Left | Right | Front | Back);
+        for (float x : { -w, w }) for (float z : { -d, d }) for (float y : { .04f, .45f }) p.ball(K::Bronze, x, y, z, .025f, .025f, .02f, ink::brass, 3, 5);
+        p.slab(K::Bronze, -.05f, .05f, .29f, .40f, d, d + .016f, ink::brass, Whole);
         static const Vec3 kLabel[4] = { { .62f, .55f, .36f }, { .50f, .10f, .06f }, { .10f, .22f, .40f }, { .60f, .58f, .50f } };
         for (int i = 0; i < 4; ++i) { Pen q = p.turned(-.34f + .20f * (float)i, .15f + .05f * (float)(i % 2), d, 0); q.face(q.of(K::Plaster), -.055f, .055f, -.04f, .04f, .004f, kLabel[i]); }
         p.solid(-w, w, 0, .48f, -d, d);
@@ -129,7 +129,7 @@ void drawTable(Pen p, int n, const Coat& c) {
         p.slab(K::Plaster, -.78f, .78f, .761f, .765f, -.12f, .12f, Vec3(.50f, .44f, .32f), Standing);
         for (float s : { -1.0f, 1.0f }) {
             p.turnedOn(K::Plaster, .40f * s, .761f, .28f * s, { { .07f, 0 }, { .125f, .014f }, { .118f, .017f }, { .07f, .006f }, { 0, .006f } }, ink::white, 12);
-            p.pipe(p.of(K::Metal), Vec3(.18f * s, .765f, 0), Vec3(.18f * s, .85f, 0), .028f, .010f, ink::brass, 6);
+            p.pipe(p.of(K::Bronze), Vec3(.18f * s, .765f, 0), Vec3(.18f * s, .85f, 0), .028f, .010f, ink::brass, 6);
             p.pipe(p.of(K::Plaster), Vec3(.18f * s, .85f, 0), Vec3(.18f * s, 1.02f, 0), .010f, .010f, ink::white, 5);
         }
         p.solid(-.86f, .86f, 0, .76f, -.47f, .47f);
@@ -147,10 +147,10 @@ void drawTable(Pen p, int n, const Coat& c) {
         for (float s : { -.36f, .36f }) {
             bar(p, Vec3(s, .02f, .05f), Vec3(s, .70f, .23f), .013f, ink::iron); bar(p, Vec3(s, .02f, .41f), Vec3(s, .70f, .23f), .013f, ink::iron);
             Pen q = p.in(s, 0, .23f, 1);
-            hoop(q, 0, .36f, 0, .09f, .009f, ink::iron, K::Metal, 8);
+            hoop(q, 0, .36f, 0, .09f, .009f, ink::iron, K::Ironwork, 8);
         }
-        p.slab(K::Metal, -.22f, .22f, .09f, .11f, .10f, .36f, ink::iron, Whole);
-        { Pen q = p.in(.30f, 0, .23f, 1); hoop(q, 0, .30f, 0, .15f, .010f, ink::iron, K::Metal, 10); for (int i = 0; i < 3; ++i) { const float a = PI * (float)i / 3.0f; bar(q, Vec3(.15f * std::cos(a), .30f + .15f * std::sin(a), 0), Vec3(-.15f * std::cos(a), .30f - .15f * std::sin(a), 0), .006f, ink::iron, K::Metal, 3); } }
+        p.slab(K::Ironwork, -.22f, .22f, .09f, .11f, .10f, .36f, ink::iron, Whole);
+        { Pen q = p.in(.30f, 0, .23f, 1); hoop(q, 0, .30f, 0, .15f, .010f, ink::iron, K::Ironwork, 10); for (int i = 0; i < 3; ++i) { const float a = PI * (float)i / 3.0f; bar(q, Vec3(.15f * std::cos(a), .30f + .15f * std::sin(a), 0), Vec3(-.15f * std::cos(a), .30f - .15f * std::sin(a), 0), .006f, ink::iron, K::Ironwork, 3); } }
         p.slab(K::Wood, -.47f, .47f, .71f, .745f, 0, .46f, c.a, Whole);
         p.slab(K::Wood, -.46f, -.24f, .60f, .71f, .06f, .42f, c.b, Whole); p.slab(K::Wood, .24f, .46f, .60f, .71f, .06f, .42f, c.b, Whole);
         p.slab(K::Metal, -.20f, .22f, .745f, .775f, .16f, .30f, ink::black, Whole);
@@ -271,7 +271,7 @@ void drawStorage(Pen p, int n, const Coat& c) {
             const float a = -.77f + .515f * (float)i;
             p.slab(K::Wood, a, a + .51f, .23f, .75f, .43f, i == 1 ? .448f : .438f, i == 1 ? c.b * 1.3f : c.a * 1.12f, Whole);
             if (i != 1) p.turnedOn(K::Metal, 0, 0, 0, {}, c.a); else for (int k = 0; k < 9; ++k) p.slab(K::Wood, a + .03f + .052f * (float)k, a + .055f + .052f * (float)k, .25f, .73f, .448f, .4495f, c.a, Front | Left | Right);
-            p.disc(p.of(K::Metal), Vec3(a + (i == 2 ? .06f : .45f), .50f, i == 1 ? .4500f : .4395f), Vec3(0, 0, 1), .025f, ink::brass, 9);
+            p.disc(p.of(K::Bronze), Vec3(a + (i == 2 ? .06f : .45f), .50f, i == 1 ? .4500f : .4395f), Vec3(0, 0, 1), .025f, ink::brass, 9);
         }
         p.turnedOn(K::Plaster, .55f, .78f, .22f, { { .055f, 0 }, { .085f, .10f }, { .05f, .20f }, { .025f, .0f + .22f } }, ink::orange, 10);
         p.slab(K::Plaster, -.60f, -.36f, .78f, .80f, .12f, .32f, ink::black, Whole); p.slab(K::Plaster, -.58f, -.38f, .80f, .82f, .13f, .31f, ink::paper, Whole);

@@ -10,7 +10,7 @@ const Vec3 kWhite(.68f, .68f, .65f), kIron(.06f, .07f, .075f), kPane(.045f, .06f
 // A light a ship carries: a small lens in a hood.
 void lantern(NyPart& p, const Vec3& at, const Vec3& col, float r = 0.11f) {
     lathe(p.glow, at, { { r * .8f, 0 }, { r, r * 2 } }, col, 6);
-    lathe(p.of(NySkin::Metal), at + kUp * (r * 2), { { r * 1.3f, 0 }, { 0, r } }, kIron, 6);
+    lathe(p.of(NySkin::Ironwork), at + kUp * (r * 2), { { r * 1.3f, 0 }, { 0, r } }, kIron, 6);
 }
 void tyres(SimpleMeshData& m, const Hull& h, float from, float to, int n, float y) {
     for (int i = 0; i < n; ++i)
@@ -236,7 +236,7 @@ NyPart tugAndBarge(int cargo) {
     for (float y : { 10.9f, 11.6f, 12.3f }) lantern(t, Vec3(0, y, 2.2f), Vec3(.8f, .74f, .6f));
     lathe(m, Vec3(0, .9f, -8.6f), { { .5f, 0 }, { .32f, .3f }, { .32f, .9f }, { .5f, 1.1f }, { 0, 1.12f } }, kIron, 10);   // towing bitt
     append(p, t, pose(Vec3(0, 0, -29.4f), 0));
-    for (float x : { -1.0f, 1.0f }) beam(p.of(NySkin::Metal), Vec3(x * 3.4f, 1.9f, -24.0f), Vec3(x * 6.2f, 1.9f, -13.5f), .05f, kIron);
+    for (float x : { -1.0f, 1.0f }) beam(p.of(NySkin::Ironwork), Vec3(x * 3.4f, 1.9f, -24.0f), Vec3(x * 6.2f, 1.9f, -13.5f), .05f, kIron);
     return p;
 }
 

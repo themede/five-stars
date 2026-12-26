@@ -107,7 +107,7 @@ void goldDiscs(Storey& k, const Face& f, float x0, float x1, float y) {
         panel(q.of(K::Plaster), f, x - .22f, x + .22f, y + .03f, y + .59f, .028f, i % 3 == 2 ? kBeaconBlue * 2 : kLinen * .8f);
         rod(q.of(K::Metal), f.at(x, y + .36f, .028f), f.at(x, y + .36f, .036f), .19f, .19f, i % 4 == 1 ? kChrome : kGold * 1.5f, 22);
         rod(q.of(K::Plaster), f.at(x, y + .36f, .036f), f.at(x, y + .36f, .039f), .065f, .065f, kBeacon, 12);
-        bar(q.of(K::Metal), f, x - .08f, x + .08f, y + .07f, y + .12f, .028f, .034f, kBrass, 0);
+        bar(q.of(K::Bronze), f, x - .08f, x + .08f, y + .07f, y + .12f, .028f, .034f, kBrass, 0);
     }
 }
 void barreMirror(Storey& k, const Face& f, float x0, float x1) {

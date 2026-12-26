@@ -213,7 +213,7 @@ void designersLoft(Storey& k, int front) {
         if (const Fit::Put s = at.stand(half, .70f, .95f, kToFront, .5f, .55f)) {
             NyPart& o = k.part(s.f);
             crate(o.of(K::Wood), s.f, -half, half, .86f, .92f, -.70f, .70f, kOak * 1.3f, 0);
-            for (float x : { -half + .1f, half - .1f }) for (float z : { -.6f, .6f }) crate(o.of(K::Metal), s.f, x - .03f, x + .03f, 0, .86f, z - .03f, z + .03f, kIron * 2, kNoFoot);
+            for (float x : { -half + .1f, half - .1f }) for (float z : { -.6f, .6f }) crate(o.of(K::Ironwork), s.f, x - .03f, x + .03f, 0, .86f, z - .03f, z + .03f, kIron * 2, kNoFoot);
             crate(o.of(K::Plaster), s.f, -.8f * half, .3f * half, .921f, .93f, -.7f, .7f, Vec3(.40f, .08f, .10f), 0);
             curtain(o.of(K::Plaster), s.f, -.8f * half, .3f * half, .25f, .925f, .71f, .05f, .2f, Vec3(.40f, .08f, .10f), true);
             papers(o.of(K::Plaster), s.f, .6f * half, .922f, 0, 7, 9);
@@ -307,8 +307,8 @@ void goodsEntrance(Storey& k, int room, float at) {
     }
     if (const Fit::Put q = f.any(3, .9f, .9f, .8f, .1f, .9f)) {                   // the scale
         NyPart& o = k.part(q.f);
-        crate(o.of(K::Metal), q.f, -.40f, .40f, 0, .12f, .06f, .86f, kIron * 2, kNoFoot);
-        crate(o.of(K::Metal), q.f, -.06f, .06f, .12f, 1.35f, .06f, .16f, kIron * 2, 0);
+        crate(o.of(K::Ironwork), q.f, -.40f, .40f, 0, .12f, .06f, .86f, kIron * 2, kNoFoot);
+        crate(o.of(K::Ironwork), q.f, -.06f, .06f, .12f, 1.35f, .06f, .16f, kIron * 2, 0);
         gauge(o, shifted(q.f, 0, .17f), 0, 1.35f, 0, .18f);
         k.solid(q.f, -.40f, .40f, 0, .3f, .04f, .86f);
         k.act(q.f, 0, 1.2f, TowerAct::Sort, "Weigh the bolts as they come in", 7, .9f);

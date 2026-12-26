@@ -170,11 +170,11 @@ void synagogue(const nya::Plan& plan, NyDetail& out) {
     }
     // ---- the porch: coats, the names of the dead with a small bulb each, a tin for coins
     const Face Y = w.wallAt(porchS, 2, 7.0f);
-    crate(w.thing(Y).of(K::Metal), Y, -2.2f, 1.6f, 1.45f, 2.75f, 0, .04f, kBronze * 1.6f, 0);
+    crate(w.thing(Y).of(K::Bronze), Y, -2.2f, 1.6f, 1.45f, 2.75f, 0, .04f, kBronze * 1.6f, 0);
     for (int r = 0; r < 6; ++r)
         for (int i = 0; i < 8; ++i) {
             const float a = -2.1f + .455f * (float)i, y = 1.52f + .20f * (float)r;
-            crate(w.thing(Y).of(K::Metal), Y, a, a + .37f, y, y + .14f, .04f, .048f, kBrass * w.g.in(.7f, .95f), 0);
+            crate(w.thing(Y).of(K::Bronze), Y, a, a + .37f, y, y + .14f, .04f, .048f, kBrass * w.g.in(.7f, .95f), 0);
             ball(w.thing(Y).glow, Y.at(a + .41f, y + .07f, .055f), Vec3(.013f, .013f, .013f),
                 (i * 5 + r) % 7 == 0 ? Vec3(1, .55f, .2f) : Vec3(.18f, .10f, .05f), 3, 5);
         }
@@ -186,7 +186,7 @@ void synagogue(const nya::Plan& plan, NyDetail& out) {
         const Vec3 o = w.h.at(8.8f, kFoot, 1.4f);
         lathe(w.h.things.at(o).of(K::Wood), o, { { .15f, 0 }, { .12f, .05f }, { .05f, .10f }, { .05f, .82f }, { .13f, .88f }, { 0, .88f } }, kWalnut,
             9);
-        lathe(w.h.things.at(o).of(K::Metal), o + kUp * .88f, { { .09f, 0 }, { .10f, .16f }, { .05f, .20f }, { 0, .20f } }, kBrass, 11);
+        lathe(w.h.things.at(o).of(K::Bronze), o + kUp * .88f, { { .09f, 0 }, { .10f, .16f }, { .05f, .20f }, { 0, .20f } }, kBrass, 11);
     }
     for (float u : { 4.5f, .5f * W, W - 4.5f }) globe(w, u, 3.40f, 2.1f, .15f, 46, .45f);
     // ---- the hall. The ark: three steps, four columns, a curtain, the tables of the law, two lions
@@ -227,9 +227,9 @@ void synagogue(const nya::Plan& plan, NyDetail& out) {
         const Vec3 o = A.at(0, 5.6f, 1.6f);
         for (int i = 0; i < 3; ++i) {
             const float k = 2.1f * (float)i;
-            beam(a.of(K::Metal), o + Vec3(.10f * std::sin(k), -1.0f, .10f * std::cos(k)), o + kUp * 2.3f, .005f, kBrass);
+            beam(a.of(K::Bronze), o + Vec3(.10f * std::sin(k), -1.0f, .10f * std::cos(k)), o + kUp * 2.3f, .005f, kBrass);
         }
-        lathe(a.of(K::Metal), o - kUp * 1.18f, { { 0, 0 }, { .10f, .08f }, { .13f, .18f }, { .11f, .20f } }, kBrass, 11);
+        lathe(a.of(K::Bronze), o - kUp * 1.18f, { { 0, 0 }, { .10f, .08f }, { .13f, .18f }, { .11f, .20f } }, kBrass, 11);
         lathe(a.glow, o - kUp * 1.0f, { { .07f, 0 }, { .09f, .08f }, { .06f, .18f }, { 0, .20f } }, Vec3(1.0f, .22f, .10f), 9);
         w.s.out.lamps.push_back({ o - kUp * 1.4f, Vec3(1.0f, .45f, .25f), 26, 6, 0, 0 });
     }
@@ -254,7 +254,7 @@ void synagogue(const nya::Plan& plan, NyDetail& out) {
     railing(w.h, w.h.at(bu - e, by, bv - e), w.h.at(bu + e, by, bv - e), .95f, Rail::Iron);
     for (float s : { -1.0f, 1.0f }) {
         const Vec3 o = w.h.at(bu + s * e, by, bv + e);
-        lathe(w.h.things.at(o).of(K::Metal), o, { { .06f, 0 }, { .03f, .1f }, { .03f, 1.6f }, { .09f, 1.7f }, { 0, 1.72f } }, kBrass, 8);
+        lathe(w.h.things.at(o).of(K::Bronze), o, { { .06f, 0 }, { .03f, .1f }, { .03f, 1.6f }, { .09f, 1.7f }, { 0, 1.72f } }, kBrass, 8);
         ball(w.h.things.at(o).glow, o + kUp * 1.84f, Vec3(.12f, .13f, .12f), kWarm, 6, 9);
         w.s.out.lamps.push_back({ o + kUp * 2.05f, kWarm, 34, 7, 0, 0 });
     }
@@ -417,9 +417,9 @@ void synagogue(const nya::Plan& plan, NyDetail& out) {
     {
         NyPart& k = w.thing(H);
         const Vec3 o = H.at(-1.2f, .94f, .34f);
-        lathe(k.of(K::Metal), o, { { .10f, 0 }, { .06f, .06f }, { .14f, .14f }, { .15f, .34f }, { .08f, .42f }, { .05f, .50f }, { 0, .52f } }, kBrass,
+        lathe(k.of(K::Bronze), o, { { .10f, 0 }, { .06f, .06f }, { .14f, .14f }, { .15f, .34f }, { .08f, .42f }, { .05f, .50f }, { 0, .52f } }, kBrass,
             13);
-        beam(k.of(K::Metal), o + kUp * .16f + H.n * .13f, o + kUp * .16f + H.n * .22f, .012f, kBrass);
+        beam(k.of(K::Bronze), o + kUp * .16f + H.n * .13f, o + kUp * .16f + H.n * .22f, .012f, kBrass);
         lathe(k.of(K::Plaster), H.at(.55f, .94f, .34f), { { .17f, 0 }, { .16f, .09f }, { 0, .11f } }, Vec3(.40f, .20f, .06f), 12);
         for (int i = 0; i < 6; ++i)
             lathe(k.of(K::Metal), H.at(1.05f + .1f * (float)(i % 3), .94f, .28f + .12f * (float)(i / 3)),

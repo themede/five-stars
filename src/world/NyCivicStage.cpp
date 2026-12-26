@@ -348,7 +348,7 @@ void theatre(const Plan& plan, NyDetail& out) {
         for (int i = 0; i < 18; ++i) {
             const float u = C - 6.4f + .753f * (float)i;
             NyPart& g = w.h.thing(u, 45.5f);
-            lathe(g.of(K::Metal), w.h.at(u, 1.1f, 45.45f), { { .09f, 0 }, { .10f, .09f }, { .05f, .11f } }, kBrass, 8);
+            lathe(g.of(K::Bronze), w.h.at(u, 1.1f, 45.45f), { { .09f, 0 }, { .10f, .09f }, { .05f, .11f } }, kBrass, 8);
             ball(g.glow, w.h.at(u, 1.2f, 45.52f), Vec3(.05f, .04f, .05f), kWarm, 3, 6);
         }
         // Steps up from the stalls for whoever is called out of the audience.
@@ -410,9 +410,9 @@ void theatre(const Plan& plan, NyDetail& out) {
             crate(w.thing(s).of(K::Plaster), s, -.5f, .5f, .76f, 2.7f, .02f, .06f, Vec3(.06f, .16f, .14f), 0);
             const Vec3 l = w.h.at(C + 2.6f, y, 50.8f);
             NyPart& t = w.h.things.at(l);
-            lathe(t.of(K::Metal), l, { { .22f, 0 }, { .16f, .2f }, { .06f, .4f }, { .045f, 2.9f }, { .09f, 3.0f } }, kIron, 9);
+            lathe(t.of(K::Ironwork), l, { { .22f, 0 }, { .16f, .2f }, { .06f, .4f }, { .045f, 2.9f }, { .09f, 3.0f } }, kIron, 9);
             lathe(t.glow, l, { { .10f, 3.0f }, { .17f, 3.35f }, { .15f, 3.42f } }, kWarm, 6);
-            lathe(t.of(K::Metal), l, { { .19f, 3.42f }, { .05f, 3.6f }, { 0, 3.68f } }, kIron, 6);
+            lathe(t.of(K::Ironwork), l, { { .19f, 3.42f }, { .05f, 3.6f }, { 0, 3.68f } }, kIron, 6);
             w.h.lamp(l + kUp * 2.75f + plan.in * -.4f, 60, 9);
             w.s.solid(C + 2.45f, C + 2.75f, y, y + 3.6f, 50.65f, 50.95f, Surface::Metal);
             bench(w, w.stand(C + .4f, y, 51.8f, kToFront), -1.0f, 1.0f, kSage * .8f, true);
@@ -454,13 +454,13 @@ void theatre(const Plan& plan, NyDetail& out) {
             for (int i = 0; i <= 6; ++i)
                 beam(w.h.form(1, 51).of(K::Metal), r.at(lerpf(x0, x1, (float)i / 6.0f), 6.3f, 1.45f),
                         r.at(lerpf(x0, x1, (float)i / 6.0f), 7.3f, 1.45f), .02f, kIron);
-            beam(w.h.form(1, 51).of(K::Metal), r.at(x0, 7.3f, 1.45f), r.at(x1, 7.3f, 1.45f), .025f, kIron);
+            beam(w.h.form(1, 51).of(K::Ironwork), r.at(x0, 7.3f, 1.45f), r.at(x1, 7.3f, 1.45f), .025f, kIron);
             const Face d = w.stand(22.6f, y, 47.2f, kToLeft);
             desk(w, d, 1.2f, Desk::Clerk, true);
             monitorOn(w, shifted(d, 0, -.6f, .76f), .4f, .25f, .45f, .1f, 1);
             look(w, d, 0, .75f, "The prompter's desk");
             const Vec3 l = w.h.at(C - 1.6f, y, 47.6f);
-            lathe(w.h.things.at(l).of(K::Metal), l, { { .18f, 0 }, { .16f, .03f }, { .015f, .05f }, { .015f, 1.5f } }, kIron, 9);
+            lathe(w.h.things.at(l).of(K::Ironwork), l, { { .18f, 0 }, { .16f, .03f }, { .015f, .05f }, { .015f, 1.5f } }, kIron, 9);
             ball(w.h.things.at(l).glow, l + kUp * 1.57f, Vec3(.055f, .07f, .055f), kWarm, 5, 8);
         }
         look(w, w.stand(C, y, 49.6f, kToBack), 0, .5f, "The house, from the stage");
@@ -635,7 +635,7 @@ void cellar(const Plan& plan, NyDetail& out) {
         const Face b = shifted(w.wallOf(bar_, 1), w.x(bar_, 1, 7.8f), 1.75f);
         buffet(w, b, -3.6f, 3.6f, 1.1f, .6f, K::Wood, kWalnut * 1.4f, kBlack, 6);
         NyPart& q = w.thing(b);
-        rod(q.of(K::Metal), b.at(-3.6f, .2f, .2f), b.at(3.6f, .2f, .2f), .025f, .025f, kBrass, 7);
+        rod(q.of(K::Bronze), b.at(-3.6f, .2f, .2f), b.at(3.6f, .2f, .2f), .025f, .025f, kBrass, 7);
         for (int i = 0; i < 6; ++i) chair(q, turnedBack(shifted(b, -3.0f + 1.2f * (float)i, .55f)), Seat::Stool, kLeather);
         const Face s = shifted(w.wallOf(bar_, 1), 0, .03f);
         stock(w.h, s, w.x(bar_, 1, 11.2f), w.x(bar_, 1, 4.4f), .95f, 3, .45f, .32f, Goods::Bottles, kWalnut * 1.3f);

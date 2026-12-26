@@ -187,7 +187,7 @@ void gardens(const nya::Plan& plan, NyDetail& out) {
         const Vec3 o = w.h.at(8.8f, 0, 13.6f);
         NyPart& q = w.h.things.at(o);
         rod(q.of(K::Metal), o, o + kUp * .95f, .025f, .025f, kSteel, 6);
-        beam(q.of(K::Metal), o + kUp * .92f, o + kUp * .92f + plan.in * .14f, .018f, kBrass);
+        beam(q.of(K::Bronze), o + kUp * .92f, o + kUp * .92f + plan.in * .14f, .018f, kBrass);
         lathe(q.of(K::Metal), o + plan.in * .18f, { { .15f, 0 }, { .19f, .28f }, { .17f, .28f }, { 0, .05f } }, kSteel, 10);
         w.moves(Mv::Drip, facingTo(o + kUp * .9f + plan.in * .15f, plan.in), .62f);
         barrel(w, w.free(8.4f, 21.9f, kToFront), .34f, .95f, kSkyBlue);

@@ -56,11 +56,11 @@ void horseWalk(House& w) {
         Vec3(.08f, .17f, .18f));
     solidOn(w.s, R, 2.0f, 4.0f, 0, .62f, .05f, .70f, Surface::Stone);
     w.moves(Mv::Drip, shifted(R, 3.0f, .36f, 1.05f), .50f);
-    rod(t.of(K::Metal), R.at(3.0f, 1.10f, 0), R.at(3.0f, 1.10f, .36f), .022f, .022f, kIron, 6);
-    rod(t.of(K::Metal), R.at(3.0f, 1.10f, .36f), R.at(3.0f, 1.03f, .38f), .022f, .022f, kIron, 6);
+    rod(t.of(K::Ironwork), R.at(3.0f, 1.10f, 0), R.at(3.0f, 1.10f, .36f), .022f, .022f, kIron, 6);
+    rod(t.of(K::Ironwork), R.at(3.0f, 1.10f, .36f), R.at(3.0f, 1.03f, .38f), .022f, .022f, kIron, 6);
     look(w, R, 3.0f, 1.25f, "HORSES FIRST, it says");
     for (float x : { -2.2f, .2f, 2.6f }) {
-        rod(t.of(K::Metal), L.at(x, 1.5f, 0), L.at(x, 1.5f, .06f), .03f, .03f, kIron, 7);
+        rod(t.of(K::Ironwork), L.at(x, 1.5f, 0), L.at(x, 1.5f, .06f), .03f, .03f, kIron, 7);
         for (int i = 0; i < 8; ++i) {
             const float a = TWO_PI * (float)i / 8.0f, b = TWO_PI * (float)(i + 1) / 8.0f;
             beam(w.thing(L).of(K::Metal), L.at(x + .10f * std::sin(a), 1.39f + .10f * std::cos(a), .07f),

@@ -474,7 +474,7 @@ void sugarWorks(const nya::Plan& plan, NyDetail& out) {
     {
         rug(27.1f, 16.8f, kLevel[1], 2.6f, 3.0f, kOxblood, kNavy * 2.0f);
         for (float z : { 9.0f, 21.8f }) sofa(w, w.wallAt(film, 1, z), 1.9f, z < 10 ? kSage : kOxblood);
-        shelving(w, w.wallAt(film, 3, 6.0f), -2.6f, 2.6f, 2.2f, .4f, 5, Stock::Cans, Stock::Cans, kIron * 2.0f, K::Metal);
+        shelving(w, w.wallAt(film, 3, 6.0f), -2.6f, 2.6f, 2.2f, .4f, 5, Stock::Cans, Stock::Cans, kIron * 2.0f, K::Ironwork);
         for (int i = 0; i < 6; ++i) {
             const float z = 7.4f + 1.3f * (float)i;
             beam(w.h.form(27, z).of(K::Metal), w.h.at(b0 + .01f, 12.0f, z + 2.4f), w.h.at(b1 - .01f, 12.0f, z + 2.4f), .05f, iron);
@@ -496,7 +496,7 @@ void sugarWorks(const nya::Plan& plan, NyDetail& out) {
                 crate(p.of(K::Metal), k, -.8f, .8f, .9f + .42f * (float)r, 1.25f + .42f * (float)r, .02f, .16f,
                     (r + i) % 3 ? kIron * 2.2f : kRust * 1.5f, 0);
             for (int j = 0; j < 3; ++j) {
-                rod(p.of(K::Metal), k.at(-.5f + .5f * (float)j, 1.3f, .16f), k.at(-.5f + .5f * (float)j, 1.3f, .2f), .13f, .13f, kBrass, 10);
+                rod(p.of(K::Bronze), k.at(-.5f + .5f * (float)j, 1.3f, .16f), k.at(-.5f + .5f * (float)j, 1.3f, .2f), .13f, .13f, kBrass, 10);
                 beam(p.of(K::Metal), k.at(-.5f + .5f * (float)j, 2.0f, .17f), k.at(-.45f + .5f * (float)j, 2.25f, .34f), .02f, kRed);
             }
         }

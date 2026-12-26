@@ -17,19 +17,19 @@ void round(SimpleMeshData& m, const Vec3& c, float r, const Vec3& col, int n) {
 void figure(Pen p, float h, bool skirt, const Vec3& reach) {
     p.turnedOn(S::Metal, 0, 0, 0, { { (skirt ? .20f : .13f) * h, 0 }, { .12f * h, .42f * h }, { .10f * h, .56f * h }, { .135f * h, .78f * h },
         { .05f * h, .84f * h }, { 0, .84f * h } }, kBronze, 9);
-    p.ball(S::Metal, 0, .90f * h, 0, .058f * h, .072f * h, .062f * h, kBronze * 1.15f, 5, 8);
+    p.ball(S::Bronze, 0, .90f * h, 0, .058f * h, .072f * h, .062f * h, kBronze * 1.15f, 5, 8);
     p.turnedOn(S::Metal, 0, .935f * h, 0, skirt ? std::vector<nymesh::Ring>{ { .075f * h, 0 }, { .06f * h, .04f * h }, { 0, .05f * h } }
         : std::vector<nymesh::Ring>{ { .11f * h, 0 }, { .066f * h, .012f * h }, { .06f * h, .07f * h }, { 0, .075f * h } }, kBronze * .9f, 9);
     const Vec3 a(.12f * h, .75f * h, 0), b = a + reach * (.36f * h);
-    p.pipe(p.of(S::Metal), a, b, .042f * h, .030f * h, kBronze, 6);
-    p.ball(S::Metal, b.x, b.y, b.z, .035f * h, .035f * h, .035f * h, kBronze * 1.15f, 3, 6);
-    p.pipe(p.of(S::Metal), Vec3(-.12f * h, .75f * h, 0), Vec3(-.17f * h, .44f * h, .05f * h), .042f * h, .030f * h, kBronze, 6);
+    p.pipe(p.of(S::Bronze), a, b, .042f * h, .030f * h, kBronze, 6);
+    p.ball(S::Bronze, b.x, b.y, b.z, .035f * h, .035f * h, .035f * h, kBronze * 1.15f, 3, 6);
+    p.pipe(p.of(S::Bronze), Vec3(-.12f * h, .75f * h, 0), Vec3(-.17f * h, .44f * h, .05f * h), .042f * h, .030f * h, kBronze, 6);
 }
 void valise(Pen& p, float x, float y, float z, float w) {
-    p.slab(S::Metal, x - .5f * w, x + .5f * w, y, y + .66f * w, z - .16f * w, z + .16f * w, kBronze * .85f, Standing);
-    for (float s : { -.28f, .28f }) p.slab(S::Metal, x + s * w - .03f, x + s * w + .03f, y, y + .67f * w, z - .17f * w, z + .17f * w, kBronze * 1.2f,
+    p.slab(S::Bronze, x - .5f * w, x + .5f * w, y, y + .66f * w, z - .16f * w, z + .16f * w, kBronze * .85f, Standing);
+    for (float s : { -.28f, .28f }) p.slab(S::Bronze, x + s * w - .03f, x + s * w + .03f, y, y + .67f * w, z - .17f * w, z + .17f * w, kBronze * 1.2f,
         Standing);
-    p.slab(S::Metal, x - .12f * w, x + .12f * w, y + .70f * w, y + .76f * w, z - .02f, z + .02f, kBronze, Whole);
+    p.slab(S::Bronze, x - .12f * w, x + .12f * w, y + .70f * w, y + .76f * w, z - .02f, z + .02f, kBronze, Whole);
 }
 
 // Earth in a stone rim, and one colour at a time.
@@ -110,8 +110,8 @@ void kiosk(Pen p, NyDetail& out, Dice& g) {
 // Twelve metres of roof on three legs shaped like a Y: five buses turn here.
 void loop(Pen p, NyDetail& out) {
     for (float x : { -5.0f, 0.0f, 5.0f }) {
-        p.slab(S::Metal, x - .09f, x + .09f, 0, 2.3f, -.14f, .14f, ink::iron * 1.4f, Standing);
-        for (float s : { -1.0f, 1.0f }) p.pipe(S::Metal, Vec3(x, 2.1f, 0), Vec3(x, 2.85f, s * 1.3f), .06f, ink::iron * 1.4f, 5);
+        p.slab(S::Ironwork, x - .09f, x + .09f, 0, 2.3f, -.14f, .14f, ink::iron * 1.4f, Standing);
+        for (float s : { -1.0f, 1.0f }) p.pipe(S::Ironwork, Vec3(x, 2.1f, 0), Vec3(x, 2.85f, s * 1.3f), .06f, ink::iron * 1.4f, 5);
         p.solid(x - .11f, x + .11f, 0, 2.3f, -.16f, .16f, Surface::Metal);
     }
     for (float s : { -1.0f, 1.0f }) p.sheet(p.of(S::Metal), Vec3(0, 1, -s * .2f), Vec3(-6.2f, 2.84f, 0), Vec3(6.2f, 2.84f, 0),
@@ -123,7 +123,7 @@ void loop(Pen p, NyDetail& out) {
         q.slab(q.glow(), -5.8f, 5.8f, 2.90f, 2.94f, .62f, .68f, ink::cool, Whole);
         q.slab(S::Wood, -4.6f, -.4f, .43f, .48f, .20f, .62f, ink::oak, Whole);
         q.slab(S::Wood, .4f, 4.6f, .43f, .48f, .20f, .62f, ink::oak, Whole);
-        for (float x : { -4.3f, -.7f, .7f, 4.3f }) q.slab(S::Metal, x - .025f, x + .025f, 0, .43f, .24f, .58f, ink::iron, Standing);
+        for (float x : { -4.3f, -.7f, .7f, 4.3f }) q.slab(S::Ironwork, x - .025f, x + .025f, 0, .43f, .24f, .58f, ink::iron, Standing);
         for (int i = 0; i < 3; ++i) { const float x = -5.0f + 5.0f * (float)i; q.slab(S::Metal, x - .22f, x + .22f, 1.35f, 2.0f, .145f, .17f,
             i == 1 ? kLoud[3] : ink::cream, OnWall); q.disc(q.of(S::Plaster), Vec3(x, 1.72f, .176f), Vec3(0, 0, 1), .14f, kLoud[(i * 4) % 12], 10); }
     }
@@ -197,7 +197,7 @@ void stage(Sheets& far_, Sheets& near_, NyDetail& out) {
         for (int r = 0; r < 3; ++r) for (int i = 0; i < 3; ++i) {
             const float x = -3.3f + 3.3f * (float)i, z = 6.5f + 1.7f * (float)r;
             q.slab(S::Wood, x - 1.25f, x + 1.25f, .41f, .46f, z - .19f, z + .19f, kLoud[(i + r) % 6], Whole);
-            for (float e : { -1.0f, 1.0f }) q.slab(S::Metal, x + e - .03f, x + e + .03f, 0, .41f, z - .16f, z + .16f, ink::iron, Standing);
+            for (float e : { -1.0f, 1.0f }) q.slab(S::Ironwork, x + e - .03f, x + e + .03f, 0, .41f, z - .16f, z + .16f, ink::iron, Standing);
             q.solid(x - 1.25f, x + 1.25f, 0, .46f, z - .19f, z + .19f, Surface::Wood);
             if ((i + r) % 3 == 1) spot(q, out, NyUse::Seat, x, z - .21f, 0, -1, "A bench before the stage");
         }
@@ -249,7 +249,7 @@ void green(const Here& h, NyDetail& out) {
         p.slab(S::Stone, -2.1f, 2.1f, .32f, .62f, -1.7f, 1.7f, ink::stone, Standing);
         p.slab(S::Stone, -1.75f, 1.75f, .62f, 1.85f, -1.35f, 1.35f, ink::stone * .9f, Standing);
         p.slab(S::Stone, -1.9f, 1.9f, 1.85f, 2.02f, -1.5f, 1.5f, ink::stone * 1.1f, Whole);
-        for (int k : { 0, 2 }) { Pen t = q.in(0, 0, 0, k); line(t, t.of(S::Metal), "THE CROSSING", 0, 1.40f, 1.362f, .27f, 3.0f, ink::brass); line(t, t.of(S::Metal), k ? "PAID FOR IN NICKELS" : "WE CAME FOR A YEAR", 0, 1.02f, 1.362f, .15f, 3.0f, ink::brass); }
+        for (int k : { 0, 2 }) { Pen t = q.in(0, 0, 0, k); line(t, t.of(S::Bronze), "THE CROSSING", 0, 1.40f, 1.362f, .27f, 3.0f, ink::brass); line(t, t.of(S::Bronze), k ? "PAID FOR IN NICKELS" : "WE CAME FOR A YEAR", 0, 1.02f, 1.362f, .15f, 3.0f, ink::brass); }
         figure(p.in(-.70f, 2.02f, .0f), 3.3f, false, Vec3(.55f, .55f, .60f));
         figure(p.in(.45f, 2.02f, -.15f), 3.0f, true, Vec3(.35f, -.55f, .35f));
         figure(p.in(1.25f, 2.02f, .40f), 1.9f, false, Vec3(-.25f, .75f, .35f));

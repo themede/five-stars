@@ -243,7 +243,7 @@ void vaults(const Here& h, NyDetail& out) {
         }
         for (float z : { kBridgeZ - 4.5f, kBridgeZ + 4.5f }) {
             const Vec3 c(mid, spring + rise - 1.5f, z);
-            rod(q.of(NySkin::Metal), c, c + kUp * 1.5f, .03f, .03f, kIron, 5); lathe(q.of(NySkin::Metal), c, { { .45f, 0 }, { .30f, .22f },
+            rod(q.of(NySkin::Ironwork), c, c + kUp * 1.5f, .03f, .03f, kIron, 5); lathe(q.of(NySkin::Ironwork), c, { { .45f, 0 }, { .30f, .22f },
                 { .06f, .34f } }, kVerdigris, 10); ball(q.glow, c + kUp * .02f, Vec3(.2f, .16f, .2f), Vec3(1, .80f, .50f), 4, 8);
             if (z < kBridgeZ) roomLamp(out, c - kUp * .3f, kWarm, 150, 13);
         }

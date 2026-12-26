@@ -256,7 +256,7 @@ static void buildTerminal(NyDetail& out) {
             const float a = .12f + .16f * (float)i, l = 3.4f - .32f * (float)i;
             const Vec3 d = crest.r * (s * std::cos(a)) + kUp * std::sin(a), e = cross(d, crest.n) * .13f,
                 o = crest.at(s * .8f, 10.4f - .02f * (float)i, .03f + .03f * (float)i);
-            block(q.of(K::Metal), o + d * (.5f * l), d * (.5f * l), e, crest.n * .02f, kBrass * (i & 1 ? 1.1f : 1.3f));
+            block(q.of(K::Bronze), o + d * (.5f * l), d * (.5f * l), e, crest.n * .02f, kBrass * (i & 1 ? 1.1f : 1.3f));
         }
         clockOn(w, crest, 0, 10.4f, .95f);
     }
@@ -343,7 +343,7 @@ static void buildTerminal(NyDetail& out) {
         NyPart& q = w.h.form(u, 3);
         lathe(q.of(K::Stone), c, { { .62f, 0 }, { .62f, .35f }, { .50f, .45f } }, kSea, 12);
         lathe(q.of(K::Plaster), c, { { .48f, .45f }, { .44f, 8.3f }, { .50f, 8.4f }, { .95f, 9.35f } }, kCream, 12);
-            lathe(q.of(K::Metal), c, { { .50f, 1.6f }, { .50f, 1.7f } }, kBrass, 12); lathe(q.glow, c, { { .55f, 8.2f }, { .55f, 8.3f } },
+            lathe(q.of(K::Bronze), c, { { .50f, 1.6f }, { .50f, 1.7f } }, kBrass, 12); lathe(q.glow, c, { { .55f, 8.2f }, { .55f, 8.3f } },
             kWarm * .8f, 12);
         w.s.solid(u - .45f, u + .45f, 0, 9.4f, 2.25f, 3.15f);
     }

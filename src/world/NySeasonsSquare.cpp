@@ -168,7 +168,7 @@ void rink(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     const Vec3 mast[4] = { { hx + .7f, 0, hz + .7f }, { -hx - .7f, 0, hz + .7f }, { -hx - .7f, 0, -hz - .7f }, { hx + .7f, 0, -hz - .7f } };
     const float top = 5.6f;
     for (int i = 0; i < 4; ++i) {
-        k.pipe(k[S::Metal], mast[i], mast[i] + Vec3(0, top, 0), .06f, kIron, 8);
+        k.pipe(k[S::Ironwork], mast[i], mast[i] + Vec3(0, top, 0), .06f, kIron, 8);
         k.box(k[S::Stone], mast[i].x, .18f, mast[i].z, .28f, .18f, .28f, Vec3(.4f, .39f, .37f));
         k.solid(mast[i].x, .6f, mast[i].z, .15f, .6f, .15f);
         k.ball(k.glow(), mast[i].x, top + .16f, mast[i].z, .15f, .15f, .15f, kWarm, 5, 8);
@@ -371,7 +371,7 @@ void firLot(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     k.lathe(k[S::Metal], x, .42f, .05f, { { .34f, 0 }, { .25f, .30f }, { .24f, .72f } }, Vec3(.60f, .10f, .05f), 14);
     for (int i = 0; i < 3; ++i) {
         const Vec3 q = circle(2.09f * (float)i, .30f);
-        k.pipe(k[S::Metal], Vec3(x + q.x, 0, .05f + q.z), Vec3(x + q.x * .9f, .48f, .05f + q.z * .9f), .018f, kIron, 4);
+        k.pipe(k[S::Ironwork], Vec3(x + q.x, 0, .05f + q.z), Vec3(x + q.x * .9f, .48f, .05f + q.z * .9f), .018f, kIron, 4);
     }
     k.lathe(w, x + .62f, 0, .12f, { { .17f, 0 }, { .16f, .36f }, { 0, .36f } }, kBark, 9);
     k.disc(w, Vec3(x + .62f, .365f, .12f), Vec3(0, 1, 0), .15f, Vec3(.55f, .40f, .24f), 9);
@@ -381,7 +381,7 @@ void firLot(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     words(k, k[S::Plaster], "SMALL 25  TALL 60", Vec3(x + .1f, 1.62f, -.470f), .10f, kGold, 1.25f);
     words(k, k[S::Plaster], "NETTED FREE", Vec3(x + .1f, 1.42f, -.470f), .09f, kWhite, 1.2f);
     // Party lamps on two poles, wreaths on the rail, a few twigs trodden on the ground.
-    for (float e : { -h + .05f, h - .05f }) k.pipe(k[S::Metal], Vec3(e, 0, .36f), Vec3(e, 2.75f, .36f), .025f, kIron, 6);
+    for (float e : { -h + .05f, h - .05f }) k.pipe(k[S::Ironwork], Vec3(e, 0, .36f), Vec3(e, 2.75f, .36f), .025f, kIron, 6);
     const std::vector<Vec3> l = hanging(Vec3(-h + .05f, 2.72f, .36f), Vec3(h - .05f, 2.72f, .36f), .32f, 12);
     wire(k, l, .007f, kDark);
     bulbs(k, l, .32f, .042f, 2);
@@ -411,7 +411,7 @@ void singersSteps(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         garland(k, hanging(Vec3(-h, 2 * y - .06f, z + .30f), Vec3(h, 2 * y - .06f, z + .30f), .10f, 8), .045f, rng, 0, .6f);
     }
     for (float e : { -1.0f, 1.0f }) {
-        k.pipe(k[S::Metal], Vec3(e * (h + .18f), 0, -.3f), Vec3(e * (h + .18f), 2.15f, -.3f), .025f, kIron, 6);
+        k.pipe(k[S::Ironwork], Vec3(e * (h + .18f), 0, -.3f), Vec3(e * (h + .18f), 2.15f, -.3f), .025f, kIron, 6);
         lantern(k, Vec3(e * (h + .18f), 2.45f, -.3f), .13f, .30f, kGold, kFlame, false);
         k.lamp(e * (h + .1f), 2.3f, .2f, Vec3(1, .70f, .36f), 1.6f, 7);
     }

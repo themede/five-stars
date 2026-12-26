@@ -87,7 +87,7 @@ void scriptSign(Grounds& g) {
     for (float y : { 3.4f, 5.4f, 7.9f, 10.3f }) beam(m, f.p(x0, y, 0), f.p(x1, y, 0), .07f, kIron);
     for (float r : { -11.0f, 0.0f, 11.0f }) g.d.lamps.push_back({ f.p(r, 6.5f, 4.5f), Vec3(1, .28f, .20f), 520, 22, 85, 28 });
     text(g.of(f.at, S::Metal), f.p(0, 2.55f, .1f), f.out, .5f, "THE TONIC OF THE SHORE  SINCE 1911", kWhite * .8f, .02f);
-    for (float y : { 2.45f, 3.15f }) beam(g.of(f.at, S::Metal), f.p(-9, y, .05f), f.p(9, y, .05f), .03f, kIron);
+    for (float y : { 2.45f, 3.15f }) beam(g.of(f.at, S::Ironwork), f.p(-9, y, .05f), f.p(9, y, .05f), .03f, kIron);
     g.hold(1952.5f, 1110, 4, 19.5f);
     place(g.d, NyUse::Look, Vec3(1921, 0, 1110), "Quineola: nobody remembers the taste", HALF_PI);
     for (int i = 0; i < 6; ++i) { const float z = 1093.0f + 7.0f * (float)i; lounger(g, Vec3(1924 + 3.0f * (float)(i % 2), .02f, z),
@@ -265,7 +265,7 @@ void kayaks(Grounds& g) {
     for (int s = 0; s < 2; ++s) for (int k = 0; k < 3; ++k) {                   // racks indoors at both ends, one outside
         const float z = c.z + (s ? 1.0f : -1.0f) * (hz - .85f), y = .55f + .95f * (float)k;
         hull(Vec3(c.x, y + .2f, z), false, k + 2 * s);
-        for (float x : { -1.4f, 1.4f }) beam(g.fine(c, S::Metal), Vec3(c.x + x, y, z - .45f), Vec3(c.x + x, y, z + .45f), .035f, kIron);
+        for (float x : { -1.4f, 1.4f }) beam(g.fine(c, S::Ironwork), Vec3(c.x + x, y, z - .45f), Vec3(c.x + x, y, z + .45f), .035f, kIron);
         if (!k) { for (float x : { -1.4f, 1.4f }) for (float e : { -.45f, .45f }) beam(g.fine(c, S::Metal), Vec3(c.x + x, 0, z + e),
             Vec3(c.x + x, 2.9f, z + e), .035f, kIron); g.d.solid(Vec3(c.x, 1.4f, z), Vec3(2, 1.4f, .5f), Surface::Metal); }
     }
@@ -298,8 +298,8 @@ void dogRun(Grounds& g) {
     for (int i = 0; i < 2; ++i) { Mesh& m = g.far_(c, S::Pavement); const size_t first = m.verts.size();
         mat(m, c.x - hx + 16.0f * (float)i, c.z - hz, c.x - hx + 16.0f * (float)(i + 1), c.z + hz, .034f, Vec3(.40f, .33f, .23f));
         nyFinish(m, first, NyFinish::Turf); }
-    auto side = [&](const Vec3& a, const Vec3& b) { chain(g.fine((a + b) * .5f, S::Metal), a, b, 1.3f, kIron * 2, .4f);
-        railing(g.of((a + b) * .5f, S::Metal), a, b, 1.3f, 4, kIron * 2, 1); fenceSolid(g.d, a, b, 1.3f); };
+    auto side = [&](const Vec3& a, const Vec3& b) { chain(g.fine((a + b) * .5f, S::Ironwork), a, b, 1.3f, kIron * 2, .4f);
+        railing(g.of((a + b) * .5f, S::Ironwork), a, b, 1.3f, 4, kIron * 2, 1); fenceSolid(g.d, a, b, 1.3f); };
     side(c + Vec3(-hx, 0, -hz), c + Vec3(hx, 0, -hz)); side(c + Vec3(-hx, 0, hz), c + Vec3(hx, 0, hz));
     side(c + Vec3(hx, 0, -hz), c + Vec3(hx, 0, hz));
     side(c + Vec3(-hx, 0, -hz), c + Vec3(-hx, 0, -1)); side(c + Vec3(-hx, 0, 1), c + Vec3(-hx, 0, hz));

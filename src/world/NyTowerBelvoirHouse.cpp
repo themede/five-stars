@@ -28,7 +28,7 @@ void serviceLanding(Storey& k, int room) {
     NyPart& q = k.part(shifted(s, 1.4f));
     bar(q.of(K::Metal), s, .8f, 2.0f, 0, 2.2f, 0, .04f, kSteel * .8f, kNoFoot);         // the goods lift's doors
     bar(q.of(K::Metal), s, 1.385f, 1.415f, .02f, 2.18f, .04f, .05f, kBlack, 0);
-    bar(q.of(K::Metal), s, 2.2f, 2.32f, 1.1f, 1.34f, 0, .03f, kBrass, 0);
+    bar(q.of(K::Bronze), s, 2.2f, 2.32f, 1.1f, 1.34f, 0, .03f, kBrass, 0);
     written(q.of(K::Metal), s, 1.4f, 2.32f, .10f, 1.2f, "GOODS LIFT", .012f, kBlack);
     for (int i = 0; i < 2; ++i) {
         const Vec3 o = f.at(.5f + .62f * (float)i, 0, .36f);
@@ -127,7 +127,7 @@ void billiards(Fit& f) {
         beam(w, s.at(-1.1f, .90f, .2f), s.at(.1f, .875f, .05f), .010f, kOak * 1.3f);
         k.solid(s, -1.40f, 1.40f, 0, .89f, -.76f, .76f);
         for (float x : { -.7f, 0.0f, .7f }) {                        // three green shades in a row over it
-            rod(q.of(K::Metal), s.at(x, 1.95f, 0), s.at(x, f.b.y1 - k.y, 0), .008f, .008f, kBrass, 5);
+            rod(q.of(K::Bronze), s.at(x, 1.95f, 0), s.at(x, f.b.y1 - k.y, 0), .008f, .008f, kBrass, 5);
             lathe(q.of(K::Metal), s.at(x, 1.72f, 0), { { .24f, 0 }, { .20f, .10f }, { .05f, .22f }, { 0, .23f } }, kBottle * 2.0f, 14);
         }
         const Vec3 at = k.t.inPlan(s.o);

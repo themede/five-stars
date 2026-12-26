@@ -125,7 +125,7 @@ void riser(Sheets& s, float x, float z, float z1, const Vec3& col) {
     Hand h = at(s, x, z); const float d = z1 - z;
     h.trim.pipe(K::Metal, Vec3(0, .7f, 0), Vec3(0, .7f, d), .18f, col, 7); h.trim.pipe(K::Metal, Vec3(0, .7f, d), Vec3(0, 6.0f, d), .18f, col, 7);
     const float v = .55f * d; h.kit.slab(K::Metal, -.26f, .26f, .4f, 1.0f, v - .2f, v + .2f, ink::red * .8f, fAll);
-    h.kit.pipe(K::Metal, Vec3(0, 1.0f, v), Vec3(0, 1.45f, v), .03f, ink::iron, 4);
+    h.kit.pipe(K::Ironwork, Vec3(0, 1.0f, v), Vec3(0, 1.45f, v), .03f, ink::iron, 4);
     for (int i = 0; i < 9; ++i) { const float a = TWO_PI * (float)i / 9.0f, b = TWO_PI * (float)(i + 1) / 9.0f;
         h.kit.pipe(K::Metal, Vec3(.28f * std::cos(a), 1.45f, v + .28f * std::sin(a)), Vec3(.28f * std::cos(b), 1.45f, v + .28f * std::sin(b)),
             .025f, ink::red, 3);
@@ -174,12 +174,12 @@ void pumpHouse(Hand h) {
         q.pipe(K::Metal, Vec3(-.35f, 5.2f, .85f), Vec3(-.35f, 5.2f, -3.6f), .16f, ink::blue, 8);
         q.solid(-1.0f, 1.0f, 0, 1.6f, -1.5f, 1.5f, Surface::Metal);
         for (float s : { -.3f, .3f }) { h.bits.disc(h.bits.of(K::Plaster), Vec3(x + s, 1.75f, -.55f), Vec3(0, .2f, 1), .13f, ink::white, 10);
-            h.bits.pipe(K::Metal, Vec3(x + s, 1.2f, -.6f), Vec3(x + s, 1.65f, -.6f), .02f, ink::brass, 4); }
+            h.bits.pipe(K::Bronze, Vec3(x + s, 1.2f, -.6f), Vec3(x + s, 1.65f, -.6f), .02f, ink::brass, 4); }
     }
     for (float z : { -3.4f, 1.2f }) t.slab(K::Metal, -w + .4f, w - .4f, 5.5f, 5.75f, z - .08f, z + .08f, kSafety, fF | fB | fU | fT);
     t.slab(K::Metal, 1.4f, 1.8f, 5.75f, 6.1f, -3.6f, 1.4f, kSafety, fAll);
     k.slab(K::Metal, 1.35f, 1.85f, 5.2f, 5.7f, -1.4f, -.8f, ink::red * .8f, fAll);
-    k.pipe(K::Metal, Vec3(1.6f, 3.2f, -1.1f), Vec3(1.6f, 5.2f, -1.1f), .015f, ink::iron, 3);
+    k.pipe(K::Ironwork, Vec3(1.6f, 3.2f, -1.1f), Vec3(1.6f, 5.2f, -1.1f), .015f, ink::iron, 3);
     k.slab(K::Metal, 1.5f, 1.7f, 2.95f, 3.2f, -1.17f, -1.03f, kSafety, fAll);
     // Whoever watches: a desk, a board of dials, a kettle, a chair turned to the pumps.
     Hand o = h.in(-7.0f, 0, 3.9f, 2); o.kit.slab(K::Wood, -.7f, .7f, .72f, .78f, -.4f, .3f, ink::oak, fAll);
@@ -227,10 +227,10 @@ void flare(Hand h) {
     for (int i = 0; i < 4; ++i) b.pipe(K::Metal, Vec3(0, 31.0f + 3.0f * (float)i, 0), Vec3(0, 32.5f + 3.0f * (float)i, 0), .60f,
         i & 1 ? ink::white : ink::red, 9);
     for (int i = 0; i < 3; ++i) { const float a = TWO_PI * (float)i / 3.0f + .4f; const Vec3 f(9 * std::cos(a), 0, 9 * std::sin(a));
-        t.pipe(K::Metal, f, Vec3(0, high * .72f, 0), .03f, ink::iron, 3);
+        t.pipe(K::Ironwork, f, Vec3(0, high * .72f, 0), .03f, ink::iron, 3);
         t.slab(K::Pavement, f.x - .5f, f.x + .5f, 0, .5f, f.z - .5f, f.z + .5f, kConcrete);
         h.solid(f.x - .5f, f.x + .5f, 0, .5f, f.z - .5f, f.z + .5f, Surface::Concrete); }
-    b.turnedOn(K::Metal, 0, high, 0, { { .45f, 0 }, { .62f, .8f }, { .5f, .8f }, { 0, .3f } }, ink::iron, 9);
+    b.turnedOn(K::Ironwork, 0, high, 0, { { .45f, 0 }, { .62f, .8f }, { .5f, .8f }, { 0, .3f } }, ink::iron, 9);
     // A flame leaning with the wind: two skins, the inner one white.
     b.pipe(b.glow(), Vec3(0, high + .6f, 0), Vec3(.6f, high + 2.4f, .2f), .42f, .60f, Vec3(1.0f, .42f, .08f), 7);
     b.pipe(b.glow(), Vec3(.6f, high + 2.4f, .2f), Vec3(1.7f, high + 5.0f, .6f), .60f, .05f, Vec3(1.0f, .30f, .05f), 7);
@@ -423,7 +423,7 @@ void abutment(Sheets& s) {
         f.trim.slab(K::Stone, -7.4f, 7.4f, 48, 48.8f, -3.3f, .3f, kLime * .8f, fAll);
         letters(f.trim, "19  THE OTHER HALF TO FOLLOW  31", 0, 46.6f, .02f, .8f, 13, ink::cream * .7f, .2f); }
     // Iron shoes the truss sits in, a door at the foot that nobody has the key to, a lamp for boats.
-    for (float z : { -11.2f, 11.2f }) { t.slab(K::Metal, -15.4f, -9.5f, 29.9f, 30.6f, z - .9f, z + .9f, ink::iron, fAll);
+    for (float z : { -11.2f, 11.2f }) { t.slab(K::Ironwork, -15.4f, -9.5f, 29.9f, 30.6f, z - .9f, z + .9f, ink::iron, fAll);
         t.slab(K::Metal, -14.6f, -10.3f, 30.6f, 31.1f, z - .6f, z + .6f, kRust, fAll); }
     Hand g = h.in(w, 0, 0, 1); g.kit.slab(K::Metal, -.7f, .7f, 5.0f, 7.4f, 0, .1f, kRust, fAll & ~fB);
     g.kit.slab(K::Stone, -1.0f, 1.0f, 7.4f, 7.8f, 0, .25f, kLime * .8f, fAll & ~fB);

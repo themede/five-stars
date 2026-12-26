@@ -21,7 +21,7 @@ struct Pen {
     NyPart& p;
     NyDetail& d;
     SimpleMeshData& of(NySkin s) { return p.of(s); }
-    SimpleMeshData& metal() { return p.of(NySkin::Metal); }
+    SimpleMeshData& metal() { return p.of(NySkin::Spangled); }        // ducts, fans, tanks: all dipped in zinc
     void solid(const Frame& f, float x, float y, float z, float w, float h, float dd, Surface s = Surface::Metal) {
         d.solid(f.at(x, y, z), f.half(w, h, dd), s);
     }

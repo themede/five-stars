@@ -234,8 +234,8 @@ void copyRunners(const Den& e) {
         const float x = .6f + .62f * (float)i;
         if (x > o.len - 1.5f) break;
         NyPart& q = e.k.part(shifted(o, x));
-        rod(q.of(K::Metal), o.at(x, 1.35f, .16f), o.at(x, e.high() - .02f, .16f), .055f, .055f, kBrass * 1.2f, 9);
-        lathe(q.of(K::Metal), o.at(x, 1.24f, .16f), { { .09f, 0 }, { .06f, .12f } }, kBrass, 10);
+        rod(q.of(K::Bronze), o.at(x, 1.35f, .16f), o.at(x, e.high() - .02f, .16f), .055f, .055f, kBrass * 1.2f, 9);
+        lathe(q.of(K::Bronze), o.at(x, 1.24f, .16f), { { .09f, 0 }, { .06f, .12f } }, kBrass, 10);
         bar(q.of(K::Metal), o, x - .24f, x + .24f, .72f, .92f, .02f, .40f, kSteelDark * 1.8f, 0);
         rod(q.of(K::Wood), o.at(x - .08f, .96f, .2f), o.at(x + .10f, .96f, .26f), .035f, .035f, i & 1 ? kRed : kWalnut, 8);
     }
@@ -343,7 +343,7 @@ void travelDesk(const Den& e) {
     // Suitcases that have been everywhere but here.
     NyPart& q = e.k.part(shifted(o, .8f));
     static const Vec3 hide[4] = { { .24f, .11f, .04f }, { .10f, .16f, .14f }, { .36f, .24f, .10f }, { .16f, .05f, .05f } };
-    for (int i = 0; i < 4; ++i) { const float y = .21f * (float)i, a = .38f - .04f * (float)i; bar(q.of(K::Plaster), o, .8f - a, .8f + a, y, y + .20f, .10f, .58f, hide[i], 0); for (float x : { -.6f * a, .6f * a }) bar(q.of(K::Metal), o, .8f + x - .025f, .8f + x + .025f, y + .07f, y + .13f, .58f, .595f, kBrass, 0); }
+    for (int i = 0; i < 4; ++i) { const float y = .21f * (float)i, a = .38f - .04f * (float)i; bar(q.of(K::Plaster), o, .8f - a, .8f + a, y, y + .20f, .10f, .58f, hide[i], 0); for (float x : { -.6f * a, .6f * a }) bar(q.of(K::Bronze), o, .8f + x - .025f, .8f + x + .025f, y + .07f, y + .13f, .58f, .595f, kBrass, 0); }
     e.k.solid(o, .42f, 1.18f, 0, .84f, .08f, .6f);
     terrestrial(e.k.w, shifted(e.farWall(), e.w - .75f, .7f), .45f, .32f);
     e.k.solid(shifted(e.farWall(), e.w - .75f, .7f), -.3f, .3f, 0, 1.1f, -.3f, .3f);
@@ -414,7 +414,7 @@ void wagers(const Den& e) {                                     // the racing ro
     NyPart& q = e.k.part(t);
     crate(q.of(K::Wood), t, -.24f, .24f, .76f, 1.10f, -.13f, .13f, kWalnut * 1.8f, 0);
     rod(q.glow, t.at(0, .97f, .13f), t.at(0, .97f, .136f), .08f, .08f, kWarm * .5f, 12);
-    for (float x : { -.14f, .14f }) rod(q.of(K::Metal), t.at(x, .83f, .13f), t.at(x, .83f, .155f), .025f, .025f, kBrass, 8);
+    for (float x : { -.14f, .14f }) rod(q.of(K::Bronze), t.at(x, .83f, .13f), t.at(x, .83f, .155f), .025f, .025f, kBrass, 8);
     papers(q.of(K::Plaster), t, .3f, .762f, .35f, 6, 4); papers(q.of(K::Plaster), t, -.35f, .762f, -.3f, 6, 9);
     const Face s = e.left();
     blackboard(e.k.w, s, .5f * s.len + .2f, std::min(2.6f, s.len - 2.6f), 1);
@@ -715,7 +715,7 @@ void inkwell(const Den& e) {
         const float x = 1.9f + 3.1f * (float)i;
         const Face t = e.at(x, e.d - 1.0f, ToRight);
         crate(e.k.part(t).of(K::Wood), t, -.62f, .62f, .71f, .75f, -.38f, .38f, kWalnut * 1.8f, 0);
-        rod(e.k.part(t).of(K::Metal), t.o, t.at(0, .71f, 0), .04f, .04f, kBrass, 8);
+        rod(e.k.part(t).of(K::Bronze), t.o, t.at(0, .71f, 0), .04f, .04f, kBrass, 8);
         e.k.solid(t, -.60f, .60f, 0, .75f, -.36f, .36f);
         for (float s : { -1.0f, 1.0f }) { const Face c = s > 0 ? turnedBack(shifted(t, 0, 1.08f)) : shifted(t, 0, -1.08f); bankette(e.k.w, c, -.62f, .62f, kInkGreen * 1.5f, 1.15f); for (float o : { -.3f, .3f }) { TowerSpot& p = e.k.spot(c, o, .42f, o < 0 ? FolkAct::SitDrink : FolkAct::SitTalk, TowerUse::Lunch, "off the record"); p.table = .75f; p.seat = .48f; } }
     }
@@ -883,7 +883,7 @@ void drawingRoom(const Den& e) {
     const Face v = e.at(c + .30f * e.w, e.d - 1.3f, ToDoor);       // brass, on three legs, for watching other people's papers being read
     NyPart& t = e.k.part(v);
     for (int i = 0; i < 3; ++i) { const float a = TWO_PI * (float)i / 3.0f; beam(t.of(K::Wood), v.at(0, 1.25f, 0), v.at(.42f * std::sin(a), 0, .42f * std::cos(a)), .02f, kWalnut * 1.6f); }
-    rod(t.of(K::Metal), v.at(0, 1.22f, .45f), v.at(0, 1.52f, -.55f), .04f, .06f, kBrass * 1.2f, 12);
+    rod(t.of(K::Bronze), v.at(0, 1.22f, .45f), v.at(0, 1.52f, -.55f), .04f, .06f, kBrass * 1.2f, 12);
     e.k.solid(v, -.25f, .25f, 0, 1.4f, -.3f, .3f, Surface::ThinMetal);
     e.k.act(v, 0, .85f, TowerAct::Telescope, "Look through the telescope", 1, .8f);
     for (float x : { -1.3f, 0.0f, 1.3f }) { const Face o = e.at(c + x, e.d - 2.3f, ToFar); chair(e.k.part(o), o, Seat::Club, Vec3(.42f, .30f, .14f)); e.k.solid(o, -.36f, .36f, 0, .45f, -.36f, .36f); if (x < .5f) e.k.spot(o, 0, .05f, x < 0 ? FolkAct::SitPaper : FolkAct::SitDrink, TowerUse::Home, x < 0 ? "the owner" : "guest of the owner"); }

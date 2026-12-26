@@ -44,7 +44,7 @@ void drawLamp(Pen p, int n, const Coat& c) {
         p.turnedOn(K::Metal, 0, 0, 0, { { .14f, 0 }, { .14f, .02f }, { .05f, .05f }, { .020f, .10f }, { .016f, .70f }, { .030f, .74f }, { .014f, .80f }, { .012f, 1.36f } }, c.b, 10);
         shade(p, 0, 1.30f, 0, .22f, .13f, .29f, c.a, c.b);
         for (int i = 0; i < 28; ++i) { const float a = TWO_PI * (float)i / 28.0f; p.pipe(p.of(K::Plaster), Vec3(.220f * std::sin(a), 1.30f, .220f * std::cos(a)), Vec3(.220f * std::sin(a), 1.235f, .220f * std::cos(a)), .005f, .003f, c.b, 3); }
-        bar(p, Vec3(.08f, 1.32f, .02f), Vec3(.08f, 1.17f, .02f), .002f, ink::brass, K::Metal, 3); p.ball(K::Metal, .08f, 1.165f, .02f, .008f, .008f, .008f, ink::brass, 3, 4);
+        bar(p, Vec3(.08f, 1.32f, .02f), Vec3(.08f, 1.17f, .02f), .002f, ink::brass, K::Bronze, 3); p.ball(K::Bronze, .08f, 1.165f, .02f, .008f, .008f, .008f, ink::brass, 3, 4);
         p.solid(-.13f, .13f, 0, 1.6f, -.13f, .13f);
         break;
     case 1:                                                        // an arc from a block of marble
@@ -56,7 +56,7 @@ void drawLamp(Pen p, int n, const Coat& c) {
         p.solid(-.29f, -.05f, 0, 1.8f, -.29f, -.05f);
         break;
     case 2: {                                                      // paper on wire
-        p.turnedOn(K::Metal, 0, 0, 0, { { .13f, 0 }, { .13f, .012f }, { .010f, .025f }, { .009f, 1.06f } }, ink::iron, 9);
+        p.turnedOn(K::Ironwork, 0, 0, 0, { { .13f, 0 }, { .13f, .012f }, { .010f, .025f }, { .009f, 1.06f } }, ink::iron, 9);
         p.turnedOn(K::Plaster, 0, 1.04f, 0, { { .05f, 0 }, { .16f, .06f }, { .222f, .16f }, { .222f, .28f }, { .16f, .39f }, { .05f, .45f } }, Vec3(.78f, .72f, .58f), 14);
         for (int i = 0; i < 6; ++i) { const float y = .05f + .07f * (float)i, r = .228f * std::sin(PI * clampf(.12f + y / .45f * .80f, 0, 1)); p.turnedOn(K::Wood, 0, 1.04f + y, 0, { { r, 0 }, { r, .005f } }, ink::pine, 14); }
         p.disc(p.glow(), Vec3(0, 1.486f, 0), Vec3(0, 1, 0), .05f, kWarm, 9); p.disc(p.glow(), Vec3(0, 1.045f, 0), Vec3(0, -1, 0), .05f, kWarm, 9);
@@ -66,7 +66,7 @@ void drawLamp(Pen p, int n, const Coat& c) {
     }
     case 3:                                                        // three legs and a studio's drum
         for (int i = 0; i < 3; ++i) { const float a = TWO_PI * (float)i / 3.0f + .5f; bar(p, Vec3(.285f * std::sin(a), .01f, .285f * std::cos(a)), Vec3(.04f * std::sin(a), 1.20f, .04f * std::cos(a)), .015f, ink::oak, K::Wood, 6); }
-        p.turnedOn(K::Metal, 0, 1.16f, 0, { { .05f, 0 }, { .06f, .05f }, { .03f, .10f }, { .012f, .13f } }, ink::brass, 9);
+        p.turnedOn(K::Bronze, 0, 1.16f, 0, { { .05f, 0 }, { .06f, .05f }, { .03f, .10f }, { .012f, .13f } }, ink::brass, 9);
         shade(p, 0, 1.28f, 0, .26f, .235f, .36f, c.a, c.b, 18);
         p.solid(-.18f, .18f, 0, 1.6f, -.18f, .18f);
         break;
@@ -81,7 +81,7 @@ void drawLamp(Pen p, int n, const Coat& c) {
         { const Vec3 a(.04f, .44f, .16f), b(.10f, .34f, .19f); p.pipe(p.of(K::Metal), a, b, .028f, .070f, c.a, 12); p.disc(p.glow(), b, b - a, .062f, kWarm, 10); }
         break;
     case 6: {                                                      // coloured glass in lead
-        p.turnedOn(K::Metal, 0, 0, .17f, { { .085f, 0 }, { .08f, .015f }, { .03f, .03f }, { .022f, .10f }, { .035f, .16f }, { .012f, .24f } }, ink::brass * .55f, 9);
+        p.turnedOn(K::Bronze, 0, 0, .17f, { { .085f, 0 }, { .08f, .015f }, { .03f, .03f }, { .022f, .10f }, { .035f, .16f }, { .012f, .24f } }, ink::brass * .55f, 9);
         static const Vec3 kGlass[5] = { { .10f, .42f, .34f }, { .62f, .30f, .05f }, { .10f, .22f, .50f }, { .55f, .10f, .08f }, { .60f, .52f, .16f } };
         const float r[4] = { .165f, .15f, .10f, .03f }, y[4] = { .25f, .31f, .40f, .47f };
         for (int j = 0; j < 3; ++j) for (int i = 0; i < 12; ++i) {
@@ -91,7 +91,7 @@ void drawLamp(Pen p, int n, const Coat& c) {
             p.sheet(p.glow(), Vec3(std::sin(.5f * (a + b)), .5f, std::cos(.5f * (a + b))), at(a + .03f, j, 0), at(b - .03f, j, 0), at(b - .03f, j + 1, 0), at(a + .03f, j + 1, 0), col * 1.1f);
             bar(p, at(a, j, .002f), at(a, j + 1, .002f), .005f, ink::black, K::Metal, 3);
         }
-        p.turnedOn(K::Metal, 0, .465f, .17f, { { .034f, 0 }, { .02f, .015f }, { .008f, .03f }, { 0, .032f } }, ink::brass, 8);
+        p.turnedOn(K::Bronze, 0, .465f, .17f, { { .034f, 0 }, { .02f, .015f }, { .008f, .03f }, { 0, .032f } }, ink::brass, 8);
         p.disc(p.glow(), Vec3(0, .255f, .17f), Vec3(0, -1, 0), .15f, kWarm, 12);
         break;
     }
@@ -110,7 +110,7 @@ void drawLamp(Pen p, int n, const Coat& c) {
         p.text(p.glow(), "OPEN", 0, .21f, .055f, .20f, tube, { .10f, .10f, 1.05f, .34f });
         p.slab(p.glow(), -.47f, .47f, .035f, .047f, .05f, .06f, ink::neonBlue, Whole); p.slab(p.glow(), -.47f, .47f, .373f, .385f, .05f, .06f, ink::neonBlue, Whole);
         for (float x : { -.47f, .458f }) p.slab(p.glow(), x, x + .012f, .047f, .373f, .05f, .06f, ink::neonBlue, Whole);
-        p.slab(K::Metal, .36f, .50f, .002f, .03f, .02f, .07f, ink::iron, Whole);
+        p.slab(K::Ironwork, .36f, .50f, .002f, .03f, .02f, .07f, ink::iron, Whole);
         break;
     }
     default:

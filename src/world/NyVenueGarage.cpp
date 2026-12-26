@@ -158,7 +158,7 @@ void bays(VenueHouse& w, int room) {
         w.person(f, 1.3f, 1.35f, Act::Work, "filing something held in the vice", true);
         serve(w, f, -.4f, 1.2f, NyUse::Work, kFinds, "Find the rattle in the taxi");
         tubes(w, 21.0f, 3.6f, 12.6f, 2.6f, false, 95);
-        for (float x : { 11.6f, 13.6f }) beam(q.of(K::Metal), w.h.at(21.0f, 3.6f, x), w.h.at(21.0f, kRoof, x), .010f, kIron);
+        for (float x : { 11.6f, 13.6f }) beam(q.of(K::Ironwork), w.h.at(21.0f, 3.6f, x), w.h.at(21.0f, kRoof, x), .010f, kIron);
         toolChest(w, w.stand(19.9f, kFoot, 15.8f, kToLeft));
         toolChest(w, w.stand(12.2f, kFoot, 19.4f, kToRight));
     }
@@ -273,7 +273,7 @@ void office(VenueHouse& w, int room, int parts, int yard) {
             const Vec3 a = q.at(x, 2.6f, .2f);
             beam(w.of3(a, K::Metal), a, a - kUp * 1.5f, .03f, Vec3(.30f, .13f, .06f));
             rod(w.of3(a, K::Metal), a - kUp * .4f, a - kUp * 1.0f, .10f, .10f, kSteel, 11);
-            beam(w.of3(a, K::Metal), a, q.at(x, 2.65f, 0), .02f, kIron);
+            beam(w.of3(a, K::Ironwork), a, q.at(x, 2.65f, 0), .02f, kIron);
         }
         const Face c = w.stand(4.0f, kFoot, 12.4f, kToRight);
         buffet(w, c, -2.0f, 2.0f, 1.0f, .7f, K::Wood, kOak * .9f, kCard, 5);
@@ -348,7 +348,7 @@ void garage(const Plan& plan, NyDetail& out) {
     named(s.of(K::Plaster), o, 3.2f, 3.78f, .52f, 5.0f, "FOURTH GEAR", .13f, kSafety);
     named(s.of(K::Plaster), o, 14.2f, 6.75f, .6f, 15.0f, "BRAKES CLUTCHES HONESTY", .03f, kPaper);
     tyre(s, o.at(14.2f, 5.75f, .62f), o.r, .52f, .30f);
-    beam(s.of(K::Metal), o.at(14.2f, 6.25f, .62f), o.at(14.2f, 6.6f, .04f), .02f, kIron);
+    beam(s.of(K::Ironwork), o.at(14.2f, 6.25f, .62f), o.at(14.2f, 6.6f, .04f), .02f, kIron);
     course(w, o, 0, W, 7.25f, .4f, .3f, kLimeDark);
     for (int i = 0; i < 3; ++i) tyre(s, o.at(12.6f, .11f + .215f * (float)i, .55f), kUp, .35f, .21f);
     solidOn(w.s, o, 12.25f, 12.95f, 0, .66f, .2f, .9f, Surface::Default);

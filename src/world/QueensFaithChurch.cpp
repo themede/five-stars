@@ -42,14 +42,14 @@ void votives(Hand h, float x, float z, int quarters, uint32_t seed) {
     Hand q = h.in(x, kFloor, z, quarters);
     for (int k = 0; k < 3; ++k) {
         const float y = .72f + .14f * (float)k, d = .30f - .2f * (float)k;
-        q.kit.slab(K::Metal, -.7f, .7f, y - .03f, y, d - .1f, d + .1f, ink::iron, fAll);
+        q.kit.slab(K::Ironwork, -.7f, .7f, y - .03f, y, d - .1f, d + .1f, ink::iron, fAll);
         for (int i = 0; i < 9; ++i) {
             const float a = -.6f + .15f * (float)i;
             q.bits.turnedOn(K::Metal, a, y, d, { { .035f, 0 }, { .04f, .07f } }, rnd(seed) < .5f ? ink::red * .8f : ink::blue, 6);
             if (rnd(seed) < .7f) nymesh::ball(q.bits.glow(), q.at(a, y + .08f, d), Vec3(.018f, .035f, .018f), Vec3(1, .66f, .25f), 3, 4);
         }
     }
-    for (float a : { -.65f, .65f }) q.kit.pipe(K::Metal, Vec3(a, 0, .1f), Vec3(a, 1.0f, .1f), .02f, ink::iron, 4);
+    for (float a : { -.65f, .65f }) q.kit.pipe(K::Ironwork, Vec3(a, 0, .1f), Vec3(a, 1.0f, .1f), .02f, ink::iron, 4);
     q.solid(-.7f, .7f, 0, 1.0f, -.2f, .42f, Surface::Metal);
 }
 void figure(Pen& p, float x, float y, float z, float h, const Vec3& robe) {
@@ -161,10 +161,10 @@ void shell(Hand& h) {
     for (float s : { -1.0f, 1.0f }) {
         // the leaves, folded back
         h.trim.slab(K::Wood, s * 1.44f - .05f, s * 1.44f + .05f, kFloor, 4.1f, -7.0f, -5.5f, Vec3(.30f, .07f, .05f), fAll);
-        for (float y : { 1.2f, 2.4f, 3.6f }) h.trim.slab(K::Metal, s * 1.44f - .065f, s * 1.44f + .065f, y, y + .09f, -6.8f, -5.5f, ink::iron,
+        for (float y : { 1.2f, 2.4f, 3.6f }) h.trim.slab(K::Ironwork, s * 1.44f - .065f, s * 1.44f + .065f, y, y + .09f, -6.8f, -5.5f, ink::iron,
             fAll);
-        h.trim.pipe(K::Metal, Vec3(s * 3.3f, kFloor, -3.3f), Vec3(s * 3.3f, 1.4f, -3.3f), .03f, ink::iron, 5);
-        h.trim.pipe(K::Metal, Vec3(s * 3.3f, 1.4f, -3.3f), Vec3(s * 3.3f, .95f, -2.2f), .03f, ink::iron, 5);
+        h.trim.pipe(K::Ironwork, Vec3(s * 3.3f, kFloor, -3.3f), Vec3(s * 3.3f, 1.4f, -3.3f), .03f, ink::iron, 5);
+        h.trim.pipe(K::Ironwork, Vec3(s * 3.3f, 1.4f, -3.3f), Vec3(s * 3.3f, .95f, -2.2f), .03f, ink::iron, 5);
     }
     // The rose: a wheel of stone over dark glass outside, a wheel of light within.
     const Vec3 c(0, 10.7f, -5);
@@ -370,10 +370,10 @@ void inside(Hand& h) {
     for (const Vec3& l : { Vec3(0, 6.4f, -14.5f), Vec3(0, 6.4f, -23.0f), Vec3(0, 6.4f, -31.0f), Vec3(-7.7f, 4.6f, -19.5f),
             Vec3(7.7f, 4.6f, -15.0f), Vec3(0, 7.2f, -37.0f) }) {
         const bool nave = l.x == 0;
-        t.pipe(K::Metal, l + Vec3(0, .7f, 0), Vec3(l.x, nave ? 12.8f : 7.6f, l.z), .015f, ink::iron, 3);
-        t.turnedOn(K::Metal, l.x, l.y, l.z, { { .05f, -.12f }, { .30f, 0 }, { .32f, .06f } }, ink::iron, 8);
+        t.pipe(K::Ironwork, l + Vec3(0, .7f, 0), Vec3(l.x, nave ? 12.8f : 7.6f, l.z), .015f, ink::iron, 3);
+        t.turnedOn(K::Ironwork, l.x, l.y, l.z, { { .05f, -.12f }, { .30f, 0 }, { .32f, .06f } }, ink::iron, 8);
         nymesh::lathe(t.glow(), h.at(l.x, l.y, l.z), { { .24f, .06f }, { .30f, .55f } }, kWarm * .9f, 8);
-        t.turnedOn(K::Metal, l.x, l.y, l.z, { { .34f, .55f }, { .10f, .8f }, { 0, .85f } }, ink::iron, 8);
+        t.turnedOn(K::Ironwork, l.x, l.y, l.z, { { .34f, .55f }, { .10f, .8f }, { 0, .85f } }, ink::iron, 8);
         h.lamp(l.x, l.y - .25f, l.z, kWarm, nave ? 170.0f : 95.0f, nave ? 16.0f : 11.0f);
     }
     // the one light that never goes out

@@ -41,7 +41,7 @@ void cart(Pen& p, Dice& g, int what) {
     for (float x : { -.95f, .95f }) p.slab(S::Metal, x - .02f, x + .02f, .92f, .97f, -.44f, .42f, ink::chrome, Whole);
     for (float z : { -.44f, .42f }) { p.pipe(p.of(S::Plaster), Vec3(-.45f, .28f, z - .03f), Vec3(-.45f, .28f, z + .03f), .28f, .28f, ink::black, 10);
         for (float s : { -1.0f, 1.0f }) p.disc(p.of(S::Metal), Vec3(-.45f, .28f, z + s * .032f), Vec3(0, 0, s), .28f, ink::steel * .7f, 10); }
-    p.pipe(S::Metal, Vec3(.75f, 0, .3f), Vec3(.75f, .4f, .3f), .03f, ink::iron, 4);
+    p.pipe(S::Ironwork, Vec3(.75f, 0, .3f), Vec3(.75f, .4f, .3f), .03f, ink::iron, 4);
     p.pipe(S::Metal, Vec3(1.22f, .86f, -.34f), Vec3(1.22f, .86f, .32f), .018f, ink::chrome, 4);
     for (float z : { -.34f, .32f }) p.pipe(S::Metal, Vec3(.95f, .80f, z), Vec3(1.22f, .86f, z), .014f, ink::chrome, 4);
     if (what == 0) {
@@ -87,13 +87,13 @@ void phoneKiosk(Pen& p, Dice& g) {
 // Glass on three sides, a bench, a map, a poster lit from behind. It turns its back to the wind and its face to the kerb.
 void shelter(Pen p, Dice& g) {
     p = p.in(0, 0, 0, 2);
-    for (float x : { -1.9f, 0.0f, 1.9f }) p.slab(S::Metal, x - .035f, x + .035f, 0, 2.42f, -.56f, -.49f, ink::iron, Standing);
-    for (float x : { -1.9f, 1.9f }) p.slab(S::Metal, x - .035f, x + .035f, 0, 2.42f, .38f, .45f, ink::iron, Standing);
-    p.slab(S::Metal, -2.08f, 2.08f, 2.42f, 2.52f, -.62f, .62f, ink::iron * 1.5f, Whole);
-    for (float y : { .30f, 1.2f, 2.10f }) p.slab(S::Metal, -1.87f, 1.87f, y, y + .035f, -.54f, -.51f, ink::iron, Whole);
+    for (float x : { -1.9f, 0.0f, 1.9f }) p.slab(S::Ironwork, x - .035f, x + .035f, 0, 2.42f, -.56f, -.49f, ink::iron, Standing);
+    for (float x : { -1.9f, 1.9f }) p.slab(S::Ironwork, x - .035f, x + .035f, 0, 2.42f, .38f, .45f, ink::iron, Standing);
+    p.slab(S::Ironwork, -2.08f, 2.08f, 2.42f, 2.52f, -.62f, .62f, ink::iron * 1.5f, Whole);
+    for (float y : { .30f, 1.2f, 2.10f }) p.slab(S::Ironwork, -1.87f, 1.87f, y, y + .035f, -.54f, -.51f, ink::iron, Whole);
     p.slab(S::Wood, -1.6f, .3f, .43f, .47f, -.44f, -.08f, ink::oak, Whole);
-    for (float x : { -1.45f, .15f }) p.slab(S::Metal, x - .02f, x + .02f, 0, .43f, -.40f, -.12f, ink::iron, Standing);
-    p.slab(S::Metal, 1.86f, 1.94f, .45f, 2.2f, -.46f, .36f, ink::iron, Whole);
+    for (float x : { -1.45f, .15f }) p.slab(S::Ironwork, x - .02f, x + .02f, 0, .43f, -.40f, -.12f, ink::iron, Standing);
+    p.slab(S::Ironwork, 1.86f, 1.94f, .45f, 2.2f, -.46f, .36f, ink::iron, Whole);
     for (int s : { 1, 3 }) { Pen q = p.in(1.9f, 0, -.05f, s); q.face(q.glow(), -.36f, .36f, .52f, 2.12f, .045f, kNeon[g.n(5)] * .35f + Vec3(.12f,
         .12f, .12f)); q.disc(q.of(S::Plaster), Vec3(0, 1.45f, .055f), Vec3(0, 0, 1), .27f, g.of(kLoud), 12);
         line(q, q.of(S::Plaster), g.chance(.5f) ? "KULFI" : "FLY HOME", 0, .78f, .055f, .16f, .6f, ink::white); }
@@ -113,7 +113,7 @@ void newsBoxes(Pen& p, Dice& g) {
         const float x = .52f * ((float)i - .5f * (float)(n - 1));
         const Vec3 c = kLoud[(i * 5 + n) % 12];
         p.slab(S::Metal, x - .21f, x + .21f, .34f, 1.12f, -.2f, .2f, c, Whole);
-        p.slab(S::Metal, x - .04f, x + .04f, 0, .34f, -.04f, .04f, ink::iron, Standing);
+        p.slab(S::Ironwork, x - .04f, x + .04f, 0, .34f, -.04f, .04f, ink::iron, Standing);
         p.face(p.of(S::Plaster), x - .16f, x + .16f, .66f, 1.02f, .204f, ink::paper);
         p.face(p.of(S::Plaster), x - .13f, x + .13f, .92f, .98f, .208f, ink::black);
         p.face(p.of(S::Plaster), x - .13f, x + .02f, .72f, .88f, .208f, ink::steel);

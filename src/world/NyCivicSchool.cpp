@@ -53,7 +53,7 @@ void pegs(Works& w, const Face& f, float x0, float x1, uint32_t seed) {
     for (int i = 0; i < n; ++i) {
         const float x = x0 + .12f + .24f * (float)i;
         const Vec3 c = kCrayon[g.n(6)] * g.in(.6f, 1);
-        rod(q.of(K::Metal), f.at(x, 1.41f, .06f), f.at(x, 1.43f, .13f), .008f, .008f, kBrass, 5);
+        rod(q.of(K::Bronze), f.at(x, 1.41f, .06f), f.at(x, 1.43f, .13f), .008f, .008f, kBrass, 5);
         if (g.chance(.7f)) {
             const float l = g.in(.5f, .72f);
             block(q.of(K::Plaster), f.at(x, 1.40f - .5f * l, .10f), f.r * .095f, kUp * (.5f * l), f.n * .04f, c);
@@ -169,11 +169,11 @@ void school(const Plan& plan, NyDetail& out) {
         for (float e : { -1.0f, 1.0f })
             block(st, f.at(C + 1.72f * e, 4.98f, .5f), normalize(f.r * 3.4f - kUp * (1.1f * e)) * 1.83f,
                     normalize(kUp * 3.4f + f.r * (1.1f * e)) * .07f, f.n * .52f, kLime);
-        written(q.of(K::Metal), shifted(f, 0, .98f), C, 3.92f, .28f, 6.2f, "PUBLIC SCHOOL 117", .01f, kIron);
+        written(q.of(K::Ironwork), shifted(f, 0, .98f), C, 3.92f, .28f, 6.2f, "PUBLIC SCHOOL 117", .01f, kIron);
         rod(q.of(K::Stone), f.at(C, 4.78f, .90f), f.at(C, 4.78f, .93f), .24f, .24f, kLimeDark, 14);
         w.s.lamp(f.at(C, 3.0f, 1.3f), 110, 12);
         ball(q.glow, f.at(C, 3.50f, .5f), Vec3(.14f, .16f, .14f), kWarm, 5, 9);
-        rod(q.of(K::Metal), f.at(C, 3.62f, .5f), f.at(C, 3.7f, .5f), .03f, .03f, kIron, 6);
+        rod(q.of(K::Ironwork), f.at(C, 3.62f, .5f), f.at(C, 3.7f, .5f), .03f, .03f, kIron, 6);
         const Vec3 p = f.at(4.0f, 14.6f, -1.2f);
         rod(q.of(K::Metal), p - kUp * 1.05f, p + kUp * 5.2f, .06f, .035f, kWhitewash, 8);
         ball(q.of(K::Metal), p + kUp * 5.25f, Vec3(.09f, .09f, .09f), kGold, 5, 8);
@@ -465,7 +465,7 @@ void bath(const Plan& plan, NyDetail& out) {
         const float x = W - C;
         for (float e : { -1.55f, 1.55f }) { crate(st, f, x + e - .3f, x + e + .3f, 0, 3.4f, 0, .4f, kLime * 1.05f); }
         bar(st, f, x - 2.0f, x + 2.0f, 3.4f, 4.3f, 0, .5f, kLime * 1.05f, 0);
-        written(q.of(K::Metal), shifted(f, 0, .5f), x, 3.66f, .40f, 3.6f, "PUBLIC BATHS", .012f, kIron);
+        written(q.of(K::Ironwork), shifted(f, 0, .5f), x, 3.66f, .40f, 3.6f, "PUBLIC BATHS", .012f, kIron);
         for (float u : { 2.4f, x, W - 2.4f })
             for (int i = 0; i < 9; ++i) {
                 const float a = PI * (float)i / 8.0f, r = .8f;
@@ -534,7 +534,7 @@ void bath(const Plan& plan, NyDetail& out) {
                     solidOn(w.s, c, m - .5f, m + .5f, 0, 1.7f, 1.08f, 1.15f, Surface::Wood);
                 }
                 crate(q.of(K::Wood), c, m - .5f, m + .5f, .42f, .46f, .04f, .40f, kPine, 0);
-                rod(q.of(K::Metal), c.at(m, 1.6f, .03f), c.at(m, 1.6f, .12f), .012f, .012f, kBrass, 6);
+                rod(q.of(K::Bronze), c.at(m, 1.6f, .03f), c.at(m, 1.6f, .12f), .012f, .012f, kBrass, 6);
                 if (i % 3 == 0) block(q.of(K::Plaster), c.at(m, 1.3f, .09f), c.r * .14f, kUp * .32f, c.n * .035f, i ? kLinen : kSky);
             }
         }

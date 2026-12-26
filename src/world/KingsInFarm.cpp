@@ -151,9 +151,9 @@ void rooftopFarm(const nya::Plan& plan, NyDetail& out) {
         const Face f = w.free(19.6f, .28f, kToFront);
         NyPart& p = w.h.shell(19.6f, 0);
         for (int i = 0; i < 6; ++i)
-            beam(p.of(K::Metal), f.at(-5.0f + 2.0f * (float)i, 0, -.1f), f.at(-5.0f + 2.0f * (float)i, 2.5f, -.1f), .05f, kIron);
-        beam(p.of(K::Metal), f.at(-5.4f, 1.32f, -.1f), f.at(5.4f, 1.32f, -.1f), .04f, kIron);
-        beam(p.of(K::Metal), f.at(-5.4f, 2.42f, -.1f), f.at(5.4f, 2.42f, -.1f), .04f, kIron);
+            beam(p.of(K::Ironwork), f.at(-5.0f + 2.0f * (float)i, 0, -.1f), f.at(-5.0f + 2.0f * (float)i, 2.5f, -.1f), .05f, kIron);
+        beam(p.of(K::Ironwork), f.at(-5.4f, 1.32f, -.1f), f.at(5.4f, 1.32f, -.1f), .04f, kIron);
+        beam(p.of(K::Ironwork), f.at(-5.4f, 2.42f, -.1f), f.at(5.4f, 2.42f, -.1f), .04f, kIron);
         named(p.of(K::Plaster), f, 0, 1.4f, .95f, 10.4f, "ROPEWALK ROOF FARM", .0f, kLeaf * 1.0f);
     }
 }

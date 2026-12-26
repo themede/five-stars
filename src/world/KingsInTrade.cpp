@@ -22,14 +22,14 @@ void nailDrawers(House& w, const Face& f, float x0, float x1, float y0, int rows
             crate(q.of(K::Wood), f, x - .5f * s + .008f, x + .5f * s - .008f, y - .085f, y + .085f, .30f, open ? .42f : .312f,
                 kPine * (.62f + .10f * (float)((i * 3 + r) % 4)), 0);
             const float d = open ? .42f : .312f;
-            lathe(q.of(K::Metal), f.at(x, y - .055f, d), { { .016f, 0 }, { .018f, .02f }, { 0, .022f } }, kBrass, 5);
+            lathe(q.of(K::Bronze), f.at(x, y - .055f, d), { { .016f, 0 }, { .018f, .02f }, { 0, .022f } }, kBrass, 5);
             crate(q.of(K::Plaster), f, x - .055f, x + .055f, y + .035f, y + .068f, d, d + .004f, kPaper, 0);
             switch ((i + r * 5) % 4) {
             case 0: rod(q.of(K::Metal), f.at(x - .04f, y, d + .006f), f.at(x + .04f, y, d + .006f), .005f, .003f, kZinc, 4); break;
             case 1: rod(q.of(K::Metal), f.at(x, y, d), f.at(x, y, d + .012f), .018f, .018f, kZinc, 6); break;
             case 2: crate(q.of(K::Metal), f, x - .03f, x + .03f, y - .012f, y + .016f, d, d + .008f, kBrass, 0); break;
             default:
-                rod(q.of(K::Metal), f.at(x - .02f, y - .01f, d + .008f), f.at(x + .03f, y + .015f, d + .008f), .008f, .008f, kIron * 2, 5);
+                rod(q.of(K::Ironwork), f.at(x - .02f, y - .01f, d + .008f), f.at(x + .03f, y + .015f, d + .008f), .008f, .008f, kIron * 2, 5);
                 break;
             }
         }
@@ -88,8 +88,8 @@ void toolWall(House& w, const Face& f, float x0, float x1, float y0, float y1) {
 }
 void ropeReels(House& w, const Face& f, float x0, float x1, float y, int n) {
     NyPart& q = w.h.things.at(f.at(.5f * (x0 + x1), 0, 0));
-    rod(q.of(K::Metal), f.at(x0, y, .30f), f.at(x1, y, .30f), .016f, .016f, kIron, 6);
-    for (float x : { x0, x1 }) beam(q.of(K::Metal), f.at(x, y, 0), f.at(x, y, .32f), .018f, kIron);
+    rod(q.of(K::Ironwork), f.at(x0, y, .30f), f.at(x1, y, .30f), .016f, .016f, kIron, 6);
+    for (float x : { x0, x1 }) beam(q.of(K::Ironwork), f.at(x, y, 0), f.at(x, y, .32f), .018f, kIron);
     static const Vec3 cord[5] = { { .50f, .40f, .24f }, { .62f, .60f, .54f }, { .08f, .22f, .46f }, { .60f, .30f, .04f }, { .30f, .32f, .33f } };
     for (int i = 0; i < n; ++i) {
         const float a = lerpf(x0, x1, ((float)i + .08f) / (float)n), b = lerpf(x0, x1, ((float)i + .92f) / (float)n),
@@ -143,7 +143,7 @@ void clockTall(House& w, const Face& f, const Vec3& wood) {
     crate(q.of(K::Wood), f, -.25f, .25f, 1.45f, 1.98f, .01f, .33f, wood, 0);
     for (float s : { -1.0f, 1.0f })
         block(q.of(K::Wood), f.at(s * .113f, 2.03f, .17f), f.r * .13f + kUp * (.05f * -s), kUp * .02f, f.n * (s > 0 ? .16f : .152f), wood * 1.2f);
-    dial(q.of(K::Metal), q.glow, f.at(0, 1.71f, .335f), f.r, f.n, .19f, kBrass);
+    dial(q.of(K::Bronze), q.glow, f.at(0, 1.71f, .335f), f.r, f.n, .19f, kBrass);
     panel(q.of(K::Plaster), f, -.13f, .13f, .58f, 1.36f, .283f, kBlack);
     w.moves(Mv::Pendulum, shifted(f, 0, .295f, 1.30f), .52f, 2.0f, w.g.f());
     solidOn(w.s, f, -.25f, .25f, 0, 2.05f, 0, .33f);
@@ -198,7 +198,7 @@ void hardware(const nya::Plan& plan, NyDetail& out) {
     lathe(cq.of(K::Metal), C.at(-1.9f, 1.02f, -.30f),
         { { .16f, 0 }, { .17f, .05f }, { .05f, .07f }, { .04f, .24f }, { .20f, .27f }, { .21f, .33f }, { .19f, .33f }, { 0, .28f } }, kZinc,
         13);    // the scale for nails
-    ball(cq.of(K::Metal), C.at(-1.9f, 1.32f, -.30f), Vec3(.13f, .05f, .13f), kIron * 2, 4, 9);
+    ball(cq.of(K::Ironwork), C.at(-1.9f, 1.32f, -.30f), Vec3(.13f, .05f, .13f), kIron * 2, 4, 9);
     crate(cq.of(K::Metal), C, -1.1f, -.72f, 1.02f, 1.32f, -.46f, -.18f, kEnamel[0], 0);    // the key machine
     rod(cq.of(K::Metal), C.at(-.72f, 1.18f, -.32f), C.at(-.60f, 1.18f, -.32f), .07f, .07f, kSteel, 12);
     for (int i = 0; i < 40; ++i) {
@@ -222,7 +222,7 @@ void hardware(const nya::Plan& plan, NyDetail& out) {
         crate(q.of(K::Wood), L, x - .17f, x + .17f, .80f, .92f, .53f, .545f, kPine * .9f, 0);
         for (int k = 0; k < 7; ++k) {
             const Vec3 c = L.at(x + w.g.in(-.12f, .12f), .835f + .02f * (float)(k % 3), .17f + .05f * (float)k);
-            if (i % 3 == 0) ball(q.of(K::Metal), c, Vec3(.035f, .03f, .035f), i % 2 ? kBrass : kTileWhite, 3, 6);
+            if (i % 3 == 0) ball(q.of(K::Bronze), c, Vec3(.035f, .03f, .035f), i % 2 ? kBrass : kTileWhite, 3, 6);
             else if (i % 3 == 1)
                 block(q.of(K::Metal), c, L.r * .05f + L.n * w.g.in(-.03f, .03f), kUp * .006f, L.n * .022f, i % 2 ? kZinc : kBrass * .8f);
             else rod(q.of(K::Metal), c - L.r * .012f, c + L.r * .012f, .032f, .032f, kBlack * 1.8f, 8);
@@ -233,12 +233,12 @@ void hardware(const nya::Plan& plan, NyDetail& out) {
     shelving(w, w.wallAt(hall, 3, 10.7f), -2.1f, 2.1f, 2.6f, .38f, 6, Stock::Paint, Stock::Paint, kOldWood * 1.4f);
     // One island of gadgets down the middle, buckets and lamps hung over it.
     gondola(w, 2.35f, 5.4f, kFoot, 11.0f, 1.6f, 4, Stock::Packs, Stock::Gadgets, kZinc);
-    shelving(w, w.wallAt(hall, 1, 11.0f), -2.0f, 2.0f, 2.5f, .38f, 5, Stock::Crates, Stock::Cans, kZinc * .75f, K::Metal);
+    shelving(w, w.wallAt(hall, 1, 11.0f), -2.0f, 2.0f, 2.5f, .38f, 5, Stock::Crates, Stock::Cans, kZinc * .75f, K::ZincSheet);
     for (int i = 0; i < 22; ++i) {    // the ceiling is stock as well
         const float u = 1.0f + 1.0f * (float)(i % 6), z = 2.4f + 2.6f * (float)(i / 6) + .5f * (float)(i % 2);
         const Vec3 c = w.h.at(u, 3.5f, z);
         NyPart& q = w.h.things.at(c);
-        rod(q.of(K::Metal), c - kUp * .30f, c, .004f, .004f, kIron, 3);
+        rod(q.of(K::Ironwork), c - kUp * .30f, c, .004f, .004f, kIron, 3);
         switch (i % 5) {
         case 0: lathe(q.of(K::Metal), c - kUp * .58f, { { .12f, 0 }, { .16f, .26f }, { .14f, .26f }, { .11f, .03f }, { 0, .03f } }, kZinc, 10); break;
         case 1:
@@ -266,7 +266,7 @@ void hardware(const nya::Plan& plan, NyDetail& out) {
         crate(w.thing(T).of(K::Wood), T, x0 - .03f, x0 + .03f, 0, 2.4f, .02f, .62f, kOldWood, kNoFoot);
         for (int i = 0; i < 9 && b < 3; ++i) {
             const float x = x0 + .10f + .095f * (float)i, h = w.g.in(2.2f, 3.05f);
-            if (b == 1) rod(w.thing(T).of(K::Metal), T.at(x, .01f, .52f), T.at(x, h, .10f), .022f, .022f, i % 2 ? kZinc : Vec3(.44f, .20f, .09f), 7);
+            if (b == 1) rod(w.thing(T).of(K::ZincSheet), T.at(x, .01f, .52f), T.at(x, h, .10f), .022f, .022f, i % 2 ? kZinc : Vec3(.44f, .20f, .09f), 7);
             else
                 block(w.thing(T).of(K::Wood), T.at(x, .5f * h, .32f), T.r * .012f, normalize(kUp - T.n * .14f) * (.5f * h), T.n * .07f,
                     kPine * w.g.in(.8f, 1.15f));
@@ -278,7 +278,7 @@ void hardware(const nya::Plan& plan, NyDetail& out) {
     solidOn(w.s, w.wallAt(store, 3, 15.9f), -1.7f, 1.7f, .60f, .76f, 0, .62f);
     crate(w.h.thing(.8f, 15.9f).of(K::Metal), w.wallAt(store, 3, 15.0f), -.09f, .09f, .76f, .94f, .32f, .60f, kEnamel[1], 0);    // the vice
     const Face saw = w.free(5.0f, 15.7f, kToFront, kFoot);
-    crate(w.thing(saw).of(K::Metal), saw, -.70f, .70f, .80f, .84f, -.45f, .45f, kZinc, 0);
+    crate(w.thing(saw).of(K::ZincSheet), saw, -.70f, .70f, .80f, .84f, -.45f, .45f, kZinc, 0);
     crate(w.thing(saw).of(K::Metal), saw, -.40f, .40f, 0, .80f, -.32f, .32f, kGreenPaint * 1.4f, kNoFoot);
     for (float s : { -1.0f, 1.0f })
         for (int i = 0; i < 16; ++i) {
@@ -357,11 +357,11 @@ void pawnbroker(const nya::Plan& plan, NyDetail& out) {
     w.raise();
     const Face f = w.outer(v, 0);    // three balls
     NyPart& s3 = w.h.form(W - 1.0f, 0);
-    beam(s3.of(K::Metal), f.at(W - 1.0f, 4.75f, 0), f.at(W - 1.0f, 4.75f, 1.15f), .025f, kIron);
-    beam(s3.of(K::Metal), f.at(W - 1.0f, 5.20f, 0), f.at(W - 1.0f, 4.77f, .9f), .012f, kIron);
+    beam(s3.of(K::Ironwork), f.at(W - 1.0f, 4.75f, 0), f.at(W - 1.0f, 4.75f, 1.15f), .025f, kIron);
+    beam(s3.of(K::Ironwork), f.at(W - 1.0f, 5.20f, 0), f.at(W - 1.0f, 4.77f, .9f), .012f, kIron);
     for (int i = 0; i < 3; ++i) {
         const float d = .40f + .32f * (float)i, y = i == 1 ? 4.05f : 4.38f;
-        rod(s3.of(K::Metal), f.at(W - 1.0f, y + .15f, d), f.at(W - 1.0f, 4.75f, d), .008f, .008f, kIron, 4);
+        rod(s3.of(K::Ironwork), f.at(W - 1.0f, y + .15f, d), f.at(W - 1.0f, 4.75f, d), .008f, .008f, kIron, 4);
         ball(s3.of(K::Metal), f.at(W - 1.0f, y, d), Vec3(.16f, .16f, .16f), kGold * 1.25f, 8, 14);
     }
 
@@ -374,16 +374,16 @@ void pawnbroker(const nya::Plan& plan, NyDetail& out) {
     w.person(G, -1.9f, .85f, Act::Stand, "has brought the violin again");
     w.person(G, 1.9f, 1.7f, Act::Stand, "came for the ring, with all of it");
     NyPart& gq = w.thing(G);
-    lathe(gq.of(K::Metal), G.at(-.75f, 1.08f, -.30f), { { .10f, 0 }, { .11f, .02f }, { .02f, .04f }, { .015f, .34f }, { 0, .35f } }, kBrass,
+    lathe(gq.of(K::Bronze), G.at(-.75f, 1.08f, -.30f), { { .10f, 0 }, { .11f, .02f }, { .02f, .04f }, { .015f, .34f }, { 0, .35f } }, kBrass,
         9);    // scales for gold
-    beam(gq.of(K::Metal), G.at(-.95f, 1.40f, -.30f), G.at(-.55f, 1.44f, -.30f), .006f, kBrass);
+    beam(gq.of(K::Bronze), G.at(-.95f, 1.40f, -.30f), G.at(-.55f, 1.44f, -.30f), .006f, kBrass);
     for (float s : { -1.0f, 1.0f }) {
         const Vec3 c = G.at(-.75f + .20f * s, 1.42f + .02f * s, -.30f);
         for (int i = 0; i < 3; ++i) {
             const float a = 2.1f * (float)i;
-            beam(gq.of(K::Metal), c, c - kUp * .20f + Vec3(.055f * std::sin(a), 0, .055f * std::cos(a)), .0025f, kBrass);
+            beam(gq.of(K::Bronze), c, c - kUp * .20f + Vec3(.055f * std::sin(a), 0, .055f * std::cos(a)), .0025f, kBrass);
         }
-        lathe(gq.of(K::Metal), c - kUp * .215f, { { .02f, 0 }, { .06f, .018f }, { 0, .008f } }, kBrass, 9);
+        lathe(gq.of(K::Bronze), c - kUp * .215f, { { .02f, 0 }, { .06f, .018f }, { 0, .008f } }, kBrass, 9);
     }
     // ---- cases down the right and in the window; watches, cameras, rings
     showcase(w, shifted(w.wallAt(hall, 1, 3.6f), 0, .56f), -2.2f, 1.8f, 1.05f, .55f, kWalnut * 1.3f, Stock::Gadgets);
@@ -406,7 +406,7 @@ void pawnbroker(const nya::Plan& plan, NyDetail& out) {
                 crate(q.of(K::Wood), L, x - .20f, x + .20f, y, y + .28f, .06f, .38f, kWalnut * 2, 0);
                 panel(q.of(K::Plaster), L, x - .16f, x + .06f, y + .05f, y + .23f, .384f, kCream * .6f);
                 for (int k = 0; k < 2; ++k)
-                    lathe(q.of(K::Metal), L.at(x + .13f, y + .08f + .09f * (float)k, .38f), { { .022f, 0 }, { .02f, .03f }, { 0, .03f } }, kBrass, 7);
+                    lathe(q.of(K::Bronze), L.at(x + .13f, y + .08f + .09f * (float)k, .38f), { { .022f, 0 }, { .02f, .03f }, { 0, .03f } }, kBrass, 7);
                 break;    // a wireless
             case 4:
                 lathe(q.of(K::Metal), L.at(x, y, .22f),
@@ -417,7 +417,7 @@ void pawnbroker(const nya::Plan& plan, NyDetail& out) {
                 break;    // a cup somebody won
             case 5:
                 crate(q.of(K::Plaster), L, x - .24f, x + .24f, y, y + .30f, .10f, .34f, Vec3(.18f, .09f, .045f), 0);
-                for (float s : { -.13f, .13f }) crate(q.of(K::Metal), L, x + s - .02f, x + s + .02f, y + .16f, y + .20f, .34f, .35f, kBrass, 0);
+                for (float s : { -.13f, .13f }) crate(q.of(K::Bronze), L, x + s - .02f, x + s + .02f, y + .16f, y + .20f, .34f, .35f, kBrass, 0);
                 beam(q.of(K::Plaster), L.at(x - .06f, y + .32f, .22f), L.at(x + .06f, y + .32f, .22f), .012f, kWalnut);
                 break;    // a suitcase
             case 6:
@@ -460,7 +460,7 @@ void pawnbroker(const nya::Plan& plan, NyDetail& out) {
     const Face V = w.wallAt(safe, 1, 17.2f);
     crate(w.thing(V).of(K::Metal), V, -.60f, .60f, .06f, 1.85f, .02f, .80f, kGreenPaint * .7f, 0);
     crate(w.thing(V).of(K::Metal), V, -.52f, .52f, .16f, 1.75f, .80f, .84f, kGreenPaint * .9f, 0);
-    rod(w.thing(V).of(K::Metal), V.at(.12f, 1.05f, .84f), V.at(.12f, 1.05f, .90f), .07f, .06f, kBrass, 14);
+    rod(w.thing(V).of(K::Bronze), V.at(.12f, 1.05f, .84f), V.at(.12f, 1.05f, .90f), .07f, .06f, kBrass, 14);
     for (int i = 0; i < 4; ++i) {
         const float a = .5f * PI * (float)i + .4f;
         rod(w.thing(V).of(K::Metal), V.at(-.18f, 1.05f, .92f), V.at(-.18f + .15f * std::cos(a), 1.05f + .15f * std::sin(a), .92f), .012f, .014f,

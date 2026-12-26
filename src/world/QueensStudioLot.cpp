@@ -42,7 +42,7 @@ void falseFront(Hand h, float wide, float high, Look look, const char* name, con
     if (barn) { for (float q : { 1.0f, -1.0f }) nymesh::tri(t.of(K::Wood), t.f.z * q, t.at(Vec3(-w, high, q > 0 ? 0 : -.12f)),
             t.at(Vec3(w, high, q > 0 ? 0 : -.12f)), t.at(Vec3(0, high + 2.2f, q > 0 ? 0 : -.12f)), q > 0 ? col : back.col);
         t.slab(K::Wood, -.1f, .1f, high + 1.2f, high + 1.4f, 0, 1.6f, kPlank, fAll & ~fB);
-        k.pipe(K::Metal, Vec3(0, high - .3f, 1.4f), Vec3(0, high + 1.2f, 1.4f), .02f, ink::iron, 3);
+        k.pipe(K::Ironwork, Vec3(0, high - .3f, 1.4f), Vec3(0, high + 1.2f, 1.4f), .02f, ink::iron, 3);
         for (float s : { -1.0f, 1.0f }) { k.slab(K::Wood, s * 2.65f - .85f, s * 2.65f + .85f, .2f, 3.1f, .02f, .09f, col * .8f, fAll);
             k.pipe(K::Wood, Vec3(s * 1.9f, .3f, .12f), Vec3(s * 3.4f, 3.0f, .12f), .05f, ink::cream, 4); } }
     else { const float mid = look == Look::Bank || look == Look::Hotel ? .55f * w : .72f * w;
@@ -129,7 +129,7 @@ void westernStreet(Sheets& s) {
     for (float q : { -w - .06f, w + .06f }) b.slab(K::Wood, q - .06f, q + .06f, 0, high, -.14f, .08f, kPlank, fSides);
     d.solid(-w, w, 0, high, -.12f, .06f, Surface::Wood); flatBack(k, -w, w, high, -.10f, -1);
     // What the shot needs: the crane's cart on its rails, lamps, a coach, a gallows never used, cactus on boards.
-    const Spot c = filmCrane(); Hand h = lot(s, c.at.x, c.at.z, 3); h.kit.slab(K::Metal, -.8f, .8f, .22f, .5f, -1.3f, 1.3f, ink::iron * 3, fAll);
+    const Spot c = filmCrane(); Hand h = lot(s, c.at.x, c.at.z, 3); h.kit.slab(K::Ironwork, -.8f, .8f, .22f, .5f, -1.3f, 1.3f, ink::iron * 3, fAll);
     h.kit.pipe(K::Metal, Vec3(0, .5f, 0), Vec3(0, c.at.y - .1f, 0), .16f, ink::red, 9);
     for (float x : { -.8f, .8f }) { h.kit.slab(K::Metal, x - .035f, x + .035f, .05f, .12f, -6, 6, ink::steel, fT | fR | fL);
         for (float z : { -1.0f, 1.0f }) h.kit.pipe(K::Metal, Vec3(x - .05f, .22f, z), Vec3(x + .05f, .22f, z), .13f, ink::black, 9);
@@ -309,7 +309,7 @@ void seaTank(Hand h) {
                 } } } p.pipe(K::Wood, Vec3(0, .7f, l + .1f), Vec3(0, 1.15f, l + 1.0f), .025f, ink::oak, 4);
     }
     h.look(4, 0, d + 1.4f, "The sea. Depth two feet. Three navies have been lost here"); { Hand f = h.in(-16.2f, 0, 20, 1);
-        f.kit.pipe(K::Metal, Vec3(0, 0, 0), Vec3(0, 1.1f, 0), .06f, ink::iron, 5);
+        f.kit.pipe(K::Ironwork, Vec3(0, 0, 0), Vec3(0, 1.1f, 0), .06f, ink::iron, 5);
         f.kit.pipe(K::Metal, Vec3(-.15f, 1.3f, -.35f), Vec3(-.15f, 1.3f, .35f), .8f, ink::steel, 14);
         f.solid(-.8f, .8f, 0, 2.1f, -.5f, .5f, Surface::Metal); for (int i = 0; i < 6; ++i) { const float a = TWO_PI * (float)i / 6;
             f.kit.sheet(f.kit.of(K::Metal), Vec3(0, .3f, 1), Vec3(-.15f, 1.3f, .37f), Vec3(-.15f + .7f * std::cos(a), 1.3f + .7f * std::sin(a),
@@ -348,7 +348,7 @@ void dragon(Hand h) {
 void rocket(Hand h) {
     Pen &b = h.bulk, &t = h.trim; const Vec3 skin(.60f, .61f, .62f);
     b.turnedOn(K::Metal, 0, 1.7f, 0, { { .85f, 0 }, { 1.35f, 2.0f }, { 1.55f, 5.0f }, { 1.40f, 8.0f }, { .95f, 10.6f }, { .40f, 12.6f }, { .05f,
-                13.8f }, { 0, 13.9f } }, skin, 18); t.turnedOn(K::Metal, 0, 1.1f, 0, { { .95f, 0 }, { .55f, .6f }, { 0, .6f } }, ink::iron, 14);
+                13.8f }, { 0, 13.9f } }, skin, 18); t.turnedOn(K::Ironwork, 0, 1.1f, 0, { { .95f, 0 }, { .55f, .6f }, { 0, .6f } }, ink::iron, 14);
     for (float y : { 3.4f, 9.4f }) t.turnedOn(K::Metal, 0, y + .3f, 0, { { y < 5 ? 1.37f : 1.42f, 0 }, { y < 5 ? 1.42f : 1.40f, .5f } }, ink::red,
         18);
     for (int i = 0; i < 3; ++i) { const float a = TWO_PI * (float)i / 3 + .5f;
@@ -362,7 +362,7 @@ void rocket(Hand h) {
             o * 1.4f + Vec3(0, 5.6f, 0) + n * .09f, o * 1.4f + Vec3(0, 5.6f, 0) - n * .09f, ink::red * .8f); const Vec3 c = o * 2.6f;
         h.solid(c.x - .7f, c.x + .7f, 0, 2.6f, c.z - .7f, c.z + .7f, Surface::Metal); }
     for (int i = 0; i < 3; ++i) { const float y = 5.6f + 1.7f * (float)i, r = i == 2 ? 1.47f : 1.55f;
-        for (int q : { 0, 2 }) { Pen f = t.in(0, 0, 0, q); f.disc(f.of(K::Metal), Vec3(0, y, r + .02f), Vec3(0, 0, 1), .38f, ink::brass, 14);
+        for (int q : { 0, 2 }) { Pen f = t.in(0, 0, 0, q); f.disc(f.of(K::Bronze), Vec3(0, y, r + .02f), Vec3(0, 0, 1), .38f, ink::brass, 14);
             f.disc(f.of(K::Metal), Vec3(0, y, r + .035f), Vec3(0, 0, 1), .28f, ink::sky * .7f, 14);
         } } h.solid(-1.2f, 1.2f, 0, 14, -1.2f, 1.2f, Surface::Metal); h.look(0, 0, 4.2f, "Orbit of Two. It flew eleven metres, on a wire");
 }
@@ -521,7 +521,7 @@ void propsYard(Sheets& s) {
         h.kit.floor(K::Plaster, 3.0f, 3.12f, -2.6f, 2.6f, .045f, ink::white); }
     for (float x : { 2040.0f, 2086.0f, 2136.0f }) { Hand h = lot(s, x, 1674);
         h.trim.pipe(K::Metal, Vec3(0, 0, 0), Vec3(0, 8, 0), .09f, ink::steel, 6);
-        h.trim.slab(K::Metal, -.5f, .5f, 7.8f, 8.15f, 0, .4f, ink::iron, fAll); h.trim.face(h.trim.glow(), -.42f, .42f, 7.84f, 8.1f, .41f, kCool);
+        h.trim.slab(K::Ironwork, -.5f, .5f, 7.8f, 8.15f, 0, .4f, ink::iron, fAll); h.trim.face(h.trim.glow(), -.42f, .42f, 7.84f, 8.1f, .41f, kCool);
         h.solid(-.09f, .09f, 0, 8, -.09f, .09f, Surface::Metal); h.street(0, 7.8f, 1.2f, kCool, 260, 22); }
 }
 }}} // namespace pm::queenspart::works

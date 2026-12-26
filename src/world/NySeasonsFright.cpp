@@ -154,7 +154,7 @@ void bones(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         break;
     case 1:
         skeleton(k, Vec3(0, .02f, 0), 1.70f, 2);
-        k.pipe(k[S::Metal], Vec3(0, 0, -.12f), Vec3(0, 1.3f, -.06f), .012f, kIron, 4);
+        k.pipe(k[S::Ironwork], Vec3(0, 0, -.12f), Vec3(0, 1.3f, -.06f), .012f, kIron, 4);
         k.lathe(k[S::Plaster], 0, 1.60f, .01f, { { .17f, 0 }, { .10f, .02f }, { .105f, .20f }, { 0, .205f } }, kDark, 11);
         break;
     default: {

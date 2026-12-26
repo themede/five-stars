@@ -76,7 +76,7 @@ NyEdges::NyEdges(const NyBlock& b, const RoadNet& net) {
 }
 
 void NyEdges::lay(const std::vector<NyRect>& holes, NyPart& out) const {
-    SimpleMeshData &stone = out.of(NySkin::Stone), &pave = out.of(NySkin::Pavement);
+    SimpleMeshData &stone = out.of(NySkin::KerbStone), &pave = out.of(NySkin::Pavement);
     for (const Run& r : m_runs) {
         auto top = [&](float d) {
             float h = kHigh;
@@ -103,8 +103,8 @@ void NyEdges::lay(const std::vector<NyRect>& holes, NyPart& out) const {
             if (gone) continue;
             const float tone = .84f + .30f * chance(mid, 1), cold = chance(mid, 2);
             const Vec3 grey = Vec3(.375f, .375f, .385f + .02f * cold) * tone, face = grey * .58f, slab(.29f, .29f, .282f);
-            // Stones twice as long as the blocks of the tile, inside one of its courses.
-            const float row = .15f + .30f * std::floor(8.0f * chance(mid, 3)), u0 = .5f * d0, u1 = .5f * d1;
+            // One course of the tile, where a stone is as long as the tile.
+            const float row = .15f + .30f * std::floor(8.0f * chance(mid, 3)), u0 = d0, u1 = d1;
             auto at = [&](const Vec3& p, float in, float y) { return p + r.in * in + Vec3(0, y, 0); };
             sheet(stone, { at(a, -.022f, .016f), at(b, -.022f, .016f), at(b, .012f, h1), at(a, .012f, h0) }, { face, face, grey * .9f, grey * .9f },
                   { { u0, row - .06f }, { u1, row - .06f }, { u1, row - .02f }, { u0, row - .02f } });

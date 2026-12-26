@@ -174,7 +174,7 @@ void Storey::stairs(const RoomLook& l) {
                         well.s.solid(a, c, h1 - rise - .16f, h1, std::min(p, e), std::max(p, e));
                     }
                     facing(m, back, well.h.at(a, h0, p), well.h.at(c, h0, p), well.h.at(c, h1, p), well.h.at(a, h1, p), riser);
-                    bar(q.of(K::Metal), { well.h.at(a, 0, p), t.plan.r, back, half }, 0, half, h1 - .025f, h1 + .003f, 0, .014f, kBrass * .7f, 0);
+                    bar(q.of(K::Bronze), { well.h.at(a, 0, p), t.plan.r, back, half }, 0, half, h1 - .025f, h1 + .003f, 0, .014f, kBrass * .7f, 0);
                 }
                 // Underneath: one slope, and the string along the open side.
                 const float e1 = from + dir * tr * (float)(steps_ - 1), y0_ = foot - .16f, y1_ = foot + rise * (float)(steps_ - 1) - .16f;

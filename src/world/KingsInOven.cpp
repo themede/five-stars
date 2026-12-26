@@ -150,7 +150,7 @@ void bagels(const nya::Plan& plan, NyDetail& out) {
     // A bagel a yard across, over the door: nobody has ever asked for the address.
     const Face f = w.outer(v, 0);
     for (float d : { .05f, .75f })
-        rod(w.h.form(W - 1.2f, 0).of(K::Metal), f.at(W - 1.2f, 4.95f, 0), f.at(W - 1.2f, 4.62f, d + .1f), .015f, .015f, kIron, 5);
+        rod(w.h.form(W - 1.2f, 0).of(K::Ironwork), f.at(W - 1.2f, 4.95f, 0), f.at(W - 1.2f, 4.62f, d + .1f), .015f, .015f, kIron, 5);
     ringOf(w.h.form(W - 1.2f, 0).of(K::Plaster), f.at(W - 1.2f, 4.12f, .82f), f.r, .33f, .17f, kCrust * 1.15f, 18);
     for (int i = 0; i < 30; ++i) {
         const float a = 2.4f * (float)i, s = i & 1 ? 1.0f : -1.0f;

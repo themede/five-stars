@@ -167,7 +167,7 @@ void swimmingPool(const nya::Plan& plan, NyDetail& out) {
         for (int r = 0; r < 5; ++r)
             for (int i = 0; i < 16; ++i) {
                 const float x = -2.2f + .29f * (float)i, y = 2.72f - .30f * (float)r;
-                ball(p.of(K::Metal), k.at(x, y, .06f), Vec3(.012f, .012f, .015f), kBrass, 3, 5);
+                ball(p.of(K::Bronze), k.at(x, y, .06f), Vec3(.012f, .012f, .015f), kBrass, 3, 5);
                 if ((i * 7 + r * 3) % 5) {
                     crate(p.of(K::Plaster), k, x - .03f, x + .03f, y - .11f, y - .03f, .055f, .065f, kCloths[(i + r) % 6], 0);
                     beam(p.of(K::Metal), k.at(x, y - .11f, .06f), k.at(x, y - .18f, .06f), .008f, kSteel);
@@ -228,7 +228,7 @@ void swimmingPool(const nya::Plan& plan, NyDetail& out) {
         const Vec3 o = w.h.at(7.4f, kFoot, 9.8f);
         NyPart& p = w.h.things.at(o);
         lathe(p.of(K::Metal), o + kUp * .4f, { { .28f, 0 }, { .32f, .12f }, { .28f, .3f }, { 0, .34f } }, kRed, 12);
-        crate(p.of(K::Metal), w.free(7.4f, 9.8f, kToFront, kFoot), -.4f, .4f, 0, .4f, -.4f, .4f, kIron, kNoFoot);
+        crate(p.of(K::Ironwork), w.free(7.4f, 9.8f, kToFront, kFoot), -.4f, .4f, 0, .4f, -.4f, .4f, kIron, kNoFoot);
         w.s.solid(7.0f, 7.8f, kFoot, .9f, 9.4f, 10.2f, Surface::Metal);
         w.moves(Mv::Wheel, w.free(7.4f, 9.32f, kToFront, .72f), .22f, 7.0f);
         w.person(w.free(6.0f, 9.0f, kToRight, kFoot), 0, 0, Act::Work, "listens to it with a screwdriver", true);

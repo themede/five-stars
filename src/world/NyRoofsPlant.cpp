@@ -26,7 +26,8 @@ void coping(Pen& p, const Tier& t, float thick, const Vec3& col, bool inner) {
 
 void coat(Pen& p, const Plan& r, const Vec3& col) {
     const Frame f(Vec3(0.5f * (r.x0 + r.x1), r.y, 0.5f * (r.z0 + r.z1)), Vec3(0, 0, 1));
-    mat(p.of(NySkin::Roofing), f, 0, 0.045f, 0, 0.5f * (r.x1 - r.x0), 0.5f * (r.z1 - r.z0), col);
+    const bool silver = col.y > .35f;                          // the palest coat is aluminium paint
+    mat(p.of(silver ? NySkin::SilverRoof : NySkin::Roofing), f, 0, 0.045f, 0, 0.5f * (r.x1 - r.x0), 0.5f * (r.z1 - r.z0), silver ? col * .8f : col);
 }
 
 // Tar paper comes in metre-wide rolls; a few of the laps are thick with fresh tar,

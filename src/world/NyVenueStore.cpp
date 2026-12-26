@@ -388,7 +388,7 @@ static void storeHouse(const Plan& plan, NyDetail& out) {
     {
         const Vec3 c = o.at(.5f * W, 8.9f, .55f);                 // the clock people meet under
         dial(w.s.fine.at(c).of(K::Metal), w.s.fine.at(c).glow, c, o.r, o.n, .8f, kGilt);
-        for (float e : { -.7f, .7f }) beam(w.s.fine.at(c).of(K::Metal), o.at(.5f * W + e, 9.7f, 0), o.at(.5f * W + e * .6f, 9.6f, .5f), .05f, kIron);
+        for (float e : { -.7f, .7f }) beam(w.s.fine.at(c).of(K::Ironwork), o.at(.5f * W + e, 9.7f, 0), o.at(.5f * W + e * .6f, 9.6f, .5f), .05f, kIron);
         for (float x : { 6.8f, 24.3f }) {
             const Vec3 a = o.at(x, 12.6f, .3f), b = o.at(x, 14.4f, 2.3f);
             rod(w.s.fine.at(a).of(K::Metal), a, b, .05f, .03f, kGilt, 7);
@@ -564,8 +564,8 @@ void storeMoves(VenueMoves& m) {
         crate(q.of(K::Metal), f, -.045f, .045f, .03f, .05f, -.13f, .13f, kBlack * 1.5f, 0);
         rod(q.of(K::Metal), Vec3(0, .085f, -.03f), Vec3(0, .085f, .13f), .038f, .038f, kRed, 10);
         crate(q.of(K::Metal), f, -.045f, .045f, .05f, .15f, -.13f, -.03f, kRed * 1.2f, 0);
-        rod(q.of(K::Metal), Vec3(0, .12f, .09f), Vec3(0, .165f, .09f), .012f, .018f, kBrass, 7);
-        for (float z : { -.08f, 0.0f, .08f }) rod(q.of(K::Metal), Vec3(-.05f, .028f, z), Vec3(.05f, .028f, z), .025f, .025f, kBrass, 8);
+        rod(q.of(K::Bronze), Vec3(0, .12f, .09f), Vec3(0, .165f, .09f), .012f, .018f, kBrass, 7);
+        for (float z : { -.08f, 0.0f, .08f }) rod(q.of(K::Bronze), Vec3(-.05f, .028f, z), Vec3(.05f, .028f, z), .025f, .025f, kBrass, 8);
         engine = m.add(std::move(q), 14);
         NyPart r;
         crate(r.of(K::Plaster), f, -.045f, .045f, .035f, .13f, -.12f, .12f, kTeal * 2.4f, 0);

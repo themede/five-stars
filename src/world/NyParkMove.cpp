@@ -27,7 +27,7 @@ NyPart rowboat(const Vec3& paint, bool rower) {
         tri(w, Vec3(0, 0, side ? 1.0f : -1.0f), rib(0, 1, -1, in), rib(0, 1, 1, in), rib(0, 0, 1, in), paint);
     }
     for (float z : { -1.15f, -.05f, .95f }) box(w, Vec3(0, .27f, z), Vec3(z > .5f ? .46f : .53f, .02f, .12f), kOak * 1.2f);
-    for (float s : { -1.0f, 1.0f }) rod(p.of(NySkin::Metal), Vec3(s * .60f, .40f, .32f), Vec3(s * .60f, .52f, .32f), .02f, .02f, kIron, 5);
+    for (float s : { -1.0f, 1.0f }) rod(p.of(NySkin::Ironwork), Vec3(s * .60f, .40f, .32f), Vec3(s * .60f, .52f, .32f), .02f, .02f, kIron, 5);
     if (rower) {
         SimpleMeshData& m = p.of(NySkin::Plaster);
         const Vec3 skin(.52f, .34f, .25f), shirt(.62f, .60f, .55f), cloth(.10f, .13f, .20f);
@@ -137,7 +137,7 @@ struct ParkMover : NyMover {
         }
         {
             NyPart p;                                                 // hung from its own origin
-            for (float x : { -.24f, .24f }) beam(p.of(NySkin::Metal), Vec3(x, 0, 0), Vec3(x, -1.92f, 0), .012f, kIron * 2);
+            for (float x : { -.24f, .24f }) beam(p.of(NySkin::Ironwork), Vec3(x, 0, 0), Vec3(x, -1.92f, 0), .012f, kIron * 2);
             box(p.of(NySkin::Wood), Vec3(0, -1.94f, 0), Vec3(.27f, .025f, .11f), Vec3(.10f, .10f, .11f));
             swing = add(std::move(p), 110);
         }

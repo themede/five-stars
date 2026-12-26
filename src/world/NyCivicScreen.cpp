@@ -158,7 +158,7 @@ void cinema(const Plan& plan, NyDetail& out) {
         }
         w.h.lamp(f.at(xf, 7.4f, 2.6f), 90, 12, Vec3(1.0f, .58f, .40f));
         for (float x : { 3.0f, 5.2f, 18.6f, 21.4f, 24.2f }) {
-            crate(q.of(K::Metal), f, x - .6f, x + .6f, 1.15f, 2.95f, 0, .08f, kBrass, 0);
+            crate(q.of(K::Bronze), f, x - .6f, x + .6f, 1.15f, 2.95f, 0, .08f, kBrass, 0);
             bill(w, shifted(f, 0, .085f), x, 1.25f, 1.02f, 1.6f, (uint32_t)(x * 10));
         }
     }
@@ -176,7 +176,7 @@ void cinema(const Plan& plan, NyDetail& out) {
         NyPart& q = w.thing(d);
         buffet(w, shifted(d, 0, .6f), -1.2f, 1.2f, 1.08f, 1.5f, K::Wood, kTeal * 1.3f, kBrass, 3);
         for (float x : { -1.12f, 1.12f })
-            for (float e : { -.82f, .52f }) crate(q.of(K::Metal), d, x - .04f, x + .04f, 1.08f, 2.4f, e - .04f, e + .04f, kBrass);
+            for (float e : { -.82f, .52f }) crate(q.of(K::Bronze), d, x - .04f, x + .04f, 1.08f, 2.4f, e - .04f, e + .04f, kBrass);
         crate(q.of(K::Metal), d, -1.3f, 1.3f, 2.4f, 2.72f, -1.0f, .7f, kTeal * 1.3f, 0);
         written(q.glow, d, 0, 2.47f, .18f, 2.2f, "TICKETS", .71f, kWarm);
         solidOn(w.s, d, -1.2f, 1.2f, 1.08f, 2.7f, -.9f, .6f, Surface::Glass);
@@ -222,7 +222,7 @@ void cinema(const Plan& plan, NyDetail& out) {
     {
         const Face b = w.wallOf(lobby, 2);
         for (float u : { 6.0f, 21.8f }) signOver(w, b, w.x(lobby, 2, u), 2.85f, .2f, "SCREEN", kBlack, kCoral * 1.5f, true);
-        named(w.h.form(C, 9).of(K::Metal), b, w.x(lobby, 2, 13.9f), 3.3f, .62f, 7, "ORBIT", .03f, kBrass);
+        named(w.h.form(C, 9).of(K::Bronze), b, w.x(lobby, 2, 13.9f), 3.3f, .62f, 7, "ORBIT", .03f, kBrass);
         painting(w.h, b, w.x(lobby, 2, 13.9f), 1.3f, 5.0f, 1.5f, Picture::Discs, kBrass);
         for (float u : { 10.2f, 17.7f }) bill(w, b, w.x(lobby, 2, u), 1.3f, 1.1f, 1.6f, (uint32_t)u);
         clockOn(w, b, w.x(lobby, 2, 24.1f), 3.5f, .36f);

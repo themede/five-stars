@@ -12,7 +12,7 @@ namespace nystreet {
 void shed(Kit& k, uint32_t& rng, float len, float deep, float net) {
     SimpleMeshData& m = k[S::Metal];
     SimpleMeshData& w = k[S::Wood];
-    SimpleMeshData& p = k[S::Plaster];
+    SimpleMeshData& p = k[S::Hoarding];
     const float h = .5f * len, y = 3.0f, z0 = .06f, z1 = deep - .06f;
     const int bays = std::max(2, (int)std::lround(len / 3.1f));
     const Vec3 pipe = rnd(rng) < .6f ? ink::zinc * .8f : ink::green * 1.4f, board = rnd(rng) < .75f ? Vec3(.035f, .15f, .085f) : ink::blue * .8f;
@@ -136,7 +136,7 @@ void fruit(Kit& k, uint32_t& rng, float len) {
         k.sheet(p, Vec3(0, 0, 1), Vec3(a, 2.25f, .60f), Vec3(b, 2.25f, .60f), Vec3(b, 2.06f, .60f), Vec3(a, 2.06f, .60f), c, true);
     }
     for (float s : { -1.0f, 1.0f })
-        for (float z : { -.50f, .56f }) k.pipe(k[S::Metal], Vec3(s * (w - .03f), 0, z), Vec3(s * (w - .03f), z < 0 ? 2.58f : 2.24f, z), .022f, ink::zinc);
+        for (float z : { -.50f, .56f }) k.pipe(k[S::ZincSheet], Vec3(s * (w - .03f), 0, z), Vec3(s * (w - .03f), z < 0 ? 2.58f : 2.24f, z), .022f, ink::zinc);
     k.sheet(p, Vec3(0, 0, 1), Vec3(-.16f, 1.02f, -.02f), Vec3(.16f, 1.02f, -.02f), Vec3(.16f, 1.26f, -.04f), Vec3(-.16f, 1.26f, -.04f), ink::white, true);
     k.sign(rnd(rng) < .5f ? "3/5" : "99", 0, 1.14f, -.018f, .13f, ink::red);
     k.solid(0, .47f, 0, w, .47f, .53f, Surface::Wood);
@@ -153,7 +153,7 @@ void chair(Kit k, const Vec3& col) {
 }
 
 void table(Kit& k, float x, float z, const Vec3& cloth) {
-    k.lathe(k[S::Metal], x, 0, z, { { .22f, 0 }, { .04f, .05f }, { .03f, .72f } }, ink::iron, 6);
+    k.lathe(k[S::Ironwork], x, 0, z, { { .22f, 0 }, { .04f, .05f }, { .03f, .72f } }, ink::iron, 6);
     k.lathe(k[S::Plaster], x, .72f, z, { { .32f, 0 }, { .33f, .035f }, { 0, .037f } }, cloth, 10);
     k.lathe(k[S::Plaster], x + .10f, .757f, z + .05f, { { .035f, 0 }, { .045f, .09f }, { 0, .085f } }, ink::white, 5);
     k.lathe(k[S::Plaster], x - .12f, .757f, z - .08f, { { .03f, 0 }, { .03f, .15f }, { .012f, .22f }, { 0, .225f } }, Vec3(.10f, .20f, .08f), 5);
@@ -290,7 +290,7 @@ void flag(Kit& k, uint32_t& rng, float) {
     static const Vec3 band[3][3] = { { ink::blue, ink::white, ink::orange }, { ink::green * 2.0f, ink::cream, ink::red }, { ink::red, ink::white, ink::blue } };
     const int c = dice(rng, 3);
     k.lathe(k[S::Stone], 0, 0, 0, { { .30f, 0 }, { .30f, .30f }, { .22f, .38f }, { 0, .39f } }, ink::stone, 8);
-    k.pipe(k[S::Metal], Vec3(0, .36f, 0), Vec3(0, 9.0f, 0), .05f, ink::zinc, 6);
+    k.pipe(k[S::ZincSheet], Vec3(0, .36f, 0), Vec3(0, 9.0f, 0), .05f, ink::zinc, 6);
     k.ball(k[S::Metal], 0, 9.08f, 0, .11f, .11f, .11f, Vec3(.55f, .38f, .10f), 4, 6);
     auto wave = [](float u) { return .16f * std::sin(5.0f * u) * u; };
     for (int i = 0; i < 5; ++i)
@@ -311,7 +311,7 @@ void flowers(Kit& k, uint32_t& rng, float len) {
     for (int row = 0; row < 2; ++row)
         for (int i = 0; i < n; ++i) {
             const float x = lerpf(-w + .05f, w - .05f, ((float)i + .5f) / (float)n), z = row ? -.17f : .18f, y = row ? .34f : 0.0f;
-            k.lathe(k[S::Metal], x, y, z, { { .10f, 0 }, { .14f, .28f } }, ink::zinc, 6);
+            k.lathe(k[S::ZincSheet], x, y, z, { { .10f, 0 }, { .14f, .28f } }, ink::zinc, 6);
             const Vec3 c = bloom[dice(rng, 6)];
             k.ball(k[S::Grass], x, y + .32f, z, .13f, .12f, .13f, Vec3(.4f, .7f, .35f), 2, 6);
             for (int j = 0; j < 2; ++j) {

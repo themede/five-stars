@@ -239,12 +239,12 @@ void yearFigures(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     char s[8];
     std::snprintf(s, sizeof s, "%d", 301 + seasonYear(buildDay()) + (seasonYearDay(buildDay()) > 180 ? 1 : 0));
     const float high = p.size.y;
-    k.box(k[S::Metal], 0, high * .5f + .25f, -.06f, p.size.x, high * .5f + .22f, .05f, kIron, nystreet::Whole);
+    k.box(k[S::Ironwork], 0, high * .5f + .25f, -.06f, p.size.x, high * .5f + .22f, .05f, kIron, nystreet::Whole);
     words(k, k.glow(), s, Vec3(0, high * .5f + .25f, .01f), high, kGoldLight, p.size.x * 1.85f, false, .13f);
     const int n = (int)(p.size.x * 2 / .28f);
     for (int i = 0; i <= n; ++i)
         for (float y : { .05f, high + .45f }) bulb(k, Vec3(-p.size.x + 2 * p.size.x * (float)i / (float)n, y, .02f), .045f, i & 1 ? kWarm : kCool);
-    for (float e : { -.7f, .7f }) k.pipe(k[S::Metal], Vec3(e * p.size.x, 0, -.8f), Vec3(e * p.size.x, high, -.1f), .03f, kIron, 4);
+    for (float e : { -.7f, .7f }) k.pipe(k[S::Ironwork], Vec3(e * p.size.x, 0, -.8f), Vec3(e * p.size.x, high, -.1f), .03f, kIron, 4);
     k.lamp(0, high * .5f, 1.5f, Vec3(1, .72f, .35f), 4, 14);
     (void)rng;
 }
@@ -282,8 +282,8 @@ void partyStall(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         k.ball(m, x, 1.06f, .20f - .16f * (float)(i % 2), .018f, .018f, .018f, kGoldPaper, 3, 5);
     }
     for (int i = 0; i < 9; ++i) k.lathe(m, -.7f + .17f * (float)i, .862f, -.22f, { { .012f, 0 }, { .030f, .22f } }, i & 1 ? kSilver : kGoldPaper, 6);
-    for (float e : { -.9f, .9f }) k.pipe(k[S::Metal], Vec3(e, 0, -.36f), Vec3(e, 2.15f, -.36f), .018f, kIron, 5);
-    k.pipe(k[S::Metal], Vec3(-.9f, 2.13f, -.36f), Vec3(.9f, 2.13f, -.36f), .014f, kIron, 5);
+    for (float e : { -.9f, .9f }) k.pipe(k[S::Ironwork], Vec3(e, 0, -.36f), Vec3(e, 2.15f, -.36f), .018f, kIron, 5);
+    k.pipe(k[S::Ironwork], Vec3(-.9f, 2.13f, -.36f), Vec3(.9f, 2.13f, -.36f), .014f, kIron, 5);
     for (int i = 0; i < 8; ++i) {
         const float x = -.78f + .22f * (float)i;
         star(k, k.glow(), Vec3(x, 1.90f, -.33f), .085f, .45f, 5, .012f, partyBulb(i));

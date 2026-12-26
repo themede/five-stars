@@ -52,7 +52,7 @@ void name(const Inks& k, const Span& s, const Shop& shop, const Trade& t, Dice& 
     Letters q = l;
     q.high = hy * .34f; q.fine = 4;
     SimpleMeshData& back = skin(k.mid,
-        make == Make::Painted ? S::Wood : make == Make::Gilt ? S::Stone : make == Make::Enamel ? S::Plaster : S::Metal);
+        make == Make::Painted || make == Make::Gilt ? S::SignBoard : make == Make::Enamel ? S::Enamel : S::Metal);
     SimpleMeshData& paint = skin(k.mid, S::Plaster);
     SimpleMeshData& glow = k.mid->glow;
     const Vec3 ground = make == Make::Neon || make == Make::Channel ? lerp(hue::black, board, .22f) : board;
@@ -298,7 +298,7 @@ void dressPane(Pane& p, Dress d, int index) {
             kZ + 2 * kDeep + .008f, std::min(hx, hy) - .035f, gay(g)); }
         break;
     case Dress::Lamps: {
-        const float x = H * .45f; p.disc(x, kSill + .012f, .10f, hue::iron); p.block(S::Metal, x, kSill + .42f, .010f, .42f, hue::brass);
+        const float x = H * .45f; p.disc(x, kSill + .012f, .10f, hue::iron); p.block(S::Ironwork, x, kSill + .42f, .010f, .42f, hue::brass);
         p.shape({ { -.17f, 0 }, { .17f, 0 }, { .09f, .24f }, { -.09f, .24f } }, x, kSill + .82f, 1, hue::cream);
         sheet(p.k.fine->glow, p.w, p.x + x, kSill + .93f, kZ + .018f, .085f, .09f, Vec3(.34f, .24f, .12f));
         p.shape(smooth({ { -.26f, 0 }, { .26f, 0 }, { .28f, .20f }, { .20f, .22f }, { .18f, .48f }, { -.18f, .48f }, { -.20f, .22f }, { -.28f, .20f }

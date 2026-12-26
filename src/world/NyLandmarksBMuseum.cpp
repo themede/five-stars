@@ -188,7 +188,7 @@ struct Museum {
                 const Open low{ u, 1.3f, 2.9f, .9f, -1 };
                 pierced(stone, g, u0, u1, 0, kFloor, low, .35f, kStoneDim, 1);
                 infill(metal, g, low, -.35f, kGlass);
-                for (int k = -2; k <= 2; ++k) slab(s.tinyAt(g.at(u, 2), NySkin::Metal), g, u + .3f * (float)k - .02f, u + .3f * (float)k + .02f, 1.3f, 2.9f, -.2f, -.16f, kIron);
+                for (int k = -2; k <= 2; ++k) slab(s.tinyAt(g.at(u, 2), NySkin::Ironwork), g, u + .3f * (float)k - .02f, u + .3f * (float)k + .02f, 1.3f, 2.9f, -.2f, -.16f, kIron);
                 const Open o{ u, 6.0f, i % 2 ? 9.6f : 10.2f, 1.15f, i % 2 ? 0.0f : -1.0f };
                 pierced(stone, g, u0, u1, kFloor, kSideTop, o, .45f, kStone, 5);
                 const bool lit = s.rnd() < .4f;

@@ -59,7 +59,7 @@ void teapot(Pen& p, float x, float y, float z, float r, const Vec3& col) {
 }
 void suitcase(Pen& p, float x, float y, float z, float w, float h, const Vec3& col) {
     p.slab(S::Plaster, x - .5f * w, x + .5f * w, y, y + h, z - .11f, z + .11f, col, OnWall);
-    for (float s : { -.28f, .28f }) p.slab(S::Metal, x + s * w - .02f, x + s * w + .02f, y, y + h + .008f, z + .11f, z + .118f, ink::brass,
+    for (float s : { -.28f, .28f }) p.slab(S::Bronze, x + s * w - .02f, x + s * w + .02f, y, y + h + .008f, z + .11f, z + .118f, ink::brass,
         nyshop::Front);
     p.slab(S::Plaster, x - .07f, x + .07f, y + h, y + h + .05f, z - .02f, z + .02f, ink::black, Standing);
 }
@@ -116,7 +116,7 @@ void display(Shop& s, float x0, float x1) {
     case Goods::Travel: {
         along(x0, x1, .95f, [&](float x, int i) { if (i || w < 2) nyshop::poster(p.in(0, 0, .05f), g, x, 1.80f, .72f, 1.0f, ink::steel); });
         const float gx = x0 + .42f;                    // a globe with an aeroplane going round it
-        p.pipe(S::Metal, Vec3(gx, y, .18f), Vec3(gx, y + .16f, .18f), .03f, ink::brass, 5);
+        p.pipe(S::Bronze, Vec3(gx, y, .18f), Vec3(gx, y + .16f, .18f), .03f, ink::brass, 5);
         dome(p, p.of(S::Plaster), gx, y + .34f, .18f, .20f, .20f, .11f, ink::blue * 1.4f, 4, 4);
         for (int i = 0; i < 4; ++i) dome(p, p.of(S::Plaster), gx - .1f + .07f * (float)i, y + .27f + .06f * (float)(i % 3), .245f, .055f, .04f, .05f,
             ink::leaf * 1.4f, 2, 3);
@@ -373,7 +373,7 @@ void pavement(Shop& s) {
             Vec3(0, .98f, -.21f), .09f, inkOn(s.paint));
         for (int i = 0; i < 2; ++i) {
             const float u = x1 - .25f - .36f * (float)i;
-            p.pipe(S::Metal, Vec3(u, 0, .56f), Vec3(u, .72f, .56f), .035f, ink::iron, 5);
+            p.pipe(S::Ironwork, Vec3(u, 0, .56f), Vec3(u, .72f, .56f), .035f, ink::iron, 5);
             p.slab(S::Metal, u - .11f, u + .11f, .72f, .92f, .45f, .67f, i ? ink::red : ink::yellow, Whole);
             p.ball(S::Plaster, u, 1.06f, .56f, .13f, .15f, .13f, i ? Vec3(.60f, .30f, .40f) : Vec3(.30f, .50f, .56f), 4, 7);
         }

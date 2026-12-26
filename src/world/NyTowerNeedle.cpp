@@ -92,7 +92,7 @@ void cuttingRoom(Fit& f) {
         const Vec3 knife = s.at(-.35f * half, y, .30f);
         crate(q.of(K::Metal), shifted(s, -.35f * half, .30f, y), -.06f, .06f, 0, .02f, -.10f, .10f, kSteel, 0);
         beam(q.of(K::Metal), knife, knife + kUp * .24f, .009f, kChrome);
-        rod(q.of(K::Metal), knife + kUp * .24f - s.r * .08f, knife + kUp * .24f + s.r * .08f, .055f, .055f, kIron * 2, 10);
+        rod(q.of(K::Ironwork), knife + kUp * .24f - s.r * .08f, knife + kUp * .24f + s.r * .08f, .055f, .055f, kIron * 2, 10);
         for (int m = 0; m < 2; ++m) {
             TowerSpot& w = k.spot(shifted(m ? turnedBack(s) : s, m ? -.3f * half : -.35f * half), 0, 1.10f, m ? FolkAct::Counter : FolkAct::Barber, TowerUse::Work, "cutter", true);
             w.table = y; shift(w);
@@ -295,7 +295,7 @@ void drawersWall(Storey& k, const Face& f, float wide) {
     for (int r = 0; r < rows; ++r) for (int i = 0; i < n; ++i) {
         const float a = -h + wide * (float)i / (float)n, w = wide / (float)n, y = .12f + .163f * (float)r;
         bar(q.of(K::Wood), f, a + .008f, a + w - .008f, y, y + .150f, .34f, .352f, kOak * (1.0f + .1f * (float)((i * 3 + r) % 4)), 0);
-        block(q.of(K::Metal), f.at(a + .5f * w, y + .075f, .357f), f.r * .018f, kUp * .018f, f.n * .006f, (r * 7 + i * 3) % 5 ? clothTone(r + i) * 1.4f : kBrass);
+        block(q.of(K::Bronze), f.at(a + .5f * w, y + .075f, .357f), f.r * .018f, kUp * .018f, f.n * .006f, (r * 7 + i * 3) % 5 ? clothTone(r + i) * 1.4f : kBrass);
     }
     k.solid(f, -h, h, 0, 2.3f, 0, .36f);
 }
@@ -449,8 +449,8 @@ void hatBlocking(Fit& f) {
             lathe(q.of(K::Wood), o, { { .09f, 0 }, { .05f, .03f }, { .05f, .09f }, { .095f, .10f }, { .098f, .17f }, { .07f, .23f }, { 0, .245f } }, kOak * 1.3f, 14);
             if ((c + i) & 1) hatAt(q.of(K::Plaster), o + kUp * .125f, i, feltTone(i + c));
         }
-        lathe(q.of(K::Metal), s.at(.1f, .85f, .30f), { { .11f, 0 }, { .12f, .12f }, { .07f, .18f }, { .02f, .20f }, { 0, .20f } }, kBrass, 12);      // the kettle
-        beam(q.of(K::Metal), s.at(.2f, .97f, .30f), s.at(.34f, 1.08f, .30f), .014f, kBrass);
+        lathe(q.of(K::Bronze), s.at(.1f, .85f, .30f), { { .11f, 0 }, { .12f, .12f }, { .07f, .18f }, { .02f, .20f }, { 0, .20f } }, kBrass, 12);      // the kettle
+        beam(q.of(K::Bronze), s.at(.2f, .97f, .30f), s.at(.34f, 1.08f, .30f), .014f, kBrass);
         steam(k, s.at(.40f, 1.12f, .30f), (uint32_t)(k.n * 3 + i));
         for (int m = 0; m < 2; ++m) { TowerSpot& w = k.spot(m ? turnedBack(s) : s, m ? .5f : -.5f, .9f, FolkAct::Counter, TowerUse::Work, "hatter", true); w.table = .85f; shift(w); }
         if (i == 0) k.act(s, .3f, .95f, TowerAct::Sew, "Pull the felt over the block", 7, .9f);
@@ -493,7 +493,7 @@ void hatShop(Fit& f) {
     if (const Fit::Put q = f.any(away, 3.0f, 1.7f, 1.0f, .5f, 1.9f)) {
         stock(k.w.h, shifted(q.f, 0, kProud), -1.45f, 1.45f, .3f, 5, .36f, .40f, Goods::Hats, kWalnut * 1.5f);
         counter(k.w.h, shifted(q.f, 0, 1.66f), -1.45f, 1.45f, .96f, .55f, K::Wood, kWalnut * 1.6f, kMarble, 4);
-        for (int i = 0; i < 4; ++i) { const Vec3 o = q.f.at(-1.0f + .5f * (float)i, .96f, 1.38f); lathe(k.part(q.f).of(K::Metal), o, { { .07f, 0 }, { .012f, .02f }, { .012f, .26f }, { .06f, .28f }, { 0, .33f } }, kBrass, 9); hatAt(k.part(q.f).of(K::Plaster), o + kUp * .25f, i, feltTone(i)); }
+        for (int i = 0; i < 4; ++i) { const Vec3 o = q.f.at(-1.0f + .5f * (float)i, .96f, 1.38f); lathe(k.part(q.f).of(K::Bronze), o, { { .07f, 0 }, { .012f, .02f }, { .012f, .26f }, { .06f, .28f }, { 0, .33f } }, kBrass, 9); hatAt(k.part(q.f).of(K::Plaster), o + kUp * .25f, i, feltTone(i)); }
         k.solid(q.f, -1.45f, 1.45f, 0, 2.1f, 0, .42f);
         TowerSpot& s = k.spot(q.f, .3f, .80f, FolkAct::Till, TowerUse::Work, "hat salesman"); s.table = .96f; hoursOf(s, 9, 18);
         k.act(q.f, -.4f, 2.2f, TowerAct::Vend, "Try on a hat, and buy it", 19, 1.0f);
@@ -714,7 +714,7 @@ void danceStudio(Fit& f) {
         if (!f.free({ std::min(a.x, c.x), std::min(a.z, c.z), std::max(a.x, c.x), std::max(a.z, c.z) })) continue;
         mirrorOn(k.w, shifted(m, 0, kProud), x, x + 1.18f, .12f, 2.30f, kChrome);
         rod(k.part(shifted(m, x + .6f)).of(K::Wood), m.at(x, 1.02f, .22f), m.at(x + 1.2f, 1.02f, .22f), .022f, .022f, kOak * 1.3f, 8);
-        beam(k.part(shifted(m, x + .6f)).of(K::Metal), m.at(x + .6f, 1.02f, 0), m.at(x + .6f, 1.02f, .22f), .012f, kBrass);
+        beam(k.part(shifted(m, x + .6f)).of(K::Bronze), m.at(x + .6f, 1.02f, 0), m.at(x + .6f, 1.02f, .22f), .012f, kBrass);
         f.keep({ std::min(a.x, c.x), std::min(a.z, c.z), std::max(a.x, c.x), std::max(a.z, c.z) });
     }
     k.act(m, .5f * m.len + .9f, .85f, TowerAct::Exercise, "Stretch at the barre", 10, 1.2f);

@@ -38,13 +38,22 @@ Material nyMaterial(NySkin s) {
     Material m;
     switch (s) {
     case NySkin::Metal: m = Materials::gunmetal(); m.metallic = 0.35f; m.roughness = 0.55f; return m;
-    case NySkin::Wood: return Materials::wood();
+    case NySkin::Ironwork: case NySkin::ZincSheet: case NySkin::TreadPlate: m.metallic = 0.20f; m.roughness = 0.60f; return m;
+    case NySkin::Spangled: m.metallic = 0.45f; m.roughness = 0.50f; return m;
+    case NySkin::Bronze: m.metallic = 0.85f; m.roughness = 0.38f; return m;
+    case NySkin::Patina: m.roughness = 0.75f; return m;
+    case NySkin::Wood: case NySkin::Clapboard: case NySkin::Shingles: case NySkin::Vinyl: case NySkin::Planks: case NySkin::Staves: return Materials::wood();
     case NySkin::Pavement: case NySkin::Asphalt: case NySkin::Hexes: case NySkin::WalkOld: case NySkin::WalkDark: case NySkin::Bluestone: return Materials::concrete();
     case NySkin::Grass: case NySkin::Sand: case NySkin::Soil: return Materials::dirt();
     // Polished, glazed or woven: the grain of concrete has no business on these.
     case NySkin::Terrazzo: case NySkin::Lino: case NySkin::WallTile: m.roughness = 0.40f; return m;
     case NySkin::RedGranite: case NySkin::Marble: case NySkin::BrickWhite: m.roughness = 0.45f; return m;
-    case NySkin::Carpet: m.roughness = 0.95f; return m;
+    case NySkin::SheetLino: case NySkin::HexMosaic: case NySkin::PressedTin: case NySkin::SignBoard: m.roughness = 0.45f; return m;
+    case NySkin::Herringbone: m.roughness = 0.38f; return m;
+    case NySkin::Enamel: m.roughness = 0.24f; return m;
+    case NySkin::SilverRoof: m.roughness = 0.55f; return m;
+    case NySkin::Hoarding: m.roughness = 0.65f; return m;
+    case NySkin::Carpet: case NySkin::AwningCloth: case NySkin::DropCeiling: case NySkin::Ballast: m.roughness = 0.93f; return m;
     default: return Materials::stone();
     }
 }
@@ -75,7 +84,6 @@ static void weather(NewYorkRender::Chunk& c) {
 }
 
 void NewYorkRender::bakeFar(const NyBlock& b, const std::vector<NyRect>& cuts, const RoadNet& net, int id, Chunk& out) {
-    const Vec3 roof(.115f, .115f, .12f);
     const NyEdges edges(b, net);
     std::vector<NyRect> holes;
     if (b.zone != NyZone::Shore) {
@@ -128,16 +136,22 @@ void NewYorkRender::bakeFar(const NyBlock& b, const std::vector<NyRect>& cuts, c
         }
         // A flat roof is felt under tar, whatever the walls are.
         const bool felt = x.roof && x.half.x > 1.0f && x.half.z > 1.0f;
-        box(m, x.center, x.half, x.tint, felt ? &roof : nullptr, felt ? &out.skin[(int)NySkin::Roofing] : nullptr);
+        const NyWall top = nyRoof(x);
+        box(m, x.center, x.half, x.tint, felt ? &top.tint : nullptr, felt ? &out.skin[(int)top.skin] : nullptr);
     }
     // Lamp posts: a tapering mast and the arm that reaches over the road.
     for (const CityLamp& l : b.lamps) {
-        SimpleMeshData& m = out.skin[(int)NySkin::Metal];
+        SimpleMeshData& m = out.skin[(int)NySkin::Ironwork];
         const Vec3 col(.10f, .12f, .12f), foot(l.pos.x, 0, l.pos.z);
         box(out.glow, l.pos, Vec3(0.16f, 0.10f, 0.16f), l.color);
         if (l.pos.y < 5.0f) continue;                    // the short ones are lanterns, in the near half
         beam(m, foot, foot + Vec3(0, l.pos.y + 0.5f, 0), 0.075f, col);
         box(m, foot + Vec3(0, 0.35f, 0), Vec3(0.17f, 0.35f, 0.17f), col);
+    }
+    for (const NyHatch& h : nyHatches(b)) {
+        box(out.skin[(int)NySkin::Ironwork], h.at, h.side * .80f + h.aside * .62f + Vec3(0, .008f, 0), Vec3(.05f, .05f, .052f));
+        for (float s : { -.375f, .375f })
+            box(out.skin[(int)NySkin::TreadPlate], h.at + h.side * s, h.side * .368f + h.aside * .56f + Vec3(0, .016f, 0), Vec3(h.worn, h.worn * .97f, h.worn * .94f));
     }
     CityBatches panes;
     int n = id * 64;

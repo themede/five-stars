@@ -44,7 +44,7 @@ void theStage(VenueHouse& w, int club) {
     w.s.solid(2.4f, 9.6f, kDown, kDown + .18f, kStageV - .3f, 29.4f, Surface::Wood);
     w.s.solid(2.4f, 9.6f, kDown + .18f, kDown + .36f, kStageV, 29.4f, Surface::Wood);
     crate(q.of(K::Wood), b, -3.6f, 3.6f, 0, .18f, 0, .3f, kWalnut * 1.2f, kNoFoot);
-    bar(q.of(K::Metal), b, -3.6f, 3.6f, .30f, .36f, 0, .02f, kBrass, 0);
+    bar(q.of(K::Bronze), b, -3.6f, 3.6f, .30f, .36f, 0, .02f, kBrass, 0);
     // The wall every joke is told against: loose bricks standing out of it.
     const Face k = w.wallOf(club, 2);
     Mesh& br = w.h.form(6, 29).of(K::Brick);
