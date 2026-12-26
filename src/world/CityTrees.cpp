@@ -20,7 +20,7 @@
 namespace pm {
 namespace {
 
-enum Group { gPlane = 0, gElm, gLocust, gGinkgo, gHedge, gBush, gTuft, gFlower, gBeach, gReed, gGroups };
+enum Group { gPlane = 0, gElm, gLocust, gGinkgo, gHedge, gBush, gTuft, gFlower, gBeach, gReed, gOak, gPear, gGroups };
 
 #pragma pack(push, 1)
 struct FileMesh {
@@ -89,6 +89,15 @@ int pick(const std::vector<int>& g, float u) {
     return g[(size_t)std::min((int)(u * (float)g.size()), (int)g.size() - 1)];
 }
 
+// The order of TreeKind.
+constexpr int kGroupOf[(int)TreeKind::Count] = { gPlane, gElm, gLocust, gGinkgo, gOak, gPear };
+
+struct TreeConstants {                                   // CBTree of tree.hlsl
+    float samples, phase, fadeFrom, fadeTo;
+    float unused[4];
+    float fall[(int)TreeKind::Count * 3][4];
+};
+
 template <class T> void drop(T*& p) { if (p) { p->release(); p = nullptr; } }
 
 } // namespace
@@ -114,7 +123,8 @@ bool CityTrees::load(Renderer& r, const std::string& dir, std::string& error) {
 
     if (!loadTextures(r, dir + "\\trees.pmtx", 0, 6, error) || !loadTextures(r, dir + "\\trees_imp.pmtx", 6, 3, error) ||
         !loadMeshes(r, dir + "\\trees.pmtm", error)) { release(); return false; }
-    m_cb = r.device()->createConstantBuffer(32);
+    m_cb = r.device()->createConstantBuffer(sizeof(TreeConstants));
+    m_numbered = !m_group[gOak].empty();
     gpu::SamplerDesc sd;
     sd.anisotropy = 8.0f;
     sd.address = VK_SAMPLER_ADDRESS_MODE_REPEAT;
@@ -128,7 +138,7 @@ bool CityTrees::load(Renderer& r, const std::string& dir, std::string& error) {
 void CityTrees::release() {
     drop(m_vb); drop(m_ib); drop(m_cb);
     for (gpu::Texture*& t : m_tex) drop(t);
-    m_meshes.clear(); m_looks.clear(); m_lists.clear(); m_seasons.clear();
+    m_meshes.clear(); m_looks.clear(); m_lists.clear(); m_seasons.clear(); m_kinds.clear();
     for (std::vector<int>& g : m_group) g.clear();
     m_shared = false;
 }
@@ -204,6 +214,7 @@ CityTrees::Look CityTrees::lookOf(const Vegetation& plants, int i) const {
         const std::vector<int>& g = m_group[gGinkgo];
         if (g.empty()) return L;
         // the second half of the group stands in a grille
+        L.kind = (int)TreeKind::Ginkgo;
         const int n = (int)g.size(), half = n / 2;
         const int k = (int)(unit(h, 2) * (float)half * 0.999f);
         L.mesh = g[(size_t)((grille ? half : 0) + std::min(k, half - 1))];
@@ -228,7 +239,10 @@ CityTrees::Look CityTrees::lookOf(const Vegetation& plants, int i) const {
             L = young(grille);
         } else {
             const float u = unit(h, 2);
-            const int grp = u < 0.46f ? gPlane : u < 0.74f ? gElm : gLocust;
+            L.kind = (int)(u < 0.40f ? TreeKind::Plane : u < 0.62f ? TreeKind::Elm : u < 0.80f ? TreeKind::Locust : TreeKind::Oak);
+            if ((size_t)i < m_kinds.size() && m_kinds[(size_t)i] >= 0) L.kind = m_kinds[(size_t)i];
+            if (L.kind == (int)TreeKind::Ginkgo || m_group[kGroupOf[L.kind]].empty()) L.kind = L.kind == (int)TreeKind::Pear ? (int)TreeKind::Elm : (int)TreeKind::Plane;
+            const int grp = kGroupOf[L.kind];
             L.mesh = pick(m_group[grp], unit(h, 3));
             if (L.mesh < 0) break;
             const Mesh& m = m_meshes[(size_t)L.mesh];
@@ -236,6 +250,7 @@ CityTrees::Look CityTrees::lookOf(const Vegetation& plants, int i) const {
             // the tree on that spot is a grown one.
             float tall = clampf(p.height * 2.35f, 9.0f, 12.6f) * (0.95f + 0.12f * unit(h, 4));
             if (grp == gLocust) tall *= 0.88f;
+            if (grp == gPear) tall *= 0.80f;
             if (m_trueSize) tall = p.height;
             L.sy = tall / m.height;
             L.sxz = L.sy * (0.94f + 0.12f * unit(h, 5));
@@ -390,14 +405,17 @@ void CityTrees::gather(Renderer& r, const Vegetation& plants, const Vec3& viewPo
         in.seed = L.seed;
         in.tint[0] = L.tint.x; in.tint[1] = L.tint.y; in.tint[2] = L.tint.z;
         const Season when = (size_t)i < m_seasons.size() ? m_seasons[(size_t)i] : Season();
-        in.leaf[0] = L.leaf.x * when.leaf.x; in.leaf[1] = L.leaf.y * when.leaf.y; in.leaf[2] = L.leaf.z * when.leaf.z;
+        const Vec3 leaf = L.leaf * (m_numbered || L.kind < 0 ? when.green : when.tint);
+        const float kindTurn = (float)std::max(L.kind, 0) + (m_numbered ? clampf(when.turned, 0.0f, 0.998f) : 0.0f);
+        in.leaf[0] = leaf.x; in.leaf[1] = leaf.y; in.leaf[2] = leaf.z;
         in.bare = 1.0f - when.full;
+        if (L.kind >= 0) in.tint[0] = kindTurn;
 
         const Mesh& mesh = m_meshes[(size_t)L.mesh];
         auto add = [&](int lod, float fade) {
             in.fade = fade;
             Instance q = in;
-            if (lod == 3) { q.tint[0] = (float)mesh.impostor; q.tint[1] = mesh.impSize; }
+            if (lod == 3) { q.tint[0] = (float)mesh.impostor; q.tint[1] = mesh.impSize; q.tint[2] = kindTurn; }
             m_lists[(size_t)L.mesh * kLods + (size_t)lod].push_back(q);
         };
         if (shadow) {
@@ -463,17 +481,69 @@ void CityTrees::addRays(Renderer& r, const Vegetation& plants, const Vec3& viewP
         d.rec.flags = gpu::RayLeaf | gpu::RayCut; d.rec.tex[0] = r.rayTexture(m_tex[3]->srv());
         const Season when = (size_t)i < m_seasons.size() ? m_seasons[(size_t)i] : Season();
         if (when.full < 0.3f) continue;                 // a ray would meet every leaf that has fallen
-        d.rec.tint[0] = L.leaf.x * when.leaf.x; d.rec.tint[1] = L.leaf.y * when.leaf.y; d.rec.tint[2] = L.leaf.z * when.leaf.z;
+        const Vec3 one = inOne(L, when, m_numbered);
+        d.rec.tint[0] = one.x; d.rec.tint[1] = one.y; d.rec.tint[2] = one.z;
         d.first = m.leafI; d.count = m.leafN; d.mask = gpu::RayMaskCut;
         if (d.count) r.addRay(d);
     }
 }
 
+Vec3 CityTrees::inOne(const Look& l, const Season& s, bool numbered) {
+    if (!numbered || l.kind < 0) return l.leaf * s.tint;
+    const TreeFall& f = treeFall((TreeKind)l.kind);
+    // against a green leaf of that brightness
+    const Vec3 to(f.main.x / (0.90f * f.green), f.main.y / (1.35f * f.green), f.main.z / (0.25f * f.green));
+    return l.leaf * lerp(s.green, to, saturate(s.turned * 1.6f));
+}
+
+bool CityTrees::bind(Renderer& r, int program, const std::vector<Instance>& who, float phase, float fadeFrom, float fadeTo) {
+    if (!r.bindProgram(program)) return false;
+    gpu::Device* dev = r.device();
+    TreeConstants c = {};
+    c.samples = (float)r.postfx().sampleCount();
+    c.phase = r.post().taa ? phase : 0.0f;
+    c.fadeFrom = fadeFrom; c.fadeTo = fadeTo;
+    for (int k = 0; k < (int)TreeKind::Count; ++k) {
+        const TreeFall& f = treeFall((TreeKind)k);
+        const Vec3 all[3] = { f.early, f.main, f.late };
+        for (int i = 0; i < 3; ++i) { float* q = c.fall[k * 3 + i]; q[0] = all[i].x; q[1] = all[i].y; q[2] = all[i].z; q[3] = f.green; }
+    }
+    m_cb->update(&c, sizeof(c));
+    dev->setCB(11, m_cb);
+    for (int i = 0; i < 9; ++i) dev->setTexture(10 + i, m_tex[i]->srv());
+    dev->setSampler(4, m_wrap);
+    dev->setSampler(5, m_clamp);
+    if (!who.empty()) dev->setInstanceData(who.data(), who.size() * sizeof(Instance), sizeof(Instance));
+    return true;
+}
+
+void CityTrees::drawLying(Renderer& r, const std::vector<Lying>& all, float fadeFrom, float fadeTo) {
+    if (!ready() || !m_numbered || all.empty() || hidden) return;
+    const RenderPass pass = r.pass();
+    if (pass != RenderPass::Prepass && pass != RenderPass::Scene) return;
+    // One tree of no size at the origin: the vertices are in the world already. The scene
+    // must dither as the prepass did, so the phase turns with the scene, once it is over.
+    static const std::vector<Instance> one = [] {
+        Instance i = {};
+        i.sy = i.sxz = i.cosY = i.height = i.fade = 1.0f;
+        i.leaf[0] = i.leaf[1] = i.leaf[2] = 1.0f;
+        return std::vector<Instance>{ i };
+    }();
+    if (!bind(r, m_leaf, one, (float)(m_lyingFrame & 63u), fadeFrom, fadeTo)) return;
+    for (const Lying& l : all) {
+        r.device()->setVertexBuffer(l.vb, kVertexSize);
+        r.device()->setIndexBuffer(l.ib);
+        r.device()->drawIndexedInstanced(l.count, 1, 0, 0, 0);
+    }
+    r.endProgram();
+}
+
 void CityTrees::draw(Renderer& r, const Vegetation& plants, const Vec3& viewPos) {
-    if (!ready()) return;
+    if (!ready() || hidden) return;
     const RenderPass pass = r.pass();
     if (pass == RenderPass::Rays) { buildLooks(plants); addRays(r, plants, viewPos); return; }
     const bool camera = pass == RenderPass::Prepass || pass == RenderPass::Scene;
+    if (pass == RenderPass::Scene) ++m_lyingFrame;
     buildLooks(plants);
     // The scene repeats the prepass exactly: the same list and the same dither.
     if (pass != RenderPass::Scene || !m_shared) {
@@ -484,19 +554,13 @@ void CityTrees::draw(Renderer& r, const Vegetation& plants, const Vec3& viewPos)
     if (m_packed.empty()) return;
 
     gpu::Device* dev = r.device();
-    const float c[8] = { (float)r.postfx().sampleCount(), r.post().taa ? (float)(m_frame & 63u) : 0.0f };
-    m_cb->update(c, sizeof(c));
     Stats st;
     bool bound = false;
-    auto bind = [&](int program) {
-        if (!r.bindProgram(program)) return false;
-        dev->setCB(11, m_cb);
-        for (int i = 0; i < 9; ++i) dev->setTexture(10 + i, m_tex[i]->srv());
-        dev->setSampler(4, m_wrap);
-        dev->setSampler(5, m_clamp);
+    const std::vector<Instance> none;
+    auto bindOwn = [&](int program) {
+        if (!bind(r, program, bound ? none : m_packed, (float)(m_frame & 63u), 0.0f, 0.0f)) return false;
         dev->setVertexBuffer(m_vb, kVertexSize);
         dev->setIndexBuffer(m_ib);
-        if (!bound) dev->setInstanceData(m_packed.data(), m_packed.size() * sizeof(Instance), sizeof(Instance));
         bound = true;
         return true;
     };
@@ -506,7 +570,7 @@ void CityTrees::draw(Renderer& r, const Vegetation& plants, const Vec3& viewPos)
         st.triangles += (uint64_t)(n / 3) * run.count;
     };
     for (int part = 0; part < 2; ++part) {
-        if (!bind(part ? m_leaf : m_bark)) break;
+        if (!bindOwn(part ? m_leaf : m_bark)) break;
         for (size_t k = 0; k < m_meshes.size(); ++k) for (int lod = 0; lod < 3; ++lod) {
             const Run& run = m_runs[k * kLods + (size_t)lod];
             const auto& L = m_meshes[k].lod[lod];
@@ -514,7 +578,7 @@ void CityTrees::draw(Renderer& r, const Vegetation& plants, const Vec3& viewPos)
             if (run.count && n) submit(n, part ? L.leafI : L.barkI, run);
         }
     }
-    if (camera && bind(m_card))
+    if (camera && bindOwn(m_card))
         for (size_t k = 0; k < m_meshes.size(); ++k)
             if (m_runs[k * kLods + 3].count) submit(6, m_cardIndex, m_runs[k * kLods + 3]);
     r.endProgram();

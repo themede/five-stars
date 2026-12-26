@@ -4,7 +4,7 @@
 // the way tr() does: numbers as #, parts divided by two spaces one by one.
 const fs = require("node:fs"), path = require("node:path");
 const src = path.join(__dirname, "../src");
-const lang = fs.readFileSync(path.join(src, "core/Lang.h"), "utf8") + fs.readFileSync(path.join(src, "core/LangMenu.h"), "utf8");
+const lang = fs.readFileSync(path.join(src, "core/Lang.h"), "utf8") + fs.readFileSync(path.join(src, "core/LangMenu.h"), "utf8") + fs.readFileSync(path.join(src, "core/LangGoods.h"), "utf8");
 const pairs = [...lang.matchAll(/\{ L"([^"]*)", L"([^"]*)" \}/g)].map((m) => [m[1], m[2]]);
 const known = new Set(pairs.map((p) => p[0]));
 const cyr = /[А-Яа-яЁё]/;
@@ -13,7 +13,7 @@ const ownWords = new Set(["Русский", "Клавиша ", ", вы хост"
 const missing = [], walk = (d) => fs.readdirSync(d, { withFileTypes: true }).forEach((e) => {
   const p = path.join(d, e.name);
   if (e.isDirectory()) return walk(p);
-  if (!/\.(cpp|h)$/.test(p) || /Lang(Menu)?\.h$/.test(p)) return;
+  if (!/\.(cpp|h)$/.test(p) || /Lang(Menu|Goods)?\.h$/.test(p)) return;
   fs.readFileSync(p, "utf8").split(/\r?\n/).forEach((line, i) => {
     for (const m of line.replace(/\/\/.*/, "").matchAll(/L"((?:[^"\\]|\\.)*)"/g)) {
       if (!cyr.test(m[1])) continue;

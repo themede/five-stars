@@ -23,6 +23,10 @@ enum : wchar_t {
     Warning, Check, Cross, Left, Right, Up, Down, Sound, Eye, Screen,
     Wheel, Frame, Radio, Bus, Train, Boat, Siren, Round, Wrench, Person,
     Talk, Trophy, Lamp, Bag, Work, Hospital, Bin, Reload, Link, Globe,
+    Call, Cab, Paper, Bank, Note, Camera, Bird, Watch, Cloud, Food,
+    Cup, Shirt, Scissors, Weights, Ticket, Music, Gift, Chart, Erase, Plus,
+    Minus,
+    Umbrella,
     End
 };
 constexpr int kCount = (int)End - (int)kFirst;

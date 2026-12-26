@@ -16,11 +16,14 @@
 #include "NySeasons.h"
 
 namespace pm {
+class CityTrees;
 
 class NySeasonsRender {
 public:
     ~NySeasonsRender();
     void create(const NyTiles& tiles) { m_tiles = tiles; }
+    // Whoever has the picture of the leaves: without it none lie about.
+    void setTrees(CityTrees* trees) { m_trees = trees; }
     // `more`: patches made elsewhere, the snow on the cars.
     void update(Renderer& gfx, const NySeasons& seasons, bool wait = false, const std::vector<const SeasonPatch*>* more = nullptr);
     void draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float lampDim);
@@ -37,6 +40,8 @@ private:
     struct Up {
         uint32_t    id = 0, version = 0;
         GpuMesh     mesh[kMeshes];
+        gpu::DeviceBuffer *leafVb = nullptr, *leafIb = nullptr;
+        uint32_t    leafCount = 0;
         Vec3        lo, hi;
         float       range = 0.0f, drop = 0.0f;
         SeasonLayer layer = SeasonLayer::Stand;
@@ -47,6 +52,7 @@ private:
     static void drop(Up& u);
     bool        send(Renderer& gfx, Up& u, const SeasonPatch& p);
     NyTiles            m_tiles;
+    CityTrees*         m_trees = nullptr;
     std::vector<Up>    m_up;
     std::vector<const Up*> m_seen;
     Stats              m_stats;

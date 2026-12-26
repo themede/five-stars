@@ -13,11 +13,19 @@
 #include <vector>
 #include "City.h"
 #include "NewYork.h"
+#include "StreetKinds.h"
 #include "NyGreenPlan.h"
+#include "TreeKinds.h"
 #include "../render/MeshBuilder.h"
 #include "../render/Renderer.h"
 
 namespace pm {
+
+// Leaves that lie about: cut out of the trees' own picture and drawn by CityTrees.
+struct NyLeaves {
+    std::vector<FallenVert> verts;
+    std::vector<uint32_t>   idx;
+};
 
 // Geometry over one patch of ground, sorted by what it is made of. Vertex colour
 // is a tint over the material's texture, about 0.05 (dark) to 0.7 (white paint).
@@ -26,11 +34,24 @@ struct NyPart {
     SimpleMeshData glass;          // window panes, made by CityRender::bakeFacade only
     SimpleMeshData paint;          // markings on a road: colour + (200,200,200)
     SimpleMeshData glow;           // lamp glass: lit at night, colour is the light's
+    NyLeaves leaves;               // fallen leaves: only what NySeasonsRender draws may have them
     // Drawn only when the eye is nearer than this. 0: always (buildings, bridges).
     // Small things: 60 to 160 m. Keep a patch under about 90 m across when it has one.
     float range = 0.0f;
     bool  lit = false;             // the glow burns by day too: a train, a room (found by itself)
     bool  clean = false;           // mostly in a room: no soot from the street on it (found by itself)
+    // Which triangles are a thing that can be knocked off its foot, by its foot.
+    // Sheet: a skin, or kPaint, kGlow.
+    struct Own { Vec3 foot; int sheet; uint32_t first, count; };
+    std::vector<Own> owned;
+    static constexpr int kPaint = (int)NySkin::Count, kGlow = kPaint + 1, kSheets = kPaint + 2;
+    SimpleMeshData& sheet(int i) { return i == kPaint ? paint : i == kGlow ? glow : skin[i]; }
+    template <class F> void own(const Vec3& foot, F make) {
+        uint32_t was[kSheets];
+        for (int i = 0; i < kSheets; ++i) was[i] = (uint32_t)sheet(i).idx.size();
+        make();
+        for (int i = 0; i < kSheets; ++i) if (const uint32_t now = (uint32_t)sheet(i).idx.size(); now > was[i]) owned.push_back({ foot, i, was[i], now - was[i] });
+    }
 
     SimpleMeshData& of(NySkin s) { return skin[(int)s]; }
     bool   empty() const;
@@ -77,6 +98,7 @@ struct NyDetail {
     std::vector<CityLamp>       lamps;     // light sources, on after dark
     std::vector<NyLabel>        labels;    // names for the map
     std::vector<NyTree>         trees;     // drawn by the vegetation system
+    std::vector<StreetThing>    things;    // what a car knocks down, besides the blocks' own lamps and fixtures
     std::vector<NyGreenPlan>    greens;    // lawns that are grown rather than painted (NyGreen)
     std::vector<NyGreenPlan::Hedge> hedges; // and hedges that stand by themselves
 

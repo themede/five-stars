@@ -399,7 +399,12 @@ bool SurfaceTexture::load(gpu::Device* dev, gpu::Device* /*ctx*/,
 
     PackedSurface p;
     if (maps.packed && packSurface(maps, p, error)) {
-        if (maps.soft && !p.relief && p.width >= 2048) {
+        if (maps.soft && p.width >= 2048) {
+            if (p.relief && !p.map[1].mips.empty()) {             // kept as one level: halved here
+                std::vector<uint8_t> half;
+                resample(p.map[1].mips[0], p.width, p.height, half, p.width / 2, p.height / 2);
+                p.map[1].mips[0] = std::move(half);
+            }
             for (bc::Encoded& m : p.map) if (m.mips.size() > 1) m.mips.erase(m.mips.begin());
             p.width /= 2; p.height /= 2;
         }

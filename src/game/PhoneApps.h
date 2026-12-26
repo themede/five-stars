@@ -102,8 +102,8 @@ public:
     void close();
     bool isOpen() const { return m_open; }
     void frame(DevUI& ui, const PhoneFeed& f, const PhoneInput& in, float w, float h, float dt);
-    // The strip that slides in while the handset is in the pocket.
-    void banner(DevUI& ui, float x, float y, float w) const;
+    // What slides in while the handset is in the pocket.
+    void banner(DevUI& ui) const;
     std::vector<PhoneEvent> take();
 
     // Something happened that no fact counts: a robbery seen, a street fair.

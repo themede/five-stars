@@ -231,56 +231,52 @@ void PhoneApps::frame(DevUI& ui, const PhoneFeed& f, const PhoneInput& in, float
     if (f.line && f.line->phase() == PhonePhase::Closed) f.line->open();
     m_rise = std::fmin(m_rise + 5.0f * dt, 1.0f);
     if (in.back && !back()) { if (f.line) f.line->close(); close(); return; }
-    JobPen p(ui, w, h, trace);
-    const float L = p.line, C = p.cell, bezel = 1.0f * C;
-    const float bw = 38.0f * C, bh = std::fmin(0.95f * h, 36.0f * L), bx = w - bw - 2.0f * C;
-    const float ease = 1 - m_rise, by = 0.5f * (h - bh) + ease * ease * 0.6f * h;
-    // The thing itself: a dark case with its corners taken off, a rim that catches the light.
-    const UiColor body(0.018f, 0.020f, 0.026f, 1), rim(0.33f, 0.36f, 0.42f, 1);
-    const float cut = 0.8f * C;
-    p.fill(bx + cut, by - 0.5f * C, bw - 2 * cut, bh + C, body);
-    p.fill(bx, by + 0.3f * C, bw, bh - 0.6f * C, body);
-    p.fill(bx + bw, by + 6 * L, 0.3f * C, 2.4f * L, rim);
-    p.stroke(bx + cut, by - 0.5f * C, bx + bw - cut, by - 0.5f * C, rim, 1); p.stroke(bx, by + 0.4f * C, bx, by + bh - 0.4f * C, rim, 1); p.stroke(bx + bw, by + 0.4f * C, bx + bw, by + bh - 0.4f * C, rim, 1);
-    const float sx = bx + bezel, sw = bw - 2 * bezel, sy = by + 0.5f * C, sh = bh - C;
-    static const UiColor paper[6] = { { .055f, .080f, .125f, 1 }, { .10f, .055f, .085f, 1 }, { .045f, .095f, .085f, 1 }, { .115f, .080f, .045f, 1 }, { .075f, .075f, .085f, 1 }, { .085f, .060f, .125f, 1 } };
-    if (m_app == PhoneApp::Home) {
-        const UiColor c = paper[std::min(std::max(settings.paper, 0), 5)];
-        for (int i = 0; i < 12; ++i) { const float k = 1.0f + 0.09f * (float)i; p.fill(sx, sy + sh * (float)i / 12, sw, sh / 12 + 0.6f, UiColor(c.r * k, c.g * k, c.b * k, 1)); }
-        for (int i = 0; i < 9; ++i) {                       // the city, from across the water
-            const float tw = sw / 9, th = sh * (0.05f + 0.13f * (float)((i * 7 + settings.paper * 3) % 5) / 4.0f);
-            p.fill(sx + tw * (float)i, sy + sh - th, tw + 0.5f, th, UiColor(c.r * 0.7f, c.g * 0.7f, c.b * 0.7f, 1));
-        }
-    } else p.fill(sx, sy, sw, sh, kPage);
+    // As tall as it wants to be, or with smaller letters where the window is lower than that.
+    const float us = std::max(ui.scale(), 0.6f), zoom = std::min({ 1.0f, 0.95f * h / (700.0f * us), 0.40f * w / (340.0f * us) });
+    PagePen p(ui, w, h, trace, zoom);
+    const float bezel = p.u(9.0f), bw = p.u(340.0f), bh = p.u(700.0f), bx = w - bw - p.u(26.0f), out = p.u(33.0f), in_ = p.u(24.0f);
+    const float ease = 1 - m_rise, by = 0.5f * (h - bh) + ease * ease * ease * 0.7f * h;
+    // The thing itself: a dark case, a rim that catches the light, a key at its side.
+    p.q.soft({ bx - p.u(4.0f), by + p.u(6.0f), bw + p.u(8.0f), bh }, out, p.u(30.0f), UiColor(0, 0, 0, 0.55f));
+    p.q.fill({ bx + bw - p.u(1.0f), by + p.u(150.0f), p.u(3.5f), p.u(58.0f) }, UiColor(0.30f, 0.31f, 0.33f, 1), p.u(1.5f));
+    p.q.fill({ bx, by, bw, bh }, UiColor(0.020f, 0.022f, 0.028f, 1), out);
+    p.q.outline({ bx, by, bw, bh }, UiColor(0.46f, 0.47f, 0.50f, 1), out, std::max(p.u(1.6f), 1.0f));
+    const float sx = bx + bezel, sw = bw - 2 * bezel, sy = by + bezel, sh = bh - 2 * bezel;
+    if (m_app == PhoneApp::Home) phoneCity(p, settings.paper, m_hour, sx, sy, sw, sh);
+    else p.q.fill({ sx, sy, sw, sh }, kPage, in_);
     // The strip on top: the hour, the line, the charge.
-    p.text(sx + C, sy + 0.2f * L, clockText(m_hour), kInk);
-    p.right(sx + sw - 8.0f * C, sy + 0.2f * L, jobText("day %d", m_day), kDim);
-    const bool under = f.pos.y < -2.0f;
-    for (int i = 0; i < 4; ++i) p.fill(sx + sw - (6.6f - 0.75f * (float)i) * C, sy + (0.95f - 0.17f * (float)i) * L, 0.45f * C, (0.17f + 0.17f * (float)i) * L, f.line && i < (under ? 1 : 4) ? kInk : kFaint);
-    p.edge(sx + sw - 3.1f * C, sy + 0.42f * L, 2.0f * C, 0.62f * L, kDim); p.fill(sx + sw - 1.05f * C, sy + 0.6f * L, 0.25f * C, 0.26f * L, kDim);
+    const float side = p.u(20.0f), ty = sy + p.u(9.0f), low = ui.lineHeight(UiFont::Caption), mid = ty + 0.5f * low;
+    p.text(sx + side, ty, clockText(m_hour), kInk, PagePen::kAll, UiFont::Caption);
     const float charge = 0.35f + 0.6f * std::fabs(m_hour - 19.0f) / 19.0f;      // nobody ever remembers to charge it
-    p.fill(sx + sw - 2.9f * C, sy + 0.52f * L, 1.6f * C * std::fmin(charge, 1.0f), 0.42f * L, kGood);
+    const float cw = p.u(20.0f), ch = p.u(9.0f), cx = sx + sw - side - cw;
+    p.q.outline({ cx, mid - 0.5f * ch, cw, ch }, kDim, p.u(2.5f), p.q.hair()); p.q.fill({ cx + cw + p.u(1.0f), mid - p.u(1.5f), p.u(1.5f), p.u(3.0f) }, kDim);
+    p.q.fill({ cx + p.u(2.0f), mid - 0.5f * ch + p.u(2.0f), (cw - p.u(4.0f)) * std::fmin(charge, 1.0f), ch - p.u(4.0f) }, kInk, p.u(1.0f));
+    const bool under = f.pos.y < -2.0f;
+    for (int i = 0; i < 4; ++i) { const float bar = p.u(3.0f + 2.0f * (float)i); p.q.fill({ cx - p.u(24.0f - 4.5f * (float)i), mid + 0.5f * ch - bar, p.u(2.8f), bar }, f.line && i < (under ? 1 : 4) ? kInk : kFaint, p.u(1.0f)); }
 
     PhonePage page(*this, p, in);
     page.moved = std::fabs(in.ui.mouseX - m_mx) + std::fabs(in.ui.mouseY - m_my) > 0.5f;
     m_mx = in.ui.mouseX; m_my = in.ui.mouseY;
-    const float foot = 1.7f * L, fy = sy + sh - foot;
+    const float foot = p.u(44.0f), fy = sy + sh - foot;
     page.x = sx; page.w = sw;
-    page.y = sy + 1.5f * L;
+    page.y = ty + low + p.u(5.0f);
     if (m_app != PhoneApp::Home) {
-        p.text(sx + C, page.y + 0.2f * L, phoneAppName(m_app), kGold);
-        p.fill(sx, page.y + 1.45f * L, sw, 1, kLine);
-        page.y += 1.7f * L;
+        p.text(sx + p.u(16.0f), page.y, phoneAppName(m_app), kInk, sw - p.u(28.0f), UiFont::Head);
+        page.y += ui.lineHeight(UiFont::Head) + p.u(9.0f);
     }
-    page.h = fy - page.y - 0.2f * L;
+    page.h = fy - page.y - p.u(4.0f);
     const PhoneApp was = m_app; const int depth = m_depth, id = m_id;
-    const auto key = [&](float kx, float kw, const char* t) {
+    if (m_app != PhoneApp::Home) p.q.fill({ sx + p.u(14.0f), fy, sw - p.u(28.0f), p.q.hair() }, kLine);
+    const auto key = [&](float kx, float kw, wchar_t sign, const char* t) {
         const bool over = jobInside(in.ui, kx, fy, kw, foot);
-        p.fill(kx, fy, kw, foot, over ? kPick : UiColor(0.06f, 0.07f, 0.09f, 1));
-        p.middle(kx + 0.5f * kw, fy + 0.35f * L, t, over ? kInk : kDim);
+        const std::wstring name = phrase(t);
+        const float all = p.q.markSize() + p.u(6.0f) + p.width(name), x0 = kx + 0.5f * (kw - all);
+        if (over) p.q.fill({ kx + p.u(8.0f), fy + p.u(6.0f), kw - p.u(16.0f), foot - p.u(12.0f) }, UiColor(1, 1, 1, 0.10f), p.u(16.0f));
+        p.q.mark(sign, x0, fy + 0.5f * (foot - p.q.markSize()), over ? kInk : kDim);
+        p.text(x0 + p.q.markSize() + p.u(6.0f), fy + 0.5f * (foot - p.line), name, over ? kInk : kDim);
         return over && in.ui.mouseClicked;
     };
-    const bool goBack = key(sx, 0.5f * sw, m_app == PhoneApp::Home ? "Put away" : "Back"), goHome = key(sx + 0.5f * sw, 0.5f * sw, "Home");
+    const bool goBack = key(sx, 0.5f * sw, m_app == PhoneApp::Home ? uimark::Down : uimark::Left, m_app == PhoneApp::Home ? "Put away" : "Back"), goHome = key(sx + 0.5f * sw, 0.5f * sw, uimark::Home, "Home");
     switch (m_app) {
     case PhoneApp::Messages: messages(page, f); break;
     case PhoneApp::Calls:    calls(page, f); break;
@@ -306,52 +302,56 @@ void PhoneApps::frame(DevUI& ui, const PhoneFeed& f, const PhoneInput& in, float
 }
 
 void PhoneApps::home(PhonePage& g, const PhoneFeed& f) {
-    JobPen& p = g.p;
+    PagePen& p = g.p;
     const DevUIInput& u = g.in.ui;
     constexpr int kAcross = 3, kApps = kPhoneApps - 1, kDown = (kApps + kAcross - 1) / kAcross;
-    const float L = p.line, C = p.cell;
-    float y = g.y, room = g.h;
-    if (room > (float)kDown * 3.9f * L + 3.6f * L) {        // a large clock when there is room for one
-        const std::string t = jobHour(m_hour);
-        const float high = 2.1f * L, wide = phoneDigits(p, 0, 0, high, t, kInk, true);
-        phoneDigits(p, g.x + 0.5f * (g.w - wide), y + 0.5f * L, high, t, kInk);
-        phoneSky(p, f.sky, m_hour < 6 || m_hour > 20, g.x + 3.5f * C, y + 1.5f * L, 0.9f * L);
-        p.right(g.x + g.w - C, y + 1.1f * L, jobText("%d", settings.fahrenheit ? (int)std::lround(f.degrees * 1.8f + 32) : (int)std::lround(f.degrees)) + (settings.fahrenheit ? " F" : " C"), kDim);
-        y += 3.3f * L; room -= 3.3f * L;
-    }
-    const float th = std::fmin(room / (float)kDown, 5.4f * L), tw = g.w / (float)kAcross, icon = std::fmin(th - 1.45f * L, 0.62f * tw);
+    const float cx = g.x + 0.5f * g.w;
+    float y = g.y + p.u(8.0f);
+    // The hour, large, and under it the sky and the day.
+    p.q.middle(UiFont::Figure, cx, y, look::widen(jobHour(m_hour)), kInk, 0.5f);
+    y += p.ui.lineHeight(UiFont::Figure) + p.u(2.0f);
+    const std::string warm = std::to_string((int)std::lround(settings.fahrenheit ? f.degrees * 1.8f + 32 : f.degrees)) + "\xB0";
+    const std::wstring under = look::widen(warm) + L"   " + phrase(jobText("day %d", m_day));
+    const float r = p.u(9.0f), wide = 2 * r + p.u(7.0f) + p.width(under);
+    phoneSky(p, f.sky, m_hour < 6 || m_hour > 20, cx - 0.5f * wide + r, y + 0.5f * p.line, r);
+    p.q.text(UiFont::Text, cx - 0.5f * wide + 2 * r + p.u(7.0f), y, under, kInk, 0.5f);
+    y += p.line + p.u(10.0f);
+    const float th = (g.y + g.h - y) / (float)kDown, edge = p.u(10.0f), tw = (g.w - 2 * edge) / (float)kAcross, low = p.ui.lineHeight(UiFont::Caption), icon = std::fmin(th - low - p.u(14.0f), p.u(56.0f));
     int press = -1;
     m_homePick += (int)u.navRight - (int)u.navLeft + kAcross * ((int)u.navDown - (int)u.navUp);
     m_homePick = ((m_homePick % kApps) + kApps) % kApps;
     for (int i = 0; i < kApps; ++i) {
-        const float x = g.x + tw * (float)(i % kAcross), yy = y + th * (float)(i / kAcross);
+        const float x = g.x + edge + tw * (float)(i % kAcross), yy = y + th * (float)(i / kAcross);
         const bool over = jobInside(u, x, yy, tw, th);
         if (over && (g.moved || u.mouseClicked)) m_homePick = i;
         if (over && u.mouseClicked) press = i;
         const PhoneApp a = (PhoneApp)(i + 1);
-        if (i == m_homePick) { p.fill(x + 0.3f * C, yy, tw - 0.6f * C, th - 0.1f * L, UiColor(0.35f, 0.50f, 0.75f, 0.35f)); }
-        const float ix = x + 0.5f * (tw - icon), iy = yy + 0.15f * L;
+        const float ix = x + 0.5f * (tw - icon), iy = yy + p.u(4.0f);
+        const bool on = i == m_homePick;
+        if (on) p.q.soft({ ix - p.u(3.0f), iy - p.u(3.0f), icon + p.u(6.0f), icon + p.u(6.0f) }, p.u(18.0f), p.u(16.0f), look::faded(kGold, 0.50f));
         phoneIcon(p, a, ix, iy, icon);
-        p.middle(x + 0.5f * tw, iy + icon + 0.1f * L, p.fit(phoneAppName(a), tw), i == m_homePick ? kInk : kDim);
+        if (on) p.q.outline({ ix - p.u(3.0f), iy - p.u(3.0f), icon + p.u(6.0f), icon + p.u(6.0f) }, kGold, 0.27f * icon + p.u(3.0f), std::max(p.u(2.0f), 1.0f));
+        p.q.middle(UiFont::Caption, x + 0.5f * tw, iy + icon + p.u(5.0f), p.fit(phoneAppName(a), tw, UiFont::Caption), on ? kInk : UiColor(0.93f, 0.92f, 0.90f, 0.92f), 0.7f);
         const int n = a == PhoneApp::Messages ? unread() : a == PhoneApp::News ? std::max((int)m_news.size() - m_seenNews, 0) : 0;
-        if (n) { const std::string t = n > 9 ? "9+" : std::to_string(n); const float nw = p.width(t) + 0.8f * C; p.fill(ix + icon - 0.4f * nw, iy, nw, 1.05f * L, UiColor(.80f, .18f, .16f, 1)); p.text(ix + icon - 0.4f * nw + 0.4f * C, iy, t, kInk); }
+        if (n) {
+            const std::wstring t = n > 9 ? L"9+" : std::to_wstring(n);
+            const float nh = low + p.u(3.0f), nw = std::max(p.width(t, UiFont::Caption) + p.u(10.0f), nh);
+            const look::Box b{ ix + icon - 0.55f * nw, iy - 0.35f * nh, nw, nh };
+            p.q.fill(b, kGold, 0.5f * nh);
+            p.q.inBox(UiFont::Caption, b, t, look::kOnLamp);
+        }
     }
     if (u.navActivate) press = m_homePick;
     if (press >= 0) { if ((PhoneApp)(press + 1) == PhoneApp::News) m_seenNews = (int)m_news.size(); go((PhoneApp)(press + 1)); }
 }
 
-void PhoneApps::banner(DevUI& ui, float x, float y, float w) const {
+// In the place where everything new comes in, under whatever is there already.
+void PhoneApps::banner(DevUI& ui) const {
     if (m_banners.empty()) return;
     const Banner& b = m_banners.front();
-    JobPen p(ui, x + w, y + 4 * ui.lineHeight(), trace);
-    const float L = p.line, C = p.cell, a = saturate(std::fmin(b.left, 6.0f - b.left) * 5.0f);
-    const std::vector<std::string> body = p.wrap(b.body, w - 5.5f * C, 2);
-    const float h = (1.5f + 1.15f * (float)body.size()) * L;
-    p.fill(x, y, w, h, UiColor(0.035f, 0.045f, 0.060f, 0.9f * a));
-    phoneIcon(p, b.app, x + 0.7f * C, y + 0.3f * L, 1.6f * L);
-    const float tx = x + 0.7f * C + 1.6f * L + C;
-    p.text(tx, y + 0.2f * L, b.head, UiColor(kGold.r, kGold.g, kGold.b, a), x + w - tx - C);
-    for (size_t i = 0; i < body.size(); ++i) p.text(tx, y + (1.35f + 1.15f * (float)i) * L, body[i], UiColor(kInk.r, kInk.g, kInk.b, a), x + w - tx - 0.5f * C);
+    look::Pen q(ui);
+    if (trace) q.trace = trace;
+    q.notice(phoneMark(b.app), phrase(phoneAppName(b.app)), phrase(b.head), phrase(b.body), q.u(look::kEdge) + ui.dock(DevUI::Dock::TopRight), saturate(std::fmin(b.left, 6.0f - b.left) * 3.0f), kGold, 2);
 }
 
 // ---- kept -----------------------------------------------------------------------------------------

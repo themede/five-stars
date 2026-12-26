@@ -2,6 +2,7 @@
 
 One look for every screen the player meets, and the parts it is made of.
 Stage 1 (2026-12-26): the screen during play, the pause menu, the settings, the small map.
+Stage 2: the start menu, new game, saves, loading. Stage 3: the phone, the shops, the bank, the trade desk.
 
 ## The look: a street lamp
 
@@ -61,10 +62,13 @@ between rows; corners 9, small ones 5, the map 12.
 - `src/game/Look.*` - colours, sizes and the parts: `Pen` (text, flow, glass, lampRow, key caps and
   prompts, meter, toggle, slider, scroll bar) and whole pieces: `card` (task), `notice`, `speech`,
   `offer`. A new screen should need nothing that is not here.
+- `src/game/PagePen.*` - for pages laid out in letter cells (phone, trade desk): the same parts under
+  short names, `phrase()` (translates a sentence put together from pieces) and `pageink::*`.
 - `src/game/TaskLook.h` - a story's state as a task card.
 
 Every line goes through `look::say()`, that is `tr()`: a new line needs its Russian in
-`src/core/LangMenu.h` (menus, hints, play) or `src/core/Lang.h`; `node tests/lang_coverage.js` names
+`src/core/LangMenu.h` (menus, hints, play), `src/core/LangGoods.h` (phone, shops, trade, bank) or
+`src/core/Lang.h`; `node tests/lang_coverage.js` names
 what is missing. `Settings, Accessibility, Language` chooses; before it, Windows does.
 
 ## The screens
@@ -80,11 +84,22 @@ what is missing. `Settings, Accessibility, Language` chooses; before it, Windows
 | Big map | `CityMap*` | its own session |
 | Start menu, new game, loading | `StartMenu.cpp` | new |
 | Settings and saves at the start | the pause menu's own pages (`PauseMenu::pagesOnly`) | new |
-| Phone | `Phone*` | stage 3 |
-| Shops, bank, trade | `ShopMenu*`, `TradeDesk*` | stage 3 |
+| Phone and its notices | `PhoneApps*`, `PhoneAppsPen.*` | new |
+| Shops | `ShopMenu.cpp` | new |
+| Businesses, flats, auction, bank | `TradeDesk*` | new |
 | Homes, wardrobe, job board, towers, games | | stage 4 |
 
-Still open: stories, jobs and tales are written in English only, so a Russian player reads their
+### Phone, counter, desk
+
+- The phone stands at the right edge and the street stays visible. Rows are cards, the chosen one has
+  the lamp; an icon has a colour because it is a thing to find, not a state. Its notices stack with the rest.
+- A counter: the list on the left, what the thing does on the right, one lamp button.
+- The desk: pocket and bank always at the top right. One full lamp button per page, for what the page
+  is for; chosen neighbours get a lamp outline only; what cannot be taken back is red.
+- A page that would not fit is drawn smaller as a whole (`DevUI::shrink`), letters included.
+
+Still open: letters, news and what people say on these pages, and the names of places, are English only.
+Stories, jobs and tales are written in English only, so a Russian player reads their
 text in English inside Russian screens; the wardrobe has no English.
 
 Behind the start menu and the loading hangs a photograph of the district, taken in the game:
@@ -100,7 +115,8 @@ Without the game or the card, over a photographed street:
 
 Scenes: `parts foot armed drive down`, and the menu: `root display game hud sound controls comfort
 journal0..3 save load quit key`; before the game: `start first new host visit startload startset loading`
-(give `assets/ui/start_newyork.jpg` as the street).
+(give `assets/ui/start_newyork.jpg` as the street);
+`phone0..15` (an `a` after it is one press deeper), `banner`, `shop0..`, `desk0..6 deskbank0..2 desksale deskflat deskauction`.
 
 In the game (every pixel kept, `build_shot/ui_<name>/`):
 
@@ -115,7 +131,7 @@ In the game (every pixel kept, `build_shot/ui_<name>/`):
 
 Cost: `-gpulog -bench 400` writes `gpu_timings.txt`; the `overlay` line is the interface.
 
-Tests: `hud`, `pause_menu`, `start_menu`, `settings`, `journal`, `minimap`, `devui_panel`, the story, tale, job and
+Tests: `hud`, `pause_menu`, `start_menu`, `settings`, `journal`, `minimap`, `devui_panel`, `phone_apps`, `shops`, `trade_desk`, the story, tale, job and
 chatter screens. `tests/ui_words.h` answers what a screen says and whether anything lies over anything.
 
 After a change of `DevUI.h` build the game and run `tools/city/lib.sh` before any test: they link

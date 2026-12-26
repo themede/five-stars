@@ -3,7 +3,10 @@
 //   build_ny\t.bat shops.cpp src\game\ShopMenu.cpp src\render\DevUI.cpp src\render\ShaderUtil.cpp src\gpu\Gfx.cpp src\gpu\Vk.cpp
 // With `pictures` it also writes the page to build_ny/ui_shop_*.bmp.
 // Shops.cpp is included below: its object file would have the name of the test's.
+#include "ui_picture.h"
+#include "ui_words.h"
 #include "ui_raster.h"
+#include "../src/core/Lang.h"
 #include "../src/game/Shops.cpp"
 #include "../src/game/ShopMenu.h"
 #include <cstring>
@@ -218,21 +221,20 @@ struct Till {
     ShopMenu menu;
     Shops shops;
     DevUI ui;
+    uiwords::Seen seen;
     float w = 1280, h = 720, hour = 12;
     int cash = 200;
-    explicit Till(ShopKind k, const char* name, float ww = 1280, float hh = 720, float scale = 1) : w(ww), h(hh) { uitest::prepare(ui, scale); menu.open(shopAt(k, name)); }
+    explicit Till(ShopKind k, const char* name, float ww = 1280, float hh = 720, float scale = 1) : w(ww), h(hh) { ui.initMeasured(scale); menu.open(shopAt(k, name)); }
     ShopResult frame(DevUIInput in = {}) {
-        ui.begin((int)w, (int)h, in);
         const ShopResult r = menu.update(in, 1.0f / 60.0f, shops, hour, cash, w, h, ui);
         cash += r.cash;
-        menu.draw(ui, shops, hour, cash, w, h);
-        ui.end();
+        seen = uiwords::look(ui, w, h, [&] { menu.draw(ui, shops, hour, cash, w, h); });
         return r;
     }
     ShopResult key(bool DevUIInput::* k) { DevUIInput in; in.*k = true; return frame(in); }
     ShopResult click(const ShopMenu::Box& b) { DevUIInput in; in.mouseX = b.x + .5f * b.w; in.mouseY = b.y + .5f * b.h; in.mouseClicked = in.mouseDown = true; return frame(in); }
     void rest(float s) { for (int i = 0; i < (int)(s * 60); ++i) frame(); }
-    bool says(const wchar_t* t) const { return uitest::look(ui, w, h).says(t); }
+    bool says(const wchar_t* t) const { return seen.says(t); }
 };
 
 static void page() {
@@ -282,25 +284,28 @@ static void page() {
     check(!p.menu.selling(), "Left turns back");
 
     // Every shop, on every screen: inside the edge, no text on another.
-    const struct { float w, h, s; } screens[] = { { 1280, 720, 1 }, { 1920, 1080, 1 }, { 3440, 1440, 1.5f }, { 1280, 800, 1.25f }, { 3840, 2160, 2 } };
-    bool fine = true;
-    for (const auto& sc : screens)
+    const struct { float w, h, s; } screens[] = { { 1280, 720, 1 }, { 1920, 1080, 1 }, { 3440, 1440, 1.5f }, { 1280, 800, 1.35f }, { 1366, 768, 1.35f }, { 3840, 2160, 2 } };
+    bool fine = true; int cut = 0; std::set<std::wstring> dots;
+    for (Lang tongue : { Lang::English, Lang::Russian }) for (const auto& sc : screens)
         for (int k = 0; k < (int)ShopKind::Count; ++k) {
+            language() = tongue;
             Till m((ShopKind)k, "The Unusually Long Name of a Shop", sc.w, sc.h, sc.s);
             m.hour = openHour(m.menu.at());
             const int n = (int)m.shops.offers(m.menu.at(), m.hour, m.cash).size();
             for (int i = 0; i <= n; ++i) {
                 if (i == n / 2) { m.key(&DevUIInput::navActivate); m.rest(.1f); }
                 m.key(&DevUIInput::navDown);
-                const uitest::Look l = uitest::look(m.ui, sc.w, sc.h);
+                const uiwords::Seen& l = m.seen; cut += l.cut; if (l.cut) dots.insert(l.shortened);
                 if (!l.fine()) { if (fine) std::printf("    %s, row %d at %.0fx%.0f: %ls\n", shopKindName((ShopKind)k), i, sc.w, sc.h, l.where.c_str()); fine = false; }
             }
         }
-    check(fine, "every page of every kind fits five screens");
+    language() = Lang::English;
+    std::printf("  shortened %d times, %zu different\n", cut, dots.size());
+    check(fine, "every page of every kind fits six screens");
 }
 
 static void pictures() {
-    auto shot = [](Till& t, const char* name) { uitest::writeBmp(t.ui, (int)t.w, (int)t.h, (std::string("build_ny/ui_shop_") + name + ".bmp").c_str()); };
+    auto shot = [](Till& t, const char* name) { uipic::save(uipic::draw(t.ui, uipic::fitted(uipic::Picture(), (int)t.w, (int)t.h)), std::string("build_test/shops_") + name + ".png"); };
     Till a(ShopKind::Deli, "Olmo Deli & Grocery");
     a.frame(); a.key(&DevUIInput::navActivate); a.rest(.2f); shot(a, "deli");
     Till b(ShopKind::Surplus, "Depot Army & Navy", 1920, 1080, 1.25f);
@@ -312,6 +317,7 @@ static void pictures() {
 }
 
 int main(int argc, char** argv) {
+    language() = Lang::English;
     catalogue(); prices(); buying(); betting(); pawning(); keeping(); page();
     if (argc > 1 && !std::strcmp(argv[1], "pictures")) pictures();
     std::printf("%d failed\n", g_failed);

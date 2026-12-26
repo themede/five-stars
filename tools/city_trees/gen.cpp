@@ -4,9 +4,11 @@
 //   trees.pmtm      meshes, three levels each
 //   city_trees_gen <asset dir> [-png] [-bark] [-leaf] [-mesh]
 // -mesh skips the painting and reuses the images cached by the last full run.
+// -look (see look.h) does the same and only takes pictures of the big trees, into <asset dir>.
 #include "bark.h"
 #include "leaf.h"
-#include "impostor.h"
+#include "species.h"
+#include "look.h"
 #include <direct.h>
 
 static void cacheOut(const char* path, const std::vector<std::vector<Img>*>& all) {
@@ -17,8 +19,8 @@ static bool cacheIn(const char* path, const std::vector<std::vector<Img>*>& all)
 }
 
 int main(int argc, char** argv) {
-    std::string out = argc > 1 ? argv[1] : "."; bool png = false, leafOnly = false, barkOnly = false, meshOnly = false;
-    for (int i = 2; i < argc; ++i) { std::string a = argv[i]; if (a == "-png") png = true; if (a == "-leaf") leafOnly = true; if (a == "-bark") barkOnly = true; if (a == "-mesh") meshOnly = true; }
+    std::string out = argc > 1 ? argv[1] : "."; std::string look; LookAt eye; bool png = false, leafOnly = false, barkOnly = false, meshOnly = false;
+    for (int i = 2; i < argc; ++i) { std::string a = argv[i]; if (a == "-png") png = true; if (a == "-leaf") leafOnly = true; if (a == "-bark") barkOnly = true; if (a == "-mesh") meshOnly = true; if (a == "-look") { meshOnly = true; look = i + 1 < argc && argv[i + 1][0] != '-' ? argv[++i] : "all"; } if (i + 1 < argc) { if (a == "-turn") eye.turn = (float)atof(argv[++i]); if (a == "-bare") eye.bare = (float)atof(argv[++i]); if (a == "-lod") eye.lod = atoi(argv[++i]); } }
     setvbuf(stdout, nullptr, _IONBF, 0);
     double t0 = nowSec(); _mkdir(out.c_str());
     std::vector<Img> bc, bn, bd, lc, ln, ld; std::string cache = std::string(argv[0]) + ".cache"; std::vector<std::vector<Img>*> all = { &bc, &bn, &bd, &lc, &ln, &ld };
@@ -48,9 +50,18 @@ int main(int argc, char** argv) {
     }
     // ---- plants
     std::vector<std::function<MeshB()>> J;
-    for (int k = 0; k < 3; ++k) J.push_back([=] { return buildTree(planeSp(), 11 + k * 7, 0, true); });
-    for (int k = 0; k < 2; ++k) J.push_back([=] { return buildTree(elmSp(), 23 + k * 9, k == 1, true); });
-    for (int k = 0; k < 2; ++k) J.push_back([=] { return buildTree(locustSp(), 37 + k * 5, 0, true); });
+    for (int k = 0; k < 2; ++k) J.push_back([=] { return buildTree(planeSp(k), 11 + k * 7, 0, true); });
+    for (int k = 0; k < 2; ++k) J.push_back([=] { return buildTree(elmSp(k), 23 + k * 13, k == 1, true); });
+    for (int k = 0; k < 2; ++k) J.push_back([=] { return buildTree(locustSp(k), 37 + k * 5, 0, true); });
+    for (int k = 0; k < 2; ++k) J.push_back([=] { return buildTree(oakSp(k), 131 + k * 5, 0, true); });
+    for (int k = 0; k < 2; ++k) J.push_back([=] { return buildTree(pearSp(k), 151 + k * 5, 0, true); });
+    if (!look.empty()) {
+        J.push_back([] { return buildTree(ginkgoSp(), 53, 0, false); }); std::vector<MeshB> M(J.size()); par((int)J.size(), [&](int i) { M[i] = J[i](); }); printf("grown %.1fs\n", nowSec() - t0); ImpTex T = { &bc, &bd, &lc, &ln, &ld };
+        std::vector<std::string> names; for (MeshB& m : M) if (look == "all" || m.name == look) names.push_back(m.name); std::string last; 
+        for (size_t k = 0; k < M.size(); ++k) { MeshB& m = M[k]; if ((look != "all" && m.name != look) || m.name == last) continue; last = m.name; std::vector<Img> row; for (size_t j = k; j < M.size() && M[j].name == m.name; ++j) { LookAt e = eye; const float far = std::max(M[j].height * 1.15f, M[j].radius * 2.4f); e.eye = Vec3(far * .35f, 1.7f, -far); e.at = Vec3(0, M[j].height * .47f, 0); row.push_back(lookTree(M[j], T, e)); if (look != "all") { e.eye = Vec3(-3.2f, 1.7f, -3.6f); e.at = Vec3(0, 3.6f, 0); e.fov = 62; row.push_back(lookTree(M[j], T, e)); } }
+            size_t bt = 0, lt = 0; bt = m.bark[0].i.size() / 3; lt = m.leaf[0].i.size() / 3; printf("%-8s H %.2f R %.2f bark %zu/%zu/%zu leaf %zu/%zu/%zu\n", m.name.c_str(), m.height, m.radius, bt, m.bark[1].i.size() / 3, m.bark[2].i.size() / 3, lt, m.leaf[1].i.size() / 3, m.leaf[2].i.size() / 3); pngChannels(out + "/look_" + m.name + ".png", lookSheet(row), 0, 3); }
+        printf("looked %.1fs\n", nowSec() - t0); return 0;
+    }
     for (int k = 0; k < 4; ++k) J.push_back([=] { MeshB m = buildTree(ginkgoSp(), 53 + (k & 1) * 4, 0, false); youngExtras(m, 53 + k, k >= 2); if (k >= 2) m.name = "ginkgo_grille"; return m; });
     for (int k = 0; k < 3; ++k) J.push_back([=] { return buildHedge(61 + k); });
     J.push_back([] { return buildBush(71, 0); }); J.push_back([] { return buildBush(73, 1); }); J.push_back([] { return buildBush(76, 1); }); J.push_back([] { return buildBush(79, 2); });
@@ -61,7 +72,7 @@ int main(int argc, char** argv) {
     for (int k = 0; k < 2; ++k) J.push_back([=] { return buildTuft(111 + k, 3); });
     std::vector<MeshB> M(J.size()); par((int)J.size(), [&](int i) { M[i] = J[i](); }); printf("grown %.1fs\n", nowSec() - t0);
     ImpTex T = { &bc, &bd, &lc, &ln, &ld }; std::vector<Img> ic, in, id; std::vector<int> imp;
-    for (MeshB& m : M) { if (m.group > gGinkgo) { imp.push_back(-1); continue; } Img a, b, c; rasterTree(m, T, a, b, c); imp.push_back((int)ic.size()); ic.push_back(a); in.push_back(b); id.push_back(c); }
+    for (MeshB& m : M) { if (!isTree(m.group)) { imp.push_back(-1); continue; } Img a, b, c; rasterTree(m, T, a, b, c); imp.push_back((int)ic.size()); ic.push_back(a); in.push_back(b); id.push_back(c); }
     if (png) { std::string d = out + "/impostor"; _mkdir(d.c_str()); for (size_t k = 0; k < ic.size(); ++k) pngChannels(d + "/impostor_" + std::to_string(k) + ".png", ic[k], 0, 4); }
     printf("impostors %.1fs\n", nowSec() - t0); writeMeshes(out + "/trees.pmtm", M, imp);
     addTex(ic, COLOUR_ALPHA); addTex(in, NORMAL2); addTex(id, DATA4); writeTex(out + "/trees_imp.pmtx");

@@ -10,7 +10,7 @@ towers and street furniture of its own; it takes only the street furniture model
 | `Terrain`, `Grass` | soil, turf, paths, sand; blades, clover, fallen leaves | `ground` | `-oldground` |
 | `RoadsLayout`, `RoadsVisual` | asphalt with patches and cracks, kerbs, walks, covers, tree pits | `roads` | `-oldground` |
 | `Facades` | houses, the academic block and the church, with rooms behind the glass | `facades` | `-oldhouses` |
-| `CityTrees` | grown trees, hedges, flower beds, reeds on the plants of `Vegetation` | `trees` | `-oldtrees` |
+| `CityTrees` | grown trees, hedges, flower beds, reeds on the plants of `Vegetation` | `trees2` (older: `trees`), [trees.md](trees.md) | `-oldtrees` |
 
 A set that is missing is not an error: the module says so in the debugger output and the game draws
 what it drew before. `-gpulog` writes `gpu_timings.txt`, milliseconds by pass.
@@ -26,7 +26,7 @@ build_props\city_props_gen.exe -out assets\city\props
 tools\city_facades\build.bat tex
 build_facades\texgen.exe assets\city\facades
 tools\city_trees\build.bat gen
-build_trees\city_trees_gen.exe assets\city\trees
+build_trees\city_trees_gen.exe assets\city\trees2
 tools\city_ground\build.bat gen
 build_ground\ground_gen.exe assets\city\ground
 tools\city_roads\build_gen.bat

@@ -739,6 +739,17 @@ Light RoadNet::light(int nodeId, int fromLink) const {
     return Light::Red;
 }
 
+float RoadNet::headYaw(int i) const {
+    const SignalHead& h = m_heads[(size_t)i];
+    const LaneRef in{ h.link, m_links[(size_t)h.link].a == h.node ? 1 : 0, 0 };
+    const Vec3 facing = -laneDirAt(in, laneLength(in));
+    return std::atan2(facing.x, facing.z);
+}
+
+void RoadNet::setHeadDown(const Vec3& foot, bool down) {
+    for (SignalHead& h : m_heads) if (std::fabs(h.pos.x - foot.x) < 0.04f && std::fabs(h.pos.z - foot.z) < 0.04f) h.down = down;
+}
+
 float RoadNet::lightRemaining(int nodeId, int fromLink) const {
     if (nodeId < 0 || nodeId >= (int)m_nodes.size()) return 1e9f;
     const RoadNode& N = m_nodes[nodeId];
