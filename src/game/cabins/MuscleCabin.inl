@@ -799,7 +799,7 @@ struct Cabin {
         pad(c,at(0,.5290f,-.1360f),{.024f,.0085f,.0070f},.004f,hard);
         pad(metal,at(0,.5290f,-.1295f),{.017f,.0022f,.0020f},.0015f,satin);
         // Behind it, for the rear bench: an outlet pair and an ashtray.
-        const Frame back{at(0,.405f,-.566f),Quat::rotY(PI)};
+        const Frame back{at(0,.405f,-.5735f),Quat::rotY(PI)};
         outlet(back,0,0,.056f,.022f,4);
         key(c,box(0,-.070f,.052f,.024f,.006f),back,.006f,.003f,hard,2);
         key(metal,box(0,-.054f,.018f,.0028f,.002f),back,.0026f,.001f,satin,1,.006f);
