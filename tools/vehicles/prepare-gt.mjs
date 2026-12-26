@@ -8,6 +8,8 @@ const io = new NodeIO()
   .registerDependencies({ "draco3d.decoder": await draco.createDecoderModule() });
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
+import { read } from "./parts.mjs";
+import * as cockpit from "./cabins/gt.mjs";
 // Usage and attribution are in assets/cars/CREDITS.md. The part selection
 // below is specific to this topology and must be reviewed for a new export.
 const bytes = await readFile(process.argv[2]);
@@ -167,10 +169,55 @@ const colors = {
   glass: [0.115, 0.205, 0.46],
   clear: [0.139, 0.213, 0.79],
 };
-const chunks = new Map();
-for (const c of groups) {
+// Two sets of pieces: the traffic car keeps the coarse lining it always had, the player's car
+// has the cockpit of the source piece by piece (cabins/gt.mjs) and everything else as before.
+const near = new Map(), far = new Map();
+const { parts } = await read(process.argv[2].replace(/\.glb$/, ""));
+const add = (role, finish, part, place, keep) => {
+  const key = role + " " + finish;
+  if (!cockpit.finishes[finish]) throw new Error("unknown finish " + finish);
+  if (!near.has(key)) near.set(key, { role, mat: finish, pos: [], nr: [], idx: [] });
+  const g = near.get(key), used = new Map();
+  const put = (i) => {
+    if (!used.has(i)) {
+      used.set(i, g.pos.length / 3);
+      const j = 3 * i, [x, y, z] = part.pos.subarray(j, j + 3), p = place(x, y, z);
+      g.pos.push(p[0], p[1], -p[2]);      // the loader of the game turns Z round again
+      // Normals by the cofactors of the local Jacobian: right for any bend of the piece.
+      const v = [place(x + 1, y, z), place(x, y + 1, z), place(x, y, z + 1)].map((q) => q.map((a, k) => a - p[k]));
+      const cof = (i) => {
+        const a = v[(i + 1) % 3], b = v[(i + 2) % 3];
+        return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+      };
+      const c = [cof(0), cof(1), cof(2)];
+      const det = v[0][0] * c[0][0] + v[0][1] * c[0][1] + v[0][2] * c[0][2];
+      const n = [0, 1, 2].map((k) => (det < 0 ? -1 : 1) *
+        (part.normal[j] * c[0][k] + part.normal[j + 1] * c[1][k] + part.normal[j + 2] * c[2][k]));
+      const l = Math.hypot(...n) || 1;
+      g.nr.push(n[0] / l, n[1] / l, -n[2] / l);
+    }
+    return used.get(i);
+  };
+  for (let i = 0; i < part.idx.length; i += 3) {
+    const t = [part.idx[i], part.idx[i + 1], part.idx[i + 2]];
+    if (keep && !keep(...[0, 1, 2].map((k) => (part.pos[3 * t[0] + k] + part.pos[3 * t[1] + k] + part.pos[3 * t[2] + k]) / 3))) continue;
+    g.idx.push(...t.map(put));
+  }
+};
+{
+  // The same piece under both numberings: its name, size in triangles and middle, millimetres.
+  const taken = cockpit.cabin(add, parts), found = new Set();
+  for (const c of groups) {
+    const p = c.center.map((v) => v * 970.5330659);
+    const same = taken.find((q) => q.name === c.name && q.idx.length === c.idx.length && !found.has(q) &&
+      [0, 1, 2].every((k) => Math.abs((q.lo[k] + q.hi[k]) / 2 - p[k]) < .6));
+    if (same) { found.add(same); c.cockpit = true; }
+  }
+  if (found.size !== taken.length) throw new Error("cockpit: " + (taken.length - found.size) + " pieces not found again");
+}
+for (const chunks of [near, far]) for (const c of groups) {
   const key = classify(c);
-  if (!key) continue;
+  if (!key || (chunks === near && c.cockpit)) continue;
   const [role, mat] = key,
     identity = role + "_" + mat;
   if (!chunks.has(identity)) chunks.set(identity, { role, mat, pos: [], nr: [], idx: [] });
@@ -209,6 +256,7 @@ async function save(traffic) {
     "Based on Ferrari 458 Italia by vicent091036, CC BY 4.0, adapted for this project. See CREDITS.md.";
   const attr = (type, array) => doc.createAccessor().setBuffer(buffer).setType(type).setArray(array);
   let total = 0;
+  const chunks = traffic ? far : near;
   for (let [identity, { role, mat, pos, nr, idx }] of chunks) {
     const ext = mat === "paint" || mat === "glass" || mat === "clear";
     // Coincident interior faces can collapse onto the outer skin with
@@ -225,7 +273,7 @@ async function save(traffic) {
     }
     // The open grilles and blades have two sides. Independently reducing
     // their two sets of triangles produces cracks on the player car.
-    const fraction = traffic ? (ext ? 0.168 : 0.062) : role === "inside" ? 0.34 : 1;
+    const fraction = traffic ? (ext ? 0.168 : 0.062) : 1;
     if (idx.length > 210 && fraction < 1) {
       const input = new Uint32Array(idx);
       [idx] = MeshoptSimplifier.simplify(
@@ -267,7 +315,7 @@ async function save(traffic) {
       .setAttribute("POSITION", attr("VEC3", new Float32Array(p)))
       .setAttribute("NORMAL", attr("VEC3", new Float32Array(n)))
       .setIndices(attr("SCALAR", indices))
-      .setMaterial(doc.createMaterial(mat).setBaseColorFactor([...colors[mat], 1]));
+      .setMaterial(doc.createMaterial(mat).setBaseColorFactor([...(colors[mat] ?? cockpit.finishes[mat]), 1]));
     scene.addChild(doc.createNode(role).setMesh(doc.createMesh(role).addPrimitive(prim)));
     total += indices.length / 3;
   }
