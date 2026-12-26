@@ -40,6 +40,7 @@ struct WornPiece { int item; const ClothData* data; };
 struct WardFit {
     std::vector<std::vector<WardVertex>> verts;           // by piece * kFitLods + level, in the order `on` has afterwards
     std::vector<std::vector<uint32_t>>  idx;
+    float shoulders = 0;                                 // how thick the clothes lie on them, metres
     std::vector<uint32_t>   skin[kFitLods];              // the triangles of the skin that still show
     std::vector<SkinVertex> head[kFitLods];              // the head with its hair pressed under the hat, if there is one
     bool hat = false;

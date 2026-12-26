@@ -99,7 +99,7 @@ std::vector<Piece> dressFor(const Who& w) {
     switch (o.over) {
     case TfOver::None: break;
     case TfOver::Suit:       s.take({ "suit_jacket" }, o.cOver); break;
-    case TfOver::Blazer:     s.take({ "blazer_tweed", "suit_jacket" }, o.cOver); break;
+    case TfOver::Blazer:     if (woman) s.take({ "suit_jacket" }, o.cOver); else s.take({ "blazer_tweed", "suit_jacket" }, o.cOver); break;
     case TfOver::Overcoat:   s.take({ "overcoat" }, o.cOver); break;
     case TfOver::Trench:     s.take({ "trench" }, o.cOver); break;
     case TfOver::Puffer:     s.take({ "puffer" }, o.cOver); break;

@@ -351,7 +351,7 @@ float4 PSMain(VSOut i) : SV_Target
 
     float roughness = i.mat.x;
     float metallic  = i.mat.y;
-    float ao        = i.mat.z;
+    float ao        = faceIsHead((int)(i.mat.w * 255.0 + 0.5)) ? 1.0 : i.mat.z;     // a head has it in its map
 
     // mat.w is a 0..1 byte. 0..6 are detail slices; 8 and 9 are the eye.
     int raw = (int)(i.mat.w * 255.0 + 0.5);
@@ -400,7 +400,7 @@ float4 PSMain(VSOut i) : SV_Target
             } else if (raw==SLICE_UNIQUE_SKIN || raw==SLICE_BODY) {
                 baseColor *= gDetailParams.rgb;     // bare hands go with the face, not with the jacket
             } else {
-                baseColor *= portrait ? lerp(gTint.rgb, pow(max(gTint.rgb,.1),3), smoothstep(.60,.72,roughness)) : gTint.rgb;
+                baseColor *= portrait && !anat ? lerp(gTint.rgb, pow(max(gTint.rgb,.1),3), smoothstep(.60,.72,roughness)) : gTint.rgb;
             }
 #endif
             if (portrait && !live) expression(headPoint,i.uv,raw==105,baseColor,roughness);
@@ -435,6 +435,17 @@ float4 PSMain(VSOut i) : SV_Target
     // sky. No snow build-up here - the body keeps moving, so nothing settles.
     // Somebody with a wetness of their own (gBodyWetLow.w) goes by that: the
     // street says nothing about a man who has just come out of a door.
+    if (portrait && !anat && max(i.mat.y, i.mat.x) > .004 && i.mat.z < .999) {
+        // The head wears strands (HeadHair): hair painted on it gives way to the skin of the forehead, whose v is in mat.z (u is the middle).
+        // mat.y: loose locks on the forehead; mat.x: the crown, where a parting shows the scalp.
+        float3 bare = gSurfAlbedo.SampleLevel(gDetailSamp, float2(.5, i.mat.z), 5).rgb * gTint.rgb;
+        float stroke = smoothstep(.80,.58, dot(baseColor,float3(.2126,.7152,.0722))/max(dot(bare,float3(.2126,.7152,.0722)),1e-3));
+        float fore = i.mat.y, top = i.mat.x;
+        stroke = max(stroke, smoothstep(.60,.68,roughness));                 // the paint is rougher than skin
+        baseColor = lerp(baseColor, lerp(bare*.93, lerp(baseColor,bare,.50), top), stroke*max(fore,top));
+        roughness = lerp(roughness, .52, fore*stroke);
+        ao = lerp(ao, max(ao, .85), max(fore,top));                          // the map has the shadow of the old hair in it
+    }
     bool scalp = portrait && !anat && roughness > .69;
     bool own = gBodyWetLow.w > .5, hairy = scalp || raw == 106 || slice == SLICE_HAIR;
     bool bareSkin = !hairy && (portrait || raw == SLICE_BODY || raw == 0 || raw == SLICE_UNIQUE_SKIN || raw == SLICE_LOWERLIP || (raw >= 40 && raw <= 44));

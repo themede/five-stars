@@ -78,10 +78,14 @@ Counted, not measured in the game: colour, relief and shine at 4096 x 2048 are a
 (three maps of 8 bits a texel with mips), the same for A to D, because all are baked. B and D may add one shared tile for the finest lines, about 1.4 MB.
 Frame time is the same for all four: the same number of maps is read. Baking: about 1 to 1.9 s for 1.6 million points on 11 threads.
 
+## Chosen
+
+D, on 26 December, for both sexes; why, and how it is worn: `game.md`. Since then: less red and fewer freckles, saturation x .86, a soft edge at the scalp, maps for the whole body.
+
 ## Left (step 2, after the user's choice)
 
 * Bake on the unwrap of anat-skin; texel there is about .13 mm at 4096, so lines finer than that need the shared tile.
 * The close crops of the sheets are computed at .05 mm a ray, finer than such a map: the game without the tile will be softer.
 * Strands of brows, lashes and stubble exist only in the viewer. Lashes stand like a comb; brows are too even.
-* Lips are the least finished part: too even in colour. Ears have no own relief. The body below the neck has no maps yet.
+* Lips are the least finished part: too even in colour. Ears have no own relief.
 * Age changes the folds (`Who::age`), not yet looked at. Differences by seed: moles and mottling only.

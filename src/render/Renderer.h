@@ -420,6 +420,8 @@ public:
     void amendBones(int bone, const Mat4& first, const FacePose* face);
     // drawSkinned colours with a registered program until this is called with -1; depth stays as it is.
     void useSkinProgram(int program) { m_skinProgram = program; }
+    // The same constants with nothing but a face in them, for a compute pass that moves what stands on it (StrandHair).
+    bool facePose(const FacePose* face, gpu::Device::Transient& at, uint32_t& bytes);
     void drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass,
                      const Vec3* skin = nullptr);   // skin: complexion of the bare skin on a dyed body
     void drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& tint, bool shadowPass,

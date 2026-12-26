@@ -171,6 +171,8 @@ void Wardrobe::fit(Renderer& gfx) {
         const WardPart& b = m_bare.skin[l]; const std::vector<uint32_t>& ix = r.skin[l];
         m_skin[l].release(); m_skin[l] = GpuMesh(); if (!ix.empty()) { std::vector<SkinVertex> v = b.v; if (bends) for (SkinVertex& q : v) withHelpers(q.pos, q.bone, q.weight); m_skin[l] = gfx.createSkinMesh(v, ix); } m_tris[l] += (uint32_t)ix.size() / 3; m_bytes += b.v.size() * sizeof(SkinVertex) + ix.size() * 4;
     }
+    m_hatField.clear(); for (const WornPiece& q : on) if (wearItem(q.item).slot == WS_HEAD && q.data->hat.size() == (size_t)(kHatRows * kHatCols)) { m_hatField = q.data->hat; break; }
+    m_shoulders = r.shoulders;
     m_hat = r.hat; for (GpuMesh& m : m_head) { m.release(); m = GpuMesh(); }
     if (m_hat) for (int l = 0; l < kLods; ++l) { m_head[l] = gfx.createSkinMesh(r.head[l], m_bare.head[l].i); m_head[l].twoSided = true; m_bytes += r.head[l].size() * sizeof(SkinVertex); }
     m_fitMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -211,7 +213,7 @@ void Wardrobe::paint(Renderer& gfx, Garment& g, int dye) {
 void Wardrobe::draw(Renderer& gfx, float cameraDist, bool depthOnly, bool noHead) const {
     if (!m_ready) return;
     const int lod = depthOnly && !gfx.inDepthPrepass() ? 2 : (cameraDist < 9 ? 0 : cameraDist < 30 ? 1 : 2);
-    if (m_skin[lod].indexCount) { gfx.setSurface(&m_skinMaps); gfx.drawSkinned(m_skin[lod], Vec3(1, 1, 1), depthOnly); gfx.setSurface(nullptr); }
+    if (m_skin[lod].indexCount) { gfx.setSurface(&m_skinMaps); gfx.drawSkinned(m_skin[lod], tone, depthOnly); gfx.setSurface(nullptr); }
     if (gfx.pass() == RenderPass::Rays) { if (m_ray.indexCount) gfx.drawSkinned(m_ray, Vec3(1, 1, 1), false); return; }
     if (m_on.empty() || !gfx.bindProgram(m_program)) return;
     gpu::Device* dev = gfx.device();

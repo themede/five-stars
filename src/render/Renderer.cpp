@@ -1197,6 +1197,13 @@ void Renderer::updateDynamicMesh(GpuMesh& m, const std::vector<SimpleVertex>& v,
     m.indexCount = (uint32_t)i.size();
 }
 
+bool Renderer::facePose(const FacePose* face, gpu::Device::Transient& at, uint32_t& bytes) {
+    CBBonesGPU c; if (face) c.face = *face;
+    bytes = (uint32_t)sizeof c;
+    if (!m_gpu.transient(sizeof c, 256, at)) return false;
+    memcpy(at.ptr, &c, sizeof c); return true;
+}
+
 void Renderer::setBones(const Mat4* bones, int count, const HairPose* hair, const HandPalette* hands,
                         const FacePose* face, const float* bodyWet, const FleshPose* flesh, const SkinLook* skin,
                         const MusclePose* muscle) {

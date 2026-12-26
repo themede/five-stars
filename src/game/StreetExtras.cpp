@@ -343,7 +343,7 @@ void Atelier::lay(const std::vector<Vec3>& path, const TfCurve& wide, float lift
         const Vec3 p = line[(size_t)r], q = line[(size_t)std::min(r + 1, g.rows - 1)] - line[(size_t)std::max(r - 1, 0)]; if (r) along += length(p - line[(size_t)r - 1]);
         Vec3 n; settle(p, lift, &n); const Vec3 s = normalizeSafe(cross(n, q), Vec3(1, 0, 0)); const float w = wide((float)r / (g.rows - 1)) * .5f; const TfHold h = holdNear(p); g.mid[(size_t)r] = p - n * .2f;
         for (int c = 0; c < C; ++c) {
-            const bool edge = c == 0 || c == C - 1; const float t = (float)(std::min(std::max(c - 1, 0), in - 1)) / (in - 1), x = lerpf(from, to, t), wave = std::sin(x * 7.f + along * 3); const size_t k = g.id(r, c);
+            const bool edge = c == 0 || c == C - 1; const float t = (float)(std::min(std::max(c - 1, 0), in - 1)) / (in - 1), x = lerpf(from, to, t), wave = .55f * std::sin(x * 4.3f + along * 5 + from) + .45f * std::sin(x * 9.1f - along * 3.5f + 1.3f * std::sin(along * 7)); const size_t k = g.id(r, c);
             g.p[k] = settle(p + s * (x * w), edge ? std::max(lift - .003f, 0.f) : lift + thick + ripple * .5f * (1 + wave));
             g.h[k] = in > 3 && !edge ? holdNear(g.p[k]) : h; g.u[k] = x * w; g.v[k] = along; g.edge[k] = edge ? 0.f : std::min(t, 1 - t) * w * 2; g.ao[k] = edge ? .6f : ripple > 0 ? .75f + .25f * wave : 1.f;
         }
@@ -461,6 +461,7 @@ void Atelier::tailor() {
         const float pad = rise(.105f, .165f, std::fabs(p.x)) * rise(1.30f, 1.42f, p.y); const Vec3 in_ = Vec3(p.x > 0 ? -.010f : .010f, -.006f, 0) * pad;      // the padding of the shoulder
         if (v.kind[0] / 6 == under) {                     // its sleeve lies close to the arm, which is no thicker than this on any of them
             if (arm > 0 && p.y > .90f) { const Vec3 c = joint(s, p.y); const float x = p.x - c.x, z = p.z - c.z, r = std::sqrt(x * x + z * z), thick = lerpf(.038f, .056f, rise(1.18f, 1.34f, p.y)); if (r > thick) { const float k = (1 - (thick + (r - thick) * .4f) / r) * arm * rise(1.42f, 1.34f, p.y); v.pos[0] -= x * k; v.pos[2] -= z * k; } }
+            if (arm < 1 && p.y > .98f && p.y < 1.40f && m_coat.vertex(std::atan2(p.x, p.z - m_cz), p.y) >= 0) { const float r = std::sqrt(p.x * p.x + (p.z - m_cz) * (p.z - m_cz)), k = std::min(.010f, r * .1f) / std::max(r, .02f) * (1 - arm) * rise(.98f, 1.06f, p.y) * rise(1.40f, 1.33f, p.y); v.pos[0] -= p.x * k; v.pos[2] -= (p.z - m_cz) * k; }
             v.pos[0] += in_.x * 1.4f; v.pos[1] += in_.y * 1.5f; continue;
         }
         // The waist more than the breast; the hem and the lapels hang as they were.
@@ -496,6 +497,9 @@ void Atelier::retouch() {
         const float l = lot(m_w.salt, 61), c[3] = { m_o.cNeck.x, m_o.cNeck.y, m_o.cNeck.z };
         for (int k = 0; k < 3; ++k) { WearMatCB& m = m_mats.m[g * 6 + k]; for (int i = 0; i < 3; ++i) { m.a[i] = c[i]; m.c[i] = lerpf(c[i], .55f, .28f); } if (l < .55f || k) m.pat[0] = PAT_NONE; else if (l < .8f) { m.pat[0] = PAT_DOTS; m.pat[1] = .010f; } }
     }
+    for (int g = 0; g < (int)m_on.size(); ++g) { const char* id = wearItem(m_on[(size_t)g].item).id; if (strcmp(id, "hoodie") && strcmp(id, "sweatshirt") && strcmp(id, "joggers")) continue;      // sweatshirt cloth is smooth outside and heavy
+        if (!strcmp(id, "hoodie") && g * 6 + 5 < kMats) { const float* a = m_mats.m[g * 6].a; const int k = mat(FAB_JERSEY, Vec3(a[0], a[1], a[2])); m_mats.m[g * 6] = m_mats.m[k]; m_mats.m[g * 6 + 1] = m_mats.m[k]; }
+        for (WardVertex& v : m_out.cloth) if (v.kind[0] / 6 == g) v.seam[3] = (uint8_t)(v.seam[3] * .55f); }
     if (m_o.whole == TfWhole::None && m_o.low == TfLow::Leggings) plain(garment(WS_LEGS), FAB_NYLON);
     if (m_o.whole == TfWhole::None && m_o.top == TfTop::Scrubs) { plain(garment(WS_TOP), FAB_POPLIN); plain(garment(WS_LEGS), FAB_POPLIN); }
     if (m_o.over == TfOver::LabCoat) recloth(garment(WS_OUTER), mat(FAB_TWILL, m_o.cOver));
@@ -595,7 +599,7 @@ void Atelier::neckwear() {
         const int hose = mat(FAB_RUBBER, kBlack), steel = metal(Vec3(.55f, .55f, .56f)); const TfCurve w{ { 0, .010f }, { 1, .010f } };
         lay(round(1, .084f, { { .086f, 1.40f }, { .080f, 1.28f }, { .072f, 1.19f } }), w, .004f, hose, -1, 1, 0, .006f); lay(round(-1, .084f, { { .086f, 1.40f }, { .080f, 1.27f } }), w, .004f, hose, -1, 1, 0, .006f);
         const Vec3 p = settle(front(.072f, 1.175f), .010f), q = settle(front(-.080f, 1.255f), .008f); ball(p, Vec3(.018f, .018f, .008f), steel, holdNear(p), 2.2f, .4f); ball(q, Vec3(.006f, .022f, .006f), steel, holdNear(q)); break; }
-    case TfNeck::Shawl: { const int k = mat(m_o.whole != TfWhole::None ? FAB_LINEN : FAB_FLANNEL, m_o.cNeck, m_o.cNeck * .7f, lerp(m_o.cNeck, Vec3(.8f, .8f, .8f), .4f), lot(m_w.salt, 77) < .4f ? PAT_PAISLEY : PAT_NONE, .06f); for (float z : { -1.f, 1.f }) lay(round(z, .108f, { { .104f, 1.40f }, { .092f, 1.28f }, { .085f, 1.10f }, { .082f, .93f } }), TfCurve{ { 0, .09f }, { .3f, .11f }, { .5f, .12f }, { 1, .14f } }, .012f, k, -1, 1, .009f); break; }
+    case TfNeck::Shawl: { const int k = mat(m_o.whole != TfWhole::None ? FAB_LINEN : FAB_FLANNEL, m_o.cNeck, m_o.cNeck * .7f, lerp(m_o.cNeck, Vec3(.8f, .8f, .8f), .4f), lot(m_w.salt, 77) < .4f ? PAT_PAISLEY : PAT_NONE, .06f); for (float z : { -1.f, 1.f }) lay(round(z, .108f, { { .104f, 1.40f }, { .092f, 1.28f }, { .085f, 1.10f }, { .080f, z > 0 ? .98f : .87f } }), TfCurve{ { 0, .10f }, { .3f, .10f }, { .5f, .115f }, { 1, .15f } }, .008f, k, -1, 1, .0045f, .001f); break; }
     default: break;
     }
 }
@@ -605,7 +609,7 @@ void Atelier::aprons() {
     const Vec3 c = m_o.cTrim; const int k = mat(m_o.gloves ? FAB_PLASTIC : c.x > .4f ? FAB_TWILL : FAB_CANVAS, c), tie = mat(FAB_WEBBING, c * .8f); const float hem = .56f, top = 1.065f;
     const int C = m_fine ? 37 : 17, R = m_fine ? 21 : 10; Grid g(R, C); std::vector<float> fall((size_t)C, 0.f);
     for (int r = 0; r < R; ++r) { const float y = lerpf(top, hem, (float)r / (R - 1)); g.mid[(size_t)r] = Vec3(0, y, m_cz); for (int i = 0; i < C; ++i) {
-        const float s = (float)i / (C - 1), a = lerpf(-1.45f, 1.45f, s); float d = std::max(m_outer.taut(a, y, 1.2f) + .006f, fall[(size_t)i] - .05f * (top - hem) / (R - 1)); fall[(size_t)i] = d; d += rise(1.0f, .5f, y) * (.014f + .006f * std::sin(a * 6 + 1));
+        const float s = (float)i / (C - 1), a = lerpf(-1.45f, 1.45f, s); float d = std::max(m_outer.taut(a, y, 1.2f) + .010f, fall[(size_t)i] - .05f * (top - hem) / (R - 1)); fall[(size_t)i] = d; d += rise(1.0f, .5f, y) * (.014f + .006f * std::sin(a * 6 + 1));
         const size_t q = g.id(r, i); g.p[q] = Vec3(std::sin(a) * d, y, m_cz + std::cos(a) * d); g.h[q] = mixHold(holdOf(m_outer.vertex(a, y)), skirtHold(g.p[q].x, y), rise(1.02f, .90f, y)); g.u[q] = a * .19f; g.v[q] = y; g.edge[q] = std::min(y - hem, std::min(s, 1 - s) * .55f); } }
     sew(g, false, k, 4, -1, 0, .3f);
     if (m_o.over != TfOver::ChefWhites) {
@@ -613,7 +617,7 @@ void Atelier::aprons() {
         for (int r = 0; r < m; ++r) for (int i = 0; i < n; ++i) { const float t = (float)r / (m - 1), s = 2.f * i / (n - 1) - 1, y = lerpf(1.055f, 1.345f, t), x = s * lerpf(.155f, .108f, std::pow(t, .7f)), a = angleAt(x, y); const size_t q = b.id(r, i); b.p[q] = settle(at(m_outer, a, y), .006f); b.h[q] = holdOf(m_outer.vertex(a, y)); b.u[q] = x; b.v[q] = y; b.edge[q] = std::min((1 - t) * .3f, (1 - std::fabs(s)) * .12f); b.mid[(size_t)r] = Vec3(0, y, m_cz); }
         sew(b, false, k, 4, -1, 0, .15f); for (float z : { -1.f, 1.f }) lay(round(z, .082f, { { .090f, 1.41f }, { .095f, 1.335f } }), TfCurve{ { 0, .022f }, { 1, .022f } }, .006f, tie);
     }
-    std::vector<Spot> round; for (int q = 0; q <= 8; ++q) round.push_back({ lerpf(1.40f, TWO_PI - 1.40f, q / 8.f), 1.058f }); const TfCurve w{ { 0, .023f }, { 1, .023f } }; ribbon(round, w, .004f, tie);
+    std::vector<Spot> round; for (int q = 0; q <= 8; ++q) round.push_back({ lerpf(1.40f, TWO_PI - 1.40f, q / 8.f), 1.058f }); const TfCurve w{ { 0, .023f }, { 1, .023f } }; ribbon(round, w, .008f, tie);
     ribbon({ { PI, 1.055f }, { PI + .12f, .98f }, { PI + .14f, .86f } }, w, .008f, tie); ribbon({ { PI, 1.055f }, { PI - .12f, .98f }, { PI - .10f, .84f } }, w, .008f, tie);
     if (m_o.gloves) return;
     // Two pockets, on the apron's own points.
@@ -634,7 +638,7 @@ void Atelier::uniforms() {
     }
     if (o == TfOver::Guard) {
         const int web = mat(FAB_WEBBING, kBlack), hard = mat(FAB_PLASTIC, kBlack), word = mat(FAB_TWILL, m_o.cTrim.x > .2f ? m_o.cTrim : Vec3(.55f, .55f, .52f)); belt(1.022f, .048f, .005f, web); patch(0, 1.022f, .050f, .044f, .011f, hard, 0, 0);
-        shoulder(mat(FAB_TWILL, m_o.cOver * .6f), .046f); patch(.080f, 1.345f, .040f, .046f, .004f, metal(kGold), .3f, 0); patch(-.080f, 1.365f, .074f, .016f, .003f, word, 0, 0); patch(0, 1.345f, .24f, .055f, .003f, word, 0, 4, true);
+        shoulder(mat(FAB_TWILL, m_o.cOver * .6f), .046f); patch(.080f, 1.345f, .040f, .046f, .004f, metal(kGold), .3f, 0); patch(-.080f, 1.365f, .074f, .016f, .003f, word, 0, 0); patch(0, 1.345f, .24f, .055f, .008f, word, 0, 4, true);
         for (float x : { -1.3f, 1.3f }) { const float r = m_outer(x, 1.0f) + .022f; const Vec3 p(std::sin(x) * r, .995f, m_cz + std::cos(x) * r); ball(p, Vec3(.030f, .050f, .019f), x > 0 ? hard : web, holdNear(p), 5, x); }
         const Vec3 p = settle(at(m_outer, -.72f, 1.415f), .015f); ball(p, Vec3(.018f, .030f, .011f), hard, holdNear(p), 4, -.6f); ribbon({ { -.72f, 1.40f }, { -1.0f, 1.25f }, { -1.25f, 1.05f } }, TfCurve{ { 0, .006f }, { 1, .006f } }, .004f, hard, -1, 1, 0, .003f);
     }
@@ -672,7 +676,7 @@ void sewExtras(const HumanRig& rig, const Who& w, int level, Level& out, ClothMa
     const bool head = o.phones || h == TfHat::Hijab || h == TfHat::Hood || h == TfHat::Turban || h == TfHat::Kufi || h == TfHat::Toque || h == TfHat::Scrub || h == TfHat::Peaked || h == TfHat::Broad || h == TfHat::Flaps || h == TfHat::Muffs;
     const bool neck = n == TfNeck::Lanyard || n == TfNeck::Stethoscope || n == TfNeck::Shawl || n == TfNeck::Tie, over = c == TfOver::Doorman || c == TfOver::Guard || c == TfOver::ChefWhites || c == TfOver::LabCoat, bag = b == TfBag::Shoulder || b == TfBag::Tote || b == TfBag::CourierBox;
     const bool taken = w.woman() && (c == TfOver::Suit || c == TfOver::Blazer || c == TfOver::Overcoat || c == TfOver::Trench || c == TfOver::Peacoat);
-    if (taken || b == TfBag::Rucksack || b == TfBag::School || head || neck || over || bag || o.apron || o.whole != TfWhole::None || o.low == TfLow::Leggings || o.top == TfTop::Scrubs) Atelier(rig, w, level, out, mats, std::min(firstMat, kMats - 1)).work();
+    if (taken || b == TfBag::Rucksack || b == TfBag::School || head || neck || over || bag || o.apron || o.whole != TfWhole::None || o.low == TfLow::Leggings || o.low == TfLow::Joggers || o.top == TfTop::Scrubs || o.top == TfTop::Hoodie || o.top == TfTop::Sweater) Atelier(rig, w, level, out, mats, std::min(firstMat, kMats - 1)).work();
 }
 
 } // namespace street

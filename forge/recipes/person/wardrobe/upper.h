@@ -79,9 +79,14 @@ inline void shell(Upper& u) {
         Vec3 b = armDown(p); float y = std::min(b.y, 1.435f); Vec3 ax = armAxis(y);
         float R = armR(y) + (sleeves ? lerpf(q.wrist, q.arm, sst(q.cuff, 1.36f, y))*lerpf(1.f, .30f, sst(1.33f, 1.43f, y)) : q.arm*.4f); if (q.ribCuff > 0) R = lerpf(R, armR(y) + q.tight*.6f, sst(q.cuff + q.ribCuff + .03f, q.cuff + q.ribCuff*.85f, y));
         if (!sleeves) R = armR(y) + q.arm*.4f; float top = b.y > 1.435f ? b.y - 1.435f : 0; float a = std::sqrt(sq(b.x - ax.x) + sq((b.z - ax.z)*.94f) + top*top) - R; a = std::max(a, cuffLow - b.y);
-        return smin(d, a, lerpf(.05f, .034f, sst(0.f, .02f, q.arm - .02f))*sst(.06f, .11f, p.x) + 1e-4f);
+        const float round_ = lerpf(.05f, .034f, sst(0.f, .02f, q.arm - .02f))*sst(.06f, .11f, p.x) + 1e-4f; if (!STAND.on) return smin(d, a, round_);
+        // A thick sleeve grows into the side of the coat; without a wall on either the first swing of the arm opened a hole. Under
+        // the armpit the two are parted halfway between them.
+        const float low = sst(1.385f, 1.350f, p.y); return smax(smin(d, a, lerpf(round_, .012f, low)), lerpf(-.05f, .009f, low) - std::fabs(d - a)*.5f, .005f);
     };
     gArmSplit = [&u, sleeves](const Vec3& p0) { const UpperCut& q = u.q; Vec3 p(std::fabs(p0.x), p0.y, p0.z), b = armDown(p); float y = std::min(b.y, 1.435f); Vec3 ax = armAxis(y); float a = std::sqrt(sq(b.x - ax.x) + sq(b.z - ax.z)) - armR(y) - (sleeves ? lerpf(q.wrist, q.arm, sst(q.cuff, 1.36f, y)) : 0.f); return (u.pol.field(p0) - a)*.7f; };
+    if (STAND.on && sleeves) { auto pol = std::make_shared<decltype(u.pol)>(u.pol); const UpperCut cut = q;
+        STAND.split = [pol, cut](const Vec3& p) { const Vec3 b = armDown(p); const float y = std::min(b.y, 1.435f); const Vec3 ax = armAxis(y); return pol->field(p) - (std::sqrt(sq(b.x - ax.x) + sq((b.z - ax.z)*.94f)) - armR(y) - lerpf(cut.wrist, cut.arm, sst(cut.cuff, 1.36f, y))*lerpf(1.f, .30f, sst(1.33f, 1.43f, y))); }; }
     const float xMax = .62f; c.fromField(f, Vec3(-xMax, hemLow, -.32f), Vec3(xMax, 1.60f, .36f), q.grid);
     (void)hemY;
 }

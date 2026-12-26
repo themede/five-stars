@@ -71,6 +71,7 @@ static const std::map<std::string, Shot> kShots = {
     { "legs",    { Vec3( .80f,.900f, 1.90f), Vec3(0,.560f,0), 28 } },
     { "torso",   { Vec3( .60f,1.350f, 1.55f), Vec3(0,1.220f,0), 28 } },
     { "play",    { Vec3(-.55f,1.900f,-2.60f), Vec3(.15f,1.35f,1.0f), 50, true } },
+    { "flank",   { Vec3( 1.45f,1.250f, -.25f), Vec3(.15f,1.200f,0), 20 } },
     { "street",  { Vec3( .90f,1.650f, 3.00f), Vec3(0,1.450f,0), 22 } },
 };
 

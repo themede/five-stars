@@ -38,6 +38,8 @@ public:
     bool hasFingers() const { return m_fingers; }
 
     // Bones have to be set already. Leaves no surface bound.
+    // Colour of the skin against the maps, for head and bare body alike: skinTone().
+    Vec3 tone = Vec3(1, 1, 1);
     void drawBody(Renderer& gfx, float cameraDist, bool depthOnly, bool hideHead = false) const;
     // The head alone, over a body the wardrobe draws; `other` replaces its mesh (hair under a hat).
     void drawHead(Renderer& gfx, float cameraDist, bool depthOnly, const GpuMesh* const other[3]) const;

@@ -131,10 +131,10 @@ int Soldier::pick(const Renderer& gfx, float cameraDist, bool depthOnly) const {
 void Soldier::drawBody(Renderer& gfx, float cameraDist, bool depthOnly, bool hideHead) const {
     const Level& lv = m_lod[pick(gfx, cameraDist, depthOnly)];
     gfx.setSurface(&m_bodyMaps);
-    gfx.drawSkinned(lv.body, Vec3(1, 1, 1), depthOnly);
+    gfx.drawSkinned(lv.body, tone, depthOnly);
     if (!hideHead && lv.head.indexCount > 0) {
         gfx.setSurface(&m_headMaps);
-        gfx.drawSkinned(lv.head, Vec3(1, 1, 1), depthOnly);
+        gfx.drawSkinned(lv.head, tone, depthOnly);
     }
     gfx.setSurface(nullptr);
 }
@@ -142,7 +142,7 @@ void Soldier::drawBody(Renderer& gfx, float cameraDist, bool depthOnly, bool hid
 void Soldier::drawHead(Renderer& gfx, float cameraDist, bool depthOnly, const GpuMesh* const other[3]) const {
     const int l = pick(gfx, cameraDist, depthOnly);
     gfx.setSurface(&m_headMaps);
-    gfx.drawSkinned(other && other[l] ? *other[l] : m_lod[l].head, Vec3(1, 1, 1), depthOnly);
+    gfx.drawSkinned(other && other[l] ? *other[l] : m_lod[l].head, tone, depthOnly);
     gfx.setSurface(nullptr);
 }
 

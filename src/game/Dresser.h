@@ -19,6 +19,7 @@ struct DresserInput {
 
 class Dresser {
 public:
+    std::wstring hair;             // lines about the hair, for the bottom of the panel; empty: none
     int   row = 0;                 // 0: who it is, 1 + WearSlot: a kind of clothing
     float turn = 0, zoom = 1;      // the person turned by dragging beside the panel, the wheel
     float height = 0.99f, reach = 2.65f;     // where the camera looks and from how far: glides to what the row is about
