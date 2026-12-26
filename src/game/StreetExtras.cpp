@@ -418,11 +418,14 @@ void Atelier::veil(float lift, float half, float wide, float forward, bool cape,
         for (int c = 0; c < C; ++c) {
             const float s = (float)std::min(std::max(c - 1, 0), C - 3) / (C - 3), a0 = TWO_PI * s, back = .5f - .5f * std::cos(a0), e = r < low ? 0.f : HALF_PI * (float)(r - low) / (high - 1); const size_t k = g.id(r, c); const bool rim = c == 0 || c == C - 1;
             const float hem = cape ? lerpf(1.375f, 1.400f, back) + .035f * sq(std::sin(a0)) : 1.462f + .012f * back, y = r < low ? lerpf(hem, cy, (float)r / low) : cy + std::sin(e) * (m_top - cy), open_ = hole(y), a = lerpf(open_, TWO_PI - open_, s); Vec3 p;
+            // Over ears and nape a scarf goes in one sweep; behind it lies on the hair put up under it, and falls from there in folds.
+            const float behind = cape ? rise(.25f, .75f, back) : 0.f, span = cape ? lerpf(.55f, 1.25f, behind) : .55f, bun = cape ? .034f * bell(a - PI, .85f) : 0.f;
             if (r < low) {
                 // From the chin to the breast it falls straight, gathered a little under the chin.
-                float d = m_outer.taut(a, y, .55f); if (y > 1.46f && y < 1.61f) { const float t = (y - 1.46f) / .15f; d = std::max(d, lerpf(m_outer.taut(a, 1.46f, .5f), m_outer.taut(a, 1.61f, .6f), t) - (cape ? .024f : .012f) * std::sin(PI * t)); }
-                const float f = cape ? .0055f * std::sin(34 * y + 2.6f * std::sin(a) + 2.5f * std::cos(a)) * rise(1.64f, 1.58f, y) : 0.f; d += lift + f; p = Vec3(std::sin(a) * d, y, m_cz + std::cos(a) * d); g.ao[k] = 1 - .25f * saturate(-f / .0055f);
-            } else p = m_skull + Vec3(std::sin(a) * std::cos(e), std::sin(e), std::cos(a) * std::cos(e)) * (m_head.taut(a, e, .35f) + lift + .004f * std::sin(e));
+                float d = m_outer.taut(a, y, span); if (y > 1.46f && y < 1.61f) { const float t = (y - 1.46f) / .15f; d = std::max(d, lerpf(m_outer.taut(a, 1.46f, .5f), m_outer.taut(a, 1.61f, .6f), t) - (cape ? lerpf(.024f, -.006f, behind) : .012f) * std::sin(PI * t)); }
+                d += bun * rise(1.52f, 1.67f, y);
+                const float f = cape ? lerpf(.0055f * std::sin(34 * y + 2.6f * std::sin(a) + 2.5f * std::cos(a)) * rise(1.64f, 1.58f, y), .0065f * std::sin(9.5f * a + 7 * y + .8f * std::sin(5 * y)) * rise(1.70f, 1.56f, y) + .0025f * std::sin(38 * y - 4 * std::fabs(a - PI)) * rise(1.56f, 1.64f, y), behind) : 0.f; d += lift + f; p = Vec3(std::sin(a) * d, y, m_cz + std::cos(a) * d); g.ao[k] = 1 - .25f * saturate(-f / .0055f);
+            } else p = m_skull + Vec3(std::sin(a) * std::cos(e), std::sin(e), std::cos(a) * std::cos(e)) * (m_head.taut(a, e, cape ? lerpf(.35f, 1.0f, behind) : .35f) + lift + .004f * std::sin(e) + bun * sq(std::cos(e)) + (cape ? .0025f * std::sin(9 * e + 3 * std::fabs(a - PI)) * behind * std::cos(e) : 0.f));
             if (forward > 0) { p.z += forward * std::max(0.f, std::cos(a)) * rise(1.58f, 1.68f, y) * saturate(open_ * 2 + .3f); if (p.z < m_skull.z) p.z -= .018f * rise(1.60f, 1.70f, y); p.y += .012f * rise(1.74f, 1.80f, y); }
             if (rim && open_ > .02f) { const Vec3 o(0, p.y, m_skull.z); p = o + (p - o) * (forward > 0 ? .86f : .93f); g.ao[k] = .5f; }          // turned in towards the face
             const float up = rise(1.50f, 1.61f, y); g.p[k] = p; g.h[k] = up >= 1 ? head : mixHold(holdOf(m_outer.vertex(a, std::min(y, 1.50f))), head, up); g.u[k] = (a - PI) * .12f + 6; g.v[k] = y + e * .05f; g.edge[k] = std::min(y - hem, open_ > .02f ? std::min(s, 1 - s) * .5f : 1.f);

@@ -2802,7 +2802,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::string peopleDir = flagText(L"-people");
     if (peopleDir.empty()) peopleDir = assetRoot + "\\character";
     // `-oldpeople` wears the portrait people on their body of ovals instead of the anatomical ones (docs/anatomy/game.md).
-    const bool newPeople = !hasFlag(L"-oldpeople");
+    // They are baked, not kept in git: where one of the files is missing everybody stays who they were.
+    bool newPeople = !hasFlag(L"-oldpeople");
+    for (const char* need : { "\\new_man\\resident.mesh", "\\new_woman\\resident.mesh", "\\wardrobe_new\\man\\cells.bin", "\\wardrobe_new\\woman\\cells.bin" })
+        newPeople = newPeople && GetFileAttributesA((peopleDir + need).c_str()) != INVALID_FILE_ATTRIBUTES;
     std::string residentDir[2];
     Soldier residents[2];
     for (int i = 0; i < 2; ++i) {

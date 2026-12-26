@@ -109,7 +109,7 @@ public:
     void tend(Renderer& gfx);
     // The bones are set. False: not cooked yet, draw something else. `who` is called only for somebody new.
     template <class F> bool draw(Renderer& gfx, int look, float away, bool depthOnly, F&& who) {
-        Slot* s = find(look); if (!s) { ask(who()); return false; }
+        Slot* s = find(look); if (!s) { if (wants(look, away)) ask(who(), false, away); return false; }
         return show(gfx, *s, away, depthOnly);
     }
     // Everybody asked for is up: for pictures and tests.
@@ -135,10 +135,11 @@ private:
         int look = 0; bool near_ = false; street::Who who; street::Level level; street::Coarse coarse[2];
         street::ClothMats mats; float skin[16 * 4] = {}; float head = 1; int map = 0; float ms = 0;
     };
-    struct Job { street::Who who; bool near_; };
+    struct Job { street::Who who; bool near_; float away; };
 
     Slot* find(int look) { auto it = m_slots.find(look); if (it == m_slots.end()) return nullptr; it->second->seen = m_frame; return it->second.get(); }
-    void ask(const street::Who& w, bool near_ = false);
+    bool wants(int look, float away);         // false: already waiting; whoever has come nearer moves up in the queue
+    void ask(const street::Who& w, bool near_, float away);
     bool show(Renderer& gfx, Slot& s, float away, bool depthOnly);
     std::unique_ptr<Cooked> cook(const Job& j);
     const ClothData* garment(bool woman, int item);

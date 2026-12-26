@@ -206,7 +206,8 @@ Cloth surface(VSOut i, bool front)
     // The back of a turned-in side shows only where it has slipped through its own front: the front is right behind it.
     if (!front && i.kind.z) discard;
     if (!front) { s.N = -s.N; s.ao *= .55; s.base *= .85; }
-    float wet = saturate(gWet.x)*lerp(.45, 1, saturate(N.y*.5 + .5)); s.base *= lerp(1, .66, wet*(1 - s.metal)); s.rough = lerp(s.rough, .16, wet*.85); s.sheen *= 1 - wet;
+    float wet = saturate(gWet.x)*lerp(.45, 1, saturate(N.y*.5 + .5)); s.base *= lerp(1, .66, wet*(1 - s.metal)); s.rough = lerp(s.rough, min(s.rough, .46), wet);      // the water is between the threads: darker, hardly brighter
+    s.sheen *= 1 - wet;
     return s;
 }
 

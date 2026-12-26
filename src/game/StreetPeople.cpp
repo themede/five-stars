@@ -19,7 +19,7 @@ namespace {
 
 constexpr int kKeep = 220;                    // so many people are up at most, the unseen ones go first
 constexpr int kNearMost = 40;                 // and so many of them with their finest level
-constexpr int kUpPerFrame = 3;
+constexpr int kUpPerFrame = 3, kUpMost = 12;                       // more when frames are slow, so that nobody waits longer for it
 constexpr size_t kQueue = 48;
 
 const gpu::VertexElement kClothLayout[] = {
@@ -97,19 +97,29 @@ void StreetPeople::release() {
 }
 
 // ------------------------------------------------------------------- cooking ---
-void StreetPeople::ask(const Who& w, bool near_) {
-    if (!near_) { auto it = m_asked.find(w.look); if (it != m_asked.end() && m_frame - it->second < 600) return; m_asked[w.look] = m_frame; }
+// The nearest are cooked first: whoever stands before the camera must not wait for forty people at the end of the street.
+bool StreetPeople::wants(int look, float away) {
+    auto it = m_asked.find(look); if (it == m_asked.end()) return true;
+    if (m_frame - it->second >= 600) return true;
+    if (away < kMid) { std::lock_guard<std::mutex> g(m_lock); for (Job& j : m_jobs) if (j.who.look == look && !j.near_) { j.away = std::min(j.away, away); break; } }
+    return false;
+}
+void StreetPeople::ask(const Who& w, bool near_, float away) {
     std::lock_guard<std::mutex> g(m_lock);
-    if (m_jobs.size() >= kQueue && !near_) { m_asked.erase(w.look); return; }
-    if (near_) m_jobs.push_front({ w, true }); else m_jobs.push_back({ w, false });
-    m_wake.notify_one();
+    if (m_jobs.size() >= kQueue && !near_) {
+        auto far_ = std::max_element(m_jobs.begin(), m_jobs.end(), [](const Job& a, const Job& b) { return a.away < b.away; });
+        if (far_->near_ || far_->away <= away) { m_asked.erase(w.look); return; }
+        m_asked.erase(far_->who.look); m_jobs.erase(far_);
+    }
+    if (!near_) m_asked[w.look] = m_frame;
+    m_jobs.push_back({ w, near_, away }); m_wake.notify_one();
 }
 
 void StreetPeople::work() {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
     for (;;) {
         Job j;
-        { std::unique_lock<std::mutex> g(m_lock); m_wake.wait(g, [this] { return m_stop || !m_jobs.empty(); }); if (m_stop) return; j = m_jobs.front(); m_jobs.pop_front(); ++m_busy; }
+        { std::unique_lock<std::mutex> g(m_lock); m_wake.wait(g, [this] { return m_stop || !m_jobs.empty(); }); if (m_stop) return; auto next = std::min_element(m_jobs.begin(), m_jobs.end(), [](const Job& a, const Job& b) { return a.away < b.away; }); j = *next; m_jobs.erase(next); ++m_busy; }
         std::unique_ptr<Cooked> c = cook(j);
         std::lock_guard<std::mutex> g(m_lock); --m_busy; if (c) m_done.push_back(std::move(c));
     }
@@ -144,8 +154,10 @@ std::unique_ptr<StreetPeople::Cooked> StreetPeople::cook(const Job& j) {
     for (size_t k = 0; k < worn.size(); ++k) {
         const size_t from = L.cloth.size(); const std::vector<uint32_t>& ix = fit.idx[k * kFitLods + fine]; std::vector<uint32_t> at; compact(fit.verts[k * kFitLods + fine], ix, L.cloth, at, map);
         for (uint32_t a : at) L.clothIdx.push_back(a);
+        const bool tape = !std::strcmp(wearItem(worn[k].item).id, "hivis");              // its bright strips are thinner than what thinning moves
         for (size_t a = from; a < L.cloth.size(); ++a) {
             WardVertex& v = L.cloth[a];
+            if (tape && v.kind[0] == 1) { const float up = (j.near_ ? .0035f : .006f) / 32767.f; for (int q = 0; q < 3; ++q) v.pos[q] += v.nrm[q] * up; }
             v.kind[0] = (uint8_t)std::min<size_t>(k * 6 + v.kind[0], kMats - 1);
         }
     }
@@ -240,8 +252,8 @@ std::unique_ptr<StreetPeople::Cooked> StreetPeople::cook(const Job& j) {
 // ------------------------------------------------------------------ on the card ---
 void StreetPeople::tend(Renderer& gfx) {
     if (!m_ready) return;
-    ++m_frame; static const auto t0 = std::chrono::steady_clock::now(); m_time = std::chrono::duration<float>(std::chrono::steady_clock::now() - t0).count();
-    for (int n = 0; n < kUpPerFrame; ++n) {
+    ++m_frame; static const auto t0 = std::chrono::steady_clock::now(); const float now = std::chrono::duration<float>(std::chrono::steady_clock::now() - t0).count(); const int up = std::max(kUpPerFrame, std::min(kUpMost, (int)((now - m_time) / .005f))); m_time = now;
+    for (int n = 0; n < up; ++n) {
         std::unique_ptr<Cooked> c; { std::lock_guard<std::mutex> g(m_lock); if (m_done.empty()) break; c = std::move(m_done.front()); m_done.pop_front(); }
         m_cookMs = m_cookMs > 0 ? lerpf(m_cookMs, c->ms, .1f) : c->ms;
         auto& at = m_slots[c->look]; if (!at) { if (c->near_) { m_slots.erase(c->look); continue; } at = std::make_unique<Slot>(); at->seen = m_frame; }
@@ -277,7 +289,7 @@ bool StreetPeople::show(Renderer& gfx, Slot& s, float away, bool depthOnly) {
     if (shadow || rays) l = std::max(l + (l == 3 ? 0 : 1), 2);                   // up close a finer shadow than from afar
     if (l == 0) {
         s.nearSeen = m_frame;
-        if (!s.level[0].ready) { if (!s.nearAsked) { s.nearAsked = true; ask(s.who, true); } l = 1; }
+        if (!s.level[0].ready) { if (!s.nearAsked) { s.nearAsked = true; ask(s.who, true, away); } l = 1; }
     }
     gfx.setSurface(nullptr);
     // The bones are the caller's; a big head, an old neck and a live face are put in here.

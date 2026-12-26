@@ -108,6 +108,7 @@ int Townsfolk::lookFor(uint32_t seed, const TownsfolkMoment& m) const {
     float top = -1.0f;
     for (size_t i = 0; i < m_cast.size(); ++i) {
         const Member& c = m_cast[i];
+        if (c.share <= 0.0f) continue;                         // who is only sent for by name
         if (c.who.fig.child && !fits(m.act, true)) continue;
         if (m.sex >= 0 && (c.who.fig.female > 0.5f) != (m.sex == 1)) continue;
         float w = c.share * hoursOf(c, m.hour) * (c.places & here ? 1.0f : 0.0f);

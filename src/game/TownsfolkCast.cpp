@@ -2,7 +2,6 @@
 // how they are made, what they own. Their colours go together because somebody chose
 // them; the last list of a line is what else the tinted piece is sold in.
 #include "Townsfolk.h"
-#include <limits>
 
 namespace pm {
 using namespace tfolk;
@@ -690,9 +689,7 @@ void workers(TfCastList& c) {
 // Who is sent for: by name only, never met by chance (no place, no share). Police, medics, firemen: what
 // hangs on them - badge, belt, vest, helmet - is CityPoliceDraw's. Whoever rides has the helmet of the
 // machine: WagonRiders. They stay the last of the list, so that nobody else's lot changes.
-// Not a number: with no share at all they would still come where nobody is due (a kitchen at one in the
-// morning), for lookFor takes anybody then; a lot that is no number never wins.
-constexpr float kNeverMet = std::numeric_limits<float>::quiet_NaN();
+constexpr float kNeverMet = 0.0f;                          // lookFor() passes over them, also where nobody else is due
 void services(TfCastList& c) {
     const Vec3 blue(.018f, .025f, .055f), night(.014f, .018f, .036f), turnout(.34f, .24f, .12f), maroon(.20f, .030f, .045f), green(.030f, .130f, .105f);
     auto put = [](Townsfolk::Member& m, const TfWear& w) { dress(m, Mild, w); about(m, 0, kNeverMet); };
