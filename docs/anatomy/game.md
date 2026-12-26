@@ -74,3 +74,18 @@ Made with `tools/people_look/game.ps1`, without and with `-More "-newpeople"`.
 
 Weak, in the order it matters: the underside of the nose is flat and the man's jaw heavy; the look is empty when nothing moves the face; short stubble reads as
 red specks close by; long skirts and coats puff up when running; nicks the size of a fingertip at the armpits of the thickest coats; palms darken with the tint.
+
+## Measured, 26 December 2026
+
+The work machine, 1920x1080, `-bench 300 -novsync`, face filling the picture, village; only runs with nobody else on the card count:
+
+| | card, ms | frame median, ms | card memory, village | card memory, New York |
+| --- | --- | --- | --- | --- |
+| default look | 3.90, 3.90, 3.90 | 5.22, 5.39, 5.67 | 4027 MB | 6206 MB |
+| `-newpeople` | 3.94, 4.07 | 6.79, 5.48 | 3994 MB | 6046 MB |
+
+In New York the frame time could not be compared: other sessions' games held the card, and both looks then slowed twenty times over.
+
+Tests: `anatomy`, `anatomy_bend`, `anatomy_move`, `anatomy_skin` 0 to 7, wardrobe on both sets, hair 187 of 187: green. `anatomy_shapes` woman: the one red line known from `skin.md`
+(strongman 3.2 % light, limit 3). Nine body tests: the same as main, two red there as well (`touch_shape_fit`, `body_fit_logic`).
+`proof/game/`: `walk_new_york.jpg`, `face_moves.jpg`, `skin_tones.jpg`.
