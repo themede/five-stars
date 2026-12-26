@@ -121,12 +121,12 @@ const KeyDef kKeys[] = {
     { "gun5", L"Sniper rifle", '5', KeyGroup::Act },
     { "gun6", L"Grenade launcher", '6', KeyGroup::Act },
 
-    { "view", L"View from the seat / other car", 'V', KeyGroup::Drive },
+    { "view", L"View from the seat / other car", 'M', KeyGroup::Drive },
     { "radioback", L"Previous station", 'X', KeyGroup::Drive },
     { "garage", L"Garage: leave or take a car", '8', KeyGroup::Drive },
     { "tocar", L"Walk to your car", 'P', KeyGroup::Drive },
 
-    { "map", L"Map", 'M', KeyGroup::City },
+    { "map", L"Map", 'V', KeyGroup::City },
     { "jobs", L"Work: the board", '9', KeyGroup::City },
     { "cab", L"Call, enter, pay a cab", 'J', KeyGroup::City },
     { "cabskip", L"Cab: skip the ride", 'H', KeyGroup::City },
@@ -327,18 +327,20 @@ std::string Settings::toText() const {
 
 bool Settings::fromText(const std::string& text, int* skipped) {
     int lost = 0;
-    bool known = false;
+    bool known = false, before2 = false;
     Settings got;
     for (const std::string& line : textLines(text)) {
         std::string rest, what = firstWord(line, rest);
         double v = 0;
         if (what.empty() || what[0] == '#') continue;
         // A newer version is read as far as it can be: every line stands alone.
-        if (what == "person-settings") { known = readNumber(rest, v) && v >= 1; continue; }
+        if (what == "person-settings") { known = readNumber(rest, v) && v >= 1; before2 = v < 2; continue; }
         if (!known) break;
         if (what == "key") {
             std::string code;
             const std::string name = firstWord(rest, code);
+            // The two changed places. Whoever had moved either keeps what they chose.
+            if (before2 && ((name == "map" && code == "77") || (name == "view" && code == "86"))) continue;
             // A key somebody else has is exchanged, so twice the same is no harm.
             if (!readNumber(code, v) || v < 1 || v > 255 || !got.bind(keyByName(name.c_str()), (int)v)) ++lost;
             continue;
