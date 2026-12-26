@@ -44,6 +44,9 @@ Rays stay off until asked for: they cost milliseconds and half a gigabyte
   The lamp of a sign is mixed 45 % with grey, shop windows are left as they are.
 * **A lamp's glow in the air has a ceiling.** Close to a headlight the sum runs away into a white
   wedge over the car's own front.
+* **Headlights look ahead.** They are aimed at the road ten metres off and fall away softly from
+  the middle. Aimed three metres off with a wide even cone they burnt the asphalt at the bumper
+  white and lit nothing beyond.
 * **Reflections are smeared in even steps, without noise.** That pass comes after the temporal
   smoothing: noise there stays on the picture as a mesh of dots.
 * **Signs cast no shadow without rays.** A shadow map each would cost more than the light. So under
