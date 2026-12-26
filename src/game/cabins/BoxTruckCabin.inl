@@ -281,11 +281,11 @@ void body(const Cab& k) {
         pillar(16,20,in-Z,
             [&](float v){const float y=lerpf(1.395f,1.832f,v);const float low=smooth((1.54f-y)/.06f);return at(s*(.703f-.306f*std::max(0.f,y-1.466f)-.009f*low),y,1.768f-.850f*(y-1.442f)-.004f*low);},
             [&](float v){const float y=lerpf(1.37f,1.825f,v);return at(s*(.700f-.330f*std::max(0.f,y-1.44f)),y,1.640f-.80f*(y-1.442f));},
-            [&](float v){const float y=lerpf(1.345f,1.820f,v);return at(s*(glassX(y)-.003f-.010f*smooth((1.56f-y)/.06f)),y,line(front,y)-.008f-.014f*smooth((1.47f-y)/.10f));});
+            [&](float v){const float y=lerpf(1.345f,1.820f,v);return at(s*(glassX(y)-.003f-.010f*smooth((1.56f-y)/.06f)),y,line(front,y)-.008f-.021f*smooth((1.62f-y)/.10f));});
         // Rail over the doors, into the headlining.
         patch(c,30,8,in-Y,lining,[&](float u,float v){
             const float z=lerpf(.440f,1.440f,u);
-            const float in=.022f*smooth((z-1.24f)/.12f)+.038f*smooth((.540f-z)/.07f);       // the corners of the roof are round
+            const float in=.014f*smooth((z-1.26f)/.12f)+.038f*smooth((.540f-z)/.07f);       // the corners of the roof are round
             return bend(at(s*(.6615f-in),1.808f-.3f*in,z),at(s*(.630f-.5f*in),1.780f,z),at(s*.560f,roofY(.560f,std::max(z,.52f)),z),v);
         });
         // Grab handle on the pillar and the hinge covers of it.
