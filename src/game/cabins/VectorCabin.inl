@@ -10,14 +10,14 @@ using dialPrint::stroke;
 using dialPrint::dialNumber;
 
 struct Skin { Vec3 col; Cover mat; };
-const Skin white   {{.500f,.515f,.522f},Cover::Polymer};    // the slab of the dash and its band in the doors
-const Skin stone   {{.215f,.223f,.229f},Cover::Polymer};    // the facet under it
-const Skin hide    {{.292f,.298f,.300f},Cover::Hide};       // seats
-const Skin airy    {{.276f,.282f,.285f},Cover::Perforated}; // their middle
-const Skin deck    {{.064f,.068f,.074f},Cover::Suede};      // under the windscreen, pillars, roof
-const Skin hard    {{.033f,.036f,.040f},Cover::Polymer};
-const Skin floorMat{{.058f,.060f,.064f},Cover::Suede};
-const Skin carpet  {{.024f,.025f,.028f},Cover::Suede};
+const Skin white   {{.590f,.605f,.612f},Cover::Polymer};    // the slab of the dash and its band in the doors
+const Skin stone   {{.285f,.294f,.301f},Cover::Polymer};    // the facet under it
+const Skin hide    {{.420f,.427f,.430f},Cover::Hide};       // seats
+const Skin airy    {{.392f,.399f,.403f},Cover::Perforated}; // their middle
+const Skin deck    {{.088f,.092f,.099f},Cover::Suede};      // under the windscreen, pillars, roof
+const Skin hard    {{.044f,.047f,.052f},Cover::Polymer};
+const Skin floorMat{{.078f,.081f,.086f},Cover::Suede};
+const Skin carpet  {{.040f,.042f,.045f},Cover::Suede};
 const Skin grip    {{.021f,.023f,.026f},Cover::Hide};
 const Skin gloss   {{.0055f,.007f,.010f},Cover::Lacquer};
 const Skin satin   {{.47f,.51f,.57f},Cover::Brushed};
