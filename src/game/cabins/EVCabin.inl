@@ -8,7 +8,7 @@ const Vec3 ink(.004f,.005f,.007f), piano(.005f,.009f,.014f), coal(.019f,.021f,.0
 const Vec3 night(.041f,.044f,.051f), ash(.118f,.124f,.134f), steel(.47f,.51f,.57f);
 const Vec3 cloud(.470f,.432f,.372f), airy(.428f,.391f,.334f), seam(.180f,.164f,.142f);
 const Vec3 shellTone(.270f,.262f,.246f), linen(.315f,.311f,.302f), oak(.455f,.297f,.163f);
-const Vec3 carpet(.058f,.061f,.067f), mat(.036f,.038f,.043f), ceiling(.385f,.374f,.352f);
+const Vec3 carpet(.082f,.085f,.090f), mat(.047f,.049f,.053f), ceiling(.385f,.374f,.352f);
 const Vec3 aqua(.24f,.86f,1.f), white(.86f,.93f,.97f), dim(.30f,.38f,.43f), route(.10f,.62f,1.f);
 const Vec3 leaf(.30f,.95f,.58f), glass(.010f,.016f,.023f), street(.105f,.145f,.180f), aglow(.62f,.97f,1.f);
 
@@ -492,8 +492,9 @@ void screen(CarBody::CityModel& m,float g) {
     word(px-.0545f,-.0455f,"0",.0062f,dim); word(px+.0585f,-.0455f,"150",.0062f,dim);
     text(px,.0090f,L::Writes::Kmh,.500f,.0235f,white);
     word(px,-.0165f,"KM/H",.0058f,dim);
-    text(px,-.0325f,L::Writes::Gear,.230f,.010f,aqua);
-    word(px,-.0480f,"KW",.0052f,dim);
+    word(px,-.0455f,"KW",.0058f,dim);
+    text(-.4340f,.0120f,L::Writes::Gear,.300f,.0140f,aqua);
+    word(-.4340f,-.0065f,"GEAR",.0056f,dim);
     // Left: how far. Right: how full.
     text(-.4830f,.0120f,L::Writes::Range,.300f,.0140f,white);
     word(-.4830f,-.0065f,"KM",.0056f,dim);
@@ -850,15 +851,17 @@ void frontSeat(Mesh& c,Vec3 hip,float s) {
     quilt(pan,6,.060f,.930f,Y,airy);
     // Yoke and head rest grow out of the back in one piece.
     puff(c,30,12,cloud,Z,.0070f,.024f,[&](float u,float v){return back(2*u-1,lerpf(.600f,.765f,v));});
-    puff(c,30,16,cloud,Z,.0070f,.030f,[&](float u,float v){return back(2*u-1,lerpf(.765f,1.f,v));});
+    puff(c,30,26,cloud,Z,.0070f,.030f,[&](float u,float v){return back(2*u-1,lerpf(.765f,1.f,v));});
     tube(c,34,5,.0013f,seam,[&](float t){return back(lerpf(-.965f,.965f,t),.600f)-Z*.0050f;});
     tube(c,34,5,.0013f,seam,[&](float t){return back(lerpf(-.965f,.965f,t),.765f)-Z*.0050f;});
     puff(c,30,4,cloud,Y,.0050f,.014f,[&](float u,float v){return pan(2*u-1,lerpf(.930f,1.f,v));});
     // Edges, and the thin shell with its bright rim.
     for(float e:{-1.f,1.f}) {
         sheet(c,8,56,cloud,X*e,[&](float u,float v){
-            const float k=smooth((v-.84f)/.14f);   // the edge turns level at the top of the head rest
-            return tuck(back(e,v),Vec3(-e*lerpf(.0125f,.0070f,k),-.0110f*k,-.0040f),Vec3(-e*.0020f*(1-k),-.0020f*k,-.0105f),shell(e,v)+Z*.010f,X*(e*.0050f*(1-smooth((v-.92f)/.08f))),u);
+            // Square to the outline, which turns level at the top of the head rest.
+            const Vec3 run=back(e,std::min(1.f,v+.012f))-back(e,std::max(0.f,v-.012f));
+            const Vec3 in=normalizeSafe(Vec3(-e*std::fabs(run.y),run.x*e,0),X*-e);
+            return tuck(back(e,v),in*.0140f-Z*.0040f,in*.0020f-Z*.0105f,shell(e,v)+Z*.010f,X*(e*.0050f*(1-smooth((v-.92f)/.08f))),u);
         });
         sheet(c,2,48,shellTone,X*e,[&](float u,float v){return shell(e,v)+Z*(.010f*(1-u))+X*(e*(.0030f-.0030f*u));});
         tube(c,48,6,.0016f,steel,[&](float t){return shell(e,t)+Vec3(e*.0026f,0,.0100f);});
@@ -1357,7 +1360,7 @@ void outside(Design& d) {
     }
     for(float s:{-1.f,1.f}) grid(shell,1,close?12:6,rough,X*s,[&](float u,float v){
         const float y=lerpf(.262f,.930f,v);
-        return at(s*(flank(y)-.024f-.030f*smooth((y-.80f)*7)),y,lerpf(.700f,.800f,u));
+        return at(s*(flank(y)-.024f-.030f*smooth((y-.80f)*7)),y,lerpf(.700f,.940f,u));
     });
     if(!close) grid(shell,1,2,rough,Y+Z,[&](float u,float v){
         return v<.75f?at(.70f*(2*u-1),lerpf(.420f,.985f,v*2),lerpf(-1.150f,-1.260f,v*2)):at(.52f*(2*u-1),1.060f,-1.860f);
@@ -1387,8 +1390,21 @@ void outside(Design& d) {
         return at(x,.190f,lerpf(-2.276f+.44f*std::min(k,.62f)*std::min(k,.62f)+.110f*smooth((k-.690f)*9),-1.800f,v));
     });
     disc(boot,at(0,.941f,-2.3068f),normalize(Vec3(0,.12f,-1)),.0430f,gloss,close?28:12);
+    // One crooked normal in the skin of each door drew a smudge on the paint.
+    for(int i:{PanelDoorL,PanelDoorR}) for(auto& v:d.m.panel[i].verts)
+        if(std::fabs(v.pos.x)>.88f && std::fabs(v.pos.y-g-.483f)<.010f && std::fabs(v.pos.z-.632f)<.010f && std::fabs(v.nrm.z)>.3f)
+            v.nrm=normalize(Vec3(v.pos.x<0?-.995f:.995f,-.090f,-.006f));
     // The glass of the mirrors lay half inside their housings.
-    for(int i:{PanelMirrorL,PanelMirrorR}) for(auto& v:d.m.panel[i].verts) if(v.col.z>.5f && v.col.x<.5f) v.pos.z-=.007f;
+    for(int i:{PanelMirrorL,PanelMirrorR}) {
+        // It also faced away from the car, dead flat: one colour from rim to rim. A wide angle
+        // glass turned to the driver shows the road behind, darker below and the sky above.
+        const float s=i==PanelMirrorL?-1.f:1.f;
+        const Vec3 middle(s*.873f,g+.998f,0),aim=s<0?Vec3(.400f,.060f,-.910f):Vec3(-.565f,.046f,-.820f);
+        for(auto& v:d.m.panel[i].verts) if(v.col.z>.5f && v.col.x<.5f) {
+            v.pos.z-=.007f;
+            v.nrm=normalize(aim+Vec3((v.pos.x-middle.x)*1.3f,(v.pos.y-middle.y)*3.6f,0));
+        }
+    }
 }
 } // namespace evCab
 
