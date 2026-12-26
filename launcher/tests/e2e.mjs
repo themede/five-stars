@@ -98,10 +98,14 @@ try {
   await until("and carried on to the end", says("Игра установлена"), 60000);
   check(ranges.length === 2 && ranges[1] > 0, `from where it stopped (${(ranges[1] / 1e6).toFixed(0)} MB)`);
   check(existsSync(path.join(home, "game", manifest.exe)), "the program is on the disk");
+  check(await js('document.querySelectorAll(".fresh li").length') === Math.min(3, manifest.notes.length), "the first page tells what is new");
+  check(await js(says(manifest.notes[0].split(" | ")[1])), "in Russian");
+  await until("the button plays now", 'document.querySelector(".primary")?.textContent === "Играть"');
   await shot("3_ready");
 
   await click("Файлы");
   await until("the files page", button("Проверить файлы"));
+  check(!(await js('document.querySelector(".developer").open')), "the developer's part is shut");
   await click("Проверить файлы");
   await until("an untouched game verifies", says("Все файлы на месте"));
   writeFileSync(path.join(home, "game", manifest.files.at(-1).path), "broken");
