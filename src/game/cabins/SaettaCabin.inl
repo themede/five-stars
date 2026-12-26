@@ -9,7 +9,7 @@
 // Metres of the body: x right, z forward, heights from the road (Room::at adds the ground).
 namespace saettaCab {
 using dialPrint::stroke;
-// A colour is a material: see covers() at the end.
+// A colour is a material: see build() at the end.
 const Vec3 nero(.040f,.038f,.041f), ochre(.475f,.262f,.040f), ochreHole(.455f,.248f,.036f);
 const Vec3 neroHole(.046f,.044f,.047f), sky(.052f,.051f,.054f), frameBlack(.024f,.025f,.028f);
 const Vec3 thread(.86f,.50f,.055f), dullThread(.090f,.060f,.030f), carpet(.031f,.031f,.034f);
@@ -589,6 +589,11 @@ void Room::tunnel() {
         const float z=lerpf(.610f,-.366f,v),a=PI*(1-u),y0=.150f,s=std::fabs(std::sin(a));
         return at((wide(z)+.018f*sq(1-s))*powSign(std::cos(a),.22f),y0+(high(z)-y0)*std::pow(s,.22f),z);
     };
+    // Under the dash it runs on to the toe board, in carpet.
+    skin(c,30,8,false,carpet,[&](float u,float v) {
+        const float a=PI*(1-u),s=std::fabs(std::sin(a)),z=lerpf(.640f,1.040f,v),top=lerpf(.555f,.640f,v);
+        return at(.1230f*powSign(std::cos(a),.24f),.150f+(top-.150f)*std::pow(s,.24f),z);
+    },[&](float,float v){return at(0,.30f,lerpf(.640f,1.040f,v));});
     auto core=[&](float,float v){return at(0,.30f,lerpf(.610f,-.366f,v));};
     skin(c,24,44,false,nero,[&](float u,float v){return hull(.30f+.40f*u,v);},core);
     for(int s=0;s<2;++s) {
@@ -947,11 +952,10 @@ void Room::door(float side) {
     };
     auto roll=[&](float u,float v) {
         const Vec3 e=edge(u);
-        const float a=HALF_PI*1.5f*v,x0=e.x-.006f;
+        const float x0=e.x-.006f;
         // Flat ledge, then a quarter turn and a half down to the shadow gap.
         if(v<.34f) return Vec3(side*lerpf(x0,.7760f,v/.34f),g+e.y+.004f+.003f*std::sin(v/.34f*PI),e.z);
         const float t=(v-.34f)/.66f*2.30f;
-        (void)a;
         return Vec3(side*(.7760f-.0270f*std::sin(t)),g+e.y+.004f-.0420f*(1-std::cos(t)),e.z);
     };
     auto body=[&](float,float){return Vec3(side*.86f,g+.6f,.45f);};
@@ -977,9 +981,11 @@ void Room::door(float side) {
     // Edges of the card back to the outer skin, and the bare inside of the door behind it.
     for(float u:{0.f,1.f}) {
         const Vec3 out=Z*(2*u-1);
-        patch(p,16,2,out,frameBlack,[&](float a,float v){const Vec3 q=roll(u,.34f+.66f*a);return lerp(q,Vec3(side*std::max(std::fabs(q.x),hullX(q.y-g)),q.y,q.z),v);});
-        patch(p,14,2,out,frameBlack,[&](float a,float v){const Vec3 q=field(u,a);return lerp(q,Vec3(side*.8950f,q.y,q.z),v);});
-        patch(p,10,2,out,frameBlack,[&](float a,float v){const Vec3 q=lower(u,a);return lerp(q,Vec3(side*.8900f,q.y,q.z),v);});
+        // At the front the wing draws in above y .75, at the lock the skin of the door does.
+        auto wing=[&](float x,float y){return side*std::max(std::fabs(x),u>.5f?std::min(.885f,.845f-.8f*(y-g-.800f)):std::min(.892f,hullX(y-g)));};
+        patch(p,16,2,out,frameBlack,[&](float a,float v){const Vec3 q=roll(u,.34f+.66f*a);return lerp(q,Vec3(wing(q.x,q.y),q.y,q.z),v);});
+        patch(p,14,2,out,frameBlack,[&](float a,float v){const Vec3 q=field(u,a);return lerp(q,Vec3(wing(q.x,q.y),q.y,q.z),v);});
+        patch(p,10,2,out,frameBlack,[&](float a,float v){const Vec3 q=lower(u,a);return lerp(q,Vec3(wing(q.x,q.y),q.y,q.z),v);});
     }
     patch(p,1,1,-Y,frameBlack,[&](float u,float v){return lerp(lower(u,1),Vec3(side*.8900f,g+.300f,lerpf(z0,z1,u)),v);});
 
@@ -1004,7 +1010,7 @@ void Room::door(float side) {
     // Opener in its dish.
     const Vec3 dish=Vec3(side*.7610f,g+.7480f,.300f);
     skin(p,44,5,true,frameBlack,[&](float u,float v){const float a=TWO_PI*u;
-        return dish+Vec3(side*(.0075f*v*v-.0040f*(1-v)*0),.0235f*(1-.35f*v)*powSign(std::sin(a),.5f),.0620f*(1-.22f*v)*powSign(std::cos(a),.5f))+in*.0065f;},
+        return dish+Vec3(side*(.0075f*v*v),.0235f*(1-.35f*v)*powSign(std::sin(a),.5f),.0620f*(1-.22f*v)*powSign(std::cos(a),.5f))+in*.0065f;},
         [&](float,float){return dish-in*(-.10f);});
     patch(p,1,1,in,gloss,[&](float u,float v){return dish+in*.0012f+Vec3(0,(v-.5f)*.036f,(u-.5f)*.112f);});
     hose(p,60,7,.0024f,satin,[&](float t){const float a=TWO_PI*t;return dish+in*.0068f+Vec3(0,.0240f*powSign(std::sin(a),.5f),.0625f*powSign(std::cos(a),.5f));},false);
@@ -1165,6 +1171,18 @@ void Room::bulkhead() {
             const float x=lerpf(hole,.640f-.060f*v-.090f*v*v,u),y=lerpf(.968f,roofY(x),v);
             return at(s*x,y,wall(x,y)+.014f*std::sin(PI*std::min(1.f,u*1.15f))*std::sin(PI*(.12f+.8f*v)));
         },[&](float u,float v){return at(s*lerpf(hole,.6f,u),lerpf(.968f,head,v),-1.f);});
+        // Its back, seen through the glass, and a shelf under the quarter window: behind the
+        // bulkhead the body is open down to the road.
+        patch(c,6,10,-Z,frameBlack,[&](float u,float v) {
+            const float x=lerpf(hole,.640f-.060f*v-.090f*v*v,u),y=lerpf(.968f,roofY(x),v);
+            return at(s*x,y,wall(x,y)-.010f);
+        });
+        auto shelf=[&](float u,float v) {
+            static const float out[]={.680f,.688f,.716f,.710f,.709f,.732f,.746f,.758f,.780f};
+            return at(s*lerpf(.470f,along(out,v),u),.943f,lerpf(-.330f,-.810f,v));
+        };
+        patch(c,6,16,Y,frameBlack,shelf);
+        patch(c,8,2,X*s,frameBlack,[&](float u,float v){return at(s*lerpf(.500f,.476f,u),lerpf(.943f,1.010f,v),lerpf(-.440f,-.810f,u));});
         patch(c,6,16,X*-s,frameBlack,[&](float u,float v){const float y=lerpf(foot-.004f,head+.004f,v);
             return at(s*hole,y,lerpf(wall(hole,y),glassZ(y)+.004f,u));});
         hose(c,20,8,.0050f,nero,[&](float t){const float y=lerpf(foot,head,t);return at(s*hole,y,wall(hole,y)+.001f);},false);
@@ -1188,17 +1206,15 @@ void Room::roof() {
         return p.at(.1090f*r*powSign(std::cos(a),.36f),.0265f*r*powSign(std::sin(a),.36f),.0088f);
     },[&](float,float){return p.at(0,0,-1);});
     // Lamps for reading over the mirror and the two visors.
-    const Pen r(at(0,1.2130f,.430f),Quat::rotX(HALF_PI*-1.f)*Quat::rotZ(PI));
     pad(c,at(0,1.2160f,.430f),{.0700f,.0110f,.0520f},.008f,frameBlack);
     for(float s:{-1.f,1.f}) {
         pad(c,at(s*.0330f,1.2045f,.436f),{.0240f,.0020f,.0230f},.0016f,Vec3(.42f,.41f,.38f));
         pad(c,at(s*.0330f,1.2050f,.398f),{.0120f,.0030f,.0060f},.0020f,slate);
-        const Pen v(at(s*.350f,1.2020f,.545f),Quat::rotX(HALF_PI*-1.f+.17f));
+        const Pen v(at(s*.350f,1.2020f,.545f),Quat::rotX(.17f-HALF_PI));
         puff(c,v,{.1750f,.0740f,.0085f},.22f,sky,64,8);
         hose(c,70,6,.0024f,nero,[&](float t){const float a=TWO_PI*t;return v.at(.1755f*powSign(std::cos(a),.22f),.0745f*powSign(std::sin(a),.22f));},false);
-        hose(c,6,8,.0045f,frameBlack,[&](float t){return v.at(-s*.150f*0+s*lerpf(.120f,.185f,t),.0700f,-.002f);});
+        hose(c,6,8,.0045f,frameBlack,[&](float t){return v.at(s*lerpf(.120f,.185f,t),.0700f,-.002f);});
     }
-    (void)r;
 }
 // ---- outside: the air intakes were flat black patches ---------------------------------------------
 // A honeycomb of thin bars on a surface z(x,y), cut off where `in` says no.
@@ -1240,6 +1256,22 @@ void outside(Design& d) {
     };
     deep(nose,[&](float x,float y,float z){return x>.34f && x<.81f && y>.14f && y<.44f && std::fabs(z-front(x,y))<.006f;});
     for(Mesh* k:{&tail,&shell}) deep(*k,[&](float x,float y,float z){return x<.79f && y>.57f && y<.82f && z<-1.60f && std::fabs(z-back(x,y))<.012f;});
+    // The seal over the rear window lay half inside the edge of the roof and showed in rags.
+    {
+        auto& idx=shell.idx;
+        size_t left=0;
+        for(size_t i=0;i<idx.size();i+=3) {
+            bool seal=true;
+            for(int k=0;k<3;++k) {
+                const auto& v=shell.verts[idx[i+k]];
+                const float x=std::fabs(v.pos.x);
+                const bool rubber=lengthSq(v.col-Vec3(.012f,.016f,.021f))<1e-5f,frame=lengthSq(v.col-Vec3(.032f,.036f,.042f))<1e-5f && x>.20f && x<.60f;
+                seal=seal && (rubber||frame) && v.pos.y-g>1.180f && v.pos.z<-.315f && v.pos.z>-.395f;
+            }
+            if(!seal) for(int k=0;k<3;++k) idx[left++]=idx[i+k];
+        }
+        idx.resize(left);
+    }
     // Nose: a mesh on each side with a blade across it.
     static const float edge[][2]={{.372f,.206f},{.414f,.166f},{.704f,.166f},{.752f,.182f},{.790f,.204f},{.780f,.256f},{.758f,.370f},{.722f,.416f},{.582f,.394f},{.366f,.336f}};
     constexpr int sides=int(sizeof(edge)/sizeof(edge[0]));
