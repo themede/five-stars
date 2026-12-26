@@ -76,6 +76,12 @@ void buildLifted(const SeasonPlace& p, NyPart& part, NyDetail& extra, int day, b
     };
     for (int i = 0; i < (int)NySkin::Count; ++i) put(one.skin[i], part.skin[i]);
     put(one.glass, part.glass); put(one.paint, part.paint); put(one.glow, part.glow);
+    const uint32_t base = (uint32_t)part.leaves.verts.size();                // fallen leaves lie as the ground does
+    for (FallenVert v : one.leaves.verts) {
+        v.pos[1] += h == Holds::Ground ? Land::streetAt(v.pos[0], v.pos[2]) : high(Vec3(v.pos[0], v.pos[1], v.pos[2]));
+        part.leaves.verts.push_back(v);
+    }
+    for (uint32_t i : one.leaves.idx) part.leaves.idx.push_back(base + i);
     for (NewYork::Solid s : its.solids) {
         if (h == Holds::Ground) { NyRelief::lift(s, extra.solids); continue; }
         s.center.y += high(s.center);

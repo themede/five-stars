@@ -1,5 +1,6 @@
 // relief_life.cpp - street life on Kiln Hill: everybody's feet are on their own ground, and the hill is as full as the flat city.
 // tools/city/test.sh relief_life      (relief_life list: everybody who is not)
+#include "../src/world/NySeasons.h"
 #include "minds_run.h"
 #include "../src/game/CityAnimals.h"
 #include "../src/game/CityEvents.h"
@@ -141,6 +142,26 @@ int main(int argc, char** argv) {
     actors.say(true, .95f); folk.say(true, .5f); inTrouble.say(true, .6f); officers.say(true, .8f); beasts.say(true, .2f);
     std::printf("  %ld event places on the hill\n", sites);
     event.say(sites > 0, .95f);
+
+    {   // Fallen leaves, at the end of October: they lie on the slope.
+        static NySeasons seasons; seasons.threaded = false;
+        seasons.init(r.city, r.roads, r.detail, r.tops);
+        long leaves = 0, off = 0;
+        for (const Vec3& s : spots) {
+            SeasonFeed f; f.day = 300; f.hour = 12; f.eye = Vec3(s.x, Land::streetAt(s.x, s.z) + 1.7f, s.z);
+            seasons.settle(f);
+            seasons.each([&](const SeasonPatch& p) {
+                for (const FallenVert& v : p.part.leaves.verts) {
+                    const Vec3 at(v.pos[0], v.pos[1], v.pos[2]);
+                    if (!NyRelief::raised(at)) continue;
+                    const float up = at.y - Land::streetAt(at.x, at.z);
+                    ++leaves; off += up < -.15f || up > 1.5f;                // a bank's rim is under the ground, a sack is waist high
+                }
+            });
+        }
+        check(leaves > 1000, "leaves lie on the hill", (double)leaves);
+        check(off * 100 < leaves, "and on its slope, not in it or over it", (double)off);
+    }
 
     std::printf("  %.0f walkers in sight on the average spot\n", (double)hillWalkers / 6.0);
     check(hillWalkers > 6 * 60, "the hill is full of people", (double)hillWalkers / 6.0);
