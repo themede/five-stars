@@ -186,8 +186,8 @@ The trial had the player's car only as a box, one thing or group at a time, no t
 | 63 | Wire pole | ~120 on Kings streets | KingsStreets.cpp:96-118 | patch | wall |
 | 64 | Letter box on a post, little library, for-sale sign, hoop on a foot | ~400 | QueensHomesDetached.cpp:198-215, QueensHomesKerb.cpp:178-181 | patch | ghost |
 | 65 | Garden sheds, washing poles, swings, pools, tables | ~1,100 yards | QueensHomesTerrace.cpp:305-372, KingsHomes.cpp:359-406 | patch | ghost |
-| 66 | Oil drums, barrels, tyres, gas bottles | ~250 drums, ~60 tyre stacks | KingsWater.cpp:372-376, QueensYardGoods.cpp, QueensRepair.cpp:158-165 | patch | one box a group |
-| 67 | Stacks: timber, sleepers, rails, stone, containers, scrap, pressed cars | ~200 | QueensYardGoods.cpp:267-309, KingsWater.cpp:356-371, NewYork.cpp:634-650 | patch | wall |
+| 66 | Oil drums, barrels, tyres, gas bottles | ~250 drums, ~60 tyre stacks | KingsWater.cpp:372-376, QueensYard.cpp:267-309, QueensRepair.cpp:158-165 | patch | one box a group |
+| 67 | Stacks: timber, sleepers, rails, stone, containers, scrap, pressed cars | ~200 | QueensYard.cpp:267-309, KingsWater.cpp:356-371, NewYork.cpp:634-650 | patch | wall |
 | 68 | Static cars, lorries, vans, trailers | ~300 in lots and yards, ~600 seasonal vans at most | NyStreetCars.cpp, QueensHomesDetached.cpp:235-262 | patch | wall |
 | 69 | Railway wagons, buffers | ~280 wagons | QueensYard.cpp:166-218 | patch | wall |
 | 70 | Point stands, runway lights, lit signs, barrier arms, hand carts | ~350 | QueensYard.cpp:146, QueensAir*:127-132 | patch | ghost |
