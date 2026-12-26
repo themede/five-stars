@@ -227,6 +227,7 @@
 #include "audio/Output.h"
 #include "render/AnimalMesh.h"
 #include "game/CarPlay.h"
+#include "game/CabinFilm.h"
 #include "game/DriveCamera.h"
 #include "input/Gamepad.h"
 #include "game/EntryDemo.h"
@@ -2671,10 +2672,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     PlayerDrive driveInput;                 // the player's hands and feet at a wheel
     bool cockpitView = hasFlag(L"-cockpit");
     bool cockpitActive = false;
+    CabinFilm cabinFilm(hasFlag(L"-carfilm"), flagText(L"-carfilm"));     // the pictures of a cabin
     float cabinYaw = 0.f, cabinPitch = -.125f;
     DriveCamera driveCam;                   // what the car does to the lens, the head and the pad
     Gamepad pad;                            // at the wheel; on foot only its Y, for the door
-    if (cockpitView || hasFlag(L"-car") || hasFlag(L"-radio") || (hasFlag(L"-autodrive") && !hasFlag(L"-afoot"))) carplay.enter();
+    if (cabinFilm.on() || cockpitView || hasFlag(L"-car") || hasFlag(L"-radio") || (hasFlag(L"-autodrive") && !hasFlag(L"-afoot"))) carplay.enter();
     // `-carat x,z,yawDeg[,kmh[,steer[,throttle]]]` puts the car there with
     // the driver in it, already rolling, and holds the controls so: the same
     // crash every time, for -shot and -sequence.
@@ -7886,8 +7888,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // While the panel is up the wheel is its: it is how a slider is nudged
         // without aiming at it, and a zoom on top of that would be a surprise.
         const bool camFrozen = scripted || devpanel.visible() || selecting || menu.owns();
-        const bool inCabin = cockpitView && carplay.driving() && !selecting;
-        if (inCabin) {
+        const bool inCabin = (cockpitView || cabinFilm.inside()) && carplay.driving() && !selecting;
+        if (cabinFilm.on()) {
+            Vec3 eye, at; float fov;
+            cabinFilm.look(carplay.car(), carplay.cockpit().hip, eye, at, fov);
+            cam.setFixedView(eye, at, fov);
+        } else if (inCabin) {
             if (!camFrozen && win.mouseCaptured()) {
                 cabinYaw = clampf(cabinYaw + lookX * .0024f, -1.5f, 1.5f);
                 cabinPitch = clampf(cabinPitch - lookY * .0024f, -.75f, .48f);
@@ -8984,7 +8990,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             hs.wind = seated || interiors.sealed() ? Vec3() : weather.windAt(HairMotion::centre(hs.head)); hs.gust = saturate(length(hs.wind) * 0.12f);
             hs.wet = heroWet.gpu().v[0]; hs.sun = Vec3(fc.lightDir[0], fc.lightDir[1], fc.lightDir[2]);
             hs.eye = cam.position(); hs.pixel = 2.0f * tanHalf / (float)std::max(1, win.height()); hs.dt = dt; hs.clock = totalTime;
-            hs.face = &face.pose(); hs.hat = wardrobes[shown].hatField(); hs.cloth = wardrobes[shown].shoulders(); hs.hidden = inCabin;
+            hs.face = &face.pose(); hs.hat = wardrobes[shown].hatField(); hs.cloth = wardrobes[shown].shoulders(); hs.hidden = inCabin || cabinFilm.hidesDriver();
             combed(shown).update(gfx, hs);
         }
         // The wave set, the shore and how far under the surface the camera is.
@@ -9095,7 +9101,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // palette under it changes, and behind the wheel that palette comes
         // from the car's seated solver instead of the gait.
         auto drawPlayer = [&](bool shadowPass) {
-            if (playerBones.empty()) return;
+            if (playerBones.empty() || cabinFilm.hidesDriver()) return;
             if (shoreAns.holds) return;                   // the eye is his own
             if (newYork && taxi.seated() && !cabRide.holds()) return;         // sitting in the back, out of sight
             gfx.setRayOwner(1);
@@ -10228,7 +10234,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             swprintf_s(shotPath, L"%hs%hs%03d.bmp", shotAs.c_str(), fallDemo.kind > 0 ? ("k" + std::to_string(fallDemo.kind) + "_").c_str() : "", shotIndex++);
             gfx.saveScreenshot(shotPath);
             if (shotAt > 0.0f && totalTime >= std::max(shotAt, nextShot)) {
-                if (nextMapView()) nextShot = totalTime + 0.1f; else {
+                if (cabinFilm.on()) {
+                    if (!cabinFilm.next()) break;
+                    gfx.postfx().resetHistory();
+                    nextShot = totalTime + 1.0f;
+                } else if (nextMapView()) nextShot = totalTime + 0.1f; else {
                 if (++faceTurnAt < faceTurns.size()) applyTurn(faceTurns[faceTurnAt]);
                 else if (++camViewAt >= camViews.size()) break;
                 else applyCamView(camViews[camViewAt]);

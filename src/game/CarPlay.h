@@ -240,6 +240,7 @@ private:
     void releaseMeshes();
     void rebuildCockpit();
     void drawInstruments(Renderer& gfx, const Mat4& body, float clockHours) const;
+    void drawLive(Renderer& gfx, const Mat4& body, float clockHours) const;      // of a cabin of its own
     Doorway makeDoorway(bool leftSide) const;
     void    poseDriver(float dt, const CarInput& use);
     void    beginOut();
@@ -285,6 +286,7 @@ private:
     GpuMesh    m_interiorMesh, m_displayMesh, m_needleMesh, m_fixedGlass;
     Vec3       m_dial[2];
     Vec3       m_readout;
+    CabinLive  m_live;
     bool       m_importedSteering = false;
     GpuMesh    m_glyph[CarBody::kDashGlyphs];
 

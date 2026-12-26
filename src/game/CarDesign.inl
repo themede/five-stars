@@ -706,6 +706,8 @@ bool Design::assemble(GltfModel& model, Transform transform) {
     struct Destination {const char* role; Mesh* mesh;};
     Destination parts[]={
         {"shell",&m.shell},{"inside",&m.cabin},{"metal",&m.metal},{"steer",&m.steering},{"lever",&m.lever},
+        // Out of tools/vehicles/cabins: metres of this body already, y from the road.
+        {"cab",&m.cabin},{"cab_door_l",&m.panel[PanelDoorL]},{"cab_door_r",&m.panel[PanelDoorR]},
         {"door_l",&m.panel[PanelDoorL]},{"door_r",&m.panel[PanelDoorR]},
         {"mirror_l",&m.panel[PanelMirrorL]},{"mirror_r",&m.panel[PanelMirrorR]},
         {"hood",&m.panel[PanelHood]},{"boot",&m.panel[PanelTrunk]},
@@ -719,7 +721,8 @@ bool Design::assemble(GltfModel& model, Transform transform) {
         Mesh& dst=*dest.mesh;
         uint32_t first=uint32_t(dst.verts.size());
         for(auto& v:part.verts) {
-            if(&dst!=&m.steering && &dst!=&m.lever) transform(v);
+            if(part.name.rfind("cab",0)==0) v.pos.y+=g;
+            else if(&dst!=&m.steering && &dst!=&m.lever) transform(v);
             dst.verts.push_back(v);
         }
         for(uint32_t i:part.idx)dst.idx.push_back(i+first);
@@ -809,6 +812,7 @@ void dialNumber(Mesh& b,Quat q,Vec3 pos,int number,float size,Vec3 color) {
 #include "CometCabin.inl"
 #include "KairoCabin.inl"
 #include "ShidenCabin.inl"
+#include "cabins/OwnCabin.inl"
 
 bool Design::fleet(const std::string& root) {
     if (kind==CarKind::Sports || root.empty()) return false;
@@ -828,6 +832,7 @@ bool Design::fleet(const std::string& root) {
         else if(close && kind==CarKind::Stallion && !m.steering.idx.empty()) stallionCabin();
         else if(close && kind==CarKind::Shiden && !m.steering.idx.empty()) shidenCabin();
         else cabin(true);
+        fitOwnBody(*this);
         return true;
     }
     // Source dimensions in metres after normalization by prepare-fleet.
@@ -863,6 +868,7 @@ bool Design::fleet(const std::string& root) {
     coachwork();
     if (!commercialCab(kind)) arches(W-.080f);
     cabin(true);
+    fitOwnBody(*this);
     return true;
 }
 
@@ -997,7 +1003,9 @@ bool Design::coupe(const std::string& root) {
         addCyl(wing,foot-Z*.165f,tip-Z*.031f,.014f,carbon,10);
         pad(wing,blade(sign,.5f),{.007f,.049f,.119f},.006f,carbon,Quat::rotX(.14f));
     }
-    if(close) dashboard(true);
+    // The donor cockpit came in with the body, only its instruments are ours.
+    if(close) { if(ownCabin(kind)!=Own::No) buildOwnCabin(*this); else dashboard(true); }
+    fitOwnBody(*this);
     return true;
 }
 
@@ -1132,6 +1140,8 @@ void Design::surround(bool sealsOnly) {
 }
 
 void Design::cabin(bool imported) {
+    const Own own=imported && close?ownCabin(kind):Own::No;
+    if(own==Own::Whole) { buildOwnCabin(*this); return; }
     Mesh &c=m.cabin, &trim=m.metal;
     const float hip=cab.hip.y;
     const float floor=hip-.227f;
@@ -1155,6 +1165,7 @@ void Design::cabin(bool imported) {
                 return Vec3(side*W*(.744f+.03f*u),floor+v*.52f,z-.54f*u);
             });
     }
+    if(own==Own::OnFloor) { buildOwnCabin(*this); return; }
     if(imported && close && kind==CarKind::Kairo) {
         kairoCabin();
         return;
@@ -1576,9 +1587,9 @@ void CarBody::buildCityModel(CarKind kind, const ChassisSpec& spec, const Vec3& 
     };
     bool bands = kind==CarKind::Muscle && imported;
     if(detailed) {
-        cityCar::finishCabin(out.cabin,kind,false);
-        cityCar::finishCabin(out.steering,kind,true);
-        cityCar::finishCabin(out.lever,kind,false);
+        cityCar::finishCabin(out.cabin,kind,false,&out.live);
+        cityCar::finishCabin(out.steering,kind,true,&out.live);
+        cityCar::finishCabin(out.lever,kind,false,&out.live);
     }
     finishPaint(out.shell,bands);
     for (int i=0; i<PanelCount; ++i)

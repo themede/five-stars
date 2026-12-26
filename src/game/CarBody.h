@@ -27,6 +27,7 @@
 #include "../render/MeshBuilder.h"
 #include "../vehicle/Chassis.h"
 #include "../damage/VehicleDamage.h"
+#include "cabins/CabinLive.h"
 
 namespace pm {
 
@@ -78,6 +79,7 @@ struct CityModel {
     SimpleMeshData clear[GlassCount];
     Vec3 dial[2];
     Vec3 readout;
+    CabinLive live;          // of a car with a cabin of its own, cabins/OwnCabin.inl
 };
 // Speed, gear and status glyphs are uploaded once. Only their transforms
 // and tints change with telemetry.

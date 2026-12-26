@@ -99,6 +99,7 @@ void CarPlay::buildMeshes(Renderer& gfx) {
         m_needleMesh = gfx.createSimpleMesh(model.needle.verts,model.needle.idx);
         for (int i=0;i<2;++i) m_dial[i] = model.dial[i];
         m_readout=model.readout;
+        m_live=m_crash?CabinLive():std::move(model.live);
         if(!m_crash && !model.lever.idx.empty())
             m_gearLever=gfx.createSimpleMesh(model.lever.verts,model.lever.idx);
         if (!m_crash && !model.steering.idx.empty()) {
@@ -167,6 +168,7 @@ void CarPlay::releaseMeshes() {
     m_tread.release();
     m_gearLever.release();
     m_importedSteering=false;
+    m_live=CabinLive();
     m_interiorMesh.release();
     m_fixedGlass.release();
     m_displayMesh.release();
@@ -1156,7 +1158,83 @@ CharacterState CarPlay::cameraState() const {
 }
 
 // ================================ render ====================================
+// The hands, digits and lamps of a cabin that describes its own, CabinLive.h.
+void CarPlay::drawLive(Renderer& gfx, const Mat4& body, float clockHours) const {
+    using R = CabinLive::Reads;
+    using W = CabinLive::Writes;
+    using T = CabinLive::Tells;
+    const Engine& engine = m_car.pt().engine();
+    const float kmh = std::fabs(m_car.speedKmh()), rpm = m_car.out().engineRpm;
+    const float fuel = 1.f - saturate(engine.fuelUsedL() / std::max(1.f, m_live.tank));
+    auto read = [&](R what) {
+        switch (what) {
+        case R::Kmh:        return kmh;
+        case R::Mph:        return kmh / 1.609344f;
+        case R::Rpm:        return rpm;
+        case R::Coolant:    return engine.coolantC();
+        case R::Fuel:       return fuel;
+        case R::Boost:      return engine.boostBar() / std::max(.01f, engine.spec().boostMax);
+        case R::Kilowatts:  return std::max(0.f, engine.powerOutKW());
+        case R::Horsepower: return std::max(0.f, engine.powerOutKW()) / .74569987f;
+        case R::Throttle:   return engine.throttle();
+        case R::Brake:      return m_brakeLight;
+        default:            return 0.f;
+        }
+    };
+    for (const auto& h : m_live.hands) {
+        float angle;
+        if (h.reads == R::Hour12)      angle = CarBody::clockHandAngle(clockHours, 12.f);
+        else if (h.reads == R::Minute) angle = CarBody::clockHandAngle(clockHours, 1.f);
+        else angle = lerpf(h.sweepFrom, h.sweepTo, saturate((read(h.reads) - h.lo) / (h.hi - h.lo)));
+        gfx.drawStatic(m_needleMesh, matScale(Vec3(h.width, h.length, 1)) * matFromQuatPos(h.rot * Quat::rotZ(angle), h.at) * body, h.tint, false);
+    }
+    auto glyph = [&](int code, const Vec3& at, const Quat& rot, float size, const Vec3& tint) {
+        gfx.drawStatic(m_glyph[code], matScale(Vec3(size)) * matFromQuatPos(rot, at) * body, tint, false);
+    };
+    for (const auto& t : m_live.texts) {
+        // The driver faces +Z, so his right is +X; digits are laid from the right.
+        auto place = [&](float x) { return t.at + rotate(t.rot, Vec3(x, 0, 0)); };
+        if (t.writes == W::Gear) {
+            const int gear = m_car.out().gear;
+            glyph(gear < 0 ? 11 : gear == 0 ? 10 : std::min(gear, 9), t.at, t.rot, t.size, gear < 0 ? Vec3(1.f, .44f, .06f) : t.tint);
+            continue;
+        }
+        if (t.writes == W::Clock) {
+            const int minutes = int(std::fmod(clockHours + 24.f, 24.f) * 60.f);
+            for (int i = 0; i < 4; ++i) {
+                const int v = i < 2 ? minutes / 60 : minutes % 60;
+                glyph(i % 2 ? v % 10 : v / 10, place(((float)i - 1.5f) * t.pitch + (i < 2 ? -.18f : .18f) * t.pitch), t.rot, t.size, t.tint);
+            }
+            continue;
+        }
+        const float shown = t.writes == W::Kmh ? kmh : t.writes == W::Mph ? kmh / 1.609344f : t.writes == W::Rpm ? std::floor(rpm / 50.f) * 50.f :
+                            t.writes == W::Coolant ? engine.coolantC() : t.writes == W::Percent ? fuel * 100.f : fuel * 420.f;
+        int v = std::clamp(int(shown + .5f), 0, 9999), n = v > 999 ? 4 : v > 99 ? 3 : v > 9 ? 2 : 1;
+        for (int i = 0; i < n; ++i, v /= 10) glyph(v % 10, place((.5f * (float)(n - 1) - (float)i) * t.pitch), t.rot, t.size, t.tint);
+    }
+    for (const auto& l : m_live.lamps) {
+        const bool lit = l.tells == T::Lights ? m_lightsOn : l.tells == T::Brake ? m_brakeLight > .15f :
+                         l.tells == T::Abs ? m_car.absWorking() : m_car.tcsWorking() || m_car.escWorking();
+        if (!lit) continue;
+        const Vec3 tint = l.tells == T::Lights ? Vec3(.1f, 1, .45f) : l.tells == T::Brake ? Vec3(1, .04f, .01f) : Vec3(1.f, .44f, .06f);
+        glyph(12 + int(l.tells), l.at, l.rot, l.size, tint);
+    }
+    for (const auto& b : m_live.bars) {
+        const float value = read(b.reads);
+        const Mat4 frame = b.onWheel ? steeringMatrix() : body;
+        for (int i = 0; i < b.count; ++i) {
+            const float t = b.count > 1 ? (float)i / (float)(b.count - 1) : 0.f;
+            const float at = lerpf(b.lo, b.hi, ((float)i + .5f) / (float)b.count);
+            const Vec3 tint = value < at ? b.off : at >= b.warnAt ? b.warn : b.tint;
+            // The bar glyph is one wide, one high, from its left end.
+            const Vec3 p = lerp(b.from, b.to, t) - rotate(b.rot, Vec3(b.size.x, 0, 0));
+            gfx.drawStatic(m_glyph[CarBody::kRpmBar], matScale(Vec3(2 * b.size.x, 2 * b.size.y, 1)) * matFromQuatPos(b.rot, p) * frame, tint, false);
+        }
+    }
+}
+
 void CarPlay::drawInstruments(Renderer& gfx, const Mat4& body, float clockHours) const {
+    if (m_live.on) { drawLive(gfx, body, clockHours); return; }
     const Vec3 white(1,1,1);
     const int speed=std::min(999,int(std::fabs(m_car.speedKmh())+.5f));
     const int gear=m_car.out().gear;
@@ -1874,7 +1952,9 @@ void CarPlay::drawCabin(Renderer& gfx, bool shadowPass, const Mat4& body, float 
             const int gear=m_car.out().gear;
             const float ground=-m_car.spec.cgHeight;
             Vec3 slot;
-            if(m_kind==CarKind::Shiden)
+            if(m_live.on)
+                slot=m_live.leverAt+m_live.leverSlot[std::clamp(gear+1,0,11)];
+            else if(m_kind==CarKind::Shiden)
                 slot=CarBody::shiden::boot(ground)+CarBody::shiden::slot(gear);
             else if(m_kind==CarKind::Kairo)
                 slot=CarBody::kairo::boot(ground)+CarBody::kairo::slot(gear);

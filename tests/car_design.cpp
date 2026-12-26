@@ -13,11 +13,13 @@
 //       /link user32.lib gdi32.lib
 //  Run: build\car_design.exe [-v|-vv]   -v: inward pieces and pieces with triangles
 //       against their normals; -vv: also every piece wound inward
+//       -only <CarKind id>   that one car
 // =============================================================================
 #include "../src/game/CarBody.h"
 #include "../src/vehicle/Locators.h"
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 using namespace pm;
@@ -198,7 +200,71 @@ static bool finishes(const CarBody::CityModel& model,CarKind kind) {
     return true;
 }
 
-int main() {
+// What src/game/cabins hands over: everything the driver reads must be seen from
+// his eye with the rim straight, and the lever must stand somewhere else in every gear.
+static bool ownCabin(const CarBody::CityModel& model,CarKind kind,const ChassisSpec& s) {
+    const CabinLive& live=model.live;
+    const auto seat=vehicleCabinLocal(s.cgHeight,s.cabinClearance(),s.bodyWidth,true,s.cabForward);
+    const Vec3 eye=seat.hip+Vec3(0,.65f,.05f);
+    bool ok=true;
+    auto fail=[&](const char* what,int i,const Vec3& p) {
+        std::printf("  %s: %s %d at %.3f %.3f %.3f\n",carName(kind),what,i,p.x,p.y-seat.hip.y,p.z);
+        ok=false;
+    };
+    if(model.steering.idx.empty() || !healthy(model.steering)) {fail("no steering wheel",0,Vec3());return false;}
+    auto wheel=model.steering;
+    float radius=0;
+    for(auto& v:wheel.verts) {
+        radius=std::max(radius,std::hypot(v.pos.x,v.pos.y));
+        v.pos=seat.wheelHub+rotate(seat.wheelRot,v.pos);
+    }
+    // The hands are put on a rim of this radius.
+    if(std::fabs(radius-seat.wheelRadius)>.012f) fail("rim radius in mm",int(radius*1000),Vec3(seat.wheelRadius,0,0));
+    if(!cabinFinish(model.steering) || !cabinFinish(model.cabin)) fail("a surface without a material",0,Vec3());
+    // In view: nothing of the car between the eye and the point.
+    auto seen=[&](const Vec3& p) {
+        for(const SimpleMeshData* mesh:{(const SimpleMeshData*)&wheel,&model.cabin,&model.metal}) if(!mesh->idx.empty() && firstHit(*mesh,eye,p-eye)<.985f) return false;
+        return true;
+    };
+    bool speed=false,revs=false;
+    int i=0;
+    for(const auto& h:live.hands) {
+        speed |= h.reads==CabinLive::Reads::Kmh || h.reads==CabinLive::Reads::Mph;
+        revs |= h.reads==CabinLive::Reads::Rpm;
+        if(h.hi==h.lo) fail("hand with an empty scale",i,h.at);
+        if(!h.far_ && !seen(h.at+rotate(h.rot,Vec3(0,0,-.002f)))) fail("hidden dial",i,h.at);
+        ++i;
+    }
+    i=0;
+    for(const auto& t:live.texts) {
+        speed |= t.writes==CabinLive::Writes::Kmh || t.writes==CabinLive::Writes::Mph;
+        revs |= t.writes==CabinLive::Writes::Rpm;
+        const float half=(t.writes==CabinLive::Writes::Gear?.5f*.030f*t.size:t.pitch+.5f*.030f*t.size), up=.5f*.056f*t.size;
+        if(!t.far_) for(float x:{-half,half}) for(float y:{-up,up}) {
+            const Vec3 p=t.at+rotate(t.rot,Vec3(x,y,-.001f));
+            if(!seen(p)) {fail("hidden text",i,p);break;}
+        }
+        ++i;
+    }
+    for(const auto& b:live.bars) revs |= b.reads==CabinLive::Reads::Rpm;
+    if(!speed) fail("nothing shows the speed",0,Vec3());
+    if(!revs && vehicleFamily(kind)!=CarKind::EV) fail("nothing shows the revs",0,Vec3());
+    if(!model.lever.idx.empty()) {
+        ok &= healthy(model.lever);
+        const int gears=carSpec(kind).gearbox.gearCount;
+        if(lengthSq(live.leverSlot[0]-live.leverSlot[1])<1.e-5f || lengthSq(live.leverSlot[2]-live.leverSlot[1])<1.e-5f)
+            fail("lever does not move out of neutral",0,live.leverAt);
+        for(int g=0;g<gears+2;++g) if(lengthSq(live.leverSlot[g])>sq(.09f)) fail("lever far from its gate",g-1,live.leverSlot[g]);
+    }
+    // Something soft behind the back and under the thighs, on both sides of the car.
+    if(firstHit(model.cabin,seat.hip+Vec3(0,.35f,.05f),Vec3(0,0,-.6f))>1.f) fail("no backrest",0,seat.hip);
+    if(firstHit(model.cabin,seat.hip+Vec3(0,.10f,.12f),Vec3(0,-.4f,0))>1.f) fail("no seat",0,seat.hip);
+    return ok;
+}
+
+int main(int argc,char** argv) {
+    int only=-1;
+    for(int i=1;i+1<argc;++i) if(!std::strcmp(argv[i],"-only")) only=std::atoi(argv[i+1]);
     static_assert((int)CarKind::Hatchback == 0 && (int)CarKind::EV == 6 && (int)CarKind::SUV==9 &&
                   (int)CarKind::BoxTruck==10 && (int)CarKind::CityBus==11);
     int failures=0;
@@ -208,6 +274,7 @@ int main() {
         if(!healthy(glyph)) ++failures;
     }
     for (int k=0; k<(int)CarKind::Count; ++k) {
+        if (only>=0 && k!=only) continue;
         CarKind kind = (CarKind)k;
         ChassisSpec s = carChassis(kind);
         VehicleCabinLocal cab = vehicleCabinLocal(s.cgHeight,s.cabinClearance(),s.bodyWidth,true,s.cabForward);
@@ -313,6 +380,7 @@ int main() {
         ok &= finishes(gt,CarKind::Sports);
         ok &= wheelOpenings(gt,CarKind::Sports);
         if(close) ok &= sightLine(gt,CarKind::Sports) && cabinFinish(gt.cabin);
+        if(close && gt.live.on) ok &= ownCabin(gt,CarKind::Sports,s);
         ok &= opening(gt.clear[GlassWindscreen],Vec3(0,0,1))>.24f;
         for (int i=0;i<2;++i) {
             float sign=i?1.f:-1.f;
@@ -328,7 +396,7 @@ int main() {
     // panels. A missing resource would silently select the procedural body.
     for (int k=0; k<(int)CarKind::Count; ++k) {
         CarKind kind=CarKind(k);
-        if(kind==CarKind::Sports) continue;
+        if(kind==CarKind::Sports || (only>=0 && k!=only)) continue;
         ChassisSpec s=carChassis(kind);
         size_t previous=0;
         for(bool close : {true,false}) {
@@ -378,7 +446,8 @@ int main() {
                 ok &= selector(-1).z>selector(0).z && selector(0).z>selector(1).z;
                 for(int gear=2;gear<=carSpec(kind).gearbox.gearCount;++gear)
                     ok &= lengthSq(selector(gear)-selector(1))<1.e-9f;
-            } else ok &= model.lever.idx.empty();
+            } else if(!model.live.on) ok &= model.lever.idx.empty();
+            if(close && model.live.on) ok &= ownCabin(model,kind,s);
             if((kind==CarKind::Vortice || kind==CarKind::Flux || kind==CarKind::Tempesta ||
                 kind==CarKind::Riviera || kind==CarKind::Fiamma || kind==CarKind::Meridian ||
                 kind==CarKind::Monarque || kind==CarKind::Luft75 || kind==CarKind::Falke ||
@@ -755,7 +824,7 @@ int main() {
                         }
                     }
                 }
-            } else if(!close) ok &= model.steering.idx.empty();
+            } else if(!close) ok &= model.steering.idx.empty() && !model.live.on;
             for(auto& m:model.panel) check(m);
             for(auto& m:model.clear) check(m);
             if(!model.fixedGlass.idx.empty()) check(model.fixedGlass);

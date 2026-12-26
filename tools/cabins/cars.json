@@ -1,0 +1,21 @@
+[
+  {"id":0,"name":"Hatchback","file":"mini","donor":"Fiat 500"},
+  {"id":1,"name":"HotHatch","file":"turbo","donor":"Ford Focus Concept"},
+  {"id":2,"name":"Sports","file":"gt","donor":"Ferrari 458 Italia"},
+  {"id":3,"name":"Muscle","file":"v8","donor":"Dodge Challenger"},
+  {"id":4,"name":"Rally","file":"stage","donor":"Subaru Impreza WRX STI"},
+  {"id":5,"name":"Van","file":"cargo","donor":"Mercedes-Benz Sprinter"},
+  {"id":6,"name":"EV","file":"volt","donor":"a generic electric sedan"},
+  {"id":7,"name":"Sedan","file":"executive","donor":"Mercedes-Benz S-Class"},
+  {"id":8,"name":"Wagon","file":"estate","donor":"Audi RS6 Avant"},
+  {"id":9,"name":"SUV","file":"trail","donor":"Land Rover Defender (Series III)"},
+  {"id":10,"name":"BoxTruck","file":"boxtruck","donor":"a light box truck"},
+  {"id":11,"name":"CityBus","file":"citybus","donor":"Etalon A079 bus"},
+  {"id":13,"name":"Arco","file":"arco","donor":"Lamborghini Countach LPI 800-4"},
+  {"id":14,"name":"Cuneo","file":"cuneo","donor":"Lamborghini Countach LP500 S"},
+  {"id":15,"name":"Saetta","file":"saetta","donor":"Lamborghini Gallardo, 2004"},
+  {"id":27,"name":"Sora","file":"sora","donor":"Honda NSX, 1990"},
+  {"id":28,"name":"Regent","file":"regent","donor":"Rolls-Royce Ghost"},
+  {"id":30,"name":"Vector","file":"vector","donor":"Tesla Cybertruck"},
+  {"id":31,"name":"Summit","file":"summit","donor":"Jeep Compass, 2022"}
+]

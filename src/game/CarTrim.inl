@@ -53,12 +53,17 @@ const Trim& trimFor(CarKind kind) {
 void cover(SimpleMeshData& m,size_t start,Cover type) {
     for(size_t i=start;i<m.verts.size();++i) m.verts[i].uv[0]=-float(type);
 }
-void finishCabin(SimpleMeshData& mesh,CarKind kind,bool wheel) {
+void finishCabin(SimpleMeshData& mesh,CarKind kind,bool wheel,const CabinLive* live=nullptr) {
     const auto& style=trimFor(kind);
     for(auto& v:mesh.verts) {
         if(v.uv[0]<=-16.f) continue;
         auto matches=[&](Vec3 c){return lengthSq(v.col-c)<.0000001f;};
         Cover mat=wheel?style.grip:style.dash;
+        if(live) {
+            bool told=false;
+            for(const auto& c:live->covers) if(matches(c.first)) {mat=Cover(c.second);told=true;break;}
+            if(told) {v.uv[0]=-float(mat);continue;}
+        }
         if(kind==CarKind::Shiden && matches(Vec3(.104f,.112f,.131f)))mat=Cover::Perforated;
         else if(kind==CarKind::Shiden && matches(Vec3(.61f,.044f,.030f)))mat=Cover::Cloth;
         else if(kind==CarKind::Shiden && matches(Vec3(.052f,.054f,.062f)))mat=Cover::Hide;
