@@ -269,7 +269,7 @@ void body(const Cab& k) {
         pillar(12,12,in,
             [&](float v){const float y=height(v);return at(s*(glassX(y)-.003f),y,.698f+.051f*(y-1.355f));},
             [&](float v){const float y=height(v);return at(s*(glassX(y)-.066f),y,.800f-.02f*(y-1.355f));},
-            [&](float v){const float y=height(v);return at(s*(glassX(y)-.003f),y,.906f-.081f*(y-1.355f));});
+            [&](float v){const float y=height(v),low=smooth((1.47f-y)/.08f);return at(s*(glassX(y)-.003f-.012f*low),y,.906f-.081f*(y-1.355f)+.010f*low);});
         pillar(16,14,in+Z,
             [&](float v){const float y=height(v);return at(s*(glassX(y)-.003f),y,.548f+.2527f*(y-1.355f));},
             [&](float v){const float y=height(v);return at(s*(glassX(y)-.040f),y,.360f+.31f*(y-1.37f));},
@@ -277,9 +277,9 @@ void body(const Cab& k) {
         // Windscreen pillar: from the edge of the screen to the edge of the door glass.
         static const float front[][2]={{1.35f,1.604f},{1.50f,1.600f},{1.516f,1.596f},{1.617f,1.516f},{1.775f,1.374f},{1.794f,1.349f},{1.82f,1.27f}};
         pillar(16,20,in-Z,
-            [&](float v){const float y=lerpf(1.395f,1.832f,v);return at(s*(.703f-.306f*std::max(0.f,y-1.466f)),y,1.768f-.850f*(y-1.442f));},
+            [&](float v){const float y=lerpf(1.395f,1.832f,v);const float low=smooth((1.54f-y)/.06f);return at(s*(.703f-.306f*std::max(0.f,y-1.466f)-.009f*low),y,1.768f-.850f*(y-1.442f)-.004f*low);},
             [&](float v){const float y=lerpf(1.37f,1.825f,v);return at(s*(.700f-.330f*std::max(0.f,y-1.44f)),y,1.640f-.80f*(y-1.442f));},
-            [&](float v){const float y=lerpf(1.345f,1.820f,v);return at(s*(glassX(y)-.003f),y,line(front,y)-.008f-.014f*smooth((1.47f-y)/.10f));});
+            [&](float v){const float y=lerpf(1.345f,1.820f,v);return at(s*(glassX(y)-.003f-.010f*smooth((1.56f-y)/.06f)),y,line(front,y)-.008f-.014f*smooth((1.47f-y)/.10f));});
         // Rail over the doors, into the headlining.
         patch(c,30,8,in-Y,lining,[&](float u,float v){
             const float z=lerpf(.440f,1.440f,u);
@@ -387,7 +387,18 @@ void backWall(const Cab& k) {
         pad(c,at(x,y,.392f),{.052f,.0085f,.034f},.003f,slate);
         pad(c,at(x+.012f,y,z+.0500f),{.013f,.0065f,.0035f},.002f,steel);
     }
-    plate(c,at(.196f,1.012f,.424f),Quat::rotY(PI)*Quat::rotX(-.10f),.036f,.024f,.030f,.006f,.003f,signal);
+    {
+        const Quat q=Quat::rotY(PI)*Quat::rotX(-.10f);
+        const Vec3 p=at(.292f,1.016f,.436f),n=rotate(q,-Z),up=rotate(q,Y);
+        plate(c,p,q,.196f,.0270f,.046f,.012f,.007f,signal,5);
+        bead(c,p+n*.0002f,q,.184f,.0185f,.008f,.003f,.0016f,signal,3);
+        for(float x1:{-.120f,.060f}) {
+            pad(c,p+X*x1+up*.024f+n*.002f,{.013f,.010f,.004f},.003f,pitch,q);
+            pad(c,p+X*x1+up*.017f+n*.004f,{.009f,.004f,.003f},.002f,steel,q);
+        }
+        auto e=[&](int i,float r){const float t=TWO_PI*i/3;return p-X*.156f-up*.003f+n*.0006f+X*(r*std::sin(t))+up*(r*std::cos(t));};
+        for(int i=0;i<3;++i) stroke(c,n,e(i,.0135f),e(i+1,.0135f),.0030f,paper);
+    }
 }
 
 // ---- floor: hump, mats, pedals, levers ------------------------------------------------------
@@ -953,15 +964,15 @@ void dashboard(const Cab& k) {
         // Glove box: lid in its gap, two hinges, a lock and a finger catch.
         const float y=1.112f;
         const Vec3 p=wall(.448f,y);
-        const Quat q=Quat::rotX(.09f);
-        plate(c,p+Z*.0005f,q,.196f,.0665f,.004f,.018f,.001f,pitch,6);
+        const Quat q=Quat::rotY(-.0465f)*Quat::rotX(.113f);       // along the bow of the dash
+        plate(c,p-Z*.0028f,q,.196f,.0665f,.004f,.018f,.001f,pitch,6);
         plate(c,p-Z*.0065f,q,.1915f,.0620f,.012f,.016f,.0045f,stone,6);
         plate(c,p+Vec3(0,.034f,-.0070f),q,.046f,.0150f,.004f,.008f,.001f,pitch,5);
         plate(c,p+Vec3(0,.0385f,-.0120f),q,.040f,.0085f,.008f,.005f,.003f,crash,5);
-        addCyl(k.m.metal,p+Vec3(.076f,.036f,-.0060f),p+Vec3(.076f,.036f,-.0095f),.0085f,steel,22);
-        disc(k.m.metal,p+Vec3(.076f,.036f,-.0096f),-Z,.0085f,steel,22);
-        addBox(c,p+Vec3(.076f,.036f,-.0099f),{.0011f,.0045f,.0005f},flat,pitch);
-        for(float s:{-1.f,1.f}) for(int i=0;i<3;++i) addCyl(c,p+Vec3(s*.145f+.012f*(i-1)-.0055f,-.0650f,-.004f),p+Vec3(s*.145f+.012f*(i-1)+.0055f,-.0650f,-.004f),.0052f,i==1?slate:crash,12);
+        addCyl(k.m.metal,p+Vec3(.076f,.036f,-.0020f),p+Vec3(.076f,.036f,-.0060f),.0085f,steel,22);
+        disc(k.m.metal,p+Vec3(.076f,.036f,-.0061f),-Z,.0085f,steel,22);
+        addBox(c,p+Vec3(.076f,.036f,-.0064f),{.0011f,.0045f,.0005f},flat,pitch);
+        for(float s:{-1.f,1.f}) for(int i=0;i<3;++i) addCyl(c,p+Vec3(s*.145f+.012f*(i-1)-.0055f,-.0650f,-.011f+.0067f*s),p+Vec3(s*.145f+.012f*(i-1)+.0055f,-.0650f,-.011f+.0067f*s),.0052f,i==1?slate:crash,12);
     }
     // Hood of the instruments: a tunnel from the face to the rim, a rolled lip, a shell back to the screen.
     const Panel f=cluster(k);
@@ -1258,8 +1269,8 @@ void door(const Cab& k,float s) {
         tube(p,lip,.0052f,crash,10);
         patch(p,30,3,X*s,pitch,[&](float u,float v){const float t=ends(u)*.5f+.5f;return pocket(t,lerpf(.90f,1.f,v))-in*.004f;});
         const Vec3 o=lerp(pocket(.42f,1),liner(high,1.12f),.45f);
-        pad(p,o+Y*.022f,{.0040f,.062f,.100f},.0015f,paper,Quat::rotX(.06f));
-        pad(p,o+in*.009f+Y*.012f+Z*.045f,{.0022f,.058f,.076f},.0015f,cloth,Quat::rotX(-.09f));
+        pad(p,o-in*.004f+Y*.040f,{.0040f,.056f,.100f},.0015f,paper,Quat::rotX(.06f));
+        pad(p,o+in*.004f+Y*.034f+Z*.045f,{.0022f,.050f,.076f},.0015f,cloth,Quat::rotX(-.09f));
         const Vec3 m=liner(.795f,1.548f)+in*.003f;
         const Vec3 fw=rotate(q,X);
         addCyl(p,m-in*.006f,m+in*.006f,.0840f,crash,44);
