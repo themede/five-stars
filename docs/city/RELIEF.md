@@ -1,6 +1,7 @@
 # Relief for the New York district
 
-Analysis and plan of 2026-12-26 at `a8ced53`. No game code was changed.
+Analysis and plan of 2026-12-26 at `a8ced53`. Stage 1, Kiln Hill, was built the same day on `claude/ny-relief-a2e9a3`:
+what it became and what it lacks is in section 9. The rest is the plan as it was written, before any code.
 
 The request was about "the map of New York": high and low ground is not taken into account.
 It is read here as the terrain of the city itself; the map screens are covered in section 7,
@@ -142,7 +143,7 @@ The district is about a tenth of the real length, so grades are kept and heights
 
 | Hill | Where | Top | Why it is noticed |
 |---|---|---|---|
-| **Kiln Hill** | crest on Third Avenue between z 560 and 640, down to First, Madison half as high | 9.5 m | an avenue that climbs and hides what is behind it; a station there already has the name |
+| **Kiln Hill** | crest on Third Avenue between z 560 and 640, down to First, Madison half as high (built: Madison stays at 0, or the museum block beside it would tilt) | 9.5 m | an avenue that climbs and hides what is behind it; a station there already has the name |
 | Tenth Avenue ridge | two humps on Tenth, z -800..-160 and 400..880; down to 0 at Eighth | 10 m | long side streets look downhill over the roofs; leads to the 12 m ridge of the northern borough |
 | Kings Heights | plateau from Ropewalk Avenue inland, z 342..885; quay stays at 0 | 10 m | a wall, stairs and a walk with the skyline across the water |
 | Queens moraine | x 2490..3510, z 1430..1750 | 8 m | wooden houses stepping up a long slope |
@@ -336,3 +337,44 @@ The session "3D-карта города" has proposed a map made of the city's o
 * Moving things (Kings, Queens, civic, venue movers) were not traced one by one. Those on hills need a gate as in point 5.
 * Audio, network players and the insides of `Soul*`, `Psyche*`, `Drivers*` were only searched.
 * The land west of Tenth Avenue was not surveyed; stage 3 begins with it.
+
+## 9. Stage 1 as built (2026-12-26)
+
+**Kiln Hill stands.** Third Avenue climbs from 26th Street to 9.5 m between 29th and 30th Street and comes
+down to 33rd; the side streets fall from it to Madison and First, which stay at 0. `-flat` gives the old city.
+
+* `src/world/LandHeight.h`: `Land::street` and `Land::floor`, two function pointers for modules that must not know the
+  city. Null means flat. `Land::over(p)` is the height over one's own ground, `Land::plan(p)` puts a real place back on the plan.
+* `src/world/NyRelief.*`: the table, the lots (one level per house, the one of its door), `lift` for meshes and solids.
+  A vertex or a box is held by a house by its height: over 1.4 m within 2.2 m of the wall, .3 to 1.4 m within .16, lower within .06.
+* **The plan must never ask for a real height.** `RoadNet::lanePoint` is real; whatever is laid out on the plan and lifted
+  afterwards wraps it in `Land::plan`. Turn arrows once hung five metres over the road for want of it;
+  `relief_houses` now builds the parts with the hill and without and compares.
+* `NyRelief::blend` is copied in `shaders/common.hlsli` (`landHeight`). Change both; `relief_rain` compares its own copy only.
+* The hill ends 20 m before 33rd Street, not at its building line: a subway stair is there.
+* Street life not ready for a slope is kept off by `src/world/NyReliefOff.h`; look for `// relief: not ready for a slope`.
+
+### Checked
+
+`tools/city/test.sh relief_ground | relief_houses | relief_drive | relief_rain | relief_shots`: all green
+(45, 31, 162 checks and two short ones). Of the older tests, `minds_net`, `folk_streets`, `folk_town`, `jobs_play`,
+`tales_play`, `ny_street`, `ny_sample` and `ny_bus` are red with the same lines on main at `8c770c9`; the others are green.
+
+In the running game, by pictures: up and down Third Avenue, 28th Street, a shop door, night, rain, a parked player's car,
+and a save made on the flat city loaded on the hill: the player stands on the street.
+
+### What it lacks
+
+* Two long office houses on the west side of Third Avenue (z 361 and 439, 60 m each) have one level, so the ends of
+  their fronts are up to 1.5 m off the pavement, painted shop doors with them. They want steps, or fronts that go down in parts.
+* No street scenes, season decorations, animals, keepers or customers on the hill, and officers on foot stop at its edge: stage 2.
+* `RoadNode` and `WalkNet` heights stay 0. Pooled water is lit as if level.
+* The scripted driver (`shiftForDriver`) never takes a van past second gear, on the flat too: not of this work.
+
+### Not done
+
+* **Frame time against `-flat` is not measured.** Other sessions had games on the card all afternoon; the one clean run
+  (foot of the hill, median 9.9 ms) has no flat one beside it. `tools/relief/bench.ps1` does the pairs and throws away a run
+  beside which another game starts. Triangles of the parts grow by 0.2 %.
+* In the game nobody has yet driven or walked over the hill for long, been chased there by the police, or done a story there; the tests cover
+  driving with the plain chassis only.
