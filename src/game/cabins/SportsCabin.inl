@@ -57,6 +57,7 @@ const std::vector<std::vector<float>>& letter(char c) {
         {'L',{{.2f,6,.2f,0,3.8f,0}}}, {'M',{{0,0,0,6,2,2.2f,4,6,4,0}}}, {'O',digit[0]},
         {'P',{{.1f,0,.1f,6,2.6f,6,3.8f,5.2f,3.8f,3.7f,2.6f,2.9f,.1f,2.9f}}},
         {'R',{{.1f,0,.1f,6,2.6f,6,3.8f,5.2f,3.8f,3.9f,2.6f,3.1f,.1f,3.1f},{2.2f,3.1f,4,0}}},
+        {'S',{{3.8f,5.1f,3.f,5.8f,1.8f,6,.7f,5.6f,.2f,4.6f,.7f,3.7f,2,3.1f,3.4f,2.4f,3.9f,1.4f,3.3f,.4f,2.2f,0,1.f,.1f,.1f,.9f}}},
         {'T',{{0,6,4,6},{2,6,2,0}}}, {'U',{{0,6,0,1.6f,.6f,.4f,1.6f,0,2.4f,0,3.4f,.4f,4,1.6f,4,6}}}, {'/',{{.6f,-.4f,3.4f,6.4f}}}};
     if(c>='0' && c<='9') return digit[c-'0'];
     for(const auto& l:alphabet) if(l.first==c) return l.second;
@@ -201,10 +202,17 @@ void rimMarks(CarBody::CityModel& m,float redline) {
         stroke(w,n,p-out*.0052f,p+out*.0040f,.0014f,milkPrint);
         for(float k:{-1.f,1.f}) stroke(w,n,p+out*.0052f,p+out*.0010f+up*(.0044f*k),.0014f,milkPrint);
     }
-    // Two chevrons on the yellow of the horn, nobody's mark.
-    const Vec3 o(0,.0017f,.0217f);
-    for(int j=0;j<2;++j) for(float s:{-1.f,1.f})
-        stroke(w,Z,o+Vec3(.0108f*s,.0078f-.0092f*j,0),o+Vec3(-.0009f*s,-.0012f-.0092f*j,0),.0036f,dialInk);
+    // A little dial on the yellow of the horn, nobody's mark.
+    Face f(Vec3(0,.0017f,.0216f),0); f.right=-X; f.up=Y; f.out=Z;
+    for(int i=0;i<40;++i) stroke(w,Z,f.ray(-2.2f+4.4f*i/40)*.0142f+f.o,f.ray(-2.2f+4.4f*(i+1.06f)/40)*.0142f+f.o,.0026f,dialInk);
+    stroke(w,Z,f.o-f.ray(.72f)*.0030f+Z*.0002f,f.o+f.ray(.72f)*.0112f+Z*.0002f,.0026f,dialInk);
+    disc(w,f.o+Z*.0003f,Z,.0034f,dialInk,24);
+    // The starter, and the notches of the switch across from it.
+    f.o=Vec3(.0781f,-.0828f,.0018f); write(w,f,f.o,"START",.0040f,.0007f,milkPrint);
+    f.o=Vec3(-.0962f,-.0727f,.0000f);
+    for(int i=0;i<5;++i) {
+        const Vec3 r=f.ray(-1.25f+.625f*i); stroke(w,Z,f.o+r*.0182f,f.o+r*.0212f,.0010f,milkPrint);
+    }
 }
 
 // White print of the buttons, on the console and under the dash.

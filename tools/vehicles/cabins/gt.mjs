@@ -259,6 +259,10 @@ export function cabin(add, parts) {
       const [top, low] = parted(unpressed(c), (x, y) => y - 761 + .011 * (x - 160));
       add(role, "cab_black", top, place);
       add(role, "cab_tan", low, place);
+    } else if (id === 826) {
+      // The seam inside the left half of the rim is inside out in the source.
+      const idx = Array.from(c.idx); for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]];
+      add(role, "cab_" + f, { ...c, idx, normal: Float32Array.from(c.normal, (v) => -v) }, place);
     } else if (id === 327) {
       // This row of stitches lies in the leather of the source, its twin on the right does not.
       add(role, "cab_" + f, c, (x, y, z) => { const p = place(x, y, z); return [p[0] + .0045, p[1], p[2]]; });
