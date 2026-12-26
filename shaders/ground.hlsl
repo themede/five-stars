@@ -138,11 +138,6 @@ float4 PSMain(VSOut i) : SV_Target
     const bool paint = i.col.z > 150.0, road = i.col.z > 50.0 && !paint;
     if (paint) base = i.col - 200.0;
     if (road)  base = float3(0.085, 0.088, 0.095);
-    // NyEdges marks what is dirty in the green: 20 + how much, on a pavement or, with
-    // the mark of paint, in the gutter beside it.
-    const bool dirty = !road && base.y > 10.0;
-    const float lies = dirty ? saturate(base.y - 20.0) : 0.0;
-    if (dirty) base.y = base.x;
     const float3 marking = base;
 
     // The soft patches and the grid are both stand-ins for a surface: they
@@ -251,12 +246,11 @@ float4 PSMain(VSOut i) : SV_Target
         N = applySurface(N, i.tan.xyz, i.tan.w, i.uv, gx, gy, i.wpos, base, roughness, metallic, ao);
         float crack = 0.0;
         if (road || paint) crack = roadWear(i.wpos, road ? i.col.xy : 0.0, base, roughness, ao);
-        if (dirty) edgeDirt(i.wpos, lies, base, roughness, ao);
-        else if (paint)
+        if (paint)
         {
             float left = paintLeft(i.wpos) * (1.0 - 0.85 * smoothstep(0.70, 1.0, crack));
             float dirt = finishFbm(i.wpos.xz * 1.3 + 4.0);
-            base = lerp(base, marking * lerp(0.88, 0.52, dirt), left);
+            base = lerp(base, marking * lerp(0.90, 0.76, dirt), left);
             roughness = lerp(roughness, 0.66, left);
         }
     }

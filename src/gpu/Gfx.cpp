@@ -1378,6 +1378,9 @@ VkPipeline Device::pipeline() {
             case Blend::AlphaUI:
                 b.blendEnable = VK_TRUE; b.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA; b.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
                 b.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE; b.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; break;
+            case Blend::Multiply:                       // what is there times what is drawn; alpha stays
+                b.blendEnable = VK_TRUE; b.srcColorBlendFactor = VK_BLEND_FACTOR_ZERO; b.dstColorBlendFactor = VK_BLEND_FACTOR_SRC_COLOR;
+                b.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO; b.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE; break;
             default: break;
         }
     }

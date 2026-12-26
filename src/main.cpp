@@ -2933,7 +2933,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // stays brick, as it was.
     SurfaceTexture brownstoneSurface, paintedSurface, castSurface, terracottaSurface;
     // New York's own, see NySkin; without the tile an older one stands in.
-    SurfaceTexture terrazzoSurface, carpetSurface, linoSurface, roofingSurface, facebrickSurface, hexSurface, sandSurface;
+    SurfaceTexture terrazzoSurface, carpetSurface, linoSurface, roofingSurface, facebrickSurface, hexSurface, sandSurface, bedSurface;
     SurfaceTexture barkSurface, stoneSurface, windowSurface, doorSurface;
     SurfaceTexture shopSigns, wayfinding, awningSurface;
     {
@@ -2998,6 +2998,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             loadTile(facebrickSurface, tiles::facebrick, true);
             loadTile(hexSurface, tiles::hexes, true);
             loadTile(sandSurface, tiles::sand, true, false, true);
+            loadTile(bedSurface, tiles::soil, true, false, true);        // dug over: as dark as the bed says
         }
         if (!loadTile(plasterSurface, tiles::plaster, true)) fallback(plasterSurface, "plaster001", .18f);
         if (!loadTile(pavingSurface, tiles::plaza, false)) fallback(pavingSurface, "pavingstones070", .85f);
@@ -3032,12 +3033,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     roads.setAsphaltSurface(asphaltSurface.valid() ? &asphaltSurface : nullptr);
     roads.setSidewalkSurface(concreteSurface.valid() ? &concreteSurface : nullptr);
     leafSurface.setFoliage(true);
-    for (SurfaceTexture* t : { &brickSurface, &plasterSurface, &stoneSurface,
-                               &concreteSurface, &pavingSurface, &asphaltSurface,
-                               &brownstoneSurface, &paintedSurface, &castSurface,
-                               &terracottaSurface, &roofingSurface, &facebrickSurface,
-                               &hexSurface })
-        t->setWorn(true);
     plants.setLeafSurface(leafSurface.valid() ? &leafSurface : nullptr);
     plants.setBarkSurface(barkSurface.valid() ? &barkSurface : nullptr);
 
@@ -3206,7 +3201,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         t.skin[(int)NySkin::FaceBrick]  = facebrickSurface.valid() ? &facebrickSurface : use(paintedSurface);
         t.skin[(int)NySkin::Hexes]      = use(hexSurface);
         t.skin[(int)NySkin::Sand]       = use(sandSurface);
-        t.skin[(int)NySkin::Soil]       = use(groundSurface);
+        t.skin[(int)NySkin::Soil]       = use(bedSurface);
         for (int s = 0; s < (int)NySkin::Count; ++s) if (!t.skin[s]) t.skin[s] = t.skin[(int)nyBase((NySkin)s)];
         t.city = CityTiles{ &stoneSurface, &windowSurface, &doorSurface, &woodSurface,
                             &metalSurface, &shopSigns, &wayfinding };
@@ -3235,6 +3230,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         folk.noSubway = true;                              // under: its riders are people now
         underRender.setTiles(t);                           // under:
         underRender.take(nycDetail);                       // under: the subway draws itself
+        if (hasFlag(L"-nodirt")) nycRender.dirt = 0.0f;
+        else if (hasFlag(L"-dirt")) nycRender.dirt = flagValue(L"-dirt", 1.0f);
         if (!nycRender.create(gfx, nyc, roads, t, nycDetail)) {
             MessageBoxA(win.hwnd(), "Failed to build the New York meshes", "person", MB_ICONERROR);
             return 1;
@@ -3653,6 +3650,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // panel writes through them, so a value changed on screen and the same
     // value changed with its old hotkey are the same value.
     DevBindings devBind;
+    devBind.dirt = newYork ? &nycRender.dirt : nullptr;
     devBind.weather      = &weather;
     devBind.water        = &water;
     devBind.gfx          = &gfx;
@@ -10329,7 +10327,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     brickSurface.release();
     brownstoneSurface.release(); paintedSurface.release(); awningSurface.release();
     castSurface.release(); terracottaSurface.release();
-    for (SurfaceTexture* t : { &terrazzoSurface, &carpetSurface, &linoSurface, &roofingSurface, &facebrickSurface, &hexSurface, &sandSurface }) t->release();
+    for (SurfaceTexture* t : { &terrazzoSurface, &carpetSurface, &linoSurface, &roofingSurface, &facebrickSurface, &hexSurface, &sandSurface, &bedSurface }) t->release();
     screens.release();
     cityRender.release();
     houses.releaseGpu();

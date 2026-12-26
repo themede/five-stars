@@ -125,7 +125,7 @@ bool RoadNet::createMeshes(Renderer& r) {
             Vec3 inner = side * sign - Vec3(0,.010f,0);
             Vec3 outer = inner + L.right * (sign * 2.8f);
             if (sign < 0) std::swap(inner, outer);
-            addQuad(sidewalk, a0+inner, a0+outer, b0+outer, b0+inner, Vec3(.34f,.33f,.30f));
+            addQuad(sidewalk, a0+inner, a0+outer, b0+outer, b0+inner, Vec3(.25f,.245f,.222f));
         }
     }
     // A patch over every junction, so the corners of a crossing are filled in and

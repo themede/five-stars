@@ -225,7 +225,7 @@ private:
 };
 
 // ------------------------------------------------------------------ state ---
-enum class Blend : uint8_t { Opaque, Alpha, Additive, AlphaUI, Count };
+enum class Blend : uint8_t { Opaque, Alpha, Additive, AlphaUI, Multiply, Count };
 enum class Topology : uint8_t { Triangles, TriangleStrip, Lines };
 
 struct RasterState {

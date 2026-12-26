@@ -7,8 +7,13 @@ them meet, and what has to be baked to see it.
 
 The tiles in `assets/materials` are not in git. After pulling this change:
 
+    forge textures walls --export
+    forge textures ground --export
     forge textures floors --export
-    forge textures facebrick,brownstone,glazedtile,hexpavers,lawn,oak --export
+    forge textures oak --export
+
+All of them: the old tiles had soot, drips, gum and tide marks in the picture, the new
+ones are the clean material (see "Dirt").
 
 Worktrees may share these files through links: give the worktree its own copy before
 baking, or the pictures of every other worktree change too. A tile that was not baked
@@ -43,27 +48,48 @@ plaster, which are warm. A tile with another mean hue shifts every tint: brown s
 them red, grey terrazzo made them lilac. `SurfaceMaps::pale` gives a map the mean hue of
 pale stone when it is loaded. New neutral tiles should be loaded with it.
 
+The brick tile is red itself. The big buildings (market, hangars, works) were tinted with the
+colour of brick on top of it and came out scarlet; `overBrick()` in `NewYorkRender.cpp` brings
+such a tint to the one the houses wear. Tints for the brick skin are picked like `kBrickTint`:
+close to grey, the tile brings the red.
+
 ### Memory
 
 `SurfaceMaps::packed` compresses the maps on the card (BC7 colour and roughness, BC5
 normal). A 2048 px tile takes 17 MB instead of 67, one with relief 34. `-rawtiles` turns
 it off, for a comparison.
 
+## Dirt
+
+A tile is clean. So is every surface in the shaders: nothing in `pbr.hlsli` or
+`ground.hlsl` paints soot on a wall because it is a wall. Dirt is a thing of its own,
+laid over the city where the place asks for it (`src/world/NyGrime.h`):
+
+| kind | where |
+| --- | --- |
+| Skirt | along the foot of the walls, behind the kerb, in the gutter |
+| Foot | what splashes up the bottom of a wall |
+| Streak | under some window sills and cornices |
+| Oil | in the lanes, thick where cars wait for the light |
+| Gum, Stain | on the pavement, a piece every few metres |
+| Pond | silt and tide marks on flat roofs |
+
+A piece is a quad a few millimetres over the surface with a kind, a size, a seed and an
+amount at each corner. `shaders/grime.hlsl` draws its shape from noise in world metres and
+says how much of the light is left; the blend multiplies (`Blend::Multiply`,
+`Renderer::drawGrime`). So it takes the light, the shadow, the rain and the haze of what it
+lies on, needs no texture and costs nothing where there is none. About a third of the
+houses are kept clean, a quarter are dirty (`kept()`).
+
+`-nodirt` runs the city washed, `-dirt 1.5` dirtier; the slider is in the developer panel
+under the render effects. A new kind of dirt is a value of `Grime`, a branch in the shader
+and a place that lays it. Do not put it into a tile.
+
 ## Where two surfaces meet
 
-Two flat sheets that meet in a ruled line look like cardboard. `src/world/NyEdges.cpp`:
-
-- a kerb of granite between every pavement and road, lowered at the corners where people
-  cross. The ground stays flat for physics, so it is 6 cm high at most and has a dark face.
-- a gutter that holds dirt, torn towards the lane.
-- dirt along the foot of the walls and behind the kerb, except round parks, squares and
-  landmarks, where the building line has no wall on it.
-
-The dirt is not a texture. `NyEdges` writes how much of it lies at a vertex into the green
-of the vertex colour (20 + amount), `edgeDirt` in `shaders/pbr.hlsli` tears it with noise
-in world metres. Anything flat can use it: give the vertices of its outer edge 20.0.
-`shaders/rt_scene.hlsli` knows the mark too; another shader that reads the vertex colour of
-the city has to learn it.
+Two flat sheets that meet in a ruled line look like cardboard. `src/world/NyEdges.cpp` lays
+a kerb of granite between every pavement and road, lowered at the corners where people
+cross. The ground stays flat for physics, so it is 6 cm high at most and has a dark face.
 
 ## Windows of the flats
 

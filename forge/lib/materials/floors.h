@@ -51,9 +51,8 @@ struct Terrazzo {
         c = lerp(c, Vec3(.27f,.25f,.225f), .8f*b.m[1]);
         // wax walked off in places, and the mop's film between them
         const float walked = saturate(.5f + 1.1f*fbm2(u,v, 6,6,4,seed+22)), mop = saturate(.5f + .9f*fbm2(u,v, 14,40,3,seed+23));
-        const float speck = spots(u,v, 190,190,seed+24, .010f, .08f,.26f);
-        c = c*(1 - .035f*walked - .35f*sst(0.f,.5f,speck));
-        p.c = c; p.r = lerpf(.30f,.235f,b.m[0]) + .11f*walked + .05f*mop + .02f*fine + .35f*b.m[1] + .2f*sst(0.f,.5f,speck);
+        c = c*(1 - .02f*walked);
+        p.c = c; p.r = lerpf(.30f,.235f,b.m[0]) + .11f*walked + .05f*mop + .02f*fine + .35f*b.m[1];
     }
 };
 
@@ -95,23 +94,19 @@ struct Carpet {
         c = c*(.52f + .48f*sst(.0f,.75f,b.m[1]));                          // it is dark down between the tufts
         // trodden pile is flat, grey and a little shinier
         c = lerp(c, Vec3(.55f,.535f,.51f), .16f*b.m[2]);
-        const float crumb = spots(u,v, 170,170,seed+8, .006f, .06f,.20f); c = lerp(c, Vec3(.86f,.83f,.76f), .6f*sst(0.f,.4f,crumb));
-        const float spill = sst(.40f,.62f, fbm2(u,v, 7,7,4,seed+9)); c = c*(1 - .10f*spill);
         p.c = c; p.r = .97f - .06f*b.m[2];
     }
 };
 
 // Linseed, cork and pigment rolled together: streaks of two other colours pulled
-// along the sheet. Heels leave black arcs, chairs leave scratches, and the
+// along the sheet. Chairs leave scratches, and the
 // polish survives only where nobody walks.
 struct Linoleum {
-    float L; int seed; kit::Plane scratch, heel;
-    Linoleum(Tile spec, int size, int s) : L(spec.metres), seed(s), scratch(size), heel(size) {
-        std::fill(scratch.v.begin(), scratch.v.end(), -.01f); std::fill(heel.v.begin(), heel.v.end(), -.03f);
+    float L; int seed; kit::Plane scratch;
+    Linoleum(Tile spec, int size, int s) : L(spec.metres), seed(s), scratch(size) {
+        std::fill(scratch.v.begin(), scratch.v.end(), -.01f);
         for (int i = 0; i < 46; ++i)
             kit::stroke(scratch, L, L*hf(i,1,s), L*hf(i,2,s), 6.28f*hf(i,3,s), .04f + .22f*sq(hf(i,4,s)), .00032f, .10f, s*41+i, 0);
-        for (int i = 0; i < 15; ++i)
-            kit::stroke(heel, L, L*fr(.618f*i + .1f*hf(i,5,s)), L*fr(.382f*i*1.7f + .1f*hf(i,6,s)), 6.28f*hf(i,7,s), .03f + .07f*hf(i,8,s), .0016f + .0030f*hf(i,9,s), .16f, s*43+i, 0);
     }
     void shape(float u, float v, kit::Body& b) const {
         using namespace kit;
@@ -128,18 +123,16 @@ struct Linoleum {
         Vec3 c = Vec3(.700f,.690f,.668f)*(1 + .07f*thread + .035f*fine + .025f*broad);
         c = lerp(c, Vec3(.500f,.485f,.462f), .60f*dark); c = lerp(c, Vec3(.835f,.828f,.808f), .62f*light);
         const float worn = saturate(.5f + 1.15f*fbm2(u,v, 5,5,4,seed+17)), film = saturate(.5f + fbm2(u,v, 16,34,3,seed+18));
-        const float mark = sst(-.0016f,.0012f, heel.sample(u,v))*saturate(.45f + 1.3f*fbm2(u,v, 120,120,2,seed+19));
         c = lerp(c, Vec3(.60f,.585f,.555f), .16f*worn);
-        c = lerp(c, Vec3(.20f,.19f,.185f), .55f*mark); c = lerp(c, Vec3(.80f,.79f,.77f), .30f*b.m[0]);
+        c = lerp(c, Vec3(.80f,.79f,.77f), .30f*b.m[0]);
         c = c*(1 - .10f*sst(0.f,.5f,b.m[1]));
-        p.c = c; p.r = .300f + .17f*worn + .05f*film + .03f*thread + .12f*b.m[0] + .10f*mark;
+        p.c = c; p.r = .300f + .17f*worn + .05f*film + .03f*thread + .12f*b.m[0];
     }
 };
 
 // Felt soaked in bitumen and rolled out over the roof, a metre wide, each roll
 // lapped over the last. Slate grit protects it, until the grit washes off; tar
-// is squeezed out of the laps, the sun raises blisters, and water that has
-// nowhere to go leaves its silt.
+// is squeezed out of the laps and the sun raises blisters.
 struct RoofFelt {
     static constexpr int rolls = 6;
     float L, W; int seed; kit::Plane crack;
@@ -175,19 +168,13 @@ struct RoofFelt {
         using namespace kit;
         const float tar = b.m[0], grit = noise2(u,v, 900,900,seed+3), salt = noise2(u,v, 640,640,seed+20), tone = rnd(b.id,2) - .5f;
         const float broad = fbm2(u,v, 5,5,4,seed+21), streak = fbm2(u,v, 5,60,3,seed+22);
-        Vec3 c = Vec3(.520f,.512f,.500f)*(1 + .10f*tone + .20f*grit + .12f*salt + .08f*broad + .07f*streak);
+        Vec3 c = Vec3(.520f,.512f,.500f)*(1 + .10f*tone + .20f*grit + .12f*salt + .06f*broad + .03f*streak);
         // where the grit is gone the bitumen looks through
         const float bald = sst(.12f,.44f, fbm2(u,v, 30,30,4,seed+23) + .20f*sst(0.f,.7f,b.m[4]));
-        c = lerp(c, Vec3(.300f,.293f,.288f)*(1 + .10f*grit), .42f*bald);
-        // silt of the puddles: pale, with a tide line round it
-        const float pond = fbm2(u,v, 9,9,4,seed+24) - 9.f*std::max(0.f, around.relief), wet = sst(.10f,.26f,pond), tide = sst(.045f,.0f, std::fabs(pond - .13f));
-        c = lerp(c, Vec3(.640f,.615f,.565f)*(1 + .06f*salt), .30f*wet); c = lerp(c, Vec3(.42f,.40f,.365f), .20f*tide);
+        c = lerp(c, Vec3(.300f,.293f,.288f)*(1 + .10f*grit), .14f*bald);
         c = lerp(c, Vec3(.205f,.200f,.200f)*(1 + .05f*salt), .90f*tar);
         c = lerp(c, Vec3(.17f,.165f,.16f), .75f*b.m[1]);
-        // moss and leaf rot keep to the cracks and the north side of the laps
-        const float moss = sst(.26f,.52f, fbm2(u,v, 54,54,4,seed+25) + .22f*b.m[1])*(1-tar);
-        c = lerp(c, Vec3(.330f,.345f,.235f), .34f*moss);
-        p.c = c; p.r = lerpf(.93f - .10f*wet + .02f*grit, .40f + .22f*saturate(.5f + fbm2(u,v, 40,40,3,seed+26)), tar);
+        p.c = c; p.r = lerpf(.93f + .02f*grit, .40f + .22f*saturate(.5f + fbm2(u,v, 40,40,3,seed+26)), tar);
     }
 };
 

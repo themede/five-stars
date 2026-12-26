@@ -1,8 +1,9 @@
 // What the wall materials are built with. A material here is made in the order
 // the real one is: first the SHAPE (units, joints, chips, dents), then the
-// DRESS (paint, dirt, rust, wear), which is told how the shape looks around
-// each texel: is it an edge that gets rubbed, a recess that holds soot, is it
-// under something that drips.
+// DRESS (paint and wear), which is told how the shape looks around
+// each texel: is it an edge that gets rubbed, a recess the light does not reach.
+// No dirt: a tile is the clean material. What rain, feet and time leave on it is
+// laid over it in the game (src/world/NyGrime.h), where the place asks for it.
 //
 // Conventions: (u,v) is 0..1 over the tile and +v is UP on the wall, so water
 // runs towards smaller v. Heights and distances are metres. Colours are sRGB.
@@ -12,6 +13,8 @@
 
 namespace materials {
 namespace kit {
+
+inline constexpr float kShade = .15f;           // how much darker the bottom of a joint is
 
 // ------------------------------------------------------------- noise ---
 // Gradient noise on a lattice of cu by cv cells per tile. Unlike fbmTile with

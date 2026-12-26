@@ -162,7 +162,6 @@ void NyUnderRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye) {
         if (away(p, eye) < far_ && view.sees(p.lo, p.hi)) seen.push_back(&p);
     }
     int draws = 0;
-    gfx.setClean(true);                                  // no soot from the street down here; it has its own
     for (int s = 0; s < kSkins; ++s) {
         const bool glow = s == (int)NySkin::Count;
         if (shadow && (glow || s == (int)NySkin::Pavement || s == (int)NySkin::Terrazzo)) continue;
@@ -181,7 +180,6 @@ void NyUnderRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye) {
             ++draws;
         }
     }
-    gfx.setClean(false);
     if (!depthOnly) { gfx.setSurface(nullptr); m_stats.drawn = (int)seen.size(); m_stats.draws = draws; }
 }
 

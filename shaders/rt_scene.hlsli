@@ -291,7 +291,6 @@ RtSurf rtSurface(RtHit h, float3 o, float3 d, float cone)
         {
             if (c.z > 150.0) c -= 200.0;                    // RoadsRender: paint, then road
             else if (c.z > 50.0) c = float3(0.085, 0.088, 0.095);
-            if (c.y > 10.0) c.y = c.x;                      // NyEdges: 20 + the dirt on it
         }
         s.base = max(c, 0.0) * r.tint;
         if ((maps & 1) && r.tex.x != ~0u)

@@ -1,4 +1,4 @@
-// NyEdges.cpp - kerbs, gutters and the dirt along walls. See NyEdges.h.
+// NyEdges.cpp - kerbs. See NyEdges.h.
 #include "NyEdges.h"
 #include <algorithm>
 #include <cmath>
@@ -8,10 +8,9 @@ namespace {
 
 // The road is drawn at .020 and a pavement at .012, both flat for whoever walks on
 // them, so a kerb can only be a low one: its dark face does the rest.
-constexpr float kPave = .012f, kGutter = .031f, kHigh = .060f, kLow = .026f;
-constexpr float kStone = .15f, kBack = .27f;             // width of the stone, end of the slope behind it
+constexpr float kPave = .012f, kHigh = .060f, kLow = .026f;
+constexpr float kStone = .15f;                           // width of the stone
 constexpr float kRamp0 = 3.3f, kRamp1 = 4.4f;            // from a corner: lowered so far, whole from there
-constexpr float kFoot = .85f, kInner = .60f;             // reach of the dirt from a wall, from the kerb
 
 float chance(const Vec3& p, float k) {
     const float s = std::sin(p.x * 12.9898f + p.z * 78.233f + k * 37.719f) * 43758.547f;
@@ -40,7 +39,7 @@ void sheet(SimpleMeshData& m, const Vec3 (&p)[4], const Vec3 (&col)[4], const fl
 
 } // namespace
 
-NyEdges::NyEdges(const NyBlock& b, const RoadNet& net) : m_b(b) {
+NyEdges::NyEdges(const NyBlock& b, const RoadNet& net) {
     // A lawn or a square has no wall on its building line.
     m_walls = b.zone != NyZone::Park && b.zone != NyZone::Landmark && b.zone != NyZone::Shore && b.zone != NyZone::Quay;
     if (b.zone == NyZone::Shore) return;
@@ -70,7 +69,6 @@ NyEdges::NyEdges(const NyBlock& b, const RoadNet& net) : m_b(b) {
                     r.corner[0] = open < .1f;
                     r.corner[1] = end > s.len - .1f;
                     m_runs.push_back(r);
-                    m_road[i] = m_road[i] || r.len > .8f * s.len;
                 }
                 open = -1.0f;
             }
@@ -78,33 +76,8 @@ NyEdges::NyEdges(const NyBlock& b, const RoadNet& net) : m_b(b) {
     }
 }
 
-float NyEdges::dirt(float x, float z) const {
-    float most = 0.0f;
-    if (m_walls) {
-        const float d = std::max(std::max(m_b.x0 - x, x - m_b.x1), std::max(m_b.z0 - z, z - m_b.z1));
-        most = clampf(1.0f - d / kFoot, 0.0f, 1.0f);
-    }
-    const float edge[4] = { z - m_b.pz0, m_b.pz1 - z, x - m_b.px0, m_b.px1 - x };
-    for (int i = 0; i < 4; ++i)
-        if (m_road[i]) most = std::max(most, .62f * clampf(1.0f - edge[i] / kInner, 0.0f, 1.0f));
-    return most;
-}
-
-void NyEdges::pieces(const NyRect& r, std::vector<NyRect>& out) const {
-    auto cuts = [](float lo, float hi, std::initializer_list<float> at) {
-        std::vector<float> c{ lo };
-        for (float a : at) if (a > c.back() + .01f && a < hi - .01f) c.push_back(a);      // given in order
-        c.push_back(hi);
-        return c;
-    };
-    const std::vector<float> x = cuts(r.x0, r.x1, { m_b.px0 + kInner, m_b.x0 - kFoot, m_b.x0, m_b.x1, m_b.x1 + kFoot, m_b.px1 - kInner });
-    const std::vector<float> z = cuts(r.z0, r.z1, { m_b.pz0 + kInner, m_b.z0 - kFoot, m_b.z0, m_b.z1, m_b.z1 + kFoot, m_b.pz1 - kInner });
-    for (size_t i = 0; i + 1 < x.size(); ++i)
-        for (size_t k = 0; k + 1 < z.size(); ++k) out.push_back({ x[i], z[k], x[i + 1], z[k + 1] });
-}
-
 void NyEdges::lay(const std::vector<NyRect>& holes, NyPart& out) const {
-    SimpleMeshData &stone = out.of(NySkin::Stone), &pave = out.of(NySkin::Pavement), &road = out.paint;
+    SimpleMeshData &stone = out.of(NySkin::Stone), &pave = out.of(NySkin::Pavement);
     for (const Run& r : m_runs) {
         auto top = [&](float d) {
             float h = kHigh;
@@ -138,20 +111,8 @@ void NyEdges::lay(const std::vector<NyRect>& holes, NyPart& out) const {
                   { { u0, row - .06f }, { u1, row - .06f }, { u1, row - .02f }, { u0, row - .02f } });
             sheet(stone, { at(a, .012f, h0), at(b, .012f, h1), at(b, kStone, h1), at(a, kStone, h0) }, { grey, grey, grey, grey },
                   { { u0, row - .02f }, { u1, row - .02f }, { u1, row + .11f }, { u0, row + .11f } });
-            const Vec3 near_ = soiled(slab, .80f), far_ = soiled(slab, .45f);
-            sheet(pave, { at(a, kStone, h0), at(b, kStone, h1), at(b, kBack, kPave), at(a, kBack, kPave) }, { near_, near_, far_, far_ },
+            sheet(pave, { at(a, kStone, h0), at(b, kStone, h1), at(b, kBack, kPave), at(a, kBack, kPave) }, { slab, slab, slab, slab },
                   { { a.x + a.z, .40f }, { b.x + b.z, .40f }, { b.x + b.z, .52f }, { a.x + a.z, .52f } });
-            // The gutter: thick against the stone, gone in ragged tongues towards the lane.
-            const Vec3 full(200.07f, 221.0f, 200.055f), some(200.07f, 220.72f, 200.055f), none(200.07f, 220.0f, 200.055f);
-            const float reach = .62f + .30f * chance(mid, 4);
-            for (int k = 0; k < 2; ++k) {
-                const float o0 = k ? .18f : -.012f, o1 = k ? reach : .18f;
-                const Vec3 p[4] = { at(a, -o0, kGutter), at(b, -o0, kGutter), at(b, -o1, kGutter), at(a, -o1, kGutter) };
-                const Vec3 c0 = k ? some : full, c1 = k ? none : some;
-                float uv[4][2];
-                for (int j = 0; j < 4; ++j) { uv[j][0] = p[j].x; uv[j][1] = -p[j].z; }
-                sheet(road, p, { c0, c0, c1, c1 }, uv);
-            }
         }
     }
 }
