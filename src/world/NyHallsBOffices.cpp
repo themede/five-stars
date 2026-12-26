@@ -27,7 +27,7 @@ void clerk(Inner& s) {
     const float y = kFloor, a0 = kCourtA0, a1 = 86.4f, w0 = kBack, w1 = kInWide, top = 9.6f;
     const Lined r = lined(s, a0, a1, w0 + .012f, w1);
     const Open in{ 79.0f, y, 7.6f, 1.1f, -1 }, on{ 13.6f, y, 6.8f, .75f, -1 };
-    s.tiles(NySkin::Stone, a0, a1, w0 - .6f, 14.9f, y + .014f, .6f, kGranDim, kGranDim * .75f); s.boards(a0, a1, 14.9f, w1, y + .014f, .35f, kPine * .7f, true);
+    s.tiles(NySkin::Terrazzo, a0, a1, w0 - .6f, 14.9f, y + .014f, .6f, kGranDim, kGranDim * .75f); s.boards(a0, a1, 14.9f, w1, y + .014f, .35f, kPine * .7f, true);
     s.wall(NySkin::Plaster, r.south, a0, a1, y, top, { in }, 0, kBuff); s.wall(NySkin::Plaster, r.north, a0, a1, y, top, {}, 0, kBuff); s.wall(NySkin::Plaster, r.west, w0, w1, y, top, {}, 0, kBuff);
     s.partition(NySkin::Plaster, r.east, .6f, w0, w1, y, top, { on }, kBuff, kPale);
     s.doorCase(NySkin::Wood, r.south.face(in.u), Open{ 0, y, 7.6f, 1.1f, -1 }, .2f, .1f, kOak2); s.doorCase(NySkin::Wood, r.east.face(on.u), Open{ 0, y, 6.8f, .75f, -1 }, .16f, .1f, kOak2);
@@ -115,7 +115,7 @@ void cells(Inner& s) {
     const Lined r = lined(s, a0 + .012f, a1, w0, w1 - .012f);
     const Vec3 lower = kTileGreen, upper(.42f, .44f, .38f);
     const Open court{ -13.3f, y, 6.8f, .7f, -1 }, books{ 98.6f, y, 6.8f, .7f, -1 };
-    s.tiles(NySkin::Stone, a0 - .6f, a1, w0, w1 + .6f, y + .014f, .8f, kGranDim * .7f, kGranDim * .62f);
+    s.tiles(NySkin::Terrazzo, a0 - .6f, a1, w0, w1 + .6f, y + .014f, .8f, kGranDim * .7f, kGranDim * .62f);
     const Wall* const all[4] = { &r.north, &r.south, &r.west, &r.east };
     for (int i = 0; i < 4; ++i) {
         const bool al = i < 2; const float t0 = al ? a0 : w0, t1 = al ? a1 : w1;
@@ -166,14 +166,14 @@ void courtUpstairs(Inner& s) {
         s.wall(NySkin::Plaster, r.south, a0, a1, y, top, { { 70.4f, y, 7.1f, .8f, -1 } }, 0, wallCol);
         s.wall(NySkin::Plaster, r.east, w0, w1, y, top, { { 10.45f, g, 13.3f, .75f, -1 } }, 0, wallCol);
         s.ceiling(NySkin::Plaster, a0, a1, w0, w1, top, kPale); s.solid(a0, a1, w0 - .6f, w1, top, 17.0f);
-        s.tiles(NySkin::Stone, x1 - .2f, a1, w0 - .6f, w1, y + .014f, .7f, kGranDim, kGranDim * .8f);
+        s.tiles(NySkin::Terrazzo, x1 - .2f, a1, w0 - .6f, w1, y + .014f, .7f, kGranDim, kGranDim * .8f);
         s.flight(s.at(x1, .5f * (w0 + m), y), kWest, .5f * (m - w0) - .02f, 20, rise, .3f, stone, NySkin::Stone);
-        s.tiles(NySkin::Stone, a0, x0, w0, w1, half + .012f, .7f, kGranDim, kGranDim * .8f); s.solid(a0, x0, w0, w1, y, half);
+        s.tiles(NySkin::Terrazzo, a0, x0, w0, w1, half + .012f, .7f, kGranDim, kGranDim * .8f); s.solid(a0, x0, w0, w1, y, half);
         s.flight(s.at(x0, .5f * (m + w1), half), kEast, .5f * (w1 - m) - .02f, 20, rise, .3f, stone, NySkin::Stone);
         s.solid(x0, x1, m, w1, y, half);
         panel(s.fineAt(s.at(x1, 13, y), NySkin::Stone), Face(s.at(x1, 0), kEast), m, w1, y, g - .3f, 0, stone * .9f);
         panel(s.fineAt(s.at(66, m, y), NySkin::Stone), Face(s.at(0, m + .02f), kSouth), x0, x1, y, half, 0, stone * .9f);
-        s.tiles(NySkin::Stone, x1, a1 + .6f, w0, w1, g + .012f, .7f, kGranDim, kGranDim * .8f); s.ceiling(NySkin::Plaster, x1, a1, w0, w1, g - .3f, kPale * .9f); s.solid(x1, a1, w0, w1, g - .3f, g);
+        s.tiles(NySkin::Terrazzo, x1, a1 + .6f, w0, w1, g + .012f, .7f, kGranDim, kGranDim * .8f); s.ceiling(NySkin::Plaster, x1, a1, w0, w1, g - .3f, kPale * .9f); s.solid(x1, a1, w0, w1, g - .3f, g);
         panel(s.fineAt(s.at(x1, 10, g), NySkin::Stone), Face(s.at(x1, 0), kWest), -m, -w0, g - .3f, g, 0, stone);
         s.rail(s.at(x1, m, y + .1f), s.at(x0, m, half), 1.0f, Inner::Rail::Brass, false); s.rail(s.at(x0, m, half + .1f), s.at(x1, m, g), 1.0f, Inner::Rail::Brass, false);
         s.rail(s.at(x1 + .08f, w0 + .05f, g), s.at(x1 + .08f, m, g), 1.0f, Inner::Rail::Brass, true);

@@ -91,11 +91,13 @@ inline float trunkField(const Vec3& p0) {                    // no arms: torso a
     return p.y < 1.05f ? smin(d, legField(legIn(p)), .061f*sst(.804f,.904f,p.y)) : d;
 }
 // Trunk and thighs with the legs as they hang: what the hip of trousers and the skirt of a coat are laid over.
+// The real seat has a cleft; cloth goes straight across from one side to the other. Near the middle the body is asked at the fullest place.
+inline float bridged(const Vec3& a) { const float k = sst(.800f, .850f, a.y)*sst(1.040f, .985f, a.y); return lerpf(a.x, std::max(a.x, .058f - .058f*.5f*sq(1 - saturate(1 - a.x/.058f))), k); }
 inline float hipField(const Vec3& p0, float from = .804f) {
-    Vec3 a(std::fabs(p0.x), p0.y, p0.z); if (STAND.on) return STAND.trunk(a, 0); return smin(torsoField(a), legField(a), .061f*sst(from,.904f,p0.y));
+    Vec3 a(std::fabs(p0.x), p0.y, p0.z); if (STAND.on) { a.x = bridged(a); return STAND.trunk(a, 0); } return smin(torsoField(a), legField(a), .061f*sst(from,.904f,p0.y));
 }
 inline float bodyField(const Vec3& p0) {
-    Vec3 p(std::fabs(p0.x), p0.y, p0.z); if (STAND.on) return STAND.body(p, LEGUP);
+    Vec3 p(std::fabs(p0.x), p0.y, p0.z); if (STAND.on) { p.x = bridged(p); return STAND.body(p, LEGUP); }
     return smin(trunkField(p), armField(armDown(p)), .042f*sst(1.327f,1.413f,p.y));
 }
 

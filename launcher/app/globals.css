@@ -1,7 +1,7 @@
 :root {
   color-scheme: dark;
   --night: #0b0c10;
-  --plate: rgb(16 17 22 / .78);
+  --plate: rgb(16 17 22 / .86);
   --line: rgb(255 255 255 / .1);
   --slot: rgb(255 255 255 / .09);
   --ink: #f5f3ee;
@@ -18,20 +18,16 @@ button, input, select { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
 .shell { height: 100%; display: grid; grid-template-rows: 60px minmax(0, 1fr); position: relative; isolation: isolate; }
-.shell::before {
-  content: ""; position: absolute; inset: 0; z-index: -2;
-  /* The player stands in the middle of the frame; drawn half as wide again and
-     held by its left edge, that is the free right side of the window. */
-  background: url("/city.jpg") 0 58% / max(148%, 266vh) auto;
-  transition: filter .35s, transform .6s cubic-bezier(.2, .7, .2, 1);
-}
+.backdrop { position: absolute; inset: 0; z-index: -2; overflow: hidden; transition: filter .35s, transform .6s cubic-bezier(.2, .7, .2, 1); }
+.backdrop div { position: absolute; inset: 0; background: center / cover; opacity: 0; transition: opacity 1.6s; }
+.backdrop .on { opacity: 1; }
 .shell::after {
   content: ""; position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(90deg, rgb(11 12 16 / .82), rgb(11 12 16 / .3) 52%, transparent 75%),
+  background: linear-gradient(90deg, rgb(11 12 16 / .88), rgb(11 12 16 / .55) 38%, transparent 75%),
               linear-gradient(0deg, rgb(11 12 16 / .95), transparent 34%),
               linear-gradient(180deg, rgb(11 12 16 / .75), transparent 90px);
 }
-.shell:not([data-view="play"])::before { filter: blur(22px) brightness(.5); transform: scale(1.06); }
+.shell:not([data-view="play"]) .backdrop { filter: blur(22px) brightness(.5); transform: scale(1.06); }
 .shell:not([data-view="play"])::after { background: rgb(11 12 16 / .62); }
 
 header { display: flex; align-items: stretch; gap: 36px; padding-left: 28px; }
@@ -45,11 +41,40 @@ nav button[aria-current]::after { content: ""; position: absolute; left: 14px; r
 .window-buttons button:hover { background: var(--slot); color: var(--ink); }
 .window-buttons .close:hover { background: #c42b1c; color: #fff; }
 
-.play { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+.play { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; min-height: 0; }
 .start { padding: 4px 28px 16px; display: flex; flex-direction: column; justify-content: center; gap: 22px; overflow-y: auto; min-height: 0; }
 h1 { font: 700 clamp(30px, 4.2vw, 50px)/1.08 "Unbounded Variable", sans-serif; max-width: 12em; text-wrap: balance; }
-.options { width: min(560px, 100%); padding: 6px 18px; background: var(--plate); border: 1px solid var(--line); border-radius: 14px; }
-.options .row { padding: 8px 0; min-height: 50px; }
+.lead { color: #d3d4da; text-shadow: 0 1px 6px rgb(11 12 16 / .9); max-width: 34em; margin-top: -10px; }
+.near, .fresh { backdrop-filter: blur(14px); }
+.near { display: flex; align-items: center; gap: 16px; padding: 16px 18px; text-align: left; background: var(--plate); border: 1px solid var(--line); border-radius: 14px; transition: background .15s, border-color .15s; }
+.near:hover { background: rgb(34 36 45 / .85); border-color: rgb(255 255 255 / .22); }
+.near > span:nth-child(2) { display: grid; flex: 1; min-width: 0; }
+.near strong { font-weight: 600; }
+.near span span { color: var(--dim); font-size: 14px; }
+.cards { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: end; gap: 14px; padding: 0 28px; }
+.fresh { padding: 14px 18px; background: var(--plate); border: 1px solid var(--line); border-radius: 14px; }
+.fresh header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 0 0 5px; }
+.fresh strong { font-weight: 600; }
+.fresh time { color: var(--dim); font-size: 13px; white-space: nowrap; }
+.fresh ul { padding: 0; list-style: none; color: var(--dim); font-size: 14px; display: grid; gap: 3px; }
+.fresh li { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.fresh button { background: none; border: 0; padding: 6px 0 0; color: var(--gold); font-size: 14px; }
+.fresh button:hover { text-decoration: underline; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: rgb(255 255 255 / .28); flex: none; }
+.dot.live { background: #5fd38a; box-shadow: 0 0 0 4px rgb(95 211 138 / .2); }
+
+.server { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 16px; padding: 12px 0; min-height: 64px; border-top: 1px solid var(--line); }
+.server:first-child { border-top: 0; }
+.server strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.server .warn { color: var(--gold); }
+.places { color: var(--dim); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.server .buttons { display: flex; gap: 8px; justify-content: flex-end; min-width: 92px; }
+.quiet.go { background: var(--gold); color: var(--on-gold); font-weight: 600; justify-content: center; }
+.quiet.go:hover:not(:disabled) { background: #ffd173; }
+.plate { padding: 14px 18px; background: var(--plate); border: 1px solid var(--line); border-radius: 14px; display: flex; align-items: center; gap: 16px; }
+.plate > div { flex: 1; min-width: 0; }
+
+.row { padding: 8px 0; min-height: 50px; }
 
 .row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 13px 0; min-height: 58px; }
 .row + .row { border-top: 1px solid var(--line); }
@@ -103,6 +128,12 @@ button:disabled { opacity: .5; }
 .page > * { max-width: 860px; margin-inline: auto; }
 h2 { font: 600 17px/1.2 "Unbounded Variable", sans-serif; padding: 26px 0 8px; }
 .news { padding: 2px 0 8px 18px; color: var(--dim); }
+.developer { margin-top: 26px; border-top: 1px solid var(--line); }
+.developer summary { display: flex; align-items: center; gap: 8px; padding: 16px 0; color: var(--dim); list-style: none; }
+.developer summary:hover, .developer[open] summary { color: var(--ink); }
+.developer summary svg { transition: rotate .15s; }
+.developer[open] summary svg { rotate: 90deg; }
+.developer h2 { padding-top: 10px; }
 .source { display: flex; gap: 8px; padding: 6px 0 10px; }
 .source input { flex: 1; min-width: 0; }
 

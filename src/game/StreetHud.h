@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <string>
 #include <vector>
-#include "../render/DevUI.h"
+#include "Look.h"
 
 namespace pm {
 
@@ -20,37 +20,39 @@ struct StreetHud {
     float fade = 0.0f, grab = 0.0f;
 
     void draw(DevUI& ui, float w, float h) const {
-        const float k = ui.scale(), row = ui.lineHeight() + 4 * k;
-        const UiColor ink(.96f, .94f, .86f), gold(1.0f, .80f, .36f), back(.03f, .04f, .07f, .72f);
-        auto wide = [](const std::string& s) { return std::wstring(s.begin(), s.end()); };
-        if (fade > 0.0f) ui.fillRect(0, 0, w, h, UiColor(0, 0, 0, std::min(1.0f, fade)));
-        std::vector<std::wstring> text;
-        if (!task.empty()) {
-            std::string s = task;
-            if (left >= 0.0f) s += "   " + std::to_string((int)left / 60) + ((int)left % 60 < 10 ? ":0" : ":") + std::to_string((int)left % 60);
-            text.push_back(wide(s));
+        using namespace look;
+        const Pen p(ui);
+        if (fade > 0.0f) p.fill({ 0, 0, w, h }, UiColor(0, 0, 0, std::min(1.0f, fade)));
+        const float held = std::max(share, grab);
+        if (held > 0.01f) p.meter({ 0.5f * w - p.u(90.0f), p.stack(DevUI::Dock::Bottom, p.u(5.0f)), p.u(180.0f), p.u(5.0f) }, held, grab > share ? kBad : kLamp, 1.0f);
+        std::wstring say_ = task.empty() ? L"" : say(widen(task));
+        if (left >= 0.0f && !task.empty()) say_ += L"   " + std::to_wstring((int)left / 60) + ((int)left % 60 < 10 ? L":0" : L":") + std::to_wstring((int)left % 60);
+        if (!choices.empty()) {
+            const float row = p.capHeight() + p.u(7.0f), pad = p.u(14.0f), key = p.capHeight() + p.u(10.0f);
+            float most = p.width(UiFont::TextStrong, say_);
+            for (const std::string& c : choices) most = std::max(most, key + p.width(UiFont::Text, say(widen(c))));
+            const float bw = most + 2.0f * pad, head = say_.empty() ? 0.0f : p.line(UiFont::TextStrong) + p.u(8.0f), bh = head + (float)choices.size() * row + 2.0f * pad - p.u(7.0f);
+            const Box b{ 0.5f * (w - bw), p.stack(DevUI::Dock::Bottom, bh), bw, bh };
+            p.glass(b);
+            if (head > 0.0f) p.text(UiFont::TextStrong, b.x + pad, b.y + pad, say_, kLamp);
+            for (size_t i = 0; i < choices.size(); ++i) {
+                const float y = b.y + pad + head + (float)i * row;
+                p.cap(b.x + pad, y, std::to_wstring(i + 1));
+                p.text(UiFont::Text, b.x + pad + key, y + 0.5f * (p.capHeight() - p.line()), say(widen(choices[i])), kInk);
+            }
+        } else if (!say_.empty()) {
+            const Flow f = p.flow(UiFont::TextStrong, say_, 0.5f * w, 3);
+            float y = p.stack(DevUI::Dock::Bottom, f.high());
+            for (const auto& l : f.lines) { p.middle(UiFont::TextStrong, 0.5f * w, y, l[0].text, kInk, kOnStreet); y += f.pitch; }
         }
-        for (size_t i = 0; i < choices.size(); ++i) text.push_back(wide(std::to_string(i + 1) + "  " + choices[i]));
-        float y = h - 84 * k;
-        if (!text.empty()) {
-            float most = 0;
-            for (const std::wstring& s : text) most = std::max(most, ui.measureText(s.c_str()));
-            const float bw = most + 32 * k, bh = (float)text.size() * row + 14 * k, x = .5f * (w - bw);
-            y -= bh;
-            ui.fillRect(x, y, bw, bh, back);
-            for (size_t i = 0; i < text.size(); ++i)
-                ui.textAt(x + 16 * k, y + 8 * k + (float)i * row, text[i].c_str(), i == 0 && !task.empty() ? gold : ink);
-        }
-        const float bar = std::max(share, grab);
-        if (bar > 0.01f) {
-            ui.fillRect(.5f * w - 90 * k, y - 14 * k, 180 * k, 6 * k, back);
-            ui.fillRect(.5f * w - 90 * k, y - 14 * k, 180 * k * std::min(1.0f, bar), 6 * k, grab > share ? UiColor(.95f, .32f, .24f) : gold);
-        }
-        float ry = h * 0.60f;
+        float y = 0.42f * h;
         for (const Radio& r : radio) {
             if (r.alpha < 0.08f) continue;
-            ui.textAt(18 * k, ry, wide(r.text).c_str(), UiColor(.62f, .82f, 1.0f, std::min(1.0f, r.alpha)));
-            ry += row;
+            const float a = std::min(1.0f, r.alpha), in = p.markSize() + p.u(8.0f);
+            const Flow f = p.flow(UiFont::Text, say(widen(r.text)), 0.26f * w, 4);
+            p.mark(uimark::Radio, p.u(kEdge), y, faded(kWay, a), false, kOnStreet);
+            p.draw(f, p.u(kEdge) + in, y, faded(kInk, a), kOnStreet);
+            y += f.high() + p.u(4.0f);
         }
     }
 };

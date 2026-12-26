@@ -44,8 +44,10 @@ static void paintSkin(const S& s, M& m, int chart) {
 }
 // What the game's shader (common.hlsli, moveFace) wants to know of a point of the face: round the eyes the way to
 // the shut lid in millimetres, round the mouth the share of the jaw, the pull of the lips and how far inside it lies.
-static Vec3 motionOf(const Vec3& p) {
-    const face::Move m = face::moveOf(B, p); const Vec3 eye = B.at("eye"), st = B.at("stomion"); const float y = (p.y - eye.y)/(eye.y - st.y)*62.f;
+// `lip`: 1 on the upper lip and what lies behind it, -1 on the lower, as the mesh was laid. Where the lips touch, the place
+// alone cannot tell them apart: neighbours went up and down in turn and the open mouth had ragged edges.
+static Vec3 motionOf(const Vec3& p, float lip) {
+    face::Move m = face::moveOf(B, p); const float sure = smoothstep01((std::fabs(lip) - .05f)/.20f); m.jaw = lerpf(m.jaw, lip > 0 ? 0.f : 1.f, sure); if (sure > 0) m.lip = lerpf(m.lip, lip > 0 ? std::fabs(m.lip) : -std::fabs(m.lip), sure); const Vec3 eye = B.at("eye"), st = B.at("stomion"); const float y = (p.y - eye.y)/(eye.y - st.y)*62.f;
     return y > -25 ? m.toShut*1000.f : Vec3(m.jaw, m.lip, m.inside);
 }
 // Teeth, gums and tongue: whole pieces that go with the skull or the jaw.
@@ -57,8 +59,8 @@ static void addMouth() {
         ChartOptions co; co.lodErr[1] = .0005f; co.lodErr[2] = .0025f; addTriMesh(t, co); for (size_t i = first; i < PCS.size(); ++i) for (Vtx& v : PCS[i].v) v.motion = Vec3(up ? 0.f : 1.f, 0, 1); }
 }
 static void addSkin() {
-    const auto& u = U[LOD]; const auto ix = W.tris(LOD); std::vector<Piece> P(skin::kCharts); std::vector<int> at(u.vert.size());
-    for (size_t i = 0; i < u.vert.size(); ++i) { Piece& q = P[u.chart[i]]; at[i] = (int)q.v.size(); Vtx v; const int k = u.vert[i]; v.p = W.bind(LOD)[k]; v.n = W.bindN(LOD)[k]; v.a = u.uv[i].first; v.b = u.uv[i].second; for (int j = 0; j < 4; ++j) { v.w.w[j] = W.w[k].w[j]; v.w.b[j] = skin::gameBone(W.w[k].b[j], W.female); } q.v.push_back(v); }
+    const auto& u = U[LOD]; const auto ix = W.tris(LOD); std::vector<Piece> P(skin::kCharts); std::vector<int> at(u.vert.size()); std::vector<std::vector<float>> lips(skin::kCharts);
+    for (size_t i = 0; i < u.vert.size(); ++i) { Piece& q = P[u.chart[i]]; at[i] = (int)q.v.size(); Vtx v; const int k = u.vert[i]; v.p = W.bind(LOD)[k]; v.n = W.bindN(LOD)[k]; v.a = u.uv[i].first; v.b = u.uv[i].second; for (int j = 0; j < 4; ++j) { v.w.w[j] = W.w[k].w[j]; v.w.b[j] = skin::gameBone(W.w[k].b[j], W.female); } q.v.push_back(v); lips[u.chart[i]].push_back(W.lip[k]); }
     for (size_t i = 0; i < u.uv.size(); ++i) { Piece& q = P[u.chart[i]]; q.W = q.v.size() && q.W == 1 && q.H == 1 ? 1e-4f : q.W; }
     for (Piece& q : P) { q.W = q.H = 1e-4f; } for (size_t i = 0; i < U[0].uv.size(); ++i) { Piece& q = P[U[0].chart[i]]; q.W = std::max(q.W, U[0].uv[i].first); q.H = std::max(q.H, U[0].uv[i].second); }
     for (size_t i = 0; i < ix.size(); ++i) { const size_t face = i/6; const auto& c = u.corner[face]; const auto& f = W.f[LOD][face]; for (int k = 0; k < 4; ++k) if ((uint32_t)f[k] == ix[i]) { P[W.chart[LOD][face]].ix.push_back((uint32_t)at[c[k]]); break; } }
@@ -67,7 +69,7 @@ static void addSkin() {
         if (pocket) G.paint = [](const S&, M& m) { m.c = Vec3(.36f,.14f,.13f); m.r = .45f; }; else G.paint = [c](const S& s, M& m) { paintSkin(s, m, c); };
         if (GAME) { G.shade = skin::headChart(c) ? (W.female ? kShadeHeadWoman : kShadeHeadMan) : kShadeBody; const bool armChart = c == skin::cArm || c == skin::cArmL || (c >= skin::cHandBack && c <= skin::cPalmL) || (c >= skin::cFinger && c < skin::cToe);
             G.group = skin::headChart(c) ? 2 : armChart ? 4 : 1;      // the shade is baked in the bind pose: an arm at the side and the head on the neck must not leave theirs behind
-            if (skin::headChart(c)) for (Vtx& v : P[c].v) v.motion = motionOf(v.p); }
+            if (skin::headChart(c)) for (size_t i = 0; i < P[c].v.size(); ++i) P[c].v[i].motion = motionOf(P[c].v[i].p, lips[c][i]); }
         finalizePiece(P[c]); }
 }
 // The ball looks straight ahead; the shader turns and paints it, and works out the shape of the cornea there.

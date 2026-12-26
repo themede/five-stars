@@ -39,7 +39,7 @@ float lot(uint32_t a, uint32_t b) { uint32_t h = a * 2654435761u ^ (b + 0x9E3779
 float bell(float x, float w) { x /= w; return std::exp(-x * x); }
 
 // The linear mean of the skin of the two bodies, the same for face, neck and trunk, measured on the maps.
-const Vec3 kSkinMean[2] = { Vec3(.545f, .262f, .183f), Vec3(.615f, .318f, .231f) };
+const Vec3 kSkinMean[2] = { Vec3(.491f, .240f, .163f), Vec3(.570f, .298f, .212f) };
 
 // Used vertices only, in the order the triangles ask for them.
 template <class V> void compact(const std::vector<V>& v, const std::vector<uint32_t>& i, std::vector<V>& ov, std::vector<uint32_t>& oi, std::vector<uint32_t>& map) {

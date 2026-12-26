@@ -95,11 +95,11 @@ inline void paversTile(Swatch& sw, int seed) {
         Mineral m = mineral(x, y, L, .0066f, seed + 7);
         float t1 = tone[(size_t)s.id] - .5f, t2 = hue[(size_t)s.id] - .5f, t3 = hf(s.id, 3, seed) - .5f;
         float vein = fbmTile(u, v, wash, 2, seed + 9.f + (float)(s.id % 7)*3.1f), dirt = fbmTile(u, v, grime, 3, seed + 13.f);
-        Vec3 c = Vec3(.578f, .574f, .558f)*(1 + .17f*t1 + .10f*vein + .12f*dirt);
+        Vec3 c = Vec3(.578f, .574f, .558f)*(1 + .17f*t1 + .10f*vein + .05f*dirt);
         c = mulv(c, Vec3(1.008f + .028f*t2, 1.f, .990f - .036f*t2));  // grey stone leans warm or cool by a hair
         c = mulv(c, m.c);
-        float edge = sst(.040f, .002f, d);                   // feet keep the middle clean, dirt stays by the joint
-        c = c*(1 - .15f*edge*(.7f + .8f*dirt)) + Vec3(1,1,1)*(.030f*sst(.0085f, .003f, d)*sst(.0005f, .003f, d));
+        float edge = sst(.040f, .002f, d);                   // how near the joint is
+        c = c*(1 - .04f*edge) + Vec3(1,1,1)*(.030f*sst(.0085f, .003f, d)*sst(.0005f, .003f, d));
         float round = 1 - sq(1 - sst(-.0015f, .0065f, d));   // the arris is worn round
         float top = .0011f*t3 + .0022f*(hf(s.id, 4, seed) - .5f)*s.dx/s.hx + .0018f*(hf(s.id, 5, seed) - .5f)*s.dy/s.hy;
         float cover = sst(-.0015f, .0006f, d);
@@ -107,7 +107,6 @@ inline void paversTile(Swatch& sw, int seed) {
         p.h = lerpf(p.h, top - .0050f*(1 - round) + .00055f*m.h + .0005f*b*edge, cover);
         p.r = lerpf(p.r, m.r + .07f*edge - .05f*t1, cover);
     });
-    gum(sw, seed, 1.6f);
     even(sw, 1.1f, .85f, 0.f, .8f);
 }
 
@@ -127,7 +126,7 @@ inline void settsTile(Swatch& sw, int seed) {
         float a = noise2(u*hew, v*hew, hew, hew, seed + 3), b = noise2(u*rag, v*rag, rag, rag, seed + 4), dirt = fbmTile(u, v, film, 3, seed + 5.f);
         auto R = [&](int k) { return hf(s.id, k, seed) - .5f; };
         float gap = .0062f + .0030f*(R(6) + .5f), d = inRect(s.dx, s.dy, s.hx - gap, s.hy - gap, .020f + .010f*R(7)) - .0032f*a - .0010f*b;
-        Vec3 fill = lerp(Vec3(.285f, .262f, .228f), Vec3(.262f, .272f, .185f), .75f*sst(.02f, .30f, dirt));   // sand, moss where it stays damp
+        const Vec3 fill(.285f, .262f, .228f);
         jointSand(u, v, L, seed, fill, p, -.0150f - .0030f*dirt);
         if (d <= 0) return;
         Mineral m = mineral(x, y, L, .0052f, seed + 8);
@@ -136,7 +135,7 @@ inline void settsTile(Swatch& sw, int seed) {
         float h = -.0165f + .0165f*std::pow(crown, .62f) + .0024f*R(1) + .0030f*R(2)*X + .0024f*R(3)*Y + .0011f*a*(1.2f - crown) + .0003f*b + .00030f*m.h;
         if (h <= p.h) return;
         float shine = sst(.55f, .97f, crown);
-        Vec3 c = Vec3(.500f, .498f, .490f)*(1 + .24f*(tone[(size_t)s.id] - .5f) + .10f*dirt);
+        Vec3 c = Vec3(.500f, .498f, .490f)*(1 + .24f*(tone[(size_t)s.id] - .5f) + .04f*dirt);
         float k = quarry[(size_t)s.id];                         // most are grey, some come from a pink or a blue quarry
         c = mulv(c, k < .16f ? Vec3(1.050f, .990f, .950f) : k > .86f ? Vec3(.985f, .997f, 1.000f) : Vec3(1.015f, 1.f, .972f));
         c = mulv(c, lerp(Vec3(1,1,1), m.c, .55f + .35f*shine))*(.84f + .20f*shine);
@@ -148,7 +147,7 @@ inline void settsTile(Swatch& sw, int seed) {
 
 // ------------------------------------------------------------- hexagons ---
 // Pressed asphalt blocks, the walk along a park wall: six sides, fine stone in
-// the face, soil and moss in the joints.
+// the face, sand in the joints.
 inline void hexTile(Swatch& sw, int seed) {
     const float L = sw.Lx; const int nx = 14, ny = 16;       // 14 across is 20 cm a block; the 1 % stretch in y closes the tile
     const float w = L/nx, q = L/ny;
@@ -173,13 +172,12 @@ inline void hexTile(Swatch& sw, int seed) {
         auto R = [&](int k) { return hf(id, k, seed) - .5f; };
         float chip = .0060f*sst(.55f, 1.05f, a + .3f*b), d = w*.5f - .0026f - .0010f*R(3) - best - .0006f*b - chip;
         float in = sst(-.0012f, .0008f, d), round = 1 - sq(1 - sst(-.0012f, .0070f, d));
-        Swatch::Px j; jointSand(u, v, L, seed, lerp(Vec3(.30f, .275f, .235f), Vec3(.275f, .295f, .185f), .8f*sst(.0f, .30f, dirt + .2f*a)), j, -.0046f);
-        Vec3 c = p.c*(1.10f + .17f*(tone[(size_t)id] - .5f) + .10f*dirt)*(1 - .10f*sst(.022f, .002f, d));
+        Swatch::Px j; jointSand(u, v, L, seed, Vec3(.30f, .275f, .235f), j, -.0046f);
+        Vec3 c = p.c*(1.10f + .17f*(tone[(size_t)id] - .5f) + .04f*dirt)*(1 - .05f*sst(.022f, .002f, d));
         c = mulv(c, Vec3(1.01f + .03f*(hue[(size_t)id] - .5f), 1.f, .985f - .03f*(hue[(size_t)id] - .5f)));
         p.c = lerp(j.c, c, in); p.r = lerpf(j.r, p.r - .02f, in);
         p.h = lerpf(j.h, p.h - .0048f*(1 - round) + .0022f*R(4) + (.0030f*R(5)*bx + .0030f*R(6)*by)/w, in);
     });
-    gum(sw, seed, 2.5f);
     even(sw, .9f, .85f, .4f, .7f);
 }
 

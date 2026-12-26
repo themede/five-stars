@@ -13,6 +13,11 @@ float sandAt(float z) {
     return d <= 0 ? 0.0f : -11.0f * (1.0f - std::exp(-d / kings::kBeachLen));
 }
 
+// How bright the sand is: dry, then dark where the waves reach it, darker under water.
+float sandWet(float z) {
+    return z > -890 ? 1.0f : z > -902 ? 1.0f - .38f * (-890 - z) / 12.0f : z > -960 ? .62f : std::max(.45f, .62f - .17f * (-960 - z) / 60.0f);
+}
+
 void sand(NyDetail& out) {
     NyPatches p(200.0f, 0.0f);
     uint32_t rng = 0x5A4Du;
@@ -24,15 +29,21 @@ void sand(NyDetail& out) {
     for (float a = -925; a > -1540; a *= 1.026f) z.push_back(a);
     const int n = 96;
     std::vector<float> tone((size_t)(n + 1) * z.size());
-    for (float& t : tone) t = pick(rng, .90f, 1.06f);
+    for (float& t : tone) t = pick(rng, .955f, 1.025f);
     auto xAt = [&](int i) { const float t = (float)i / (float)n; return x0 + (x1 - x0) * t; };
     for (size_t k = 0; k + 1 < z.size(); ++k)
         for (int i = 0; i < n; ++i) {
             const float a = xAt(i), b = xAt(i + 1);
-            const float wet = z[k] > -897 ? 1.0f : z[k] > -1000 ? .62f : .45f;
             const float lift = .02f;
-            facing(p.at(Vec3(a, 0, z[k])).of(NySkin::Plaster), kUp, Vec3(a, sandAt(z[k]) + lift, z[k]), Vec3(b, sandAt(z[k]) + lift, z[k]), Vec3(b, sandAt(z[k + 1]) + lift, z[k + 1]),
-                   Vec3(a, sandAt(z[k + 1]) + lift, z[k + 1]), kSand * (wet * tone[k * (size_t)(n + 1) + (size_t)i]));
+            SimpleMeshData& m = p.at(Vec3(a, 0, z[k])).of(NySkin::Sand);
+            facing(m, kUp, Vec3(a, sandAt(z[k]) + lift, z[k]), Vec3(b, sandAt(z[k]) + lift, z[k]), Vec3(b, sandAt(z[k + 1]) + lift, z[k + 1]),
+                   Vec3(a, sandAt(z[k + 1]) + lift, z[k + 1]), kSand);
+            // The tone belongs to the corners, or the beach falls into rectangles.
+            for (size_t v = m.verts.size() - 4; v < m.verts.size(); ++v) {
+                const Vec3& q = m.verts[v].pos;
+                const size_t row = k + (std::fabs(q.z - z[k + 1]) < std::fabs(q.z - z[k])), col = (size_t)i + (std::fabs(q.x - b) < std::fabs(q.x - a));
+                m.verts[v].col = kSand * (sandWet(q.z) * tone[row * (size_t)(n + 1) + col]);
+            }
         }
     p.into(out);
 }

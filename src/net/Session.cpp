@@ -382,7 +382,12 @@ void Session::takeHello(uint32_t ip, uint16_t port, const char* name) {
     int slot = findAddr(ip, port);
     if (slot < 0) {
         slot = freeSlot();
-        if (slot < 0) return;
+        if (slot < 0) {                            // told so, not left to wait for nothing
+            uint8_t no[kOnlinePktMax];
+            const int len = wrLeave(no, kOnlinePktMax, m_seq++, 0);
+            if (len > 0) sendTo(ip, port, no, len);
+            return;
+        }
     }
     OnlinePeer& p = m_slot[slot];
     p.alive = true;
@@ -535,7 +540,7 @@ void Session::pump(float dt) {
                 if (who > 0) dropSlot(who, true);
             } else if (sender < kOnlineMaxPeers && (int)sender != m_self) {
                 dropSlot(sender, false);
-                if (sender == 0) fail("host left");
+                if (sender == 0) fail(m_phase == OnlinePhase::Joining ? "the city is full" : "host left");
             }
             break;
         }
@@ -543,8 +548,9 @@ void Session::pump(float dt) {
             if (m_phase != OnlinePhase::Hosting) break;
             uint8_t out[kOnlinePktMax];
             const uint8_t players = (uint8_t)(remoteCount() + 1);
-            const int on = wrAnnounce(out, kOnlinePktMax, m_seq++, m_name,
-                                      players, m_sock.port());
+            int on = wrAnnounce(out, kOnlinePktMax, m_seq++, m_name,
+                                players, m_sock.port());
+            on = wrCard(out, kOnlinePktMax, on, m_card);
             if (on > 0) sendTo(ip, port, out, on);
             break;
         }

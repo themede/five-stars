@@ -33,7 +33,7 @@ if /i "%1"=="cli" goto cli
 goto recipes
 
 :libs
-cl %BASE% /W0 /MP /DPM_SHADER_DIR=L\"%SH%\" "%R%\core\Window.cpp" "%R%\gpu\Vk.cpp" "%R%\gpu\Gfx.cpp" "%R%\gpu\RayScene.cpp" "%R%\render\Renderer.cpp" "%R%\render\GpuProfiler.cpp" "%R%\render\ShaderUtil.cpp" "%R%\render\PostFX.cpp" "%R%\render\RtEffects.cpp" "%R%\render\IBL.cpp" "%R%\render\Textures.cpp" "%R%\render\SSAO.cpp" "%R%\render\Shadows.cpp" "%R%\render\Surface.cpp" "%R%\render\Png.cpp" "%R%\render\Jpeg.cpp" "%R%\render\DevUI.cpp" "%R%\render\Lighting.cpp" "%R%\anim\Skeleton.cpp" "%R%\anim\Hands.cpp" "%R%\game\Physique.cpp" /Fo"%OUT%\engine\\" || exit /b 1
+cl %BASE% /W0 /MP /DPM_SHADER_DIR=L\"%SH%\" "%R%\core\Window.cpp" "%R%\gpu\Vk.cpp" "%R%\gpu\Gfx.cpp" "%R%\gpu\RayScene.cpp" "%R%\render\Renderer.cpp" "%R%\render\GpuProfiler.cpp" "%R%\render\ShaderUtil.cpp" "%R%\render\PostFX.cpp" "%R%\render\RtEffects.cpp" "%R%\render\IBL.cpp" "%R%\render\Textures.cpp" "%R%\render\SSAO.cpp" "%R%\render\Shadows.cpp" "%R%\render\Surface.cpp" "%R%\render\BlockCompress.cpp" "%R%\render\Png.cpp" "%R%\render\Jpeg.cpp" "%R%\render\DevUI.cpp" "%R%\render\UiMarks.cpp" "%R%\render\Lighting.cpp" "%R%\anim\Skeleton.cpp" "%R%\anim\Hands.cpp" "%R%\game\Physique.cpp" /Fo"%OUT%\engine\\" || exit /b 1
 lib /nologo /OUT:"%OUT%\forge_engine.lib" "%OUT%\engine\*.obj" || exit /b 1
 cl %FAST% /MP "%HERE%core\*.cpp" "%HERE%lib\parts\*.cpp" /Fo"%OUT%\core\\" || exit /b 1
 lib /nologo /OUT:"%OUT%\forge_core.lib" "%OUT%\core\*.obj" || exit /b 1

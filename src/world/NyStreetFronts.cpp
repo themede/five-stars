@@ -176,7 +176,7 @@ void cafe(Kit& k, uint32_t& rng, float len) {
     for (float s : { -1.0f, 1.0f }) {
         const float half = .5f * (w - .75f), x = s * (.75f + half);
         k.box(k[S::Wood], x, .28f, d - .17f, half, .28f, .16f, ink::wood * .7f);
-        k.flat(k[S::Plaster], x - half + .03f, d - .30f, x + half - .03f, d - .04f, .566f, ink::soil);
+        k.flat(k[S::Soil], x - half + .03f, d - .30f, x + half - .03f, d - .04f, .566f, ink::soil);
         const int hedge = std::max(1, (int)(half / .30f));
         for (int j = 0; j < hedge; ++j)
             k.ball(k[S::Grass], lerpf(x - half, x + half, ((float)j + .5f) / (float)hedge), .72f, d - .17f, half / (float)hedge * 1.05f, .24f, .17f, Vec3(.50f, .75f, .42f) * pick(rng, .85f, 1.1f), 3, 6);
@@ -327,11 +327,11 @@ void dig(Kit& k, uint32_t& rng, float len) {
     SimpleMeshData& p = k[S::Plaster];
     SimpleMeshData& m = k[S::Metal];
     const float w = .5f * len, d = .76f;
-    k.flat(k[S::Plaster], -w + 1.9f, -.50f, w - .9f, .42f, .026f, ink::soil * .8f);
+    k.flat(k[S::Soil], -w + 1.9f, -.50f, w - .9f, .42f, .026f, ink::soil * .8f);
     k.box(m, -w + 3.4f, .035f, -.04f, 1.15f, .016f, .58f, Vec3(.20f, .13f, .09f));
     k.box(k[S::Stone], w - 1.2f, .022f, -.04f, .06f, .022f, .50f, ink::concrete, Standing);
     for (int i = 0; i < 4; ++i)
-        k.ball(k[S::Plaster], w - 1.7f + .42f * (float)i, .10f, pick(rng, -.35f, -.15f), .42f, pick(rng, .28f, .55f), .34f, ink::soil * pick(rng, 1.1f, 1.7f), 3, 6);
+        k.ball(k[S::Soil], w - 1.7f + .42f * (float)i, .10f, pick(rng, -.35f, -.15f), .42f, pick(rng, .28f, .55f), .34f, ink::soil * pick(rng, 1.1f, 1.7f), 3, 6);
     // Generator, with its lamp mast down.
     const Vec3 amber(.60f, .33f, .03f);
     k.box(p, -w + .85f, .60f, -.12f, .62f, .38f, .38f, amber, Whole);

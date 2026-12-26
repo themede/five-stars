@@ -26,7 +26,8 @@ struct Stand {
     Vec3 toOpen(const Vec3& s, float leg) const { const float a = legTurn-leg; if (std::fabs(a) < 1e-5f || s.y > hy+.06f) return s; Vec3 o = s; for (int i = 0; i < 4; ++i) o = turnOut(s, hx, hy, a*legShare(o)); return o; }
     // ---- fields ---
     // The arm is parted from the trunk by a plane from the armpit to the top of the shoulder; both reach a little over it.
-    static float over(const Vec3& p) { return (p.x-.150f)*.945f - (p.y-1.335f)*.327f; }
+    // Below the armpit it leans the other way, between the hanging arm and the ribs: carried straight on it cut the waist off at 6 cm.
+    static float over(const Vec3& p) { return (p.x-.150f)*.945f - std::fabs(p.y-1.335f)*.327f; }
     float body(const Vec3& s, float leg) const { return whole.at(toOpen(s, leg)); }
     float trunk(const Vec3& s, float leg) const { const Vec3 o = toOpen(s, leg); const float d = whole.at(o); return o.y < 1.0f && o.x < .30f ? d : smax(d, over(o)-.012f, .020f); }
     float leg(const Vec3& b) const { const Vec3 o = turnOut(b, hx, hy, legTurn); return smax(smax(whole.at(o), .001f-o.x, .010f), o.y-1.02f, .03f); }

@@ -406,6 +406,10 @@ const Vec3 kBrickTint[] = {
     { .36f, .26f, .24f }, { .34f, .34f, .32f }, { .27f, .22f, .22f }, { .48f, .58f, .56f },
     { .26f, .29f, .32f }, { .50f, .66f, .66f }, { .22f, .20f, .22f }, { .38f, .46f, .42f } };
 const Vec3 kBrownTint[] = { { .33f, .21f, .16f }, { .38f, .25f, .19f }, { .29f, .19f, .15f }, { .44f, .33f, .26f } };
+// Every second house is of pressed brick, which came pale: tan, buff, cream and grey.
+const Vec3 kFaceTint[] = { { .42f, .33f, .24f }, { .50f, .42f, .30f }, { .56f, .51f, .42f }, { .38f, .37f, .35f } };
+struct Brickwork { Vec3 tint; NySkin skin; };
+Brickwork brickwork(int i) { return i & 1 ? Brickwork{ kFaceTint[i / 2], NySkin::FaceBrick } : Brickwork{ kBrickTint[i], NySkin::Brick }; }
 const Vec3 kStoneTint[] = { { .60f, .56f, .49f }, { .52f, .50f, .46f }, { .66f, .61f, .52f }, { .45f, .45f, .45f } };
 const Vec3 kGlassTint[] = { { .20f, .25f, .30f }, { .30f, .33f, .35f }, { .16f, .19f, .22f }, { .27f, .30f, .28f } };
 const Vec3 kRoof(.13f, .13f, .135f);
@@ -485,7 +489,7 @@ void NewYork::house(NyBlock& b, const Lot& lot, NyZone zone, uint32_t& rng) {
     if (zone == NyZone::Brownstone) {
         const float h = 11.0f + 1.1f * (float)dice(rng, 4);
         const Vec3 tint = rnd(rng) < 0.6f ? kBrownTint[dice(rng, 4)] : kBrickTint[dice(rng, 8)];
-        const NySkin skin = tint.x < 0.40f ? NySkin::Plaster : NySkin::Brick;
+        const NySkin skin = tint.x < 0.40f ? NySkin::Brownstone : NySkin::Brick;
         const size_t i = body(2.1f, 0.0f, 0, h, tint, skin, CityFacade::Brownstone, true, lot.corner ? 15u : 3u, false);
         const NyBox B = b.boxes[i];
         // The cornice, and the stoop CityRender draws, as something to climb.
@@ -502,8 +506,9 @@ void NewYork::house(NyBlock& b, const Lot& lot, NyZone zone, uint32_t& rng) {
     }
     if (zone == NyZone::Tenement || zone == NyZone::Strip) {
         const float h = zone == NyZone::Strip ? 8.6f + 2.7f * (float)dice(rng, 2) : 14.2f + 2.75f * (float)dice(rng, 3);
-        const Vec3 tint = kBrickTint[dice(rng, 8)];
-        const size_t i = front(0.9f, h, tint, NySkin::Brick, CityFacade::Brownstone, lot.corner ? 15u : 3u);
+        const Brickwork wall = brickwork(dice(rng, 8));
+        const Vec3 tint = wall.tint;
+        const size_t i = front(0.9f, h, tint, wall.skin, CityFacade::Brownstone, lot.corner ? 15u : 3u);
         const NyBox B = b.boxes[i];
         const float f = ew ? B.half.x : B.half.z;
         const Vec3 side = ew ? Vec3(0, 0, 1) : Vec3(1, 0, 0), aside(std::fabs(lot.out.x), 0, std::fabs(lot.out.z));
@@ -521,10 +526,11 @@ void NewYork::house(NyBlock& b, const Lot& lot, NyZone zone, uint32_t& rng) {
     if (zone == NyZone::Midrise || wide < 17.0f) {
         const float h = 24.0f + 3.4f * (float)dice(rng, zone == NyZone::Tower ? 11 : 8);
         const bool stone = rnd(rng) < 0.35f;
-        const Vec3 tint = stone ? kStoneTint[dice(rng, 4)] : kBrickTint[dice(rng, 8)];
-        const size_t i = front(0.0f, h, tint, stone ? NySkin::Stone : NySkin::Brick, CityFacade::Tower, 15u);
+        const Brickwork wall = stone ? Brickwork{ kStoneTint[dice(rng, 4)], NySkin::Stone } : brickwork(dice(rng, 8));
+        const Vec3 tint = wall.tint;
+        const size_t i = front(0.0f, h, tint, wall.skin, CityFacade::Tower, 15u);
         if (h > 40.0f && wide > 14.0f)
-            roof(body(3.0f, 2.6f, h, h + 3.4f * (float)(2 + dice(rng, 3)), tint, stone ? NySkin::Stone : NySkin::Brick,
+            roof(body(3.0f, 2.6f, h, h + 3.4f * (float)(2 + dice(rng, 3)), tint, wall.skin,
                       CityFacade::Tower, false, 15u, true), tint, true);
         else roof(i, tint, rnd(rng) < 0.65f);
         return;
@@ -535,7 +541,9 @@ void NewYork::house(NyBlock& b, const Lot& lot, NyZone zone, uint32_t& rng) {
     const NySkin skin = glass ? NySkin::Metal : NySkin::Stone;
     const float centre = 1.0f - saturate(length(Vec3(b.centre().x - 70.0f, 0, b.centre().z + 60.0f)) / 520.0f);
     const float base = 17.7f + 3.4f * (float)dice(rng, 4);
-    const float shaft = base + 34.0f + 3.4f * (float)dice(rng, 10) + 3.4f * std::floor(centre * 22.0f * rnd(rng));
+    // Two draws in one expression come in the order the compiler likes: say which is first.
+    const float low = 3.4f * (float)dice(rng, 10);
+    const float shaft = base + 34.0f + low + 3.4f * std::floor(centre * 22.0f * rnd(rng));
     const float cut = std::min(4.0f, 0.12f * std::min(wide, deep));
     body(0.0f, 0.0f, 0, base, tint, skin, CityFacade::Tower, true, 15u, false);
     const size_t s = body(cut, cut, base, shaft, tint, skin, CityFacade::Tower, false, 15u, true);
@@ -657,7 +665,7 @@ void NewYork::buildPark(NyBlock& b, uint32_t& rng) {
     b.boxes.push_back(makeBox(Vec3(c.x, 0.012f, c.z), Vec3(hx, 0.004f, hz), Vec3(1, 1, 1), NySkin::Grass, false));
     auto path = [&](float x0, float z0, float x1, float z1) {
         b.boxes.push_back(makeBox(Vec3(0.5f * (x0 + x1), 0.020f, 0.5f * (z0 + z1)),
-                                  Vec3(0.5f * (x1 - x0), 0.003f, 0.5f * (z1 - z0)), Vec3(.8f, .78f, .72f), NySkin::Pavement, false));
+                                  Vec3(0.5f * (x1 - x0), 0.003f, 0.5f * (z1 - z0)), Vec3(.8f, .78f, .72f), NySkin::Hexes, false));
     };
     path(b.x0, c.z - 3, b.x1, c.z + 3);
     path(c.x - 3, b.z0, c.x + 3, b.z1);
@@ -884,14 +892,15 @@ void NewYork::kingsHouse(NyBlock& b, const Lot& lot, NyZone zone, uint32_t& rng)
     }
     if (zone == NyZone::Flats) {
         const float h = 17.3f + 3.46f * (float)dice(rng, 3);
-        const Vec3 tint = rnd(rng) < 0.5f ? kBrickTint[3 + dice(rng, 3)] : kBrickTint[dice(rng, 8)];
-        const NyBox B = body(step(5.0f), h, tint, NySkin::Brick);
+        const Brickwork wall = brickwork(rnd(rng) < 0.5f ? 3 + dice(rng, 3) : dice(rng, 8));
+        const Vec3 tint = wall.tint;
+        const NyBox B = body(step(5.0f), h, tint, wall.skin);
         b.facades.push_back({ B.center, B.half, lot.out, 3 * dice(rng, 20) + (rnd(rng) < 0.5f ? 2 : 0), true, CityFacade::Campus });
         for (int s : { -1, 1 }) {
-            b.boxes.push_back(makeBox(B.center + Vec3(s * (B.half.x - 0.12f), B.half.y + 0.40f, 0), Vec3(0.15f, 0.42f, B.half.z), tint, NySkin::Brick, false));
-            b.boxes.push_back(makeBox(B.center + Vec3(0, B.half.y + 0.40f, s * (B.half.z - 0.12f)), Vec3(B.half.x, 0.42f, 0.15f), tint, NySkin::Brick, false));
+            b.boxes.push_back(makeBox(B.center + Vec3(s * (B.half.x - 0.12f), B.half.y + 0.40f, 0), Vec3(0.15f, 0.42f, B.half.z), tint, wall.skin, false));
+            b.boxes.push_back(makeBox(B.center + Vec3(0, B.half.y + 0.40f, s * (B.half.z - 0.12f)), Vec3(B.half.x, 0.42f, 0.15f), tint, wall.skin, false));
         }
-        b.boxes.push_back(makeBox(B.center + Vec3(0, B.half.y + 1.5f, 0), Vec3(2.2f, 1.5f, 2.6f), tint * 0.8f, NySkin::Brick, true, true));
+        b.boxes.push_back(makeBox(B.center + Vec3(0, B.half.y + 1.5f, 0), Vec3(2.2f, 1.5f, 2.6f), tint * 0.8f, wall.skin, true, true));
         if (rnd(rng) < 0.5f) waterTower(b, B.center + Vec3(0.45f * B.half.x, B.half.y, 0.3f * B.half.z));
         note(zone, B, 5.0f);
         return;
@@ -1309,6 +1318,14 @@ void NewYork::standTops(StandTops& out) const {
     for (const Solid& s : m_extra) if (!s.deck && !s.rail) out.add(s.center, s.half);
     for (const Decks::Solid& s : m_decks.solids())
         if (s.kind == Decks::Kind::Rail) out.add(s.center, s.half, false);
+}
+
+void NewYork::hideLawn(const NyRect& r) {
+    for (std::vector<NyBlock>* all : { &m_blocks, &m_kings })
+        for (NyBlock& b : *all)
+            for (NyBox& x : b.boxes)
+                if (x.skin == NySkin::Grass && !x.solid && std::fabs(x.center.x - x.half.x - r.x0) < 0.01f && std::fabs(x.center.x + x.half.x - r.x1) < 0.01f &&
+                    std::fabs(x.center.z - x.half.z - r.z0) < 0.01f && std::fabs(x.center.z + x.half.z - r.z1) < 0.01f) x.drawn = false;
 }
 
 void NewYork::solidsNear(const Vec3& p, float radius, std::vector<Solid>& out) const {

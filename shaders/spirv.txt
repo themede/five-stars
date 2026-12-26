@@ -9,6 +9,8 @@ street_skin.hlsl VSMain         vs
 street_skin.hlsl PSMain         ps
 ground.hlsl   VSMain            vs
 ground.hlsl   PSMain            ps
+grime.hlsl    VSMain            vs
+grime.hlsl    PSMain            ps
 shadow.hlsl   VSSkin            vs
 shadow.hlsl   VSStatic          vs
 shadow.hlsl   PSMain            ps
@@ -46,6 +48,9 @@ ao.hlsl       PSMain            ps
 ao.hlsl       PSBlur            ps
 devui.hlsl    VSMain            vs
 devui.hlsl    PSMain            ps
+devui.hlsl    VSBlur            vs
+devui.hlsl    PSBlur            ps
+devui.hlsl    PSPicture         ps
 # modules with programs of their own (Renderer::registerProgram)
 props.hlsl    VSMain            vs
 props.hlsl    PSMain            ps
@@ -67,6 +72,15 @@ grass.hlsl    PSScatter         ps
 grass.hlsl    VSScatterPre      vs
 grass.hlsl    PSScatterPre      ps
 grass.hlsl    VSScatterShadow   vs
+hedge.hlsl    VSHedgeLeaf       vs
+hedge.hlsl    PSHedgeLeaf       ps
+hedge.hlsl    VSHedgeLeafPre    vs
+hedge.hlsl    PSHedgeLeafPre    ps
+hedge.hlsl    VSHedgeHull       vs
+hedge.hlsl    PSHedgeHull       ps
+hedge.hlsl    VSHedgeHullPre    vs
+hedge.hlsl    PSHedgeHullPre    ps
+hedge.hlsl    VSHedgeHullShadow vs
 road.hlsl     VSRoad            vs
 road.hlsl     PSRoad            ps
 road.hlsl     PSRoadPre         ps
@@ -123,3 +137,13 @@ hair_cs.hlsl    CSLight           cs
 hair_cs.hlsl    CSShade           cs
 hair_cs.hlsl    CSCopy            cs
 hair_face.hlsl  CSFace            cs
+citymap.hlsl  VSMain            vs
+citymap.hlsl  PSMain            ps
+citymap.hlsl  PSGlass           ps
+citymap.hlsl  PSReveal          ps
+citymap.hlsl  VSShadow          vs
+citymap.hlsl  PSShadow          ps
+citymap.hlsl  VSFull            vs
+citymap.hlsl  PSCompose         ps
+citymap.hlsl  VSRibbon          vs
+citymap.hlsl  PSRibbon          ps

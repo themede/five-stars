@@ -114,8 +114,21 @@ constexpr NySiteAt kSites[(int)NySite::Count] = {
     { NySite::Courthouse, 2, 2 },  { NySite::Market, 4, 5 } };
 }
 
-// What a wall is made of. Each is one mesh per block.
-enum class NySkin : int { Brick = 0, Stone, Plaster, Metal, Wood, Pavement, Asphalt, Grass, Count };
+// What a wall is made of. Each is one mesh per block. The first eight are always
+// there; what comes after has a tile of its own to bake, and see nyBase without it.
+enum class NySkin : int { Brick = 0, Stone, Plaster, Metal, Wood, Pavement, Asphalt, Grass,
+                          Terrazzo, Carpet, Lino, WallTile, Roofing, Brownstone, FaceBrick, Hexes, Sand, Soil, Count };
+// Which of the first eight stands in where the tile was not baked.
+constexpr NySkin nyBase(NySkin s) {
+    switch (s) {
+    case NySkin::Terrazzo: case NySkin::Lino:                               return NySkin::Stone;
+    case NySkin::Carpet: case NySkin::WallTile: case NySkin::Roofing: case NySkin::Brownstone:
+    case NySkin::Sand: case NySkin::Soil:                                   return NySkin::Plaster;
+    case NySkin::FaceBrick:                                                 return NySkin::Brick;
+    case NySkin::Hexes:                                                     return NySkin::Pavement;
+    default:                                                                return s;
+    }
+}
 
 struct NyBox {
     Vec3   center, half;
@@ -180,6 +193,8 @@ public:
     void build(const RoadNet& net, uint32_t seed = 0x4E59u);
 
     const std::vector<NyBlock>& blocks() const { return m_blocks; }
+    // The flat lawn over exactly this ground is not to be drawn: a grown one is.
+    void hideLawn(const NyRect& r);
     // The second borough's, kept apart: a part written for the first never sees them.
     const std::vector<NyBlock>& kings() const { return m_kings; }
     const std::vector<KingsHouse>& kingsHouses() const { return m_houses; }

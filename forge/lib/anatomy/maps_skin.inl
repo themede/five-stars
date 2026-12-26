@@ -103,7 +103,7 @@ struct Skin {
             const auto deep = [&](const Vec3& x) { Vec3 u, v; float k; photo.at(x, n, u, v, k); return u.y; }; const float w = std::max(e, .12f*mm); o.grad += (a*(deep(p+a*w)-deep(p-a*w)) + c*(deep(p+c*w)-deep(p-c*w)))*(skin*(f ? .22f : .29f)*mm/(2*w)); }
         o.colour = colour(p, n, q, o.cavity, l);
         const float oil = t.oil*saturate(.55f*q.forehead + .95f*q.nose + .55f*q.wing + .35f*q.chin + .20f*q.cheek + .35f*q.lid);
-        o.rough = .475f - .125f*oil + .05f*q.neck + .03f*q.under + .05f*noise(p*260.f) + .035f*noise(p*900.f) + .10f*o.cavity; o.rough = lerpf(o.rough, .37f + .06f*noise(p*500.f), q.lip); o.rough = clampf(lerpf(o.rough, .22f, q.rim), .18f, .75f);
+        o.rough = .56f - .105f*oil + .05f*q.neck + .03f*q.under + .05f*noise(p*260.f) + .035f*noise(p*900.f) + .10f*o.cavity; o.rough = lerpf(o.rough, .37f + .06f*noise(p*500.f), q.lip); o.rough = clampf(lerpf(o.rough, .22f, q.rim), .18f, .75f);
         if (l) o.rough = lerpf(o.rough + .03f*l->joint - .03f*l->palm, .26f, l->nail); o.shine = (1 + .25f*oil)*(1 - .85f*o.cavity); o.shine = lerpf(o.shine, 1.15f, q.lip); o.thin = saturate(q.ear + .6f*q.wing); o.fuzz = skin*(1 - q.nose)*(1 - .5f*q.forehead);
     }
 };

@@ -13,6 +13,7 @@
 #include <vector>
 #include "City.h"
 #include "NewYork.h"
+#include "NyGreenPlan.h"
 #include "../render/MeshBuilder.h"
 #include "../render/Renderer.h"
 
@@ -76,6 +77,8 @@ struct NyDetail {
     std::vector<CityLamp>       lamps;     // light sources, on after dark
     std::vector<NyLabel>        labels;    // names for the map
     std::vector<NyTree>         trees;     // drawn by the vegetation system
+    std::vector<NyGreenPlan>    greens;    // lawns that are grown rather than painted (NyGreen)
+    std::vector<NyGreenPlan::Hedge> hedges; // and hedges that stand by themselves
 
     void solid(const Vec3& c, const Vec3& half, Surface s = Surface::Stone) { solids.push_back({ c, half, s, false, false }); }
 };
@@ -128,7 +131,7 @@ void facing(SimpleMeshData& m, const Vec3& out, const Vec3& a, const Vec3& b, co
 void quad(SimpleMeshData& m, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Vec3& col);
 void tri(SimpleMeshData& m, const Vec3& out, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& col);
 // Axis aligned. No underside when it stands on the ground.
-void box(SimpleMeshData& m, const Vec3& c, const Vec3& h, const Vec3& col, const Vec3* roof = nullptr);
+void box(SimpleMeshData& m, const Vec3& c, const Vec3& h, const Vec3& col, const Vec3* roof = nullptr, SimpleMeshData* lid = nullptr);   // `lid`: where the top goes
 // Any orientation: three half extents, at right angles.
 void block(SimpleMeshData& m, const Vec3& c, const Vec3& x, const Vec3& y, const Vec3& z, const Vec3& col);
 // A square bar from a to b, open ended.

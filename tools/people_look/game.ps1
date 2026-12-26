@@ -1,6 +1,6 @@
 # The player photographed in the running game: face, half figure, whole figure, from behind, by day and by night,
 # always from the same lenses, so two builds or two people can be laid side by side.
-#   powershell -NoProfile -ExecutionPolicy Bypass -File tools\people_look\game.ps1 -Exe build\person.exe -Tag before [-Who man,woman] [-Views face,half] [-Hours 14,21.5] [-More "-oldpeople"]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tools\people_look\game.ps1 -Exe build\person.exe -Tag before [-Who man,woman] [-Views face,half] [-Hours 14,21.5] [-More "-newpeople"]
 # Pictures: build_look\<tag>\<who>_<view>_<hour>.png
 param([string]$Exe = "build\person.exe", [string]$Tag = "now", [string]$Who = "man,woman", [string]$Views = "", [string]$Hours = "14,21.5", [string]$More = "", [string]$Place = "-newyork", [string]$Shot = "2.5", [string]$Res = "1280x960")
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path; $Exe = (Resolve-Path $Exe).Path

@@ -238,21 +238,23 @@ void buildShell(Shop& s) {
     for (const Span& q : sp) if (q.x1 > q.x0 + .02f) p.slab(S::Wood, q.x0, q.x1, 0, l.sill, s.zf, zi, l.frame * 1.1f + Vec3(.01f, .01f, .01f), Front | Back | Top);
     // Inside: a box one looks into.
     const float in = s.half;
-    auto inner = [&](float za, float zb, const Vec3& wall, const Vec3& floor_, float ceil) {
+    auto inner = [&](float za, float zb, const Vec3& wall, S skin, const Vec3& floor_, float ceil) {
         p.sheet(p.of(S::Plaster), Vec3(1, 0, 0), Vec3(-in, 0, za), Vec3(-in, 0, zb), Vec3(-in, ceil, zb), Vec3(-in, ceil, za), wall);
         p.sheet(p.of(S::Plaster), Vec3(-1, 0, 0), Vec3(in, 0, za), Vec3(in, 0, zb), Vec3(in, ceil, zb), Vec3(in, ceil, za), wall);
-        p.floor(S::Stone, -in, in, za, zb, .02f, floor_);
+        p.floor(skin, -in, in, za, zb, .02f, floor_);
         p.floor(S::Plaster, -in, in, za, zb, ceil, l.ceiling, true);
     };
-    inner(zi, s.z1, l.wall, l.floorA, s.ceil);
-    inner(s.z1 + .15f, s.z2, Vec3(.46f, .45f, .41f), Vec3(.26f, .25f, .24f), s.ceil);
+    // Under tiles and boards their bed shows in the joints; the back room has bare concrete.
+    const S laid = l.floor == FloorKind::Checks || l.floor == FloorKind::Lino ? S::Lino : l.floor == FloorKind::Concrete ? S::Pavement : S::Stone;
+    inner(zi, s.z1, l.wall, laid, l.floorA, s.ceil);
+    inner(s.z1 + .15f, s.z2, Vec3(.46f, .45f, .41f), S::Pavement, Vec3(.26f, .25f, .24f), s.ceil);
     p.floor(S::Stone, -w + .01f, w - .01f, .0f, zi, .02f, ink::stone * .8f);
     // The partition, open at the way through.
     const float d0 = s.backDoor - .65f, d1 = s.backDoor + .65f, zp = s.z1 + .15f;
     p.slab(S::Plaster, -in, d0, 0, s.ceil, s.z1, zp, l.wall, Front | Back | Right);
     p.slab(S::Plaster, d1, in, 0, s.ceil, s.z1, zp, l.wall, Front | Back | Left);
     p.slab(S::Plaster, d0, d1, 2.30f, s.ceil, s.z1, zp, l.wall, Front | Back | Under);
-    p.floor(S::Stone, d0, d1, s.z1, zp, .02f, l.floorA * .7f);
+    p.floor(laid, d0, d1, s.z1, zp, .02f, l.floorA * .7f);
     p.face(p.of(S::Plaster), -in, in, 0, s.ceil, s.z2, Vec3(.46f, .45f, .41f), -1);
 
     // ... and the same to walk into.

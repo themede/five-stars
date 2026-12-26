@@ -491,58 +491,6 @@ float finishFbm(float2 p)
          + finishNoise(p * 5.1 + 41.0) * 0.15;
 }
 
-// What a street does to its own surfaces, at scales no tile can hold. Rain
-// draws soot down a wall in streaks, traffic splashes its foot, and paving
-// collects drinks, oil and chewing gum. In world metres, so it never repeats
-// with the tile and runs on across neighbouring blocks.
-void streetWear(float3 N, float3 wpos, inout float3 base, inout float roughness)
-{
-    float dist = distance(gCamPos.xyz, wpos);
-    if (abs(N.y) < 0.5)
-    {
-        float u = dot(wpos.xz, float2(N.z, -N.x));
-        float y = wpos.y;
-        float broad = finishFbm(float2(u * 0.21, y * 0.12));
-        // Every streak starts at a height of its own, or the noise shows its squares.
-        float drip = y + 3.1 * finishNoise(float2(u * 13.0, 0.5)) + 1.3 * finishNoise(float2(u * 41.0, 7.5));
-        float runs = finishNoise(float2(u * 2.7, drip * 0.15))
-                   * finishNoise(float2(u * 8.3 + 5.0, drip * 0.27 + 3.0))
-                   * (0.68 + 0.60 * finishNoise(float2(u * 34.0 + 9.0, drip * 0.55 + 7.0)));
-        float foot = exp(-max(y, 0.0) * 1.7)
-                   * (0.45 + finishNoise(float2(u * 1.9, y * 2.6)));
-        base *= lerp(1.10, 0.80, smoothstep(0.28, 0.74, broad));
-        base *= 1.0 - 0.34 * smoothstep(0.24, 0.62, runs);
-        base = lerp(base, dot(base, float3(0.3, 0.5, 0.2)) * float3(0.50, 0.45, 0.39),
-                    saturate(foot) * 0.62);
-        return;
-    }
-    float2 p = wpos.xz;
-    float broad = finishFbm(p * 0.17);
-    base *= lerp(0.86, 0.60, smoothstep(0.26, 0.76, broad));
-
-    float spill = finishFbm(p * 0.83 + 31.0);
-    float s = smoothstep(0.66, 0.76, spill);
-    base *= 1.0 - 0.30 * s;
-    roughness = saturate(roughness - 0.14 * s);
-
-    float near = 1.0 - smoothstep(14.0, 30.0, dist);
-    if (near > 0.0)
-    {
-        float2 cell = floor(p * 1.7);
-        float h = weatherHash(cell + 3.7);
-        if (h > 0.70)
-        {
-            float2 at = float2(weatherHash(cell + 11.0), weatherHash(cell + 29.0)) * 0.6 + 0.2;
-            float r = 0.012 + 0.017 * weatherHash(cell + 53.0);
-            float2 o = (frac(p * 1.7) - at) / 1.7;
-            float rim = r * (0.86 + 0.28 * finishNoise(p * 90.0));
-            float gum = (1.0 - smoothstep(rim * 0.72, rim, length(o))) * near;
-            base = lerp(base, base * 0.40 + 0.012, gum * 0.85);
-            roughness = lerp(roughness, 0.62, gum);
-        }
-    }
-}
-
 // The road between its kerbs. `road` is what RoadsRender put in the vertex
 // colour: metres from the centre line, and the lane width (0 on a junction).
 // Returns how much of a crack is here, for the paint that lies over it.
@@ -561,15 +509,15 @@ float wanderLine(float2 q, float freq, float widthM)
 float roadWear(float3 wpos, float2 road, inout float3 base, inout float roughness, inout float ao)
 {
     float2 p = wpos.xz;
-    base = lerp(dot(base, float3(0.3, 0.5, 0.2)).xxx, base, 0.35) * float3(1.66, 1.60, 1.52);
+    base = lerp(dot(base, float3(0.3, 0.5, 0.2)).xxx, base, 0.35) * float3(1.23, 1.18, 1.12);
 
     float broad = finishFbm(p * 0.09 + 5.0);
-    base *= lerp(1.18, 0.78, smoothstep(0.28, 0.72, broad));
+    base *= lerp(1.04, 0.94, smoothstep(0.28, 0.72, broad));
 
     if (road.y > 0.5)
     {
-        // Tyres polish two tracks in every lane and leave the grit between
-        // them; engines drip down the middle.
+        // Tyres polish two tracks in every lane. What engines drip between them
+        // is not the road's: see grime.hlsl.
         float lane = frac(road.x / road.y + 100.0);
         float off = abs(lane - 0.5) * road.y;
         float wobble = (finishNoise(p * 0.21) - 0.5) * 0.35;
@@ -577,10 +525,6 @@ float roadWear(float3 wpos, float2 road, inout float3 base, inout float roughnes
         float track = exp(-t * t) * (0.55 + 0.7 * finishNoise(p * 0.37 + 9.0));
         base *= 1.0 + 0.20 * track;
         roughness -= 0.10 * track;
-        float o = (off + wobble * 0.3) / 0.27;
-        float oil = exp(-o * o) * smoothstep(0.34, 0.72, finishFbm(p * 0.55 + 3.0));
-        base *= 1.0 - 0.42 * oil;
-        roughness -= 0.10 * oil;
     }
 
     // Trenches cut and filled again: a rectangle of newer, darker mix with a
@@ -850,7 +794,6 @@ float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float2 gx, 
     if ((maps & 2) && !(maps & 8))
         roughness += (1.0 - roughness) * 0.42
                    * smoothstep(1.5, 6.0, gSurfNormal.CalculateLevelOfDetailUnclamped(gDetailSamp, uv * gSurface.x));
-    if ((maps & 64) && !(maps & 128)) streetWear(N, wpos, baseColor, roughness);
 
     if (maps & 2)
     {

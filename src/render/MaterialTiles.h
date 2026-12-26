@@ -24,6 +24,7 @@ inline constexpr Tile corrugated {"corrugated", 1.20f, 1024};
 inline constexpr Tile brushedsteel {"brushedsteel", .80f, 1024};
 inline constexpr Tile rollgate {"rollgate", 1.20f, 1024};
 inline constexpr Tile awning   {"awning",   1.20f, 2048};   // neutral, the shop gives the colour
+inline constexpr Tile facebrick {"facebrick", 2.40f, 2048, .010f, 12, 36};   // flats and offices; neutral, the house gives the colour
 // ---- end of walls
 
 
@@ -63,4 +64,13 @@ inline constexpr Tile suede    {"suede",     .080f, 512};
 inline constexpr Tile ivy      {"ivy",      1.60f, 2048};
 inline constexpr Tile plywood  {"plywood",  2.44f, 2048};
 // ---- end of organic
+
+
+// ---- floors (forge/lib/materials/floors.h): laid in rolls or poured, neutral
+inline constexpr Tile terrazzo {"terrazzo", 1.80f, 2048};
+inline constexpr Tile carpet   {"carpet",   1.20f, 2048};
+inline constexpr Tile linoleum {"linoleum", 2.00f, 2048};
+inline constexpr Tile roofing  {"roofing",  6.00f, 2048};   // felt a metre wide, laps along u
+inline constexpr Tile sand     {"sand",     3.00f, 2048};   // a dry beach, ripples and footprints
+// ---- end of floors
 } // namespace pm::tiles

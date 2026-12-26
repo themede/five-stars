@@ -52,7 +52,7 @@ template <class Ball> void lidEdges(const std::vector<SkinVertex>& q, const std:
             const float d = (B.x - A.x)*(C.y - A.y) - (C.x - A.x)*(B.y - A.y); if (std::fabs(d) < 1e-14f) continue;
             for (int y = ay; y <= by; ++y) for (int x = ax; x <= bx; ++x) { const float px = x0 + x*c, py = y0 + y*c, u = ((px - A.x)*(C.y - A.y) - (C.x - A.x)*(py - A.y))/d, v = ((B.x - A.x)*(py - A.y) - (px - A.x)*(B.y - A.y))/d; if (u < 0 || v < 0 || u + v > 1) continue;
                 const float w = A.z*(1 - u - v) + B.z*u + C.z*v; if (w > z[y*W + x]) { z[y*W + x] = w; isBall[y*W + x] = ball(t[k]); } } }
-        for (int x = 2; x < W - 2; x += 4) { int lo = -1, hi = -1; for (int y = 1; y < H - 1; ++y) if (isBall[y*W + x]) { if (lo < 0) lo = y; hi = y; } if (lo < 1 || hi - lo < 3) continue;
+        for (int x = 2; x < W - 2; x += 4) { int lo = -1, hi = -1; for (int y = 1; y < H - 1; ++y) if (isBall[y*W + x]) { if (lo < 0) lo = y; hi = y; } if (lo < 1 || hi - lo < 12) continue;       // not in the corners
             auto at = [&](int y) { return Vec3(x0 + x*c, y0 + y*c, z[y*W + x]); };
             h.lash.push_back({ at(std::min(H - 1, hi + 2)), at(hi + 2) + Vec3(0,.005f,.005f), true }); h.lash.push_back({ at(std::max(0, lo - 2)), at(lo - 2) + Vec3(0,-.004f,.004f), false }); }
     }

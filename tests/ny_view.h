@@ -62,7 +62,8 @@ inline bool nyPicture(const std::vector<NyPart>& parts, const Vec3& eye, const V
     // What the materials look like under a tint, roughly, so skins can be told apart.
     static const Vec3 tone[(int)NySkin::Count + 3] = {
         { 1.15f, .85f, .78f }, { 1.05f, 1.02f, .95f }, { 1, 1, 1 }, { .85f, .92f, 1.0f }, { 1.1f, .85f, .6f },
-        { 1, 1, .98f }, { .22f, .23f, .25f }, { .16f, .32f, .10f }, { .25f, .33f, .42f }, { 1, 1, 1 }, { 1, 1, 1 } };
+        { 1, 1, .98f }, { .22f, .23f, .25f }, { .16f, .32f, .10f }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 },
+        { 1, 1, 1 }, { 1, 1, .98f }, { 1, 1, 1 }, { 1, 1, 1 }, { .25f, .33f, .42f }, { 1, 1, 1 }, { 1, 1, 1 } };
     auto draw = [&](const SimpleMeshData& m, int kind) {
         for (size_t i = 0; i + 2 < m.idx.size(); i += 3) {
             const SimpleVertex* v[3] = { &m.verts[m.idx[i]], &m.verts[m.idx[i + 1]], &m.verts[m.idx[i + 2]] };
