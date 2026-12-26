@@ -2607,7 +2607,7 @@ Two effects from one buffer:
   a 2048² shadow map over thirteen metres cannot resolve. This is what puts a foot **on**
   the floor rather than above it.
 
-Three things that are easy to get wrong, and how it is done here:
+Four things that are easy to get wrong, and how it is done here:
 
 1. **AO multiplies ambient, contact multiplies the sun.** These are different channels on
    purpose: dimming direct light with AO is a classic mistake that turns the scene muddy.
@@ -2617,6 +2617,14 @@ Three things that are easy to get wrong, and how it is done here:
 3. **The MSAA resolve takes sample 0, not the average.** Averaging a silhouette would
    give a depth belonging to neither foreground nor background, and AO answers such a
    false depth with a dark halo.
+4. **A bare wall must not occlude itself.** Until 2026-12-26 it did, by up to a tenth close
+   by and a fifth beyond twelve metres, and the errors lined up into nested thin arcs, seen on
+   plain walls under room lamps (`docs/render/occlusion_arcs.jpg`). The lamps and their
+   shadow maps had no part in it. Two roundings did: a sample was placed anywhere in its
+   pixel though the depth is that of the middle, and depth is a 16-bit float, in steps of
+   4 mm from 4 to 8 metres and 8 mm from 8 to 16. So a sample is moved to the middle of its
+   pixel, and only what rises over the plane by more than the two depths can be wrong by
+   counts. It takes both: either one alone leaves a pattern.
 
 When AO is off, the buffer is **cleared to white** rather than replaced with a 1×1
 texture. The saving from 1×1 looks obvious and is a trap: the shader reads the buffer
