@@ -467,7 +467,7 @@ void dashboard(Design& d) {
     auto skin=[&](float x0,float x1,float v0,int n){
         patch(c,n,20,Y,night,[&](float u,float v){return top(lerpf(x0,x1,u),lerpf(v0,1.f,v));});
     };
-    skin(-kEnd,kLeft,0,6); skin(kLeft,kRight,.13f,12); skin(kRight,kEnd,0,28);
+    skin(-kEnd,kLeft+.038f,0,7); skin(kLeft,kRight,.13f,12); skin(kRight-.034f,kEnd,0,29);
     // Corners in front of the doors, up to the point of the side glass.
     for(float s:{-1.f,1.f}) {
         auto corner=[&](float u,float v){
@@ -1199,6 +1199,13 @@ void tub(Design& d) {
         }
         auto lip=[&](float t){const float zz=lerpf(-.16f,.64f,t);return P(s*.672f,.3495f+.045f*smooth((-.02f-zz)*3.4f),zz);};
         for(float e:{-.004f,.007f}) stitches(c,[&](float t){return lip(t)+X*(s*e)+Y*(e*.5f);},84,.0010f,seam);
+        // The seal the door closes on.
+        auto seal=[&](float t,float y){
+            const float zz=lerpf(-.20f,1.02f,t);
+            return P(s*.8035f,y+.045f*smooth((-.02f-zz)*3.4f),zz);
+        };
+        patch(c,24,1,-X*s,jet,[&](float u,float v){return seal(u,lerpf(.352f,.386f,v));});
+        patch(c,24,1,X*s,jet,[&](float u,float v){return seal(u,lerpf(.352f,.386f,v))+X*(s*.004f);});
         // Tread plate: hexagons thinning out to the front.
         for(int i=0;i<17;i++) for(int j=0;j<3;j++) {
             const float r=.0132f-.0005f*i;
@@ -1313,21 +1320,26 @@ void tub(Design& d) {
         // Windscreen post, faceted: a ridge between the two glasses. Its foot goes into the dash.
         const auto boot=[](float u){return Y*(-.030f*sq(saturate(1-u*11)));};
         patch(c,24,4,-X*s-Z,night,[&](float u,float v){
-            return lerp(side(along(kPost,u),.002f,.004f,.006f),side(lerp(along(kPost,u),along(kPane,u),.45f),.020f,.012f,.020f),v)+boot(u);
+            return lerp(side(along(kPost,u),lerpf(.006f,.027f,smooth((u-.50f)*2.6f)),.004f-.004f*smooth((u-.55f)*2.6f),.006f),side(lerp(along(kPost,u),along(kPane,u),.45f),.020f,.012f,.020f),v)+boot(u);
         });
         patch(c,24,4,-X*s-Z*.3f,coal,[&](float u,float v){
             return lerp(side(lerp(along(kPost,u),along(kPane,u),.45f),.020f,.012f,.020f),side(along(kPane,u),.006f,.004f,.002f),v)+boot(u);
         });
-        stitches(c,[&](float t){return side(lerp(along(kPost,t),along(kPane,t),.42f),.0205f,.0118f,.0202f);},78,.0010f,seam);
+        stitches(c,[&](float t){t*=.955f;return side(lerp(along(kPost,t),along(kPane,t),.42f),.0205f,.0118f,.0202f);},75,.0010f,seam);
         // Rail over the door up to the edge of the roof lining.
         auto hem=[&](float t){
             const Vec3 r=along(kRail,t);
-            const float zz=lerpf(.660f,-.150f,t);
-            return P(s*lerpf(.556f,.530f,smooth(t*3)),roofY(.545f,zz)-.0002f,zz)+0.f*r;
+            const float zz=r.z+lerpf(.028f,-.013f,t);     // straight across from the rail
+            return P(s*lerpf(.556f,.530f,smooth(t*3)),roofY(.545f,zz)-.0002f,zz);
         };
         patch(c,24,6,-Y-X*s,night,[&](float u,float v){
             const Vec3 a=side(along(kRail,u),.005f,.004f,0);
-            return lerp(a,hem(u),v)-Y*(.014f*std::sin(PI*v));
+            return lerp(a,hem(u),v)-Y*(.014f*std::sin(PI*v)*(1-smooth((u-.62f)*3)));
+        });
+        // Where post, header and rail meet.
+        patch(c,8,2,-Y-X*s-Z*.3f,night,[&](float u,float v){
+            const Vec3 a=side(lerp(kPost[8],kPane[8],u),lerpf(.026f,.006f,u),.004f+.022f*std::sin(PI*u),.004f);
+            return lerp(a,lerp(hem(.04f),side(along(kRail,.04f),.005f,.004f),u)-Y*.0015f,v);
         });
         // Post behind the door, down to the sill, and the corner to the wall.
         auto front=[&](float t){        // 0 at the roof
@@ -1339,7 +1351,7 @@ void tub(Design& d) {
         patch(c,3,3,Z,coal,[&](float u,float v){return P(s*lerpf(.700f,.770f,u),lerpf(.860f,lerpf(.937f,.908f,u),v),-.199f);});
         auto aft=[&](float t){const float y=lerpf(1.115f,.330f,t);return at(s*broad(y)*.985f,y,.002f);};
         patch(c,30,8,-X*s+Z*.5f,coal,[&](float u,float v){return lerp(front(u),aft(u),v)-X*(s*.010f*std::sin(PI*v));});
-        patch(c,4,4,-Y-X*s,night,[&](float u,float v){return lerp(lerp(hem(1),front(0),u),lerp(at(s*.520f,1.140f,.002f),aft(0),u),v);});
+        patch(c,4,4,-Y-X*s,night,[&](float u,float v){return lerp(lerp(hem(1),front(0),u)+Z*.010f-Y*.002f,lerp(at(s*.520f,1.140f,.002f),aft(0),u),v);});
         // Belt: from a hexagonal guide on the post to the sill, with its tongue.
         {
             const Vec3 a=P(s*.655f,.935f,-.232f),b=P(s*.684f,.415f,-.205f);
