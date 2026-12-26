@@ -23,6 +23,8 @@ ChassisSpec carChassis(CarKind k) {
         c.trackRear=c.trackFront+.018f;
         c.brakeTorque=v->mass*(v->base==CarKind::Sports?6.65f:5.05f);
         c.dragArea*=v->width*v->height/(v->base==CarKind::Sports?2.50f:2.82f);
+        // All of a very strong engine at the back wheels: the tail has to be the last to let go.
+        if(v->base==CarKind::Sports && v->torqueScale>1.4f && v->frontSplit<=0) c.sus.antiRollRear=.38f;
         return c;
     }
     ChassisSpec c;

@@ -143,7 +143,7 @@ void CarExhaust::run(Engine& g, float dt) {
     const float smoke = .95f * saturate(g.soot * (1.1f + .5f * kit.old)) + (kit.old > .5f && !kit.diesel ? .30f * opened * kit.old : 0);
     const float puffed = .30f * g.start;
     const float all = steam + haze + smoke + puffed;
-    const Vec3 mist(.90f, .92f, .95f), blue(.56f, .60f, .67f), black(.085f, .080f, .074f), grey(kit.diesel ? .20f : .66f, kit.diesel ? .19f : .67f, kit.diesel ? .18f : .70f);
+    const Vec3 mist(.90f, .92f, .95f), blue(.56f, .60f, .67f), black(.020f, .018f, .016f), grey(kit.diesel ? .20f : .66f, kit.diesel ? .19f : .67f, kit.diesel ? .18f : .70f);
     const Vec3 col = (mist * steam + blue * haze + (kit.diesel ? black : Vec3(.22f, .22f, .23f)) * smoke + grey * puffed) / all;
 
     const float away = length(e.pos - m_eye), near01 = saturate(1.15f - away / kFar);

@@ -1,5 +1,6 @@
 #include "Drivetrain.h"
 #include "Fleet.h"
+#include <algorithm>
 #include <initializer_list>
 
 namespace pm {
@@ -82,6 +83,49 @@ const char* carName(CarKind k) {
     return (i >= 0 && i < kOriginalCars) ? names[i] : "?";
 }
 
+namespace {
+// The engine a car of the fleet has instead of its base's.
+struct OwnEngine { CarKind kind; const char* name; int cylinders; EngineLayout layout; float limiter; bool breathes; };
+constexpr OwnEngine kOwnEngines[] = {
+    { CarKind::Vortice,  "6.5 V12 hybrid",        12, EngineLayout::V,       8700.f, true },
+    { CarKind::Arco,     "6.5 V12",               12, EngineLayout::V,       8350.f, true },
+    { CarKind::Cuneo,    "5.2 V12",               12, EngineLayout::V,       7300.f, true },
+    { CarKind::Saetta,   "5.2 V10",               10, EngineLayout::V,       8500.f, true },
+    { CarKind::Tempesta, "5.2 V10",               10, EngineLayout::V,       8700.f, true },
+    { CarKind::Riviera,  "4.9 flat 12",           12, EngineLayout::V,       7300.f, true },
+    { CarKind::Fiamma,   "6.5 V12",               12, EngineLayout::V,      10200.f, true },
+    { CarKind::Meridian, "4.0 V8 twin turbo",      8, EngineLayout::V,       8300.f, false },
+    { CarKind::Monarque, "8.0 W16, four turbos",  16, EngineLayout::V,       6900.f, false },
+    { CarKind::Luft75,   "3.3 flat six turbo",     6, EngineLayout::V,       6900.f, false },
+    { CarKind::Falke,    "4.0 V8 twin turbo",      8, EngineLayout::CrossV8, 7200.f, false },
+    { CarKind::Stallion, "5.0 V8",                 8, EngineLayout::CrossV8, 7400.f, true },
+    { CarKind::Comet,    "7.0 V8",                 8, EngineLayout::CrossV8, 5900.f, true },
+    { CarKind::Kairo,    "1.3 twin rotor turbo",   6, EngineLayout::Inline,  8300.f, false },
+    { CarKind::Shiden,   "2.6 straight six turbo", 6, EngineLayout::Inline,  7600.f, false },
+    { CarKind::Sora,     "3.0 V6",                 6, EngineLayout::V,       8200.f, true },
+    { CarKind::Regent,   "6.7 V12",    12, EngineLayout::V,       5950.f, true },
+};
+// The same power at other revs: the gears are changed with them, so the car pulls and
+// tops out as it did, and only the driver's right foot and ear know the difference. One
+// that breathes by itself answers at once, and has to be wound up instead: its best pull
+// comes late.
+void giveEngine(PowertrainSpec& p, const OwnEngine& o) {
+    EngineSpec& e = p.engine;
+    const float r = o.limiter / e.limiterRpm;
+    e.name = o.name; e.cylinders = o.cylinders; e.layout = o.layout;
+    if (o.breathes && e.boostMax > 0) {
+        const float was = e.peakPowerRpm;
+        e.peakTorqueRpm = .70f * e.limiterRpm; e.peakPowerRpm = .93f * e.limiterRpm;
+        e.peakTorque *= (1 + e.boostMax * e.boostTorque) * was / e.peakPowerRpm; e.boostMax = 0;     // the curve is as full there as it was
+    }
+    for (float* v : { &e.peakTorqueRpm, &e.peakPowerRpm, &e.redlineRpm, &e.limiterRpm, &e.spoolRpm, &e.spoolFullRpm, &e.cutResume }) *v *= r;
+    for (float* v : { &e.peakTorque, &e.frictionNm, &e.pumpingNm }) *v /= r;
+    e.frictionPerRad /= r * r; e.inertia /= r * r;
+    p.gearbox.finalDrive *= r; p.gearbox.upshiftRpm *= r;
+    p.gearbox.downshiftRpm = std::max(p.gearbox.downshiftRpm * r, 1.3f * e.idleRpm);
+}
+}
+
 PowertrainSpec carSpec(CarKind k) {
     if(const auto* v=fleetVariant(k)) {
         PowertrainSpec p=carSpec(k==CarKind::Regent ? CarKind::Muscle : v->base);
@@ -95,6 +139,7 @@ PowertrainSpec carSpec(CarKind k) {
             p.gearbox=gearboxSpec(GearboxKind::DSG7);
             p.gearbox.finalDrive=3.46f/v->torqueScale+.56f;
         }
+        for(const OwnEngine& o:kOwnEngines) if(o.kind==k) giveEngine(p,o);
         return p;
     }
     PowertrainSpec p;

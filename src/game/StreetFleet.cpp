@@ -209,6 +209,7 @@ NyCarModel nearest(int slot, const std::string& root) {
     m.headAt[0] = middle(c.lamp[LampHeadL]); m.headAt[1] = middle(c.lamp[LampHeadR]);
     m.tailAt[0] = middle(c.lamp[LampTailL]); m.tailAt[1] = middle(c.lamp[LampTailR]);
 
+    if (s.kind != CarKind::Vector) for (SimpleMeshData* p : { &m.paint, &m.trim }) mendNormals(*p);     // that one is made of flat sheets
     for (SimpleMeshData* p : { &m.paint, &m.trim, &m.gloss, &m.wheels }) move(*p, by);
     for (SimpleMeshData& p : m.pane) move(p, by);
     for (int i = 0; i < kNyCarPanes; ++i) m.shard[i] = teeth(m.pane[i]);

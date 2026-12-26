@@ -20,4 +20,9 @@ struct ReduceHow {
 };
 SimpleMeshData reduceMesh(const SimpleMeshData& from, const ReduceHow& how);
 
+// Shading that has come apart, as it does in a model somebody else has already thinned
+// out: where a corner's normal is more than `off` degrees from what the faces round it
+// say, it is made anew. A crease that was meant stays.
+void mendNormals(SimpleMeshData& m, float crease = 40, float off = 12);
+
 } // namespace pm

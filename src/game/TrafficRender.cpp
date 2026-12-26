@@ -11,6 +11,7 @@
 //  and each light retains its own lens for the brake and indicator signals.
 // =============================================================================
 #include "Traffic.h"
+#include "../render/MeshReduce.h"
 #include "CarBody.h"
 #include "CarAsset.h"
 #include "../vehicle/Locators.h"
@@ -85,6 +86,10 @@ bool Traffic::createMeshes(Renderer& r) {
             CarBody::CityModel model;
             const Vec3 white(1, 1, 1);
             CarBody::buildCityModel((CarKind)k,sp,white,false,model,m_assetRoot);
+            if ((CarKind)k != CarKind::Vector) {                // that one is made of flat sheets
+                mendNormals(model.shell); mendNormals(model.metal);
+                for (auto& part : model.panel) mendNormals(part);
+            }
             if (k == (int)CarKind::Hatchback) {
                 SimpleMeshData shell = model.shell, metal = model.metal, pane, door, trim, doorPane;
                 for (int i = 0; i < PanelCount; ++i)

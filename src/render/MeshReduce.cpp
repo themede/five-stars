@@ -230,4 +230,46 @@ SimpleMeshData reduceMesh(const SimpleMeshData& from, const ReduceHow& how) {
     return Reducer(from, how).run();
 }
 
+void mendNormals(SimpleMeshData& m, float crease, float off) {
+    const size_t faces = m.idx.size() / 3;
+    std::unordered_map<uint64_t, uint32_t> at;
+    std::vector<uint32_t> spot(m.verts.size());
+    for (size_t i = 0; i < m.verts.size(); ++i) {
+        const Vec3& p = m.verts[i].pos;
+        const uint64_t k = ((uint64_t)(std::lround(p.x * 1500) & 0x1FFFFF) << 42) | ((uint64_t)(std::lround(p.y * 1500) & 0x1FFFFF) << 21) | (uint64_t)(std::lround(p.z * 1500) & 0x1FFFFF);
+        spot[i] = at.emplace(k, (uint32_t)at.size()).first->second;
+    }
+    // Which way a face looks is what its corners say: the triangles are drawn from both sides.
+    std::vector<Vec3> face(faces);
+    std::vector<std::vector<uint32_t>> round(at.size());
+    for (size_t f = 0; f < faces; ++f) {
+        const SimpleVertex &a = m.verts[m.idx[f * 3]], &b = m.verts[m.idx[f * 3 + 1]], &c = m.verts[m.idx[f * 3 + 2]];
+        face[f] = cross(b.pos - a.pos, c.pos - a.pos);
+        if (dot(face[f], a.nrm + b.nrm + c.nrm) < 0) face[f] = face[f] * -1.0f;
+        for (int k = 0; k < 3; ++k) round[spot[m.idx[f * 3 + k]]].push_back((uint32_t)f);
+    }
+    const float together = std::cos(crease * DEG2RAD), kept = std::cos(off * DEG2RAD);
+    std::vector<uint32_t> last(m.verts.size(), ~0u);                      // of a corner that was split: the copy made last
+    std::vector<uint8_t> used(m.verts.size(), 0);
+    for (size_t f = 0; f < faces; ++f) {
+        const Vec3 mine = normalizeSafe(face[f], Vec3());
+        if (lengthSq(mine) < .5f) continue;
+        for (int k = 0; k < 3; ++k) {
+            uint32_t& i = m.idx[f * 3 + k];
+            Vec3 sum;
+            for (const uint32_t g : round[spot[i]]) if (dot(normalizeSafe(face[g], mine), mine) > together) sum += face[g];
+            const Vec3 want = normalizeSafe(sum, mine);
+            const Vec3 now = dot(want, normalizeSafe(m.verts[i].nrm, want)) >= kept ? m.verts[i].nrm : want;
+            if (!used[i]) { used[i] = 1; if (lengthSq(now - m.verts[i].nrm) > 1e-8f) { last[i] = i; m.verts[i].nrm = now; } continue; }
+            if (lengthSq(now - m.verts[i].nrm) < 1e-4f) continue;
+            const uint32_t was = i;
+            if (last[was] != ~0u && lengthSq(m.verts[last[was]].nrm - now) < 1e-4f) { i = last[was]; continue; }
+            SimpleVertex v = m.verts[was];
+            v.nrm = now;
+            i = last[was] = (uint32_t)m.verts.size();
+            m.verts.push_back(v);
+        }
+    }
+}
+
 } // namespace pm
