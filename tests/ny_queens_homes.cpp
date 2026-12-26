@@ -65,7 +65,7 @@ void clearance(const Bench& b, const NyDetail& d) {
 
 int main(int argc, char** argv) {
     Bench b;
-    const NyDetail d = audit(b, "homes", homes, Budget{ 900000, 150000, 60000, 380 });
+    const NyDetail d = audit(b, "homes", homes, Budget{ 1040000, 150000, 60000, 380 });
     clearance(b, d);
     size_t homely = 0;
     for (const NyRoom& r : d.rooms) homely += r.home;

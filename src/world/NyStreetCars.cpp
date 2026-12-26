@@ -48,7 +48,9 @@ void unseen(SimpleMeshData& m) {
     size_t to = 0;
     for (size_t i = 0; i + 2 < m.idx.size(); i += 3) {
         const Vec3 &a = m.verts[m.idx[i]].pos, &b = m.verts[m.idx[i + 1]].pos, &c = m.verts[m.idx[i + 2]].pos;
-        if (normalizeSafe(cross(b - a, c - a), Vec3(0, 1, 0)).y < -.8f && std::max(a.y, std::max(b.y, c.y)) < .55f) continue;
+        const Vec3 n = cross(b - a, c - a);
+        if (length(n) < 1e-7f) continue;                                 // two of its corners are one
+        if (normalizeSafe(n, Vec3(0, 1, 0)).y < -.8f && std::max(a.y, std::max(b.y, c.y)) < .55f) continue;
         for (size_t k = 0; k < 3; ++k) m.idx[to++] = m.idx[i + k];
     }
     m.idx.resize(to);

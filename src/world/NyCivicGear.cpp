@@ -147,10 +147,10 @@ void spotlight(Works& w, const Vec3& at, const Vec3& to, const Vec3& light, floa
     beam(m, at + x * (.14f * k), at + kUp * (.22f * k) + x * (.14f * k), .012f, kSlate);
     beam(m, at - x * (.14f * k), at + kUp * (.22f * k) - x * (.14f * k), .012f, kSlate);
     beam(m, at + kUp * (.22f * k) - x * (.14f * k), at + kUp * (.22f * k) + x * (.14f * k), .012f, kSlate);
-    const Vec3 y = cross(d, x), c = at + d * (.19f * k);
+    const Vec3 y = cross(d, x), c = at + d * (.21f * k), rim = at + d * (.165f * k);     // the lens is domed
     for (int i = 0; i < 8; ++i) {
         const float a = TWO_PI * (float)i / 8.0f, b = TWO_PI * (float)(i + 1) / 8.0f;
-        tri(q.glow, d, c, c + (x * std::cos(a) + y * std::sin(a)) * (.10f * k), c + (x * std::cos(b) + y * std::sin(b)) * (.10f * k), light * .9f);
+        tri(q.glow, d, c, rim + (x * std::cos(a) + y * std::sin(a)) * (.10f * k), rim + (x * std::cos(b) + y * std::sin(b)) * (.10f * k), light * .9f);
     }
     for (float e : { -1.0f, 1.0f })
         facing(m, y * e + d, c + y * (e * .115f * k) - x * (.11f * k), c + y * (e * .115f * k) + x * (.11f * k),

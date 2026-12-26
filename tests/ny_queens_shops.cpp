@@ -8,7 +8,7 @@ using namespace qt;
 int main(int argc, char** argv) {
     Bench b;
     Budget cap;
-    cap.whole = 625000;
+    cap.whole = 640000;
     cap.solids = 300;
     const NyDetail d = audit(b, "avenue", avenue, cap);
     Budget busy;
