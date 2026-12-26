@@ -3,6 +3,7 @@
 // a hint comes alone, in peace, and never twice.
 //   build_ny\t.bat journal.cpp src\game\Hints.cpp src\game\Settings.cpp src\render\DevUI.cpp src\render\ShaderUtil.cpp src\gpu\Gfx.cpp src\gpu\Vk.cpp
 #include "ui_raster.h"
+#include "../src/core/Lang.h"
 #include "../src/game/Hints.h"
 #include "../src/game/Settings.h"
 #include <set>
@@ -224,6 +225,7 @@ static void hints() {
 }
 
 int main() {
+    pm::language() = pm::Lang::English;
     distances(); places(); tables(); damaged(); hints();
     std::printf("\n%s (%d failed)\n", g_failed ? "FAILED" : "all good", g_failed);
     return g_failed ? 1 : 0;

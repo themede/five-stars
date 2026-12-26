@@ -3,6 +3,7 @@
 // the engine to go to (the templates are run against the real structs here).
 //   build_ny\t.bat settings.cpp src\game\SaveSlots.cpp src\game\Save.cpp src\render\DevUI.cpp src\render\ShaderUtil.cpp src\gpu\Gfx.cpp src\gpu\Vk.cpp
 #include "ui_raster.h"
+#include "../src/core/Lang.h"
 #include "../src/game/Hud.h"
 #include "../src/game/Minimap.h"
 #include "../src/game/SaveSlots.h"
@@ -276,6 +277,7 @@ static void slots() {
 }
 
 int main() {
+    pm::language() = pm::Lang::English;
     table(); keys(); text(); engine(); colours(); slots();
     std::printf("\n%s (%d failed)\n", g_failed ? "FAILED" : "all good", g_failed);
     return g_failed ? 1 : 0;

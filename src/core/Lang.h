@@ -256,16 +256,8 @@ inline constexpr LangPair kToRussian[] = {
     { L"skip", L"пропустить" },
     { L"treatment $#", L"лечение $#" },
     { L"need $#", L"нужно $#" },
-    { L"CITY HOSPITAL", L"ГОРОДСКАЯ БОЛЬНИЦА" },
     { L"bill", L"счёт" },
-    { L"WASTED", L"ПОГИБ" },
-    { L"BUSTED", L"ЗАДЕРЖАН" },
-    { L"WANTED", L"РОЗЫСК" },
-    { L"LOSING THEM", L"ОТРЫВАЕТЕСЬ" },
-    { L"SEARCHING", L"ВАС ИЩУТ" },
     { L"RELOAD", L"ПЕРЕЗАРЯДКА" },
-    { L"ONLINE #", L"В СЕТИ #" },
-    { L"HOST", L"ХОСТ" },
     { L"hosting", L"город открыт" },
     { L"joining", L"подключение" },
     { L"browsing", L"поиск города" },
@@ -352,6 +344,7 @@ inline constexpr LangPair kToRussian[] = {
     { L"I'll walk.", L"Пройдусь." },
     { L"Where is the car?", L"Где машина?" },
     { L"The parked car is beside you. F gets in, V swaps the kind.", L"Машина стоит рядом с вами. Подойдите к двери и садитесь." },
+#include "LangMenu.h"
 };
 
 namespace langdetail {

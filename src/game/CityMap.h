@@ -88,6 +88,7 @@ public:
     void draw(DevUI& ui, float w, float h, const Vec3& player, float yaw, const Vec3& car, bool driving) const;
 
     const RoadNet* roads() const { return m_roads; }
+    const std::vector<MapArea>& areas() const { return m_areas; }   // the minimap draws the same ground
 
     // The same way as a driver takes it: down the middle of the kerb side lane,
     // cut off where the junctions begin, with the limit at each point.
