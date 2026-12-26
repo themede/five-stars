@@ -57,6 +57,9 @@ public:
 
     struct Stats { int chunks = 0, drawn = 0, nearBlocks = 0, draws = 0; size_t farTris = 0, nearTris = 0; };
     const Stats& stats() const { return m_stats; }
+    struct Chunk;
+    // The far halves, for the map: the same meshes under other colours.
+    const std::vector<Chunk>& chunks() const { return m_chunks; }
 
     // One mesh per material, over one piece of ground.
     struct Chunk : NyPart {

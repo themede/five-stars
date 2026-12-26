@@ -124,6 +124,13 @@ static void text() {
     int lost = 0;
     check(b.fromText("person-settings 9\nvolume 35\nholograms 3\nfov abc\nfov 9000\nkey use 27\nkey talk\n", &lost) &&
               b.get(Opt::Volume) == 35 && b.get(Opt::Fov) == 70 && lost == 4, "a newer one is read as far as it can be", lost);
+    {
+        Settings o;
+        const int map = keyByName("map"), view = keyByName("view");
+        check(o.fromText("person-settings 1\nkey view 86\nkey map 77\n") && o.key(map) == 'V' && o.key(view) == 'M', "a file from before the map moved to V gets the new keys");
+        check(o.fromText("person-settings 1\nkey view 86\nkey map 36\n") && o.key(map) == 36 && o.key(view) == 'M', "but a map somebody had moved stays where they put it");
+        check(o.fromText("person-settings 2\nkey view 86\nkey map 77\n") && o.key(map) == 'M' && o.key(view) == 'V', "and a new file may say the old keys");
+    }
     int took = 0;
     bool sound = true;
     const std::string good = s.toText();
