@@ -20,6 +20,7 @@
 namespace pm {
 
 struct EngineAudio;
+class EngineVoice;
 
 enum class MixBus : int {
     Foot = 0, Engine, Wind, Rain, Thunder, Gun, Impact, Skid, Splash, Count
@@ -91,7 +92,12 @@ public:
     void clap(const Vec3& pos, float loudness);
 
     // ---- loops, written every frame ----------------------------------------
-    void setEngine(const EngineAudio& a, const Vec3& pos);
+    // With a `voice` (EngineVoice.h) the car sounds like itself, and its shots and
+    // its dump valve come out of the voice too; without one it is the plain four of
+    // before. The voice has to outlive the next AudioOut::render. `inside` 0..1 is how
+    // much of the ear sits in its cabin, `loud` 0..1 a freer exhaust than it was sold with.
+    void setEngine(const EngineAudio& a, const Vec3& pos, EngineVoice* voice = nullptr,
+                   float inside = 0.0f, float loud = 0.0f);
     void setWind(float loudness);
     void setRain(float loudness);
     void setRain(float loudness, const RainHeard& on);
@@ -124,6 +130,9 @@ public:
     float engineBoost() const { return m_engBoost; }
     bool  engineCrank() const { return m_engCrank; }
     bool  engineLimit() const { return m_engLimit; }
+    EngineVoice* engineVoice() const { return m_engVoice; }
+    float engineArrive() const { return m_engArrive; }      // distance and walls, 0..1
+    float enginePan() const { return m_engPan; }
 
 private:
     float arrive(const Vec3& pos, float ref, float maxDist, float* muffleOut) const;
@@ -153,6 +162,8 @@ private:
     float m_engPan = 0.0f;
     bool  m_engCrank = false;
     bool  m_engLimit = false;
+    EngineVoice* m_engVoice = nullptr;
+    float m_engArrive = 0.0f;
     float m_skidPan = 0.0f;
     RainHeard m_rainOn;
     float m_hissAcc = 0.0f, m_hissPan = 0.0f, m_hissFast = 0.0f;

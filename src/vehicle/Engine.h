@@ -177,6 +177,16 @@ struct EngineAudio {
     bool  limiter  = false;     // hitting the cut this frame
     bool  backfire = false;     // one shot: limiter cut or overrun pop
     bool  blowoff  = false;     // one shot: dump valve
+
+    float    throttle = -1.0f;  // 0..1, how far the plate is open, the idle governor's
+                                // share included. Free revs have no load but plenty of
+                                // this. -1: whoever filled this in did not say
+    float    drag     = 0.0f;   // 0..1, the wheels turning the engine: overrun, or the
+                                // braking current of an electric one
+    bool     firing   = true;   // fuel and a spark: false in a limiter cut, or switched off
+    // The one shots counted, so that a reader slower than the physics misses none.
+    uint32_t pops     = 0;
+    uint32_t dumps    = 0;
 };
 
 // What a crash has left the engine with, from whoever keeps track of it

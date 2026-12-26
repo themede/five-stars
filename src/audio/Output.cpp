@@ -1,4 +1,5 @@
 #include "Output.h"
+#include "EngineVoice.h"
 #include <cmath>
 #include <cstring>
 
@@ -507,6 +508,7 @@ void AudioOut::reset() {
     m_stream = 0.0f;
     m_lpL = m_lpR = 0.0f;
     m_peak = 0.0f;
+    m_engGain = m_engPan = 0.0f;
 }
 
 namespace {
@@ -555,6 +557,9 @@ AudioVoiceDSP* grabShot(AudioVoiceDSP* shots, int n, uint32_t id, float stream, 
     return &shots[worst];
 }
 
+// How loud the player's engine stands in the mix against everything else.
+constexpr float kOwnEngine = 2.4f;
+
 } // namespace
 
 void AudioOut::render(short* dst, int frames, const AudioMix& mix) {
@@ -569,8 +574,16 @@ void AudioOut::render(short* dst, int frames, const AudioMix& mix) {
     for (int i = 0; i < (int)MixBus::Count; ++i) m_loop[i].live = false;
     for (int i = 0; i < 20; ++i) m_shot[i].live = false;
 
+    // The player's engine plays itself, a stretch at a time. Its level and side glide
+    // from block to block: a car seen every frame from another place must not tick.
+    EngineVoice* own = mix.engineVoice();
+    const float ownTo = own ? kOwnEngine * mix.engineArrive() * mix.master() : 0.0f;
+    if (m_engGain < 1.0e-4f && ownTo < 1.0e-3f) own = nullptr;
+    float ownL[kBufSamples], ownR[kBufSamples];
+
     AudioVoiceDSP* dsp[16] = {};
     for (int v = 0; v < n; ++v) {
+        if (vs[v].loop && vs[v].bus == MixBus::Engine && mix.engineVoice()) continue;
         if (vs[v].loop) dsp[v] = grabLoop(m_loop, vs[v].bus);
         else            dsp[v] = grabShot(m_shot, 20, vs[v].id, m_stream, vs[v].age);
     }
@@ -591,6 +604,19 @@ void AudioOut::render(short* dst, int frames, const AudioMix& mix) {
         m_lpR += (R - m_lpR) * cut;
         L = lerpf(L, m_lpL, muff);
         R = lerpf(R, m_lpR, muff);
+
+        // After the wall: the voice has one of its own, and a footstep behind a shed is
+        // no reason for the engine to go dull.
+        if (own) {
+            const int at = i % kBufSamples;
+            if (at == 0) own->render(ownL, ownR, std::min(kBufSamples, frames - i));
+            m_engGain += (ownTo - m_engGain) * 0.004f;
+            m_engPan += (mix.enginePan() - m_engPan) * 0.004f;
+            float gL, gR;
+            panGain(m_engPan, gL, gR);
+            L += ownL[at] * gL * m_engGain;
+            R += ownR[at] * gR * m_engGain;
+        }
 
         L *= m_gain;
         R *= m_gain;

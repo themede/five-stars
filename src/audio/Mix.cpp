@@ -1,4 +1,5 @@
 #include "Mix.h"
+#include "EngineVoice.h"
 #include "../vehicle/Engine.h"
 #include <cmath>
 #include <algorithm>
@@ -206,15 +207,23 @@ void AudioMix::clap(const Vec3& pos, float loudness) {
     pushVoice(v);
 }
 
-void AudioMix::setEngine(const EngineAudio& a, const Vec3& pos) {
+void AudioMix::setEngine(const EngineAudio& a, const Vec3& pos, EngineVoice* voice,
+                         float inside, float loud) {
     float muff = 0.0f;
     const float dist = arrive(pos, 11.0f, 70.0f, &muff);
+    m_engVoice = voice;
+    m_engArrive = dist;
     m_engRpm = a.rpm;
     m_engLoad = saturate(a.load);
     m_engBoost = saturate(a.boost);
     m_engCrank = a.cranking;
     m_engLimit = a.limiter;
     m_engPan = panOf(pos);
+    if (voice) {
+        voice->set(a, inside, loud, muff);
+        // A car is wide, and from its own seat it is all round.
+        m_engPan *= lerpf(0.75f, 0.15f, saturate(inside));
+    }
 
     float g = 0.0f;
     if (a.cranking) g = 0.22f;
@@ -230,7 +239,7 @@ void AudioMix::setEngine(const EngineAudio& a, const Vec3& pos) {
     // get a usable stand-in so a silent mix does not look like a pass.
     const float rpm = a.rpm > 40.0f ? a.rpm : (800.0f + saturate(a.rpmNorm) * 6200.0f);
     m_loopTone[(int)MixBus::Engine] = rpm;
-    if (a.backfire) {
+    if (a.backfire && !voice) {
         MixVoice v;
         v.bus = MixBus::Engine;
         v.amp = dist * 0.70f;
@@ -242,7 +251,7 @@ void AudioMix::setEngine(const EngineAudio& a, const Vec3& pos) {
         v.drive = 1.0f;
         pushVoice(v);
     }
-    if (a.blowoff) {
+    if (a.blowoff && !voice) {
         MixVoice v;
         v.bus = MixBus::Engine;
         v.amp = dist * 0.40f;

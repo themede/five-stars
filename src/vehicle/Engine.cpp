@@ -395,8 +395,10 @@ void Engine::updateTurbo(float dt, float pedal) {
     // Dump valve: the driver lifted with pressure still in the pipes, and
     // nothing is holding that pressure in (no anti-lag).
     if (m_spec.antiLag < 0.15f &&
-        m_pedal - pedal > 0.25f && before > 0.25f * m_spec.boostMax)
+        m_pedal - pedal > 0.25f && before > 0.25f * m_spec.boostMax) {
         m_audio.blowoff = true;
+        ++m_audio.dumps;
+    }
 }
 
 // ------------------------------------------------------------ thermal -------
@@ -465,6 +467,7 @@ void Engine::updateLimiter(float dt) {
         m_cutTimer = m_spec.cutTime;
         m_audio.limiter = true;
         m_audio.backfire = petrol;
+        m_audio.pops += petrol;
     }
 }
 
@@ -487,6 +490,7 @@ void Engine::prepare(float dt, float pedal) {
     const bool  ev   = m_spec.kind == EngineKind::Electric;
     const bool  fed  = m_care.fed && !m_saving;
     const bool  fires= m_running && m_ignition && m_cutTimer <= 0.0f && fed;
+    m_audio.firing = fires;
 
     // Losses. Both fade out near zero speed so a stopped engine sits still
     // instead of buzzing against the integrator.
@@ -598,12 +602,17 @@ void Engine::postStep(float dt, float load) {
     // the wheels are driving the engine rather than the other way round.
     if (m_running && m_spec.overrunPop > 0.0f && m_cutTimer <= 0.0f &&
         m_throttle < 0.08f && r > 0.5f * m_spec.limiterRpm && load < -15.0f) {
-        if (rnd01() < m_spec.overrunPop * dt * 4.0f) m_audio.backfire = true;
+        if (rnd01() < m_spec.overrunPop * dt * 4.0f) {
+            m_audio.backfire = true;
+            ++m_audio.pops;
+        }
     }
 
     m_audio.rpm      = r;
     m_audio.rpmNorm  = invlerp(m_spec.idleRpm, m_spec.limiterRpm, r);
     m_audio.load     = m_loadNorm;
+    m_audio.throttle = m_throttle;
+    m_audio.drag     = saturate(-load / cap);
     m_audio.boost    = m_spec.boostMax > 0.0f ? saturate(m_boost / m_spec.boostMax) : 0.0f;
     m_audio.cranking = cranking();
 }

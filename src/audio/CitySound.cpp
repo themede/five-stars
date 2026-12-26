@@ -252,7 +252,7 @@ void CitySound::gatherTrains(const CityFeed& f, float dt) {
 }
 
 void CitySound::gatherCars(const CityFeed& f, float dt) {
-    static constexpr CityHorn kHorn[(int)CityEngine::Count] = { CityHorn::Compact, CityHorn::Sedan, CityHorn::Large, CityHorn::Sedan, CityHorn::Lorry, CityHorn::Lorry };
+    static constexpr CityHorn kHorn[(int)CityEngine::Count] = { CityHorn::Compact, CityHorn::Sedan, CityHorn::Large, CityHorn::Sedan, CityHorn::Lorry, CityHorn::Lorry, CityHorn::Large, CityHorn::Sedan };
     int waiting = 0;
     uint64_t impatient = 0;
     Vec3 where;

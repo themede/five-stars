@@ -70,7 +70,7 @@ struct CityDrive {
 };
 
 // Which of its sorts a voice is. The numbers are what `variant` takes.
-enum class CityEngine : int { Small = 0, Cab, Eight, Van, Lorry, Bus, Count };
+enum class CityEngine : int { Small = 0, Cab, Eight, Van, Lorry, Bus, Sport, Electric, Count };
 enum class CityHorn   : int { Compact = 0, Sedan, Large, Lorry, Count };
 enum class CityDog    : int { Terrier = 0, Hound, Mastiff, SeaLion, Count };
 enum class CityRoomAir : int { Shop = 0, Hall, Tunnel, Count };
