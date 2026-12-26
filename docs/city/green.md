@@ -53,7 +53,7 @@ Close by the leaves are small meshes, farther they are painted on the ground.
 
 ```
 tools\green\shoot.ps1   -Out build_look\now -Sky dry,rain,snow -Views path,edge,hedge -Hours 13,17.6
-tools\green\measure.ps1 -Views path,lawn -Kinds old,new
+tools\green\measure.ps1 -Views path,lawn
 ```
 
 `-oldground` turns all of it off (the flat lawn comes back), `-noveg` leaves the ground without plants.
