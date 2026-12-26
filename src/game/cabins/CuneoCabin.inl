@@ -233,15 +233,25 @@ void box(Design& d) {
     }
     // Two rows of thread along the edge and a welt between the lid and the front.
     pipe(c,144,6,.0021f,coal,Z,[&](float u){return ring(u,.0003f,.0275f);},true);
-    for(int k=0;k<150;k++) {
-        const float u=(k+.1f)/150,w=(k+.68f)/150;
-        const Vec3 a=ring(u,.0098f,-.0009f),b=ring(w,.0098f,-.0009f);
-        stroke(c,-Z,a,b,.0012f,darkThread);
-    }
-    for(float at:{.036f,.043f}) for(int k=0;k<96;k++) {
-        const Vec3 a=ring((k+.1f)/96*.5f,-.0008f,at),b=ring((k+.66f)/96*.5f,-.0008f,at);
-        stroke(c,normalizeSafe(Vec3(a.x-mid.x>hw-.012f?1.f:a.x-mid.x<-hw+.012f?-1.f:0.f,a.y>mid.y+hh-.026f?1.f:0.f,0),Y),a,b,.0011f,darkThread);
-    }
+    // Stitches of one length: frameLine runs slower round the corners than along the sides.
+    auto sew=[&](float inset,float depth,bool edge) {
+        const int fine=720; float run=0,next=0,from=0;
+        Vec3 last=ring(0,inset,depth);
+        bool down=false;
+        for(int i=1;i<=fine;i++) {
+            const float u=float(i)/fine; const Vec3 p=ring(u,inset,depth);
+            run+=length(p-last); last=p;
+            if(run<next) continue;
+            if(down) {
+                const Vec3 a=ring(from,inset,depth),b=p;
+                const Vec3 n=edge?-Z:normalizeSafe(cross(b-a,Z),Y);
+                if(edge || a.y>mid.y-hh+.030f) stroke(c,n,a,b,edge?.0012f:.0011f,darkThread);
+            }
+            from=u; next=run+(down?.0032f:.0054f); down=!down;
+        }
+    };
+    sew(.0098f,-.0009f,true);
+    for(float at:{.036f,.043f}) sew(-.0008f,at,false);
     // The back of the box, seen through the windscreen.
     sheet(c,88,4,1,black,[&](float u,float v){Vec3 p=ring(u,0,.483f);return lerp(p,Vec3(mid.x,mid.y,p.z),v);});
 }
@@ -864,7 +874,7 @@ void lining(Design& d,const Screen& glass) {
             const float k=t*5,y=along(py,6,k);
             const Vec3 in=glass.side(g+y);
             const Vec3 a(in.x+.004f,in.y-.004f,in.z-.022f),b(along(dx,6,k)-.012f,g+y-.006f,along(dz,6,k)-.012f);
-            Vec3 p=lerp(a,b,v)+Vec3(-.012f*std::sin(PI*v),0,-.020f*std::sin(PI*v))*smooth(ramp(-.05f,.35f,t));
+            Vec3 p=lerp(a,b,v)+Vec3(-.012f*std::sin(PI*v),0,-.020f*std::sin(PI*v))*(.32f+.68f*smooth(ramp(-.05f,.35f,t)));
             return Vec3(side*p.x,p.y,p.z);
         };
         sheet(c,30,12,-side,suede,post);
