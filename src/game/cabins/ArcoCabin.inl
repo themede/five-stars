@@ -91,6 +91,42 @@ void hoop(Mesh& m,const Poly& p,Vec3 n,float wide,float high,Vec3 col) {
     wall(m,a,b,n,0,col);
     wall(m,b,shift(c,-n*high),n*.5f,-1,col);
 }
+// What is left of an outline round a hole in it; the counts may differ.
+void frame(Mesh& m,const Poly& a,const Poly& b,Vec3 n,Vec3 col) {
+    const size_t A=a.size(),B=b.size();
+    auto turn=[&](const Poly& p){
+        Vec3 s(0,0,0);
+        const Vec3 c=middle(p);
+        for(size_t i=0;i<p.size();i++) s+=cross(p[i]-c,p[(i+1)%p.size()]-c);
+        return dot(s,n)>0;
+    };
+    const bool same=turn(a)==turn(b);
+    auto bt=[&](size_t j){j%=B;return same?b[j]:b[B-1-j];};
+    size_t j0=0;
+    for(size_t j=1;j<B;j++) if(lengthSq(bt(j)-a[0])<lengthSq(bt(j0)-a[0])) j0=j;
+    for(size_t i=0,j=0;i<A||j<B;) {
+        const Vec3 p=a[i%A],q=bt(j0+j),p1=a[(i+1)%A],q1=bt(j0+j+1);
+        const bool outer=j>=B || (i<A && lengthSq(p1-q)<=lengthSq(p-q1));
+        const uint32_t k=uint32_t(m.verts.size());
+        for(const Vec3& at:{p,q,outer?p1:q1}) {SimpleVertex v{};v.pos=at;v.col=col;v.uv[0]=at.x;v.uv[1]=at.y;m.verts.push_back(v);}
+        emitTri(m,k,k+1,k+2,n);
+        if(outer) i++; else j++;
+    }
+}
+// A stuffed pad: rounded over its edge and a little domed.
+void pillow(Mesh& m,const Poly& p,Vec3 n,float high,float soft,Vec3 col) {
+    Poly last=p;
+    const int steps=6;
+    for(int i=1;i<=steps;i++) {
+        const float a=HALF_PI*i/steps;
+        const Poly next=shift(inset(p,soft*(1-std::cos(a))),n*(high*std::sin(a)));
+        wall(m,last,next,n*(.2f+1.6f*i/steps),1,col);
+        last=next;
+    }
+    const Poly mid=shift(inset(last,length(last[0]-middle(last))*.45f),n*(high*.14f));
+    wall(m,last,mid,n*3,1,col);
+    sheet(m,mid,n,col);
+}
 void loft(Mesh& m,const std::vector<Poly>& s,Vec3 col,bool closed=true,bool caps=true) {
     for(size_t i=0;i+1<s.size();i++) wall(m,s[i],s[i+1],Vec3(0,0,0),1,col,closed);
     if(!caps) return;
@@ -127,6 +163,45 @@ float keys(float t,std::initializer_list<std::pair<float,float>> list) {
     const float p0=k[std::max(0,i-1)].second,p1=k[i].second,p2=k[i+1].second,p3=k[std::min(n-1,i+2)].second;
     return .5f*(2*p1+(p2-p0)*a+(2*p0-5*p1+4*p2-p3)*a*a+(3*p1-p0-3*p2+p3)*a*a*a);
 }
+// Lettering in strokes with cut corners, on a grid of 4 by 6. The LCD letters of the shared
+// tools lose every pixel under a millimetre, and this display is all small print.
+void print(Mesh& m,Vec3 p,Quat q,const char* text,float high,Vec3 col,int align=0,float bold=1.f) {
+    static const struct {char c; const char* strokes;} abc[]={
+        {'A',"0004264440 0242"},{'B',"00063645443303 3342413000"},{'C',"4536160501103041"},{'D',"00063645413000"},{'E',"46060040 0333"},
+        {'F',"460600 0333"},{'G',"45361605011030414323"},{'H',"0006 4046 0343"},{'I',"2026"},{'K',"0006 460340"},{'L',"060040"},
+        {'M',"0006234640"},{'N',"00064046"},{'O',"103041453616050110"},{'P',"00063645443303"},{'R',"00063645443303 2340"},
+        {'S',"453616050413334241301001"},{'T',"0646 2026"},{'U',"060110304146"},{'V',"062046"},{'W',"0610233046"},{'X',"0046 0640"},
+        {'Y',"062346 2320"},{'Z',"06460040"},{'/',"0046"},{'-',"1333"},{'+',"0343 2125"},
+        {'0',"103041453616050110"},{'1',"142620"},{'2',"05163645440040"},{'3',"0516364544334241301001 1333"},{'4',"30360242"},
+        {'5',"4606033342413010"},{'6',"453616050110304142331302"},{'7',"064610"},{'8',"133344453616050413 1302011030414233"},{'9',"011030414536160504133344"}};
+    const float k=high/6,step=5.7f*k,w=.52f*k*bold;
+    const Vec3 x=rotate(q,X),y=rotate(q,Y),n=rotate(q,-Z);
+    const int count=int(std::strlen(text));
+    p-=x*(align<0?0.f:(align?1.f:.5f)*(count*step-1.7f*k));
+    p-=y*(high*.5f);
+    auto quad=[&](Vec3 a,Vec3 b) {
+        const Vec3 d=normalizeSafe(b-a,x)*w,side=cross(n,d);
+        const uint32_t base=uint32_t(m.verts.size());
+        for(const Vec3& at:{a-d+side,b+d+side,b+d-side,a-d-side}) {
+            SimpleVertex v{};
+            v.pos=at;v.nrm=n;v.col=col;v.uv[0]=at.x;v.uv[1]=at.y;
+            m.verts.push_back(v);
+        }
+        // Drawn from the side the normal looks to.
+        const bool flip=dot(cross(b+d+side-(a-d+side),b+d-side-(a-d+side)),n)<0;
+        for(uint32_t i:{0u,flip?2u:1u,flip?1u:2u,0u,flip?3u:2u,flip?2u:3u}) m.idx.push_back(base+i);
+    };
+    for(;*text;++text,p+=x*step) for(const auto& l:abc) if(l.c==*text) {
+        bool pen=false; Vec3 last;
+        for(const char* s=l.strokes;*s;) {
+            if(*s==' ') {pen=false;++s;continue;}
+            const Vec3 at=p+x*(k*float(s[0]-'0'))+y*(k*float(s[1]-'0'));
+            if(pen) quad(last,at);
+            last=at;pen=true;s+=2;
+        }
+        break;
+    }
+}
 struct Face {
     Vec3 o,x,y,n; Quat q;
     Face(Vec3 at,Quat r):o(at),x(rotate(r,X)),y(rotate(r,Y)),n(rotate(r,-Z)),q(r) {}
@@ -149,9 +224,10 @@ void vent(Mesh& c,const Face& f,float rx,float ry) {
     const Poly rim=hexa(f.o,f.x,f.y,rx,ry), in=inset(rim,.0085f);
     hoop(c,rim,f.n,.0085f,.0050f,piano);
     well(c,in,f.n,.034f,jet,ink);
-    for(int i=-4;i<=4;i++) {
-        const float x=i*rx*.19f, h=std::min(ry*.82f,(rx*.97f-std::fabs(x))*ry/(rx*.44f)*.86f);
-        addBox(c,f.at(x,0,-.017f),{.0009f,h,.011f},f.q*Quat::rotY(.25f),gun);
+    for(int i=-3;i<=3;i++) {
+        const float y=i*ry*.235f, w=rx*(1-.44f*std::fabs(y)/ry)*.86f;
+        plate(c,{f.at(w,y+.0012f,-.008f),f.at(-w,y+.0012f,-.008f),f.at(-w,y-.0016f,-.0065f),f.at(w,y-.0016f,-.0065f)},f.n,.0012f,.0006f,weave);
+        sheet(c,{f.at(w,y+.0012f,-.008f),f.at(-w,y+.0012f,-.008f),f.at(-w*.94f,y+.0040f,-.026f),f.at(w*.94f,y+.0040f,-.026f)},f.y,jet);
     }
     const float arm=.0042f;
     for(float s:{-1.f,1.f}) plate(c,bar(f.at(0,0,-.004f),f.at(s*rx*.50f,ry*.80f,-.004f),f.n,arm),f.n,.006f,.0018f,weave);
@@ -164,8 +240,7 @@ void hexKey(Mesh& c,Mesh& lit,const Face& f,float x,float y,float rx,float ry,co
     plate(c,hexa(f.at(x,y),f.x,f.y,rx,ry,.62f),f.n,.0032f,.0012f,piano);
     plate(c,hexa(f.at(x,y,.0032f),f.x,f.y,rx-.0030f,ry-.0026f,.62f),f.n,.0042f,.0020f,jet);
     if(!text) return;
-    const float wide=(4.f*std::strlen(text)-1.f)*.001f*mm;
-    lcdLegend(lit,f.at(x-wide*.5f,y+.0015f*mm,.0078f),f.q,text,mm,tint);
+    print(lit,f.at(x,y,.0078f),f.q,text,.0044f*mm,tint);
 }
 } // namespace arcoCab
 namespace arcoCab {
@@ -322,12 +397,14 @@ void instruments(Design& d) {
         const float t=i/18.f,a=lerpf(-sweep,sweep,t);
         const bool big=!(i&1);
         stroke(b,n,o+ray(a)*(R-.0035f),o+ray(a)*(R-(big?.0085f:.0060f)),big?.0015f:.0009f,t*top>=red_?hot:milk);
-        if(big) dialNumber(b,f.q,o+ray(a)*(R-.0134f)-n*0.f,i/2,.112f,t*top>=red_?hot:milk);
+        const char digit[2]={char('0'+i/2),0};
+        if(big) print(b,o+ray(a)*(R-.0136f),f.q,digit,.0062f,t*top>=red_?hot:milk);
     }
-    const Poly core=hexa(o+n*.0004f,f.y,f.x,.0270f,.0245f,.5f);
+    const Vec3 heart=o+f.y*.0065f;
+    const Poly core=hexa(heart+n*.0004f,f.y,f.x,.0215f,.0195f,.5f);
     sheet(b,core,n,glass);
     for(size_t i=0;i<6;i++) stroke(b,n,core[i]+n*.0003f,core[(i+1)%6]+n*.0003f,.0011f,gold*.8f);
-    lcdLegend(b,at(-.0070f,-.0400f),f.q,"KM/H",.92f,dim*2.2f);
+    print(b,at(0,-.0455f),f.q,"KM/H",.0034f,dim*2.6f);
 
     // Wings: fuel on the left, coolant on the right, each a hexagon with its own hand.
     for(float s:{-1.f,1.f}) {
@@ -343,24 +420,24 @@ void instruments(Design& d) {
         m.live.hands.push_back({p+n*.0014f,f.q,s<0?CabinLive::Reads::Fuel:CabinLive::Reads::Coolant,
             s<0?0.f:40.f,s<0?1.f:130.f,1.75f,-1.75f,.0215f,.55f,s<0?gold:ice});
         disc(b,p+n*.0018f,n,.0032f,dim,16);
-        lcdLegend(b,at(s*.0975f-.0072f,-.0165f),f.q,s<0?"FUEL":"TEMP",.95f,dim*2.4f);
+        print(b,p-f.y*.0150f,f.q,s<0?"FUEL":"TEMP",.0042f,dim*2.8f);
         // Y shaped struts tie the wings to the dial.
         for(float k:{-1.f,1.f}) {
             stroke(b,n,at(s*.0660f,-.003f),at(s*.0590f,-.003f+k*.030f),.0010f,gold*.55f);
         }
         m.dial[s<0?0:1]=p;
     }
-    lcdLegend(b,at(-.1340f,.0480f),f.q,"SPORT",1.0f,gold);
-    lcdLegend(b,at(.1010f,.0480f),f.q,"AUTO",1.0f,ice);
-    lcdLegend(b,at(-.1130f,-.0385f),f.q,"KM",.85f,dim*2.2f);
+    print(b,at(-.0940f,-.0505f),f.q,"SPORT",.0046f,gold);
+    print(b,at(.0940f,-.0505f),f.q,"AUTO",.0046f,ice);
+    print(b,at(-.0840f,-.0398f),f.q,"KM",.0036f,dim*2.6f);
     m.readout=o;
     using L=CabinLive;
     const Quat q=f.q;
     m.live.hands.push_back({o+n*.0012f,q,L::Reads::Rpm,0,top,sweep,-sweep,R-.0010f,1.f,Vec3(1.f,.10f,.02f)});
-    m.live.texts.push_back({at(0,.0045f,.0024f),q,L::Writes::Gear,.46f,.016f,milk});
-    m.live.texts.push_back({at(0,-.0305f,.0024f),q,L::Writes::Kmh,.24f,.0108f,milk});
-    m.live.texts.push_back({at(-.1045f,-.0465f,.0020f),q,L::Writes::Range,.120f,.0055f,milk});
-    m.live.texts.push_back({at(.0965f,-.0415f,.0020f),q,L::Writes::Clock,.135f,.0062f,milk});
+    m.live.texts.push_back({heart+n*.0024f,q,L::Writes::Gear,.40f,.016f,milk});
+    m.live.texts.push_back({at(0,-.0315f,.0024f),q,L::Writes::Kmh,.30f,.0134f,milk});
+    m.live.texts.push_back({at(-.1010f,-.0398f,.0020f),q,L::Writes::Range,.130f,.0060f,milk});
+    m.live.texts.push_back({at(.0960f,-.0398f,.0020f),q,L::Writes::Clock,.135f,.0062f,milk});
     m.live.bars.push_back({at(-.052f,.0515f,.0020f),at(.052f,.0515f,.0020f),q,L::Reads::Rpm,3000,red_,red_*.88f,15,
         Vec3(.0025f,.0016f,.001f),gold,hot,Vec3(.030f,.022f,.016f)});
     const L::Tells tells[]={L::Tells::Lights,L::Tells::Brake,L::Tells::Abs,L::Tells::Traction};
@@ -375,6 +452,7 @@ namespace arcoCab {
 float lipY(float x) { return .796f-.045f*smooth((std::fabs(x)-.40f)/.36f); }
 float lipZ(float x) { return .648f+.030f*sq(x/.78f); }
 Vec3 foot(float x) { return Vec3(x,.816f+.019f*sq(x/.76f),1.494f-.163f*x*x); }     // of the windscreen
+Vec3 belt(float z);                     // lower edge of the side glass, with the doors
 const float kEnd=.772f;                 // where the doors begin
 const float kLeft=-.585f,kRight=-.198f; // the gap for the instruments
 
@@ -392,16 +470,26 @@ void dashboard(Design& d) {
     skin(-kEnd,kLeft,0,6); skin(kLeft,kRight,.13f,12); skin(kRight,kEnd,0,28);
     // Corners in front of the doors, up to the point of the side glass.
     for(float s:{-1.f,1.f}) {
-        patch(c,6,6,Y,night,[&](float u,float v){
-            const Vec3 a=lerp(Vec3(s*kEnd,g+.790f,1.115f),top(s*.766f,1.f),v);
-            const Vec3 b=lerp(Vec3(s*.850f,g+.800f,1.115f),Vec3(s*.832f,g+.842f,1.318f),v);
+        auto corner=[&](float u,float v){
+            const Vec3 a=top(s*lerpf(kEnd,.766f,v),lerpf(.47f,1.f,v));
+            const float z=lerpf(1.030f,1.322f,v);
+            Vec3 b=z<1.17f?belt(z):lerp(Vec3(.854f,.822f,1.17f),Vec3(.835f,.849f,1.322f),(z-1.17f)/.152f);
+            b=Vec3(s*(b.x+.004f),g+b.y-lerpf(.024f,.003f,smooth((z-1.035f)/.06f)),z);
             return lerp(a,b,u);
-        });
+        };
+        patch(c,8,16,Y,night,corner);
+        patch(c,8,1,-Z,night,[&](float u,float v){return corner(u,0)-Y*(.080f*v);});
         // Defroster of the side glass: three slots in a hexagon.
-        const Face f(Vec3(s*.690f,top(s*.690f,.16f).y+.0010f,.86f),Quat::rotX(1.52f));
+        Face f(top(s*.655f,.24f),Quat());
+        f.y=normalize(top(s*.655f,.30f)-top(s*.655f,.18f));
+        f.n=normalize(cross(f.y,top(.70f,.24f)-top(.61f,.24f)));
+        if(s<0) f.n=normalize(cross(f.y,top(-.61f,.24f)-top(-.70f,.24f)));
+        if(f.n.y<0) f.n=-f.n;
+        f.x=normalize(cross(f.n,f.y));
+        f.o+=f.n*.0008f;
         hoop(c,hexa(f.o,f.x,f.y,.034f,.017f),f.n,.004f,.0025f,jet);
         sheet(c,hexa(f.at(0,0,.0004f),f.x,f.y,.031f,.0145f),f.n,ink);
-        for(int j=-1;j<=1;j++) addBox(c,f.at(0,j*.0078f,.0008f),{.021f,.0011f,.0012f},f.q,gun);
+        for(int j=-1;j<=1;j++) plate(c,bar(f.at(-.022f,j*.0078f),f.at(.022f,j*.0078f),f.n,.0013f),f.n,.0020f,.0004f,gun);
     }
     // The defroster along the glass.
     auto slot=[&](float x,float v,float h){return top(x,v)+Y*h;};
@@ -432,10 +520,15 @@ void dashboard(Design& d) {
         const float a=lerpf(1.32f,-1.05f,t);
         return Vec3(x,g+lipY(x)-.150f+.074f*std::sin(a),lipZ(x)+.033f-.058f*std::cos(a));
     };
-    auto knees=[&](float x,float t){return lerp(Vec3(x,g+lipY(x)-.213f,lipZ(x)+.012f),Vec3(x,g+.440f,.775f),t);};
+    auto under=[](float x){return x>.13f?.708f:.775f;};     // the lid of the glove box stands steeper
+    auto knees=[&](float x,float t){return lerp(Vec3(x,g+lipY(x)-.213f,lipZ(x)+.012f),Vec3(x,g+.440f,under(x)),t);};
+    auto stuffed=[&](float x,float b,float h){      // b: metres down the bolster
+        const float t=b/.156f,a=lerpf(1.32f,-1.05f,t);
+        return bolster(x,t)+normalize(Vec3(0,std::sin(a)/.074f,-std::cos(a)/.058f))*h;
+    };
     const Vec3 toMe=normalize(Y*.45f-Z);
     struct Span {float a,b;int n;};
-    for(const Span& p:{Span{-kEnd,kLeft,8},Span{.140f,kEnd,28}}) {
+    for(const Span& p:{Span{-kEnd,kLeft,8},Span{kRight-.012f,-.140f,3},Span{.140f,kEnd,28}}) {
         auto x=[&](float u){return lerpf(p.a,p.b,u);};
         patch(c,p.n,8,toMe,night,[&](float u,float v){return roll(x(u),v);});
         patch(c,p.n,1,-Z-Y,jet,[&](float u,float v){return lerp(roll(x(u),1),blade(x(u),0),v);});
@@ -445,17 +538,21 @@ void dashboard(Design& d) {
         patch(c,p.n,1,-Y-Z*.1f,jet,[&](float u,float v){return lerp(bolster(x(u),1),knees(x(u),0),v);});
         patch(c,p.n,4,-Z-Y*.3f,coal,[&](float u,float v){return knees(x(u),v);});
         for(float e:{.10f,.16f}) stitches(c,[&](float t){return roll(x(t),e+.36f)-Z*.0005f;},int((p.b-p.a)/.009f),.0010f,seam);
-        for(float e:{.24f,.29f}) stitches(c,[&](float t){return bolster(x(t),e)-Z*.0005f;},int((p.b-p.a)/.009f),.0010f,thread);
+        if(p.b<.2f) for(float e:{.24f,.29f}) stitches(c,[&](float t){return bolster(x(t),e)-Z*.0005f;},int((p.b-p.a)/.009f),.0010f,thread);
         line(c,[&](float t){return blade(x(t),.93f)-Z*.0010f;},p.n*2,.0014f,gun);
     }
+    // The squares of the seats again in front of the passenger, between two welts.
+    quilt(c,[&](float a,float b,float h){return stuffed(a,b,h+.0010f);},.198f,.0105f,9,3,.045f,.0070f,-Z+Y*.2f,rosso,thread);
+    for(float x:{.198f,.603f}) line(c,[&](float t){return stuffed(x,lerpf(.002f,.154f,t),.0012f);},14,.0028f,thread);
+    for(float b:{.0105f,.1455f}) line(c,[&](float t){return stuffed(lerpf(.198f,.603f,t),b,.0008f);},24,.0022f,thread);
     // Under the instruments only a slim bolster is left for the column to pass.
-    patch(c,16,8,-Z+Y*.2f,rosso,[&](float u,float v){
-        const float a=lerpf(1.32f,-1.05f,v),x=lerpf(kLeft,kRight+.060f,u);
+    patch(c,16,8,-Z+Y*.2f,coal,[&](float u,float v){
+        const float a=lerpf(1.32f,-1.05f,v),x=lerpf(kLeft,kRight,u);
         return Vec3(x,g+.6100f+.034f*std::sin(a),lipZ(x)+.033f-.050f*std::cos(a));
     });
-    patch(c,16,4,-Z-Y*.3f,coal,[&](float u,float v){return knees(lerpf(kLeft,kRight+.060f,u),v);});
+    patch(c,16,4,-Z-Y*.3f,coal,[&](float u,float v){return knees(lerpf(kLeft,kRight,u),v);});
     // Closed below and at the ends.
-    patch(c,24,4,-Y,jet,[&](float u,float v){return Vec3(lerpf(-kEnd,kEnd,u),g+.440f-.010f*v,lerpf(.775f,.965f,v));});
+    patch(c,24,4,-Y,jet,[&](float u,float v){const float x=lerpf(-kEnd,kEnd,u);return Vec3(x,g+.440f-.010f*v,lerpf(under(x),.965f,v));});
     for(float s:{-1.f,1.f}) {
         auto side=[&](float t){
             const float x=s*kEnd;
@@ -489,11 +586,14 @@ void dashboard(Design& d) {
     for(float s:{-1.f,1.f}) {
         const Face f(Vec3(s*.676f,g+.718f,.628f),Quat::rotY(s*.34f)*Quat::rotX(.10f));
         const Poly mouth=hexa(f.o,f.x,f.y,.079f,.047f,.60f);
-        Poly back;
-        for(const Vec3& p:mouth) back.push_back(Vec3(p.x,p.y+(p.y>f.o.y?-.010f:.004f),p.z+.085f));
-        wall(c,mouth,back,Vec3(0,0,0),1,coal);
+        Poly back;      // its roof runs out in the skin of the dash
+        for(const Vec3& p:mouth) {
+            const float z=p.z+.130f,v=(z-lipZ(p.x))/(foot(p.x).z-lipZ(p.x));
+            back.push_back(Vec3(p.x,p.y>f.o.y+.01f?top(p.x,v).y-.0015f:p.y+.004f,z));
+        }
+        wall(c,mouth,back,Vec3(0,0,0),1,night);
         hoop(c,mouth,f.n,.0145f,.0070f,coal);
-        sheet(c,inset(mouth,.012f),f.n,jet);
+        frame(c,inset(mouth,.012f),hexa(f.at(0,0,.0010f),f.x,f.y,.0630f,.0345f),f.n,jet);
         vent(c,Face(f.at(0,0,.0010f),f.q),.0630f,.0345f);
         const Poly e=inset(mouth,.0065f);
         for(size_t i=0;i<6;i++) stitches(c,[&](float t){return lerp(e[i],e[(i+1)%6],t)+f.n*.0072f;},int(length(e[i]-e[(i+1)%6])/.009f),.0009f,seam);
@@ -550,7 +650,7 @@ void screen(CarBody::CityModel& m,const Face& f,float w,float h) {
     rect(0,0,w,h,glass,0);
     // Status line: clock in the middle.
     rect(0,h-.0125f,w,.0004f,dim);
-    lcdLegend(b,f.at(-w+.006f,h-.0040f,.001f),f.q,"LTE",.85f,dim*2);
+    print(b,f.at(-w+.006f,h-.0066f,.001f),f.q,"LTE",.0040f,dim*2.4f,-1);
     for(int i=0;i<4;i++) rect(w-.018f+i*.0035f,h-.0085f+i*.0007f,.0010f,.0012f+i*.0007f,milk*.7f);
     m.live.texts.push_back({f.at(0,h-.0065f,.0016f),f.q,CabinLive::Writes::Clock,.140f,.0064f,milk});
     // Seven hexagons: the main menu.
@@ -563,8 +663,7 @@ void screen(CarBody::CityModel& m,const Face& f,float w,float h) {
         const Poly p=hexa(o,f.x,f.y,r,r*.866f,.5f);
         sheet(b,p,n,i?Vec3(.016f,.020f,.026f):Vec3(.115f,.034f,.004f));
         for(size_t k=0;k<6;k++) stroke(b,n,p[k]+n*.0003f,p[(k+1)%6]+n*.0003f,.0009f,i?dim*1.2f:gold);
-        const float mm=.80f,wide=(4*std::strlen(names[i])-1)*.001f*mm;
-        lcdLegend(b,o-f.x*(wide*.5f)-f.y*.0065f+n*.0006f,f.q,names[i],mm,i?milk*.75f:milk);
+        print(b,o-f.y*.0085f+n*.0006f,f.q,names[i],.0042f,i?milk*.75f:milk);
         // One sign each out of a few strokes.
         auto s=[&](float x0,float y0,float x1,float y1,Vec3 col=milk){
             stroke(b,n,o+f.x*x0*.001f+f.y*y0*.001f+n*.0006f,o+f.x*x1*.001f+f.y*y1*.001f+n*.0006f,.0011f,col);
@@ -582,18 +681,18 @@ void screen(CarBody::CityModel& m,const Face& f,float w,float h) {
     // Climate: two temperatures, the fan between them.
     rect(0,-.0420f,w-.004f,.0004f,dim);
     for(float s:{-1.f,1.f}) {
-        dialNumber(b,f.q,f.at(s*.050f,-.0555f,.001f),21,.225f,milk);
+        print(b,f.at(s*.050f,-.0555f,.001f),f.q,"21",.0112f,milk);
         stroke(b,n,f.at(s*.050f-.0070f,-.0660f,.001f),f.at(s*.050f+.0070f,-.0660f,.001f),.0014f,s<0?ice:hot);
     }
     for(int i=0;i<7;i++) rect(-.0195f+i*.0065f,-.0585f+i*.0006f,.0020f,.0020f+i*.0006f,i<4?ice:dim);
-    lcdLegend(b,f.at(-.0080f,-.0485f,.001f),f.q,"AUTO",1.0f,milk*.8f);
+    print(b,f.at(0,-.0490f,.001f),f.q,"AUTO",.0044f,milk*.8f);
     rect(0,-.0725f,w-.004f,.0004f,dim);
     // Bottom row of touch fields.
     const char* low[]={"A/C","DEF","LIFT","MENU"};
     for(int i=0;i<4;i++) {
         const float x=(i-1.5f)*.0345f;
         rect(x,-.0830f,.0152f,.0068f,Vec3(.018f,.022f,.028f));
-        lcdLegend(b,f.at(x-(4*std::strlen(low[i])-1)*.00045f,-.0812f,.0012f),f.q,low[i],.9f,i==0?ice:milk*.75f);
+        print(b,f.at(x,-.0830f,.0012f),f.q,low[i],.0046f,i==0?ice:milk*.75f);
     }
 }
 void middlePart(Design& d) {
@@ -612,7 +711,12 @@ void middlePart(Design& d) {
         const Poly e={{.165f,g+.700f,.96f},{.150f,g+.785f,.98f},{.095f,g+.806f,1.00f},{-.095f,g+.806f,1.00f},{-.150f,g+.785f,.98f},{-.165f,g+.700f,.96f}};
         wall(c,a,e,Vec3(0,0,0),1,night,false);
         hoop(c,a,f.n,.0060f,.0035f,weave);
-        sheet(c,inset(a,.004f),f.n,jet);
+        const Poly o=inset(a,.004f);
+        const Vec3 up=(o[2]+o[3])*.5f,down=(o[5]+o[0])*.5f;
+        for(float s:{-1.f,1.f}) {
+            const Vec3 at=f.at(s*.0750f,-.0015f,.0012f);
+            frame(c,s>0?Poly{o[0],o[1],o[2],up,down}:Poly{down,up,o[3],o[4],o[5]},hexa(at,f.x,f.y,.0640f,.0330f),f.n,jet);
+        }
         for(size_t i=0;i<5;i++) {
             const Vec3 up=normalizeSafe((a[i]+a[i+1])*.5f-f.o,Y)*.0008f;
             const Vec3 p=lerp(a[i],e[i],.03f),r=lerp(a[i+1],e[i+1],.03f);
@@ -641,12 +745,12 @@ void middlePart(Design& d) {
     const float w=.0750f,h=.0960f;
     const Face s0(at(0,.124f,.0070f),f.q);
     plate(c,octa(s0.o,f.x,f.y,w+.013f,h+.013f,.014f),f.n,.0085f,.0040f,piano);
-    hoop(c,octa(s0.at(0,0,.0085f),f.x,f.y,w+.0075f,h+.0075f,.0085f),f.n,.0030f,.0014f,gun);
+    hoop(m.metal,octa(s0.at(0,0,.0085f),f.x,f.y,w+.0075f,h+.0075f,.0085f),f.n,.0030f,.0014f,steel);
     screen(m,Face(s0.at(0,0,.0092f),f.q),w,h);
 
     // Below it: four keys, the start button under its flap, the gear keys beside it.
-    const char* row[]={"STAB","LIFT","SPORT","TRAC"};
-    for(int i=0;i<4;i++) hexKey(c,b,Face(at(0,.262f,.0070f),f.q),(i-1.5f)*.0445f,0,.0205f,.0125f,row[i],i==2?gold:milk*.8f,.95f);
+    const char* row[]={"STAB","LIFT","DAMP","TRAC"};
+    for(int i=0;i<4;i++) hexKey(c,b,Face(at(0,.262f,.0070f),f.q),(i-1.5f)*.0445f,0,.0205f,.0125f,row[i],i==2?gold:milk*.8f);
     {
         const Face k(at(0,.336f,.0070f),f.q);
         const Poly pit=hexa(k.o,f.y,f.x,.0360f,.0330f,.5f);
@@ -654,9 +758,9 @@ void middlePart(Design& d) {
         sheet(c,inset(pit,.004f),k.n,jet);
         addCyl(c,k.at(0,0,0),k.at(0,0,.0070f),.0165f,piano,28);
         disc(c,k.at(0,0,.0070f),k.n,.0165f,piano,28);
-        sweepArc(k.at(0,0,.0070f),k.n,k.x,k.y,.0140f,0,TWO_PI,30,.0010f,.0012f,steel,c);
-        lcdLegend(b,k.at(-.0090f,.0045f,.0078f),k.q,"START",.95f,milk);
-        lcdLegend(b,k.at(-.0068f,-.0030f,.0078f),k.q,"STOP",.95f,hot);
+        sweepArc(k.at(0,0,.0070f),k.n,k.x,k.y,.0140f,0,TWO_PI,30,.0010f,.0012f,steel,m.metal);
+        print(b,k.at(0,.0032f,.0078f),k.q,"START",.0044f,milk);
+        print(b,k.at(0,-.0038f,.0078f),k.q,"STOP",.0040f,hot);
         // The flap stands open on its hinge at the upper side: a red bridge with a cut-out.
         const Face o(k.at(0,.0300f,.0060f),f.q*Quat::rotX(-1.05f));
         auto leaf=[&](float up){return Poly{o.at(.0235f,.000f,up),o.at(.0250f,.030f,up),o.at(.0140f,.046f,up),o.at(-.0140f,.046f,up),o.at(-.0250f,.030f,up),o.at(-.0235f,.000f,up)};};
@@ -664,7 +768,7 @@ void middlePart(Design& d) {
         plate(c,leaf(.0015f),-o.n,.0030f,.0030f,flame);
         for(float s:{-1.f,1.f}) plate(c,{o.at(s*.0235f,0,.004f),o.at(s*.0250f,.030f,.004f),o.at(s*.0200f,.030f,.004f),o.at(s*.0185f,0,.004f)},o.n,.0080f,.0014f,flame);
         addCyl(c,k.at(-.0270f,.0300f,.0060f),k.at(.0270f,.0300f,.0060f),.0034f,gun,14);
-        for(float s:{-1.f,1.f}) disc(c,k.at(s*.0270f,.0300f,.0060f),k.x*s,.0034f,steel,14);
+        for(float s:{-1.f,1.f}) disc(m.metal,k.at(s*.0270f,.0300f,.0060f),k.x*s,.0034f,steel,14);
         // Gears by key: R, P and M.
         for(float s:{-1.f,1.f}) {
             const Face e(at(s*.0670f,.336f,.0070f),f.q);
@@ -676,11 +780,11 @@ void middlePart(Design& d) {
     {
         const Face k(at(0,.402f,.0070f),f.q);
         plate(c,{k.at(.070f,.010f),k.at(.060f,-.012f),k.at(-.060f,-.012f),k.at(-.070f,.010f)},k.n,.0060f,.0030f,piano);
-        const char* mood[]={"STR","SPO","COR"};
+        const char* mood[]={"ROAD","SPORT","TRACK"};
         for(int i=0;i<3;i++) {
             const float x=(i-1)*.038f;
             plate(c,octa(k.at(x,-.001f,.0060f),k.x,k.y,.0160f,.0072f,.004f),k.n,.0030f,.0020f,jet);
-            lcdLegend(b,k.at(x-.0055f,.0010f,.0094f),k.q,mood[i],1.f,i==1?gold:milk*.6f);
+            print(b,k.at(x,-.0010f,.0094f),k.q,mood[i],.0046f,i==1?gold:milk*.6f);
         }
     }
 
@@ -704,18 +808,21 @@ void middlePart(Design& d) {
         strip(.013f,.016f,.022f,.001f,X*-s+Y*.4f,weave);
         line(c,[&](float t){return edge(2*t,.0232f,.0012f);},n,.0014f,seam);
         // Flank down to the floor. The dash and the seat cover its ends.
-        patch(c,36,8,X*s,rosso,[&](float u,float v){
-            const Vec3 a=edge(2*u,-.003f,-.004f);
-            const float y=lerpf(a.y,g+.150f,v);
-            return Vec3(a.x+s*(.010f*std::sin(PI*v)-.004f*v),y,lerpf(a.z,a.z,v));
-        });
+        auto flank=[&](float t,float v){
+            const Vec3 a=edge(t,-.003f,-.004f);
+            return Vec3(a.x+s*(.010f*std::sin(PI*v)-.004f*v),lerpf(a.y,g+.150f,v),a.z);
+        };
+        patch(c,36,8,X*s,coal,[&](float u,float v){return flank(2*u,v);});
         patch(c,12,6,X*s,jet,[&](float u,float v){return Vec3(s*.148f,lerpf(g+.700f,g+.150f,v),lerpf(.600f,.965f,u));});
-        // Knee pad: a hexagon of quilting on the flank, seams round it.
-        const Vec3 o(s*.1430f,g+.480f,.455f);
-        const Poly knee={o+Vec3(0,.085f,.105f),o+Vec3(0,.012f,.060f),o+Vec3(0,-.062f,-.075f),o+Vec3(0,-.115f,-.045f),o+Vec3(0,-.115f,.130f),o+Vec3(0,.030f,.165f)};
-        plate(c,knee,X*s,.0075f,.0070f,coal);
-        const Poly in=shift(inset(knee,.016f),X*(s*.0078f));
-        for(size_t i=0;i<in.size();i++) stitches(c,[&](float t){return lerp(in[i],in[(i+1)%in.size()],t);},int(length(in[i]-in[(i+1)%in.size()])/.0095f)+1,.0010f,seam);
+        // Knee pad: red squares that follow the slope, in a welt.
+        const float q=.046f;
+        auto on=[&](float a,float b,float h){       // a along the slope, b down from the rail
+            const float t=(a+b*.55f)/kLong;
+            const Vec3 e=edge(t,-.003f,-.004f);
+            return flank(t,b/(e.y-g-.150f))+X*(s*(h+.0010f));
+        };
+        quilt(c,on,.130f,.030f,5,3,q,.0075f,X*s,rosso,thread);
+        for(int e=0;e<4;e++) line(c,[&](float t){return e<2?on(.130f+t*5*q,.030f+e*3*q,.0010f):on(.130f+(e-2)*5*q,.030f+t*3*q,.0010f);},10,.0030f,coal);
     }
 
     // The tunnel: switches of the windows, a tray, the armrest.
@@ -738,7 +845,7 @@ void middlePart(Design& d) {
         well(c,inset(tray,.007f),Y,.030f,jet,carpet);
         for(int i=0;i<9;i++) for(int j=0;j<5;j++) {     // rubber mat with hexagons
             const float x=(i-4)*.0165f,z=(j-2)*.0190f+(i&1?.0095f:0);
-            if(std::fabs(x)+std::fabs(z)<.098f && std::fabs(z)<.052f) plate(c,hexa(o+Vec3(x,-.0298f,z),X,Z,.0088f,.0076f,.5f),Y,.0022f,.0012f,jet);
+            if(std::fabs(x)+std::fabs(z)<.098f && std::fabs(z)<.052f) plate(c,hexa(o+Vec3(x,-.0298f,z),X,Z,.0088f,.0076f,.5f),Y,.0026f,.0014f,weave);
         }
     }
     {
@@ -820,13 +927,13 @@ void bucket(Mesh& c,Vec3 h,float inboard) {     // h: the hip; inboard: the side
         const Vec3 o=back(0,.868f)+Z*.001f,y=normalize(back(0,.93f)-back(0,.80f)),n=normalize(cross(y,X));
         const Vec3 out=n.z>0?n:-n;
         const Poly e={o+X*.086f+y*.046f,o+X*.060f+y*.060f,o-X*.060f+y*.060f,o-X*.086f+y*.046f,o-X*.094f-y*.020f,o-X*.064f-y*.056f,o+X*.064f-y*.056f,o+X*.094f-y*.020f};
-        plate(c,e,out,.0170f,.0150f,rosso);
-        const Poly in=shift(inset(e,.022f),out*.0175f);
+        pillow(c,e,out,.0170f,.0200f,rosso);
+        const Poly in=shift(inset(e,.0205f),out*.0178f);
         for(size_t i=0;i<8;i++) stitches(c,[&](float t){return lerp(in[i],in[(i+1)%8],t);},int(length(in[i]-in[(i+1)%8])/.009f)+1,.0009f,thread);
         // Embossed: a hexagon with a Y.
-        const Poly m=hexa(o+out*.0172f,X,y,.0190f,.0165f,.5f);
+        const Poly m=hexa(o+out*.0196f,X,y,.0190f,.0165f,.5f);
         for(size_t i=0;i<6;i++) line(c,[&](float t){return lerp(m[i],m[(i+1)%6],t);},1,.0011f,thread);
-        for(int k=0;k<3;k++) {const float a=HALF_PI+PI/3+k*TWO_PI/3;const Vec3 q=o+out*.0172f;line(c,[&](float t){return q+(X*std::cos(a)+y*std::sin(a))*(.0135f*t);},1,.0011f,thread);}
+        for(int k=0;k<3;k++) {const float a=HALF_PI+PI/3+k*TWO_PI/3;const Vec3 q=o+out*.0197f;line(c,[&](float t){return q+(X*std::cos(a)+y*std::sin(a))*(.0135f*t);},1,.0011f,thread);}
     }
 
     // Cushion, from the crease to the knees.
@@ -914,6 +1021,19 @@ void door(Mesh& m,float s,float g) {
     patch(m,40,2,-Y,jet,[&](float u,float v){return at(z(u),0)+X*(s*.105f*v)-Y*.012f*v;});
     for(float e:{0.f,1.f}) patch(m,12,3,Z*(2*e-1),jet,[&](float u,float v){const Vec3 p=at(z(e),u);return p+X*(s*(.100f)*v);});
     for(float e:{.930f,.905f}) stitches(m,[&](float t){return at(lerpf(kBack+.01f,.66f,t),e,.0006f);},92,.0010f,seam);
+
+    // The frame of the glass at the back, over the painted sheet metal.
+    {
+        static const Vec3 post[]={{.616f,1.120f,-.128f},{.671f,1.036f,-.145f},{.701f,.985f,-.153f},{.741f,.912f,-.164f}};
+        auto rim=[&](float t,float x,float zz){
+            const float k=t*3;
+            const int i=std::min(2,int(k));
+            const Vec3 p=lerp(post[i],post[i+1],k-i);
+            return Vec3(s*(p.x-x),g+p.y,p.z+zz);
+        };
+        patch(m,12,2,in+Z*.4f,coal,[&](float u,float v){return rim(u,lerpf(.027f,.019f,v),lerpf(.021f,-.020f,v));});
+        patch(m,12,1,Z+in*.2f,jet,[&](float u,float v){return rim(u,lerpf(.027f,-.002f,v),lerpf(.021f,.027f,v));});
+    }
 
     // Red field with squares, a long arrow head pointing forwards.
     auto field=[&](float a,float b,float lift){return at(a,b,.0012f+lift);};
@@ -1035,7 +1155,7 @@ void tub(Design& d) {
         const float a=v*1.02f;
         return P(lerpf(-.72f,.72f,u),floor+.300f*std::pow(a,1.25f),lerpf(.780f,wall_-.008f,std::pow(a,.80f)));
     });
-    patch(c,12,2,-Z,jet,[&](float u,float v){return P(lerpf(-.80f,.80f,u),lerpf(.38f,.80f,v),wall_);});
+    patch(c,12,2,-Z,jet,[&](float u,float v){return P(lerpf(-.80f,.80f,u),lerpf(.38f,.745f,v),wall_);});
     for(float s:{-1.f,1.f}) {
         // Mat with a bound edge; under the heels a plate of hexagons.
         const Poly mat={P(s*.158f,floor,.16f),P(s*.158f,floor,.60f),P(s*.185f,floor,.735f),P(s*.560f,floor,.735f),P(s*.615f,floor,.60f),P(s*.615f,floor,.16f)};
@@ -1071,13 +1191,15 @@ void tub(Design& d) {
             plate(c,hexa(P(s*(.716f+.0235f*j+(i&1?.0118f:0)),.3562f+.0018f*j,.100f+.0215f*i),Z,X,r,r*.87f,.5f),Y,.0022f,.0014f,i<2?steel:gun);
         }
         // Side of the footwell, with a rest for the left foot and a hexagon to hold on to.
-        patch(c,12,8,X*-s,carpet,[&](float u,float v){return P(s*lerpf(.640f,.600f,smooth(u)),lerpf(floor,.700f,v),lerpf(.62f,wall_,u));});
-        patch(c,10,8,X*-s,coal,[&](float u,float v){return P(s*(.700f-.055f*(1-v)),lerpf(.300f,.760f,v),lerpf(.560f,.700f,u));});
+        patch(c,12,8,X*-s,carpet,[&](float u,float v){return P(s*lerpf(.640f,.602f,smooth(u)),lerpf(floor,.400f,v),lerpf(.62f,wall_,u));});
+        patch(c,14,8,-X*s-Z*.3f,coal,[&](float u,float v){
+            return P(s*lerpf(lerpf(.690f,kEnd-.002f,smooth(v*1.6f)),.606f,smooth(u)),lerpf(.330f,.740f,v),lerpf(.665f,wall_,u));
+        });
     }
     {   // rest for the left foot
-        const Face f(P(-.592f,.262f,.760f),Quat::rotX(.62f));
-        plate(c,octa(f.o,f.x,f.y,.040f,.100f,.018f),f.n,.012f,.006f,gun);
-        for(int i=-3;i<=3;i++) plate(c,hexa(f.at(0,i*.0245f,.012f),f.x,f.y,.026f,.0072f,.7f),f.n,.0030f,.0015f,jet);
+        const Face f(P(-.594f,.262f,.768f),Quat::rotX(.62f));
+        plate(c,octa(f.o,f.x,f.y,.034f,.100f,.015f),f.n,.012f,.006f,gun);
+        for(int i=-3;i<=3;i++) plate(c,hexa(f.at(0,i*.0245f,.012f),f.x,f.y,.021f,.0072f,.66f),f.n,.0030f,.0015f,jet);
     }
     // Pedals: drilled plates of satin metal, the brake wide, the other hinged at the floor.
     for(int i=0;i<2;i++) {
@@ -1162,12 +1284,13 @@ void tub(Design& d) {
     // ---- posts, rails and the corners behind the doors
     for(float s:{-1.f,1.f}) {
         auto side=[&](Vec3 p,float in,float down=0,float aft=0){return P(s*(p.x-in),p.y-down,p.z-aft);};
-        // Windscreen post, faceted: a ridge between the two glasses.
+        // Windscreen post, faceted: a ridge between the two glasses. Its foot goes into the dash.
+        const auto boot=[](float u){return Y*(-.030f*sq(saturate(1-u*11)));};
         patch(c,24,4,-X*s-Z,night,[&](float u,float v){
-            return lerp(side(along(kPost,u),.002f,.004f,.006f),side(lerp(along(kPost,u),along(kPane,u),.45f),.020f,.012f,.020f),v);
+            return lerp(side(along(kPost,u),.002f,.004f,.006f),side(lerp(along(kPost,u),along(kPane,u),.45f),.020f,.012f,.020f),v)+boot(u);
         });
         patch(c,24,4,-X*s-Z*.3f,coal,[&](float u,float v){
-            return lerp(side(lerp(along(kPost,u),along(kPane,u),.45f),.020f,.012f,.020f),side(along(kPane,u),.006f,.004f,.002f),v);
+            return lerp(side(lerp(along(kPost,u),along(kPane,u),.45f),.020f,.012f,.020f),side(along(kPane,u),.006f,.004f,.002f),v)+boot(u);
         });
         stitches(c,[&](float t){return side(lerp(along(kPost,t),along(kPane,t),.42f),.0205f,.0118f,.0202f);},78,.0010f,seam);
         // Rail over the door up to the edge of the roof lining.
@@ -1186,6 +1309,7 @@ void tub(Design& d) {
             const float k=(t-.36f)/.64f;
             return P(s*lerpf(.716f,.700f,k),lerpf(.931f,.330f,k),-.196f+.004f*k);
         };
+        patch(c,3,3,Z,coal,[&](float u,float v){return P(s*lerpf(.700f,.790f,u),lerpf(.870f,.937f,v),-.199f);});
         auto aft=[&](float t){const float y=lerpf(1.115f,.330f,t);return at(s*broad(y)*.985f,y,.002f);};
         patch(c,30,8,-X*s+Z*.5f,coal,[&](float u,float v){return lerp(front(u),aft(u),v)-X*(s*.010f*std::sin(PI*v));});
         patch(c,4,4,-Y-X*s,night,[&](float u,float v){return lerp(lerp(hem(1),front(0),u),lerp(at(s*.520f,1.140f,.002f),aft(0),u),v);});
@@ -1198,7 +1322,7 @@ void tub(Design& d) {
             for(float k:{-1.f,1.f}) patch(c,2,24,out*k,k>0?rosso:thread,[&](float u,float v){return lerp(a,b,v)+Z*((u-.5f)*.046f)+out*(.0160f+.010f*std::sin(PI*v));});
             const Vec3 t=lerp(a,b,.34f)+out*.0250f;
             plate(c,octa(t,Z,y,.030f,.016f,.007f),out,.0060f,.0030f,jet);
-            plate(c,octa(t-y*.030f,Z,y,.0115f,.0170f,.004f),out,.0024f,.0010f,steel);
+            plate(m.metal,octa(t-y*.030f,Z,y,.0115f,.0170f,.004f),out,.0024f,.0010f,steel);
             pad(c,b,{.014f,.030f,.030f},.008f,jet);
         }
     }
