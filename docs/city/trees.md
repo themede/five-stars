@@ -50,8 +50,8 @@ the leaf.
 ## What lies on the ground
 
 `NySeasonsLeaves.*`. A fallen leaf is the picture the crown wears, bent as it dries. Where they lie
-thick there is a smooth low bank with a picture of leaves several deep (slice `kLeafBed`); its rim is
-under the ground, so it has no edge.
+thick there is a smooth low bank with a picture of leaves several deep (slice `kLeafBed`); its rim
+goes under the ground and is cut leaf by leaf (`leafAlpha` in `tree.hlsl`), so it has no edge.
 
 | thing | where |
 | --- | --- |
@@ -71,12 +71,13 @@ the ground (the quickest quarter of the frames; other programs were running):
 
 | place | older pack | now |
 | --- | --- | --- |
-| a street, 97 trees | OLDSTREET | NEWSTREET |
-| under the trees of the church, 238 in sight | OLDCROWN | NEWCROWN |
+| a street, 97 trees | 0.18 | 0.33 |
+| under the trees of the church, 238 in sight | not measured yet | 0.79 |
 
 Video memory: 18 MB more in pictures (2561 before, 2579 now). The pack on disk is 150 MB, 123 before.
 A tree is 35 000 to 52 000 triangles up to 17 m away, 8 000 to 12 000 up to 38 m, about 2 000 up to 74 m,
-and one flat picture from there to 420 m. The leaves on the ground are drawn one by one up to 24 m, a tenth as many but larger up to 60 m.
+and one flat picture from there to 420 m. The leaves on the ground are drawn one by one up to 24 m, a
+tenth as many but larger up to 60 m.
 
 `tools\city_trees\measure.ps1` measures it: with trees and without by turns within one start.
 
@@ -88,6 +89,10 @@ loses what the calendar says. `ny_leaves list 455 -641 80` prints what lies with
 
 ## Traps
 
+- A picture taken right after the camera jumped less than 300 m may show no leaves: they load in the
+  background then. A longer jump, or a walk, waits for them. `shoot.ps1` keeps its places in such an order;
+  with `-Only` put one far away in between.
+- The gloss of a leaf is held down in `shadeLeaf`; without that single leaves turn chalk white in the sun.
 - `kBedGain` stands in `NySeasonsLeaves.cpp` and as 2.5 in `tree.hlsl`.
 - `kGroupOf` in `CityTrees.cpp` keeps the order of `TreeKind`; `kLeafCells` and `kLeafBed` are checked
   against the pictures when the tool is built.
