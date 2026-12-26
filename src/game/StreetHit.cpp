@@ -114,9 +114,16 @@ bool StreetHit::closeTo(const StreetCar& car) const {
     return false;
 }
 
+bool StreetHit::still(const StreetCar& car) { return length(car.vel) < 0.12f && length(car.spin) < 0.12f; }
+
 void StreetHit::stand(const StreetCar& car, const Vec3& from, float yawBack) {
+    // Standing still it is only something in the way: as a live body it would keep
+    // all that lies against it from ever going to sleep.
+    const bool stands = still(car);
+    if (m_body >= 0 && m_world.rigids().body(m_body).kinematic != stands) leave();
     if (m_body < 0) {
         RigidBody b;
+        b.kinematic = stands;
         b.half = car.half;
         b.material = (uint8_t)PhysMat::SheetSteel;
         b.bounce = 0.25f;                       // a wing folds, it does not spring back
@@ -127,8 +134,8 @@ void StreetHit::stand(const StreetCar& car, const Vec3& from, float yawBack) {
     RigidBody& b = m_world.rigids().body(m_body);
     b.x = b.xp = from;
     b.q = b.qp = normalize(Quat::rotY(-yawBack) * car.rot);
-    b.v = car.vel;
-    b.w = car.spin;
+    b.v = stands ? Vec3() : car.vel;
+    b.w = stands ? Vec3() : car.spin;
     b.awake = true;
     b.still = 0.0f;
     m_x0 = from;
@@ -147,7 +154,7 @@ void StreetHit::leave() {
 
 void StreetHit::beforeStep(float dt) {
     RigidSet& R = m_world.rigids();
-    if (m_body >= 0) {
+    if (m_body >= 0 && !R.body(m_body).kinematic) {
         // Held up at four corners, where the car's own springs would have it.
         RigidBody& b = R.body(m_body);
         const float m = b.mass(), k = m * 9.81f / 4 / 0.10f, c = 0.6f * std::sqrt(k * m / 4);
@@ -221,10 +228,11 @@ StreetPush StreetHit::update(float dt, const StreetCar* car, const Vec3& eye, co
     }
     const Vec3 v0 = car ? car->vel : Vec3();
     const float yaw0 = here ? headingOf(m_world.rigids().body(m_body).q) : 0.0f;
-    if (here || m_stats.awake > 0) {
+    const bool live = here && !still(*car);
+    if (live || m_stats.awake > 0) {
         const float ran = (float)m_world.step(dt) * m_world.stepDt;
-        m_stats.awake = m_world.stats().awakeRigid - (m_body >= 0 ? 1 : 0);
-        if (here && ran > 0.0f) {
+        m_stats.awake = m_world.stats().awakeRigid - (m_body >= 0 && m_world.rigids().body(m_body).awake ? 1 : 0);
+        if (live && ran > 0.0f) {
             const RigidBody& b = m_world.rigids().body(m_body);     // looked up again: a thing that broke made bodies
             out.dv = Vec3(b.v.x - v0.x, 0, b.v.z - v0.z);
             out.dx = Vec3(b.x.x - m_x0.x - v0.x * ran, 0, b.x.z - m_x0.z - v0.z * ran);

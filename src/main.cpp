@@ -2119,6 +2119,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     bool wasOnTrain = false;
     int  underTour = (int)flagValue(L"-undertour", 0.0f), underFrom = (int)flagValue(L"-underfrom", 0.0f), underFrame = 0;     // under:
     double underSpent = 0.0;              // under: for -bench
+    std::vector<float> ownCycles, cardMs, streetMs;      // for -bench: M cycles of this thread a frame (nobody else's work is in it), the card's ms, the street's
+    ULONG64 ownBefore = 0;
+    int streetPushes = 0;
+    std::vector<float> streetOwn[2], streetWall[2];      // [0] the fallen not drawn, [1] drawn: twelve frames of each in turn
+    bool streetDrawn = true;
     std::vector<float> underMs;
     bool underBlur = false;               // under: the blur is off for the ride
     double nycSeconds = 0.0;              // the railway's and the boats' clock
@@ -5507,6 +5512,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 ULONG64 cyc0 = 0, cyc1 = 0;
                 if (!knocks.empty()) QueryThreadCycleTime(GetCurrentThread(), &cyc0);
                 const StreetPush p = streetGame.update(dt, &sc, cam.position(), cam.forward(), weather.out().wind);
+                if (p.any) ++streetPushes;
                 if (p.any) v.setBodyState(v.position() + p.dx, normalize(Quat::rotY(p.dyaw) * v.rotation()), v.velocity() + p.dv, v.angularVel() + Vec3(0, p.dw, 0));
                 if (!knocks.empty()) {
                     QueryThreadCycleTime(GetCurrentThread(), &cyc1);        // our own work, whoever else wants the processor
@@ -9291,7 +9297,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // casts nothing into a cascade, but occlusion needs a floor to land on.
             if (withGround) { if (streetFloor.ready()) streetFloor.draw(gfx); else roads.draw(gfx, true); }
             roads.drawSignals(gfx, true);
-            if (streetFalls) streetGame.draw(gfx, true, cam.position());
+            if (streetFalls && streetDrawn) streetGame.draw(gfx, true, cam.position());
             drawPlayer(true);
             drawCrowd(true);
             for (size_t i = 0; i < props.size(); ++i) {
@@ -9410,7 +9416,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // because that is what it is - a surface laid on top of it.
         if (streetFloor.ready()) streetFloor.draw(gfx); else roads.draw(gfx, false);
         roads.drawSignals(gfx, false);
-        if (streetFalls) streetGame.draw(gfx, false, cam.position());
+        if (streetFalls && streetDrawn) streetGame.draw(gfx, false, cam.position());
         gfx.setMaterial(Materials::concrete());
         for (size_t pi = 0; pi < props.size(); ++pi) {
             const Prop& p = props[pi];
@@ -10374,6 +10380,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 g[0].push_back((float)gfx.device()->lastGpuMs());
                 g[1].push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) / (float)freq.QuadPart);
             }
+            ULONG64 own = 0;
+            QueryThreadCycleTime(GetCurrentThread(), &own);
+            if (benchSeen >= 120) {
+                ownCycles.push_back((float)((double)(own - ownBefore) * 1e-6));
+                cardMs.push_back((float)gfx.device()->lastGpuMs());
+                streetMs.push_back(streetGame.hit().stats().ms);
+                if (benchSeen % 12 >= 4) {
+                    streetOwn[streetDrawn].push_back(ownCycles.back());
+                    streetWall[streetDrawn].push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) / (float)freq.QuadPart);
+                }
+                streetDrawn = knocks.empty() || (benchSeen + 1) / 12 % 2 == 1;
+            }
+            ownBefore = own;
             if (++benchSeen > 120)
                 benchMs.push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) /
                                   (float)freq.QuadPart);
@@ -10401,6 +10420,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                     m[0], m[1] - m[0], m[2] - m[1], m[3] - m[2], m[3] - m[0], m[3] / m[0]);
                         }
                     }
+                    auto middle = [](std::vector<float>& v) { std::sort(v.begin(), v.end()); return v[v.size() / 2]; };
+                    if (!streetOwn[0].empty() && !streetOwn[1].empty())
+                        fprintf(bf, "street_draw mcycles %.2f without, %.2f with; ms %.3f without, %.3f with\n", middle(streetOwn[0]), middle(streetOwn[1]), middle(streetWall[0]), middle(streetWall[1]));
+                    fprintf(bf, "own_mcycles %.2f\ncard_ms %.3f\nstreet_ms %.3f\nstreet_planted %d\nstreet_down %d\nstreet_awake %d\nstreet_pushes %d\n", middle(ownCycles), middle(cardMs), middle(streetMs),
+                            streetGame.hit().stats().planted, streetGame.hit().stats().down, streetGame.hit().stats().awake, streetPushes);
                     fprintf(bf, "local_capacity_mib %.1f\nlocal_blocks_peak_mib %.1f\n",
                             memory.localCapacity / MiB, memory.localPeak / MiB);
                     if (memory.hasBudget)

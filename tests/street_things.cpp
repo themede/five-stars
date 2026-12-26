@@ -145,6 +145,23 @@ int main() {
         for (int i = 0; i < 200; ++i) w.update(1 / 60.0f, nullptr, Vec3(2000, 0, 0), Vec3(0, 0, 1));
         check(back == gone && w.stats().down == 0 && w.pieces().empty(), "all put back once nobody is near", back);
     }
+    {   // stops among what it has knocked down: everything goes to sleep and it is left alone
+        StreetHit w;
+        w.init({ { StreetKind::Signal, Vec3(0.2f, 0, 0), 0, 3.55f }, { StreetKind::Bin, Vec3(-0.3f, 0, 1.5f), 0, 1 }, { StreetKind::Cone, Vec3(0.4f, 0, 2.5f), 0, 1 } }, nullptr, nullptr);
+        StreetCar c;
+        c.center = Vec3(0, 0.65f, -5); c.half = Vec3(0.92f, 0.45f, 2.2f); c.mass = 1300; c.vel = Vec3(0, 0, 9);
+        int pushed = 0;
+        for (int i = 0; i < 540; ++i) {
+            const float v = length(c.vel), slow = std::min(v, 8.0f / 60.0f);
+            if (v > 0) c.vel -= c.vel * (slow / v);
+            c.center += c.vel / 60.0f;
+            const StreetPush p = w.update(1 / 60.0f, &c, c.center, Vec3(0, 0, 1));
+            c.vel += p.dv; c.center += p.dx;
+            if (i >= 480 && p.any) ++pushed;
+        }
+        check(w.stats().down >= 2 && w.stats().awake == 0 && pushed == 0, "a car stopped among them: all asleep, no pushes", w.stats().awake + pushed);
+        w.shutdown();
+    }
     {   // put down on top of a post: it neither throws the car off nor falls
         StreetHit w;
         w.init({ { StreetKind::Signal, Vec3(0.5f, 0, 0.4f), 0, 3.55f }, { StreetKind::Bin, Vec3(0, 0, 8), 0, 1 } }, nullptr, nullptr);

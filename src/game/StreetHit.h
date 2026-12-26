@@ -88,6 +88,7 @@ private:
     static int64_t cell(float x, float z) { return ((int64_t)std::floor(x / 16.0f) << 32) ^ (uint32_t)(int)std::floor(z / 16.0f); }
     void plantNear(const StreetCar& car);
     void makeWay(const StreetCar& car);
+    static bool still(const StreetCar& car);
     bool under(const StreetCar& car, const Vec3& p) const;
     bool closeTo(const StreetCar& car) const;
     void stand(const StreetCar& car, const Vec3& from, float yawBack);

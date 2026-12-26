@@ -530,8 +530,10 @@ The frame rate (15 / 30 / 60), 3.5 km from the origin and a slope change the los
 
 **Cost of a frame.** Physics: 0.05 to 0.25 ms on average while things fly, at most 1.2 million cycles (about 0.3 ms) in one frame, counted by the thread's own cycles.
 Longer frames by the clock (4 ms, once 395) were other programs taking the processor: the same run gives 2.5 ms one time and 1,136 the next.
-**The whole frame before and after is not measured:** the card was shared that day and the same picture took 8 to 135 ms. Run `tools\street\cost.ps1` on a quiet computer; it waits for a free card.
-What drawing adds by count: one more draw call for every gap and one to three for every part that lies, in each pass.
+**The main thread's own work in a frame**, median of 400 frames at 1600x900: 29.0 to 29.2 million cycles with all of it off, 23.6 to 31.5 with it on and nothing fallen: no difference that can be told from chance.
+**Drawing ten fallen things in sight:** 1.0 to 1.9 million cycles more (0.3 to 0.5 ms), taken inside one run, twelve frames with and twelve without; 98.5 against 99.1 ms on a card that others kept full.
+The milliseconds of a quiet computer are not known: the card was shared all day and the same picture took 6 to 267 ms. `tools\street\cost.ps1` takes them; read `own_mcycles` when others are at work.
+A car that stands still is only an obstacle to what lies round it (`StreetHit::still`), so all of it goes to sleep.
 
 - **Not there yet:** traffic, people and bullets do not knock these down (stages 3, 4); nothing is saved; a thing goes back up when the player is 320 m away or 150 others lie.
 - **Filming:** `tools\street\film.ps1 -Scenes 'hydrant,50;cone,50;away;back'`. The nearest good place may have a seasonal stall in it: the fifth number picks the next one.
@@ -592,6 +594,6 @@ The Village and Times Square move to the same system; Breakable and Loose are re
 ## 7. Not known yet
 
 - The force that snaps a hydrant, and whether New York's lamp posts are meant to break away. Both are guesses that decide how they feel.
-- The frame time of the whole game with and without stage 1 (see "Stage 1 as built": the computer was busy).
+- The frame time of stage 1 in ms on a computer nobody else uses.
 - How thick each tree's trunk is: the data has height and crown only as far as was read.
 - Counts marked "~" are estimates.
