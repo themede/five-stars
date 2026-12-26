@@ -2,6 +2,7 @@
 // TalesNotebook.cpp, the papers in TalesPapers.cpp. See TalesScreen.h.
 #include "TalesScreen.h"
 #include "StoryPen.h"
+#include "TaskLook.h"
 
 namespace pm {
 using namespace jobink;
@@ -72,86 +73,45 @@ Plate plate(const StoryPen& p) {
 }
 }
 
-float TaleScreen::panel(StoryPen& p, const TaleState& t, float top) {
-    const StoryState& m = t.s;
-    const Plate a = plate(p);
+float TaleScreen::panel(StoryPen& p, const TaleState& s, float top) {
+    const StoryState& m = s.s;
     const bool failed = m.phase == StoryPhase::Failed;
-    const float bar = 0.30f * p.line;
-    const std::vector<std::string> what = p.wrap(failed && !t.whyText.empty() ? t.whyText : m.objective, a.room, 6), more = p.wrap(failed ? "Back to: " + m.detail : m.detail, a.room, 7);
-    std::vector<std::string> press, said = m_noteLeft > 0.0f && !failed ? p.wrap(m_note, a.room, 2) : std::vector<std::string>();
-    if (!m.prompt.empty()) press = p.wrap(key(keyUse, m.prompt), a.room, 3);
-    if (failed) press.push_back(key(keyGiveUp, "put it aside"));
-    const bool bars = m.bar >= 0.0f && !failed, hold = m.hold > 0.0f, beads = m.steps > 1;
-    const std::string clock = m.timeLeft >= 0.0f && !failed ? jobClock(m.timeLeft) : "";
-    const std::vector<std::string> title = p.wrap(m.title, a.room - p.width(clock) - p.cell, 2);
-    float hh = a.gap + a.lh * (float)title.size() + a.gap + a.lh * (float)(what.size() + more.size()) + a.gap;
-    if (bars) hh += a.lh;
-    if (hold) hh += bar + a.gap;
-    if (!press.empty()) hh += a.lh * (float)press.size() + a.gap;
-    if (beads) hh += bar + a.gap;
-    if (!said.empty()) hh += a.lh * (float)said.size() + a.gap;
-    p.fill(a.x, top, a.w, hh, kPlate);
-    p.fill(a.x, top, 3.0f * p.s, hh, failed ? kBad : kWay);
-
-    float y = top + a.gap;
-    const bool hurry = m.timeLeft >= 0.0f && m.timeLeft < std::max(0.2f * m.timeFull, 10.0f);
-    p.right(a.r, y, clock, hurry ? kBad : kInk);
-    for (const std::string& l : title) { p.text(a.x + a.in, y, l, kWay); y += a.lh; }
-    y += a.gap;
-    for (const std::string& l : what) { p.text(a.x + a.in, y, l, failed ? kBad : kInk); y += a.lh; }
-    for (const std::string& l : more) { p.text(a.x + a.in, y, l, kDim); y += a.lh; }
-    y += a.gap;
-    if (bars) {
-        const float bx = a.x + a.in + 9.0f * p.cell;
-        const bool well = m.barBad ? m.bar < 0.4f : m.bar > 0.5f, badly = m.barBad ? m.bar > 0.75f : m.bar < 0.25f;
-        p.text(a.x + a.in, y, m.barOf, kDim, 9.0f * p.cell);
-        p.bar(bx, y + 0.35f * p.line, a.r - bx, bar, m.bar, badly ? kBad : well ? kGood : kGold);
-        y += a.lh;
+    look::Pen q(p.ui);
+    q.trace = trace;
+    look::TaskCard t = look::taskOf(m);
+    t.headMost = 6; t.bodyMost = 9;
+    if (failed) { if (!s.whyText.empty()) t.head = look::say(look::widen(s.whyText)); }
+    else {
+        t.accent = look::kWay;
+        if (m_noteLeft > 0.0f) t.note = look::say(look::widen(m_note));
     }
-    if (hold) { p.bar(a.x + a.in, y, a.room, bar, m.hold, kWay); y += bar + a.gap; }
-    for (const std::string& l : press) { p.text(a.x + a.in, y, l, kWay); y += a.lh; }
-    if (!press.empty()) y += a.gap;
-    if (beads) {
-        const float each = a.room / (float)m.steps, bead = std::max(each - 3.0f * p.s, 1.0f);
-        for (int i = 0; i < m.steps; ++i) p.fill(a.x + a.in + each * (float)i, y, bead, bar, i < m.step ? kWay : i == m.step ? kInk : kTrough);
-        y += bar + a.gap;
-    }
-    for (const std::string& l : said) { p.text(a.x + a.in, y, l, kGold); y += a.lh; }
-    return top + hh;
+    if (!m.prompt.empty()) t.keys.push_back({ look::widen(keyUse), look::say(look::widen(m.prompt)) });
+    if (failed) t.keys.push_back({ look::widen(keyGiveUp), look::say(L"put it aside") });
+    return q.card(t, top);
 }
 
 float TaleScreen::ended(StoryPen& p, float top) {
-    const Plate a = plate(p);
-    const std::vector<std::string> l = p.wrap(m_endedText, a.room, 2);
-    const float hh = 3.0f * a.gap + a.lh * (float)(l.size() + 2);
-    p.fill(a.x, top, a.w, hh, kPlate);
-    p.fill(a.x, top, 3.0f * p.s, hh, kGood);
-    float y = top + a.gap;
-    for (const std::string& t : l) { p.text(a.x + a.in, y, t, kInk); y += a.lh; }
-    p.text(a.x + a.in, y, "Done", kGood);
-    p.right(a.r, y, m_endedPay, kGood);
-    y += a.lh + a.gap;
-    p.text(a.x + a.in, y, key(keyBook, "how it stands"), kDim, a.room);
-    return top + hh;
+    look::Pen q(p.ui);
+    q.trace = trace;
+    look::TaskCard t;
+    t.accent = look::kGood;
+    t.title = look::say(L"Done");
+    t.head = look::say(look::widen(m_endedText));
+    t.sum = look::widen(m_endedPay);
+    t.keys.push_back({ look::widen(keyBook), look::say(L"how it stands") });
+    return q.card(t, top);
 }
 
 // On the handset: who it is from, and all of it.
 void TaleScreen::mail(StoryPen& p, float top) {
-    const Plate a = plate(p);
-    const std::vector<std::string> l = p.wrap(m_mails[0].text, a.room, 14);
-    const float hh = 3.0f * a.gap + a.lh * (float)(l.size() + 1);
-    if (top + hh > p.h - 140.0f) return;                  // no room under a full panel: it is in the book
-    p.fill(a.x, top, a.w, hh, kPlate);
-    p.fill(a.x, top, 3.0f * p.s, hh, kGold);
-    const bool both = p.width(m_mails[0].from) + 9.0f * p.cell < a.room;
-    p.text(a.x + a.in, top + a.gap, m_mails[0].from, kGold, a.room);
-    if (both) p.right(a.r, top + a.gap, "message", kFaint);
-    float y = top + 2.0f * a.gap + a.lh;
-    for (const std::string& t : l) { p.text(a.x + a.in, y, t, kInk); y += a.lh; }
+    look::Pen q(p.ui);
+    const std::wstring text = look::say(look::widen(m_mails[0].text));
+    if (top + q.flow(UiFont::Text, text, q.cardWidth() - q.u(60.0f)).high() + 4.0f * q.line() > p.h - 140.0f) return;     // no room under a full panel: it is in the book
+    q.trace = trace;
+    q.notice(uimark::Phone, look::say(L"Message"), look::say(look::widen(m_mails[0].from)), text, top, std::min(std::max(m_mailLeft, 0.0f) / 0.4f, 1.0f), look::kWay, 16);
 }
 
 // ==================================== the talk =====================================
-// No portraits: a square in somebody's own colour with their letters on it.
 void TaleScreen::face(StoryPen& p, float x, float y, float size, const std::string& name, const Vec3& c) {
     std::string two;
     for (size_t i = 0; i < name.size(); ++i) if ((!i || name[i - 1] == ' ') && name[i] >= 'A' && name[i] <= 'Z') two += name[i];
@@ -163,57 +123,15 @@ void TaleScreen::face(StoryPen& p, float x, float y, float size, const std::stri
     p.large(x + 0.5f * (size - StoryPen::largeWidth(two, high)), y + 0.46f * size - 0.5f * high, high, two, inkOf(c));
 }
 
-int TaleScreen::talk(StoryPen& p, const TaleState& t, const StoryScreenInput& in) {
-    const StoryState& m = t.s;
-    const float lh = 1.15f * p.line, pad = 0.9f * p.cell, gap = 0.4f * p.line;
-    // Between the small map and the speed, whatever the window.
-    const float w = std::min(std::min(84.0f * p.cell, 0.56f * p.w), p.w - 540.0f), x = 0.5f * (p.w - w);
-    const float size = m.over ? 1.9f * p.line : 3.2f * p.line, tx = x + pad + size + pad, room = x + w - pad - tx;
-    const std::vector<std::string> all = p.wrap(m.line, room, 12);
-    std::vector<std::vector<std::string>> answers;
-    size_t rows = 0;
-    for (const std::string& o : m.options) { answers.push_back(p.wrap(o, w - 2.0f * pad - 3.0f * p.cell, 3)); rows += answers.back().size(); }
-    const bool hint = !m.over && m.options.empty(), temper = t.temper >= 0.0f;
-    const float talk_ = std::max(lh * (float)(all.size() + 1), size), heat = temper ? lh + 0.5f * gap : 0.0f;
-    float hh = gap + heat + talk_ + gap + (hint ? lh : 0.0f);
-    if (rows) hh += lh * (float)rows + 2.0f * gap * (float)answers.size();
-    const float y0 = p.h - hh - 2.2f * p.line;
-    const UiColor ink = inkOf(t.colour);
-    p.fill(x, y0, w, hh, m.over ? kPlate : kBar);
-    p.fill(x, y0, w, 2.0f * p.s, ink);
-    float y = y0 + gap;
-    if (temper) {
-        // How loud it has got; the mark is where they can be left to themselves.
-        const float bx = x + pad + 8.0f * p.cell, bw = x + w - pad - bx, by = y + 0.35f * p.line, bh = 0.32f * p.line;
-        p.text(x + pad, y, "Temper", kDim);
-        p.bar(bx, by, bw, bh, t.temper, t.temper > 0.75f ? kBad : t.temper > 0.45f ? kGold : kGood);
-        p.fill(bx + 0.45f * bw, by - 0.12f * p.line, 2.0f * p.s, bh + 0.24f * p.line, kInk);
-        y += heat;
-    }
-    face(p, x + pad, y + 2.0f * p.s, size - 2.0f * p.s, m.speaker, t.colour);
-    p.text(tx, y, m.speaker, ink, room);
-    float ty = y + lh;
-    // Broken before it is written out, so that no word jumps to the next line.
-    int left = m.shown;
-    for (const std::string& l : all) {
-        if (left <= 0) break;
-        p.text(tx, ty, l.substr(0, (size_t)left), kInk);
-        left -= (int)l.size() + 1;
-        ty += lh;
-    }
-    y += talk_ + gap;
-    if (hint) p.right(x + w - pad, y - 0.3f * gap, p.fit(key(keyNext, m.shown < (int)m.line.size() ? "all of it" : "go on") + "   " + key(keySkip, "skip"), w - 2.0f * pad), kFaint);
-    int chosen = -1;
-    for (size_t i = 0; i < answers.size(); ++i) {
-        const float rh = lh * (float)answers[i].size() + gap;
-        const bool over = jobInside(in.ui, x + 0.5f * pad, y, w - pad, rh);
-        p.fill(x + 0.5f * pad, y, w - pad, rh, over ? kPicked : kRow);
-        p.text(x + pad, y + 0.5f * gap, std::to_string(i + 1), kGold);
-        for (size_t k = 0; k < answers[i].size(); ++k) p.text(x + pad + 3.0f * p.cell, y + 0.5f * gap + lh * (float)k, answers[i][k], over ? kInk : kDim);
-        if (over && in.ui.mouseClicked) chosen = (int)i;
-        y += rh + gap;
-    }
-    return chosen;
+int TaleScreen::talk(StoryPen& p, const TaleState& s, const StoryScreenInput& in) {
+    const StoryState& m = s.s;
+    look::Pen q(p.ui);
+    q.trace = trace;
+    look::Speech t = look::speechOf(m, inkOf(s.colour));
+    if (s.temper >= 0.0f) { t.temper = s.temper; t.temperOf = 0.45f; t.temperName = look::say(L"Temper"); t.passing = false; }
+    if (!m.over && m.options.empty())
+        t.foot = { { { look::widen(keyNext) }, look::say(m.shown < (int)m.line.size() ? L"all of it" : L"go on") }, { { look::widen(keySkip) }, look::say(L"skip") } };
+    return q.speech(t, in.ui);
 }
 
 // ================================ the small work ===================================

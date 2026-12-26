@@ -904,6 +904,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (flagText(L"-lang", want, 8) && want[0]) language() = _wcsicmp(want, L"ru") == 0 ? Lang::Russian : Lang::English;
         else language() = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_RUSSIAN ? Lang::Russian : Lang::English;
     }
+    const Lang given = language();
+    const auto ownLanguage = [&settings, given] { const int l = settings.pick(Opt::Language); language() = l == 1 ? Lang::English : l == 2 ? Lang::Russian : given; };
+    ownLanguage();
     // ---- content -----------------------------------------------------------
     HumanRig rig;
     rig.build();
@@ -2182,6 +2185,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 bigMap.addName({ l.text, Vec3(l.pos.x, house ? top : l.pos.y, l.pos.z), l.rank, house ? top : 1000.0f });
             }
         } else footprints(village.facades());
+        minimap.setGround(&bigMap.areas());
     }
     if (newYork) {
         fleet.build(roads, bigMap, 3);
@@ -3931,6 +3935,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         vsync = settings.on(Opt::VSync) && !hasFlag(L"-novsync");
         win.setKeyMap(settings.keyMap());
         keyMap().follow(settings.keyMap());      // the prompts name the keys as they are now
+        ownLanguage();
         devui.setRecolor(&settingsColor, settings.pick(Opt::Palette), settings.on(Opt::HighContrast));
         // The launcher's own size holds until the player picks another one here.
         int w = 0, h = 0;
@@ -9614,6 +9619,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 hf.weaponName = gun.valid() ? gun.spec().name.c_str() : "";
                 hf.modeName   = gun.valid() ? fireModeName(gun.fireMode()) : "";
                 hf.health    = heroHealth;
+                hf.moneyOn = true; hf.money = fate.cash();
                 hf.driving   = carplay.driving();
                 hf.boarding  = carplay.entryActive();
                 hf.nearDoor  = atDoor;
@@ -9663,7 +9669,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     hf.note(fleetLine);
                 } else if (train.aboard()) {
                     train.line(nycSeconds, fleetLine, 128);
-                    if (underGame.canSit(train) && std::strstr(fleetLine, "next stop")) std::strcat(fleetLine, "      F  sit down");      // under:
+                    if (underGame.canSit(train) && std::strstr(fleetLine, "next stop")) std::strcat(fleetLine, "  F  sit down");      // under:
                     hf.note(fleetLine);
                 } else if (ride.aboard()) {
                     ride.line(nycSeconds, fleetLine, 128);
@@ -9697,7 +9703,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 }
                 else if (newYork && busAboard >= 0) {
                     const bool open = fleet.poses()[(size_t)busAboard + 1].doors;
-                    sprintf_s(fleetLine, open ? "%s  -  F to get off" : "next stop  %s", fleet.nextStop(busAboard).name.c_str());
+                    sprintf_s(fleetLine, open ? "%s  F  get off" : "next stop  %s", fleet.nextStop(busAboard).name.c_str());
                     hf.note(fleetLine);
                 } else if (const int bus = newYork && !carplay.driving() ? fleet.boardable(cs.pos) : -1; bus >= 0) {
                     sprintf_s(fleetLine, "F  board the %s", fleet.lines()[(size_t)fleet.buses()[(size_t)bus].line].name.c_str());
@@ -9720,7 +9726,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 char bayLine[96];
                 if (garage.near() || garage.phase() != GaragePhase::Idle) {
                     sprintf_s(bayLine, "garage %d/%d  %s", garage.filled(), garage.capacity(),
-                              garage.canStore() ? "8 store" : garage.canTake() ? "8 take" : garageDenyName(garage.deny()));
+                              garage.canStore() ? "8  store" : garage.canTake() ? "8  take" : garageDenyName(garage.deny()));
                     hf.note(bayLine);
                 }
                 settings.applyHud(hf);
@@ -9812,7 +9818,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 for (int i = 0; i < remotes.count(); ++i) {
                     const RemoteBody* r = remotes.at(i);
                     if (!r) continue;
-                    minimap.addMark(r->driving ? MapMarkKind::Car : MapMarkKind::Person,
+                    minimap.addMark(MapMarkKind::Player,
                                     r->ctrl.state().pos, r->ctrl.state().yaw);
                 }
                 for (int i = 0; i < wanted.copCount(); ++i)
@@ -10124,7 +10130,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (screen) win.setMuted(true);
                 } else if (!cleanView && !selecting && !bigMap.isOpen() && !menu.visible()) {
                     if (pages) { pages->frame(devui, win, uin, pagesFeed(dt), pagesOut, W, H); pagesDone(); }
-                    const float top = 18.0f * devui.scale() + 2.6f * devui.lineHeight();
+                    const float top = 18.0f * devui.scale() + devui.dock(DevUI::Dock::TopRight);       // under the money
                     board.play(devui, jobs, W, H, top, dt, !pageOpen && win.keyPressed(VK_RETURN));
                     StoryScreenInput si;
                     si.ui = uin;
@@ -10144,8 +10150,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     const Vec3 fwd = cam.forward(), right = normalizeSafe(cross(Vec3(0, 1, 0), fwd), Vec3(1, 0, 0));
                     chatScreen.draw(devui, (float)win.width(), (float)win.height(), ChatView{ cam.position(), fwd, right, cross(fwd, right), std::tan(0.5f * cam.fov()) }, chat, chatWay);
                 }
-                drawNotices(devui, (float)win.width(), (float)win.height(), settings, journal, hints,
-                            newYork && (jobs.state().running() || !story.state().objective.empty() || !tales.state().s.objective.empty()));
+                drawNotices(devui, (float)win.width(), (float)win.height(), settings, journal, hints);
             }
             if (newYork) towersIn.overlay(devui, (float)win.width(), (float)win.height());  // towers:
             if (menu.visible()) menu.draw(devui, (float)win.width(), (float)win.height());

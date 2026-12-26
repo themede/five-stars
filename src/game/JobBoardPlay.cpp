@@ -1,5 +1,6 @@
 // JobBoardPlay.cpp - what is seen of a job while it is done, and when it is over. See JobBoard.h.
 #include "JobBoardPen.h"
+#include "Look.h"
 
 namespace pm {
 using namespace jobink;
@@ -23,9 +24,9 @@ void JobBoard::play(DevUI& ui, JobCenter& c, float w, float h, float top, float 
         m_summary = dismiss ? 0.0f : std::max(m_summary - dt, 0.0f);
         if (m_summary > 0.0f && c.offer()) summary(p, c);
     } else if (m_note > 0.0f) {
-        const float pw = std::min(p.width(m_noteText) + 2.0f * p.cell, 0.4f * w), x = w - 18.0f * p.s - pw;
-        p.fill(x, top, pw, 1.8f * p.line, kPlate);
-        p.text(x + p.cell, top + 0.4f * p.line, m_noteText, kGold, pw - 2.0f * p.cell);
+        look::Pen q(p.ui);
+        q.trace = trace;
+        q.notice(uimark::Check, L"", look::say(look::widen(m_noteText)), L"", top, std::min(m_note / 0.4f, 1.0f));
     }
 }
 
@@ -33,65 +34,40 @@ void JobBoard::play(DevUI& ui, JobCenter& c, float w, float h, float top, float 
 void JobBoard::working(JobPen& p, const JobCenter& c, float top, float dt) {
     (void)dt;
     const JobState& s = c.state();
-    const float pad = 18.0f * p.s, in = 0.8f * p.cell, pw = std::min(std::max(36.0f * p.cell, 0.21f * p.w), 0.34f * p.w), x = p.w - pad - pw, r = x + pw - in, room = pw - 2.0f * in;
-    const float lh = 1.15f * p.line, bar = 0.30f * p.line, gap = 0.35f * p.line;
-    const std::vector<std::string> what = p.wrap(s.objective, room, 2), more = p.wrap(keys(s.detail), room, 2);
-    const std::vector<std::string> said = m_note > 0.0f ? p.wrap(m_noteText, room, 2) : std::vector<std::string>();
-    std::string count;
-    if (s.steps > 1) count = std::to_string(std::min(s.step + 1, s.steps)) + " of " + std::to_string(s.steps);
-    if (s.place > 0) count = "place " + std::to_string(s.place) + " of " + std::to_string(s.field);
-    const bool mood = s.mood >= 0.0f, hold = s.hold > 0.0f;
-    float hh = gap + lh + gap + lh * (float)(what.size() + more.size()) + gap + lh + bar + gap;
-    if (mood) hh += lh;
-    if (hold) hh += bar + gap;
-    if (!said.empty()) hh += gap + lh * (float)said.size();
-    p.fill(x, top, pw, hh, kPlate);
-    p.fill(x, top, 3.0f * p.s, hh, kGold);
-
-    float y = top + gap;
-    std::string clock = s.timeLeft >= 0.0f ? jobClock(s.timeLeft) : "";
-    const bool hurry = s.timeLeft >= 0.0f && s.timeLeft < std::max(0.2f * s.timeFull, 10.0f);
-    p.text(x + in, y, jobName(s.kind), kGold, room - p.width(clock) - p.cell);
-    p.right(r, y, clock, hurry ? kBad : kInk);
-    y += lh + gap;
-    for (const std::string& l : what) { p.text(x + in, y, l, kInk); y += lh; }
-    for (const std::string& l : more) { p.text(x + in, y, l, kDim); y += lh; }
-    if (mood) {
+    look::Pen q(p.ui);
+    q.trace = trace;
+    look::TaskCard t;
+    t.title = look::say(look::widen(jobName(s.kind)));
+    t.head = look::say(look::widen(s.objective));
+    t.body = look::say(look::widen(keys(s.detail)));
+    if (s.timeLeft >= 0.0f) t.clock = look::widen(jobClock(s.timeLeft));
+    t.hurry = s.timeLeft >= 0.0f && s.timeLeft < std::max(0.2f * s.timeFull, 10.0f);
+    if (s.place > 0) t.count = look::say(L"place " + std::to_wstring(s.place) + L" of " + std::to_wstring(s.field));
+    else if (s.steps > 1) t.count = look::say(std::to_wstring(std::min(s.step + 1, s.steps)) + L" of " + std::to_wstring(s.steps));
+    if (s.earned) { t.sum = look::widen(jobMoney(s.earned)); t.sumInk = s.earned < 0 ? look::kBad : look::kGood; }
+    if (s.mood >= 0.0f) {
         // What the bar is of: people, a car, a thing in one's hands.
-        static const char* const kOf[kJobKinds] = { "Mood", "Whole", "Whole", "Mood", "", "Car", "Group", "", "", "", "Grip", "", "" };
-        const std::string of = kOf[(int)s.kind];
-        p.text(x + in, y, of, kDim);
-        const float bx = x + in + 7.0f * p.cell;
-        p.bar(bx, y + 0.35f * p.line, r - bx, bar, s.mood, s.mood > 0.5f ? kGood : s.mood > 0.25f ? kGold : kBad);
-        y += lh;
+        static const wchar_t* const kOf[kJobKinds] = { L"Mood", L"Whole", L"Whole", L"Mood", L"", L"Car", L"Group", L"", L"", L"", L"Grip", L"", L"" };
+        t.meterOf = look::say(kOf[(int)s.kind]);
+        t.meter = s.mood;
+        t.meterInk = s.mood > 0.5f ? look::kGood : s.mood > 0.25f ? look::kLamp : look::kBad;
     }
-    if (hold) { p.bar(x + in, y, room, bar, s.hold, kWay); y += bar + gap; }
-    y += gap;
-    p.text(x + in, y, count, kDim, 0.6f * room);
-    if (s.earned) p.right(r, y, jobMoney(s.earned), s.earned < 0 ? kBad : kGood);
-    y += lh;
-    p.bar(x + in, y, room, bar, s.progress, kGold);
-    y += bar;
-    if (!said.empty()) {
-        y += gap;
-        for (const std::string& l : said) { p.text(x + in, y, l, kGold); y += lh; }
-    }
+    t.hold = s.hold;
+    t.progress = s.progress;
+    if (m_note > 0.0f) t.note = look::say(look::widen(m_noteText));
+    q.card(t, top);
 }
 
 // The tour wants to know something: over the middle of the lower edge, out of the
 // way of the small map and the speed.
 void JobBoard::question(JobPen& p, const JobState& s) {
-    const float w = std::min(62.0f * p.cell, 0.46f * p.w), x = 0.5f * (p.w - w), in = p.cell, lh = 1.3f * p.line;
-    const std::vector<std::string> ask = p.wrap(s.question, w - 2.0f * in, 2);
-    const float h = 0.6f * p.line + lh * (float)(ask.size() + 3) + 0.4f * p.line, y0 = p.h - h - 2.2f * p.line;
-    p.fill(x, y0, w, h, kBar);
-    p.fill(x, y0, w, 3.0f * p.s, kGold);
-    float y = y0 + 0.6f * p.line;
-    for (const std::string& l : ask) { p.text(x + in, y, l, kInk); y += lh; }
-    for (int i = 0; i < 3; ++i, y += lh) {
-        p.text(x + in, y, std::to_string(i + 1), kGold);
-        p.text(x + in + 3.0f * p.cell, y, s.answer[i], kDim, w - 2.0f * in - 3.0f * p.cell);
-    }
+    look::Pen q(p.ui);
+    q.trace = trace;
+    look::Speech t;
+    t.who = look::say(look::widen(jobName(s.kind)));
+    t.line = look::say(look::widen(s.question));
+    for (int i = 0; i < 3; ++i) t.answers.push_back(look::say(look::widen(s.answer[i])));
+    q.speech(t, look::noMouse());
 }
 
 // ==================================== the table ====================================
