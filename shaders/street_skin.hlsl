@@ -70,7 +70,7 @@ void streetFace(float3 p, float px, float3 hx, float3 hy, inout float3 N, inout 
 void streetSkin(int raw, float3 p, bool face, float3 geo, float3 hx, float3 hy, inout float3 N, inout float3 base, inout float rough, inout float ao)
 {
     float px = length(fwidth(p));
-    if (raw == 106) { base = gsHair.rgb; N = geo; rough = .62; ao = 1; }       // strands have no map of their own
+    if (raw == 106) { base = gsMean.w < .5 && p.y < -32 && p.z > 8 && abs(p.x) < 62 ? gsBeard.rgb : gsHair.rgb; N = geo; rough = .80; ao = 1; }       // strands have no map of their own
     else if (face) streetFace(p, px, hx, hy, N, base, rough, ao);
     else base = gsTone.rgb*pow(max(base/gsMean.rgb, .02), gsTone.w);
 }

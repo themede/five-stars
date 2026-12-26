@@ -2,6 +2,8 @@
 // there: the body and its clothes together, so that nothing comes through anything,
 // and the face round eyes that stay where the shader looks for them.
 #include "StreetPeople.h"
+#include <map>
+#include <cstring>
 #include "../anim/Hands.h"
 #include <algorithm>
 #include <cmath>
@@ -115,6 +117,40 @@ void shapeFace(const Who& w, std::vector<SkinVertex>& head) {
         dz += bell(y - 17, 9) * bell(ax - 22, 24) * rise(50, 72, q.z) * 2.6f * f.brow;
         q = q + Vec3(dx, dy, dz) * (open_ * root);
         v.pos = headOut(w.woman(), q);
+    }
+}
+
+// ------------------------------------------------------------------ the joint of the neck ---
+static std::vector<std::pair<uint32_t, uint32_t>> openAtNeck(const std::vector<SkinVertex>& v, const std::vector<uint32_t>& ix) {
+    auto near_ = [&](uint32_t a) { const Vec3& q = v[a].pos; return std::fabs(q.y - (1.541f - .44f * q.z)) < .035f && std::fabs(q.x) < .12f; };
+    auto key = [&](uint32_t a) { const Vec3& q = v[a].pos; return (uint64_t)(uint32_t)std::lround((q.x + 1) * 20000) << 42 ^ (uint64_t)(uint32_t)std::lround(q.y * 20000) << 21 ^ (uint64_t)(uint32_t)std::lround((q.z + 1) * 20000); };
+    std::map<std::pair<uint64_t, uint64_t>, std::pair<int, std::pair<uint32_t, uint32_t>>> e;
+    for (size_t t = 0; t + 2 < ix.size(); t += 3) for (int k = 0; k < 3; ++k) {
+        const uint32_t a = ix[t + k], b = ix[t + (k + 1) % 3]; if (!near_(a) || !near_(b)) continue;
+        const uint64_t p = key(a), q = key(b); if (p == q) continue; auto& at = e[{ std::min(p, q), std::max(p, q) }]; ++at.first; at.second = { a, b };
+    }
+    std::vector<std::pair<uint32_t, uint32_t>> out; for (auto& q : e) if (q.second.first == 1) out.push_back(q.second.second); return out;
+}
+void NeckSeam::find(const std::vector<SkinVertex>& head, const std::vector<uint32_t>& headIdx, const std::vector<SkinVertex>& skin, const std::vector<uint32_t>& skinIdx) {
+    m_on.clear(); m_edge = openAtNeck(head, headIdx); const auto rim = openAtNeck(skin, skinIdx); if (rim.empty()) { m_edge.clear(); return; }
+    std::vector<Vec3> lip; for (auto& q : m_edge) { lip.push_back(head[q.first].pos); lip.push_back(head[q.second].pos); }
+    for (uint32_t k = 0; k < head.size(); ++k) {
+        const Vec3 p = head[k].pos; if (std::fabs(p.y - (1.541f - .44f * p.z)) > .035f) continue;
+        bool edge = false; for (const Vec3& q : lip) if (lengthSq(q - p) < 1e-9f) { edge = true; break; } if (!edge) continue;      // also the other points in the same place
+        On on{ k, 0, 0, 0 }; float best = .008f * .008f; bool any = false;
+        for (auto& r : rim) { const Vec3 a = skin[r.first].pos, d = skin[r.second].pos - a; const float t = saturate(dot(p - a, d) / std::max(lengthSq(d), 1e-12f)), l = lengthSq(a + d * t - p); if (l < best) { best = l; on.a = r.first; on.b = r.second; on.t = t; any = true; } }
+        if (any) m_on.push_back(on);
+    }
+}
+void NeckSeam::close(std::vector<SkinVertex>& head, std::vector<uint32_t>& headIdx, const std::vector<SkinVertex>& skin) const {
+    for (const On& o : m_on) {
+        const SkinVertex &a = skin[o.a], &b = skin[o.b]; SkinVertex& v = head[o.v]; v.pos = lerp(a.pos, b.pos, o.t); v.nrm = normalizeSafe(lerp(a.nrm, b.nrm, o.t), v.nrm);
+        const SkinVertex& n = o.t < .5f ? a : b; memcpy(v.bone, n.bone, 4); memcpy(v.weight, n.weight, 4);
+    }
+    for (auto& e : m_edge) {
+        const uint32_t base = (uint32_t)head.size();
+        for (uint32_t k : { e.first, e.second }) { SkinVertex v = head[k]; head.push_back(v); v.pos = v.pos - v.nrm * .0035f + Vec3(0, -.012f, 0); head.push_back(v); }
+        for (uint32_t k : { base + 1, base, base + 2, base + 1, base + 2, base + 3 }) headIdx.push_back(k);
     }
 }
 

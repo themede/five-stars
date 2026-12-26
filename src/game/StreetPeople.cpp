@@ -1,5 +1,6 @@
 #include "StreetPeople.h"
 #include "Soldier.h"
+#include "../hair/HairCards.h"
 #include "../anim/FaceMotion.h"
 #include "../anim/Hands.h"
 #include "../anim/HelperBones.h"
@@ -65,6 +66,8 @@ bool StreetPeople::load(Renderer& gfx, const HumanRig& rig, const Lent& lent, st
         }
         fclose(f); if (!ok) { error = "street: " + path + " is damaged"; return false; }
     }
+    { HairAsset a; HairCardSet set; std::string why; m_beardV.clear(); m_beardI.clear();      // without it a beard is only painted
+      if (a.load(lent.resident[0] + "\\hair\\beard.hair", why) && makeHairCards(a, 0, rig.skel.bindWorldPos[rig.head], rig.head, set)) { m_beardV = std::move(set.v); m_beardI = std::move(set.index); } }
     if (m_cloth < 0) {
         ShaderProgramDesc d; d.file = L"street_cloth.hlsl"; d.layout = kClothLayout; d.layoutCount = 8; d.twoSided = true; d.vsShadow = nullptr;
         m_cloth = gfx.registerProgram(d);
@@ -149,21 +152,41 @@ std::unique_ptr<StreetPeople::Cooked> StreetPeople::cook(const Job& j) {
     // The throat is never cut away: the lower edge of the head is not level, and a collar stands off it.
     std::vector<uint32_t> bare = fit.skin[fine];
     { std::unordered_set<uint64_t> has; auto key = [](const uint32_t* q) { return (uint64_t)q[0] << 42 ^ (uint64_t)q[1] << 21 ^ q[2]; }; for (size_t t = 0; t + 2 < bare.size(); t += 3) has.insert(key(&bare[t]));
-      const WardPart& b = body.skin[fine]; for (size_t t = 0; t + 2 < b.i.size(); t += 3) { const Vec3& q = b.v[b.i[t]].pos; if (q.y > 1.475f && std::fabs(q.x) < .078f && !has.count(key(&b.i[t]))) bare.insert(bare.end(), &b.i[t], &b.i[t] + 3); } }
+      const WardPart& b = body.skin[fine]; for (size_t t = 0; t + 2 < b.i.size(); t += 3) { const Vec3& q = b.v[b.i[t]].pos; if (q.y > 1.475f && std::fabs(q.x) < .088f && !has.count(key(&b.i[t]))) bare.insert(bare.end(), &b.i[t], &b.i[t] + 3); } }
     compact(body.skin[fine].v, bare, L.skin, L.skinIdx, map);
 
     // The head, then what is sewn over all of it, then hair of its own. Everything is still in the bind pose here.
     compact(m_headV[woman][fine], m_headI[woman][fine], L.head, L.headIdx, map);
+    NeckSeam neck; neck.find(L.head, L.headIdx, L.skin, L.skinIdx);
     shapeFace(w, L.head);
     sewExtras(m_rig, w, fine, L, c->mats, (int)worn.size() * 6);
     if (!hidesHair(w)) { std::vector<SkinVertex> hair; std::vector<uint32_t> hi; growHair(w, fine, hair, hi); shapeFace(w, hair);
       const uint32_t base = (uint32_t)L.head.size(); L.head.insert(L.head.end(), hair.begin(), hair.end()); for (uint32_t a : hi) L.headIdx.push_back(base + a); }
+    if (!woman && !p.fig.child && p.beard >= TfBeard::Full && !m_beardV.empty()) {
+        // Every second card from further off; a long one hangs. A short beard is painted: chips of card on the cheeks are worse.
+        std::vector<uint32_t> bi; for (size_t t = 0; t + 2 < m_beardI.size(); t += 3) if (j.near_ || ((int)m_beardV[m_beardI[t]].col.z & 1) == 0) bi.insert(bi.end(), &m_beardI[t], &m_beardI[t] + 3);
+        std::vector<SkinVertex> bv; std::vector<uint32_t> bo; compact(m_beardV, bi, bv, bo, map);
+        // Card by card: how much of its length is left, from the root on.
+        { std::vector<uint32_t> up(bv.size()); for (uint32_t k = 0; k < up.size(); ++k) up[k] = k; auto top = [&](uint32_t k) { while (up[k] != k) k = up[k] = up[up[k]]; return k; };
+          for (size_t t = 0; t + 2 < bo.size(); t += 3) for (int k = 1; k < 3; ++k) up[top(bo[t + k])] = top(bo[t]);
+          std::unordered_map<uint32_t, uint32_t> root; for (uint32_t k = 0; k < bv.size(); ++k) { auto it = root.try_emplace(top(k), k).first; if (bv[k].col.x < bv[it->second].col.x) it->second = k; }
+          std::vector<Vec3> from(bv.size()); for (uint32_t k = 0; k < bv.size(); ++k) from[k] = bv[root[top(k)]].pos;
+          const float left = p.beard == TfBeard::Long ? 1.f : .72f;
+          for (uint32_t k = 0; k < bv.size(); ++k) { const Vec3 d = bv[k].pos - from[k]; const float side = lerpf(1.f, .75f, bv[k].col.x); bv[k].pos = from[k] + Vec3(d.x * side, d.y, d.z) * left; }
+          std::vector<uint32_t> keep; auto len = [&](uint32_t k) { return bv[k].col.y; };                // what is left of the shortest ones on the cheek is only a chip
+          for (size_t t = 0; t + 2 < bo.size(); t += 3) if (len(bo[t]) * left > .0085f) keep.insert(keep.end(), &bo[t], &bo[t] + 3); bo.swap(keep); }
+        const float more = p.beard == TfBeard::Long ? .055f : p.beard == TfBeard::Full ? .014f : 0.f;
+        for (SkinVertex& v : bv) { const float t = v.col.x, chin = bell(v.pos.x, .045f) * saturate((v.pos.z - .02f) / .05f); v.pos = v.pos + Vec3(-v.pos.x * .25f * t * (more > .03f ? 1.f : 0.f), -more * t * chin, more * .25f * t * chin); }
+        shapeFace(w, bv);
+        const uint32_t base = (uint32_t)L.head.size(); L.head.insert(L.head.end(), bv.begin(), bv.end()); for (uint32_t a : bo) L.headIdx.push_back(base + a);
+    }
     if (hat) pressUnderHat(*hat, L.head);
 
     // The build, on all of it alike.
     for (WardVertex& v : L.cloth) { const Vec3 q = build(Vec3(v.pos[0], v.pos[1], v.pos[2]), v.bone, v.weight); v.pos[0] = q.x; v.pos[1] = q.y; v.pos[2] = q.z; }
     for (SkinVertex& v : L.skin) v.pos = build(v.pos, v.bone, v.weight);
     for (SkinVertex& v : L.head) v.pos = build(v.pos, v.bone, v.weight);
+    neck.close(L.head, L.headIdx, L.skin);
 
     // The numbers of street_skin.hlsl.
     const float age = saturate((p.fig.age - 45.f) / 40.f), own = lot((uint32_t)w.look + w.salt, 8) - .5f; Vec3 tone = p.skin * (1 + .16f * own); tone.x *= 1 + .05f * (lot(w.salt, 9) - .5f);
@@ -190,7 +213,7 @@ std::unique_ptr<StreetPeople::Cooked> StreetPeople::cook(const Job& j) {
         std::vector<SkinVertex> sk = L.skin; for (SkinVertex& v : sk) { v.col = tone; v.mat[0] = 140; v.mat[1] = 0; v.mat[3] = 101; } add(sk, L.skinIdx);
         std::vector<SkinVertex> hd = L.head; for (SkinVertex& v : hd) {
             const Vec3 q = headIn(woman, v.pos); const float ax = std::fabs(q.x);
-            if (v.mat[3] == 106) { v.col = hairC * .85f; v.mat[0] = 165; v.mat[3] = 4; }
+            if (v.mat[3] == 106) { v.col = (!woman && q.y < -40 && q.z > 8 && ax < 62 ? beardC : hairC) * .85f; v.mat[0] = 165; v.mat[3] = 4; }
             else if (v.mat[3] == 113 || v.mat[3] == 114) { v.col = Vec3(.08f, .07f, .06f); v.mat[0] = 80; v.mat[3] = 100; }
             else {
                 // The painted hairline, by where it lies: the crown and the back, not the forehead.

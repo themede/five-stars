@@ -75,6 +75,17 @@ private:
 Vec3 headIn(bool woman, const Vec3& p);
 Vec3 headOut(bool woman, const Vec3& q);
 void shapeFace(const Who& w, std::vector<SkinVertex>& head);                        // StreetBody.cpp
+// The lower edge of the head on the upper edge of the body. Found in the bind pose, before anything is shaped; close() puts
+// the one back on the other afterwards and hangs a strip of skin behind the joint, for the points of the two do not meet.
+class NeckSeam {                                                                    // StreetBody.cpp
+public:
+    void find(const std::vector<SkinVertex>& head, const std::vector<uint32_t>& headIdx, const std::vector<SkinVertex>& skin, const std::vector<uint32_t>& skinIdx);
+    void close(std::vector<SkinVertex>& head, std::vector<uint32_t>& headIdx, const std::vector<SkinVertex>& skin) const;
+    size_t size() const { return m_on.size(); }
+private:
+    struct On { uint32_t v, a, b; float t; };
+    std::vector<On> m_on; std::vector<std::pair<uint32_t, uint32_t>> m_edge;
+};
 void growHair(const Who& w, int level, std::vector<SkinVertex>& v, std::vector<uint32_t>& i);   // StreetHair.cpp
 // What the wardrobe has not got: a sari, a turban, a peaked cap, an apron. Added to `out` in the bind pose
 // before the build is put on, with its materials from `firstMat` on.
@@ -138,6 +149,7 @@ private:
     HumanRig m_rig;
     Lent m_lent;
     std::vector<SkinVertex> m_headV[2][3]; std::vector<uint32_t> m_headI[2][3];        // by who and level, the face and the eyes only
+    std::vector<SkinVertex> m_beardV; std::vector<uint32_t> m_beardI;                 // cards of the beard the player can grow (src/hair)
     int m_cloth = -1, m_skin = -1;
     std::unordered_map<int, std::unique_ptr<Slot>> m_slots;
     std::unordered_map<int, uint32_t> m_asked;                                        // when, by look

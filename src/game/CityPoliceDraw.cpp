@@ -39,22 +39,22 @@ const char* CityPoliceDraw::memberOf(PoliceWear wear, bool woman, uint32_t seed)
 
 bool CityPoliceDraw::hangs(PoliceThing what, const char* member, Mat4& fit) {
     // PoliceWear is cut for the old bodies. How much wider than that everybody of the cast is in their
-    // clothes, measured on the cooked cloth; the badge and the microphone go forward or back, in metres.
+    // clothes, measured on the cooked cloth (a belt a little more: a linen shirt stands further out than the other); the badge and the microphone go forward or back, in metres.
     struct Fit { const char* who; float belt, vest, up, low, leg, badge, radio; };
     static const Fit kFits[] = {
-        { "a heavy officer", 1.26f, 1.23f, 1.00f, 1.00f, 1.00f, 0.016f, 0.024f },
-        { "an officer from the Heights", 1.08f, 1.10f, 1.00f, 1.00f, 1.00f, -0.007f, 0.001f },
-        { "an officer", 1.19f, 1.16f, 1.00f, 1.00f, 1.00f, 0.015f, 0.009f },
-        { "an officer of few words", 1.12f, 1.13f, 1.00f, 1.00f, 1.00f, -0.000f, 0.008f },
-        { "a tall officer", 1.14f, 1.13f, 1.00f, 1.00f, 1.00f, -0.010f, 0.012f },
-        { "an officer on her first day", 1.09f, 1.07f, 1.00f, 1.00f, 1.00f, -0.019f, 0.003f },
-        { "an officer with a bun", 1.09f, 1.07f, 1.00f, 1.00f, 1.00f, -0.019f, 0.003f },
-        { "a sergeant", 1.22f, 1.18f, 1.30f, 1.00f, 1.00f, 0.018f, 0.012f },
-        { "a sergeant of long standing", 1.13f, 1.12f, 1.07f, 1.00f, 1.00f, -0.010f, 0.015f },
-        { "a mounted officer", 1.09f, 1.00f, 1.00f, 1.00f, 0.95f, -0.006f, 0.002f },
-        { "a mounted officer too", 1.07f, 1.00f, 1.00f, 1.00f, 0.95f, -0.020f, 0.000f },
-        { "a warden", 1.22f, 1.18f, 1.00f, 1.00f, 1.00f, 0.000f, 0.000f },
-        { "a warden with a book of tickets", 1.14f, 1.12f, 1.00f, 1.00f, 1.00f, 0.000f, 0.000f },
+        { "a heavy officer", 1.32f, 1.23f, 1.00f, 1.00f, 1.00f, 0.016f, 0.024f },
+        { "an officer from the Heights", 1.14f, 1.10f, 1.00f, 1.00f, 1.00f, -0.007f, 0.001f },
+        { "an officer", 1.25f, 1.16f, 1.00f, 1.00f, 1.00f, 0.015f, 0.009f },
+        { "an officer of few words", 1.24f, 1.13f, 1.00f, 1.00f, 1.00f, -0.000f, 0.008f },
+        { "a tall officer", 1.20f, 1.13f, 1.00f, 1.00f, 1.00f, -0.010f, 0.012f },
+        { "an officer on her first day", 1.15f, 1.07f, 1.00f, 1.00f, 1.00f, -0.019f, 0.003f },
+        { "an officer with a bun", 1.15f, 1.07f, 1.00f, 1.00f, 1.00f, -0.019f, 0.003f },
+        { "a sergeant", 1.28f, 1.18f, 1.30f, 1.00f, 1.00f, 0.018f, 0.012f },
+        { "a sergeant of long standing", 1.19f, 1.12f, 1.07f, 1.00f, 1.00f, -0.010f, 0.015f },
+        { "a mounted officer", 1.15f, 1.00f, 1.00f, 1.00f, 0.95f, -0.006f, 0.002f },
+        { "a mounted officer too", 1.13f, 1.00f, 1.00f, 1.00f, 0.95f, -0.020f, 0.000f },
+        { "a warden", 1.28f, 1.18f, 1.00f, 1.00f, 1.00f, 0.000f, 0.000f },
+        { "a warden with a book of tickets", 1.20f, 1.12f, 1.00f, 1.00f, 1.00f, 0.000f, 0.000f },
         { "of the tow crew", 1.00f, 1.26f, 1.00f, 1.00f, 1.00f, 0.000f, 0.000f },
         { "a medic", 1.00f, 1.11f, 1.00f, 0.00f, 0.98f, 0.000f, 0.000f },
         { "a medic on nights", 1.00f, 1.11f, 1.00f, 0.00f, 1.00f, 0.000f, 0.000f },

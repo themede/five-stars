@@ -79,7 +79,8 @@ std::vector<Piece> dressFor(const Who& w) {
 
     switch (o.low) {
     case TfLow::None:      break;
-    case TfLow::Trousers:  if (suit) s.take({ "suit_trousers" }, o.cOver * .92f); else s.take({ "chinos", "trousers_pleated", "suit_trousers" }, o.cLow); break;
+    case TfLow::Trousers:  if (suit) s.take({ "suit_trousers" }, o.cOver * .92f); else if (o.shoe == TfShoe::WorkBoots || o.shoe == TfShoe::RainBoots) s.take({ "chinos" }, o.cLow);      // a uniform: no check in it
+                           else s.take({ "chinos", "trousers_pleated", "suit_trousers" }, o.cLow); break;
     case TfLow::Jeans:     s.take({ "jeans_straight", "jeans_straight", "jeans_cuffed" }, o.cLow); break;
     case TfLow::Slim:      s.take({ "jeans_skinny" }, o.cLow); break;
     case TfLow::Wide:      s.take({ "jeans_wide", "trousers_pleated" }, o.cLow); break;
