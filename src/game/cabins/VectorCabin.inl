@@ -382,18 +382,29 @@ struct Cab {
         const float cx=-.121f;
         pen({L-.0005f,B},{L-.0005f,H},.0008f,{.022f,.027f,.033f},.0006f);
         const char* gate[]={"P","R","N","D"};
-        for(int i=0;i<4;++i) word(b,p(-.1910f,.1015f-.0190f*i,.0008f),q,gate[i],2.35f,i==0?dim:Vec3(.42f,.48f,.54f));
+        for(int i=0;i<4;++i) if(i!=2) word(b,p(-.1910f,.1015f-.0190f*i,.0008f),q,gate[i],2.35f,i==0?dim:Vec3(.42f,.48f,.54f));
+        {
+            // The three dots of the small alphabet cannot hold a slanted stroke.
+            auto dot=[](float x,float y){const float mm=.00235f;return P2{-.1910f+(x+.1f*y)*mm,.0635f+y*mm};};
+            const Vec3 col(.42f,.48f,.54f);
+            pen(dot(.5f,-4),dot(.5f,1),.0021f,col,.0008f);
+            pen(dot(2.8f,-4),dot(2.8f,1),.0021f,col,.0008f);
+            pen(dot(.6f,.7f),dot(2.7f,-3.7f),.0019f,col,.0009f);
+        }
         pen({-.1980f,.108f},{-.1980f,.034f},.0008f,{.030f,.036f,.043f},.0006f);
         word(b,p(cx-.0095f,.0560f,.0008f),q,"KM/H",1.45f,{.42f,.48f,.54f});
         // Power, from the middle of the bar to the right; the short piece is what comes back.
         pen({cx-.040f,.0385f},{cx+.044f,.0385f},.0007f,{.045f,.054f,.063f},.0006f);
         // The battery is drawn round its bar.
         const float by=.0215f;
-        for(float s:{-1.f,1.f}) pen({cx-.0415f,by+s*.0046f},{cx-.0055f,by+s*.0046f},.0008f,{.42f,.48f,.54f},.0008f);
-        pen({cx-.0415f,by-.0050f},{cx-.0415f,by+.0050f},.0008f,{.42f,.48f,.54f},.0008f);
-        pen({cx-.0055f,by-.0050f},{cx-.0055f,by+.0050f},.0008f,{.42f,.48f,.54f},.0008f);
-        pen({cx-.0040f,by-.0018f},{cx-.0040f,by+.0018f},.0012f,{.42f,.48f,.54f},.0008f);
-        word(b,p(cx+.0335f,by-.0024f,.0008f),q,"KM",1.30f,{.42f,.48f,.54f});
+        for(float s:{-1.f,1.f}) pen({cx-.0485f,by+s*.0046f},{cx-.0175f,by+s*.0046f},.0008f,{.42f,.48f,.54f},.0008f);
+        pen({cx-.0485f,by-.0050f},{cx-.0485f,by+.0050f},.0008f,{.42f,.48f,.54f},.0008f);
+        pen({cx-.0175f,by-.0050f},{cx-.0175f,by+.0050f},.0008f,{.42f,.48f,.54f},.0008f);
+        pen({cx-.0160f,by-.0018f},{cx-.0160f,by+.0018f},.0012f,{.42f,.48f,.54f},.0008f);
+        // The per cent sign keeps charge and range apart.
+        pen({cx+.0098f,by-.0030f},{cx+.0132f,by+.0030f},.0008f,{.42f,.48f,.54f},.0008f);
+        for(float s:{-1.f,1.f}) {const float x=cx+.0115f-s*.0019f,y0=by+s*.0021f;quad(x-.0008f,x+.0008f,y0-.0009f,y0+.0009f,{.42f,.48f,.54f},.0008f);}
+        word(b,p(cx+.0385f,by-.0024f,.0008f),q,"KM",1.30f,{.42f,.48f,.54f});
         // The road ahead, and this car on it from behind.
         for(float s:{-1.f,1.f}) {
             pen({cx+s*.0520f,-.0880f},{cx+s*.0150f,.0060f},.0013f,{.24f,.29f,.34f},.0006f);
@@ -435,7 +446,7 @@ struct Cab {
             chip(o,.0068f,.0068f,.0035f,app[i],.0008f);
             if(i==0) {pen({o.x-.0026f,o.y+.0024f},{o.x+.0026f,o.y-.0026f},.0020f,frost,.0014f);}
             if(i==1) for(int k=-1;k<=1;++k) pen({o.x+k*.0025f,o.y-.0032f},{o.x+k*.0025f,o.y+.0010f+.0016f*(k&1)},.0012f,frost,.0014f);
-            if(i==2) sweepArc(p(o.x,o.y,.0014f),f.n,f.u,f.v,.0028f,0,TWO_PI,16,.0002f,.0006f,frost,b);
+            if(i==2) {disc(b,p(o.x,o.y,.0014f),f.n,.0036f,frost,20);disc(b,p(o.x,o.y,.0017f),f.n,.0022f,app[i],16);}
             if(i==3) for(int k=0;k<4;++k) {const float a=HALF_PI*k+.6f;pen({o.x,o.y},{o.x+.0036f*std::cos(a),o.y+.0036f*std::sin(a)},.0016f,frost,.0014f);}
             if(i==4) {pen({o.x-.0032f,o.y},{o.x+.0032f,o.y},.0026f,frost,.0014f);disc(b,p(o.x+.0012f,o.y+.0016f,.0014f),f.n,.0014f,frost,10);}
         }
@@ -449,15 +460,15 @@ struct Cab {
         l.tank=100.f;
         l.texts.push_back({p(cx,.0850f,.0010f),q,L::Writes::Kmh,.690f,.0275f,{.95f,.98f,1.f},false});
         l.texts.push_back({p(-.1875f,.0215f,.0010f),q,L::Writes::Gear,.250f,.010f,{.30f,.80f,1.f},false});
-        l.texts.push_back({p(cx+.0070f,by,.0010f),q,L::Writes::Percent,.150f,.0062f,frost,false});
-        l.texts.push_back({p(cx+.0245f,by,.0010f),q,L::Writes::Range,.150f,.0062f,frost,false});
+        l.texts.push_back({p(cx-.0010f,by,.0010f),q,L::Writes::Percent,.150f,.0062f,frost,false});
+        l.texts.push_back({p(cx+.0280f,by,.0010f),q,L::Writes::Range,.150f,.0062f,frost,false});
         l.texts.push_back({p(.1720f,.1120f,.0020f),q,L::Writes::Clock,.150f,.0064f,frost,true});
         m.readout=l.texts[0].at;
         m.dial[0]=p(cx-.030f,.0385f);
         m.dial[1]=p(cx-.030f,by);
         l.bars.push_back({p(cx-.034f,.0385f,.0012f),p(cx+.042f,.0385f,.0012f),q,L::Reads::Kilowatts,0,kPeakKw,1e9f,18,{.0018f,.0021f,.001f},
                           {.90f,.95f,1.f},{1,.1f,.05f},{.026f,.031f,.037f},false});
-        l.bars.push_back({p(cx-.0390f,by,.0012f),p(cx-.0080f,by,.0012f),q,L::Reads::Fuel,0,1,1e9f,12,{.0012f,.0031f,.001f},
+        l.bars.push_back({p(cx-.0460f,by,.0012f),p(cx-.0200f,by,.0012f),q,L::Reads::Fuel,0,1,1e9f,10,{.0011f,.0031f,.001f},
                           {.12f,.72f,.30f},{1,.1f,.05f},{.020f,.024f,.028f},false});
         const L::Tells tells[]={L::Tells::Lights,L::Tells::Brake,L::Tells::Abs,L::Tells::Traction};
         for(int i=0;i<4;++i) l.lamps.push_back({p(cx-.0330f+.0220f*i,.1125f,.0010f),q,tells[i],.150f});
@@ -925,7 +936,9 @@ struct Cab {
             const float f=face(e),y=belt(e);
             for(P2 q:Loop{{glassX(e)-.014f,y-.003f},{glassX(e)-.052f,y-.022f},{.846f,1.250f},{.846f,1.232f},{f+.004f,1.206f},{f,1.194f},{f+.001f,1.166f},{f+.026f,1.158f},{.851f,1.134f},{.860f,1.040f},{.850f,1.000f},{.850f,.900f},{.846f,.660f},{.838f,.622f},{.856f,.606f}})
                 p.push_back(V(q.x,q.y,e));
-            sheet(t,int(p.size())-1,1,hard,e==k.front?Z:-Z,[&](int i,int j){return j?Vec3(s*(p[i].y<g+.75f?.866f:p[i].y<g+1.f?.886f:.900f),p[i].y,p[i].z):p[i];});
+            // Out to the back of the steel, which leans out up to the crease.
+            auto steel=[](float y){return y<.625f?.866f:y<1.24f?.898f+.1374f*(y-.596f):lerpf(.984f,.905f,saturate((y-1.24f)/.13f));};
+            sheet(t,int(p.size())-1,1,hard,e==k.front?Z:-Z,[&](int i,int j){return j?Vec3(s*std::max(steel(p[i].y-g),std::fabs(p[i].x)),p[i].y,p[i].z):p[i];});
         }
         const Frame lower{V(.8475f,0,0),Z,Y,in};
         // A deep pocket: one wall bent in towards the door at both ends, dark behind it.
