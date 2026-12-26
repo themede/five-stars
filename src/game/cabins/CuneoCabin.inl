@@ -1177,6 +1177,11 @@ template<> struct OwnCabin<CarKind::Cuneo> {
             if(c.y<g+.88f || std::fabs(c.x)<.50f || c.z<-.16f || c.z>1.06f) continue;
             for(int k=0;k<3;k++) {v[k].col=Vec3(.032f,.036f,.042f);m->idx[i+k]=uint32_t(m->verts.size());m->verts.push_back(v[k]);}
         }
+        // The four pipes were open right through: soot a finger deep. Places as in assets/cars/pipes.
+        for(float x:{-.3820f,-.3068f,.3068f,.3820f}) {
+            const Vec3 gas(0,.2453f,-.9694f);
+            disc(d.m.panel[PanelRearBumper],Vec3(x,g+.3141f,-1.6925f)-gas*.030f,gas,.0385f,gloss,16);
+        }
         // A radiator behind the duct in each flank: one had seen the road through it.
         for(float side:{-1.f,1.f}) patch(d.m.shell,1,1,Z,coal,[&](float u,float v){return Vec3(side*lerpf(.520f,.940f,u),g+lerpf(.560f,.885f,v),-.620f);});
         closeHoles(d.m.shell,{{.860f,.50f,-1.62f},{1.10f,.74f,-.75f},Y,0},g);
