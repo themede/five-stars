@@ -2,7 +2,7 @@
 // picture, the bar of a throw, the cross of a gun, the prize list, the telescope's rims.
 #include <algorithm>
 #include <cmath>
-#include "../render/DevUI.h"
+#include "Look.h"
 #include "ShoreRides.h"
 
 namespace pm {
@@ -10,7 +10,8 @@ using namespace nyshore;
 void ShoreRides::hud(DevUI& ui, float w, float h) const {
     if (m_at == At::Foot) return;
     const float k = ui.scale(), row = ui.lineHeight();
-    const UiColor ink(.96f, .94f, .86f), dim(.72f, .72f, .68f), gold(1.0f, .80f, .36f), back(.03f, .04f, .07f, .72f);
+    const look::Pen p(ui);
+    const UiColor ink = look::kInk, dim = look::kFaint, gold = look::kLamp;
     std::vector<std::string> text;
     lines(text);
     auto wide = [](const std::string& s) { return std::wstring(s.begin(), s.end()); };    // all of it is plain ASCII
@@ -29,22 +30,23 @@ void ShoreRides::hud(DevUI& ui, float w, float h) const {
             if (b - run > a + run) ui.fillRect(a + run, y, b - a - 2 * run, over, black);
         }
     }
-    // A line longer than the picture is wide is broken at a word.
-    const size_t room = (size_t)std::max(20.0f, (w - 72 * k) / std::max(1.0f, ui.charWidth()));
+    std::vector<look::Flow> said;
+    float bh = p.u(20.0f), most = 0.0f;
     for (size_t i = 0; i < text.size(); ++i) {
-        const size_t cut = text[i].size() > room ? text[i].rfind(' ', room) : std::string::npos;
-        if (cut == std::string::npos) continue;
-        text.insert(text.begin() + (std::ptrdiff_t)i + 1, text[i].substr(cut + 1));
-        text[i].resize(cut);
+        const UiFont f = i ? UiFont::Text : UiFont::TextStrong;
+        said.emplace_back(p.flow(f, look::say(wide(text[i])), std::min(0.6f * w, p.u(640.0f)), 4));
+        for (const auto& l : said.back().lines)
+            most = std::max(most, l.back().x + p.width(f, l.back().text));
+        bh += said.back().high();
     }
-    float most = 0;
-    for (const std::string& s : text) most = std::max(most, ui.measureText(wide(s).c_str()));
-    const float bw = most + 32 * k, bh = (float)text.size() * (row + 4 * k) + 16 * k, x = .5f * (w - bw), y = h - bh - 46 * k;
-    ui.fillRect(x, y, bw, bh, back);
-    for (size_t i = 0; i < text.size(); ++i) {
-        const std::wstring s = wide(text[i]);
-        ui.textAt(.5f * (w - ui.measureText(s.c_str())), y + 8 * k + (float)i * (row + 4 * k), s.c_str(), i ? ink : gold);
-    }
+    const float bw = most + p.u(32.0f), x = .5f * (w - bw), y = p.stack(DevUI::Dock::Bottom, bh);
+    p.glass({ x, y, bw, bh });
+    float ty = y + p.u(10.0f);
+    for (size_t i = 0; i < said.size(); ++i)
+        for (const auto& l : said[i].lines) {
+            p.middle(said[i].font, .5f * w, ty, l[0].text, i ? look::kInk : look::kLamp);
+            ty += said[i].pitch;
+        }
     if (m_at == At::Stall) {
         const Stall s = m_game->game();
         const float cx = .5f * w, cy = .5f * h, a = 5 * k, b = 13 * k;
@@ -56,16 +58,15 @@ void ShoreRides::hud(DevUI& ui, float w, float h) const {
         }
         const float m = m_game->meter();
         if (m >= 0) {
-            const float mw = 220 * k, mh = 10 * k, mx = .5f * (w - mw), my = y - mh - 10 * k;
-            ui.fillRect(mx - 2 * k, my - 2 * k, mw + 4 * k, mh + 4 * k, back);
-            ui.fillRect(mx, my, mw * m, mh, m > .97f ? UiColor(.45f, .95f, .45f) : gold);
+            const float mw = 220 * k, mh = 7 * k, mx = .5f * (w - mw), my = y - mh - 10 * k;
+            p.meter({ mx, my, mw, mh }, m, m > .97f ? look::kGood : gold, 1.0f);
         }
     }
     if (m_at == At::Desk) {
         const float pw = std::min(460 * k, w - 24 * k), x0 = .5f * (w - pw),
                     y0 = std::min(.16f * h, std::max(8 * k, y - 30 * k - (row + 4 * k) * kShorePrizes)),
                     step = std::min(row + 8 * k, (y - y0 - 30 * k) / kShorePrizes);
-        ui.fillRect(x0, y0, pw, step * (float)kShorePrizes + 20 * k, back);
+        p.glass({ x0, y0, pw, step * (float)kShorePrizes + 20 * k });
         for (int i = 0; i < kShorePrizes; ++i) {
             const ShorePrize& p = shorePrize(i);
             const UiColor& c = m_tickets >= p.tickets ? ink : dim;

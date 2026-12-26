@@ -16,6 +16,10 @@ void Hud::reset() {
     m_healthPrev = 100.0f;
     m_starsPrev = 0;
     m_starFlash = 0.0f;
+    m_placeAge = m_healthAge = m_moneyAge = m_moneyNow = m_time = 0.0f;
+    m_moneyHad = m_moneyDelta = 0;
+    m_moneyKnown = false;
+    m_placeWas[0] = 0;
 }
 
 float Hud::spreadPixels(float spreadRad, float fovY, float screenH) {
@@ -23,15 +27,10 @@ float Hud::spreadPixels(float spreadRad, float fovY, float screenH) {
     return std::tan(std::max(spreadRad, 0.0f)) / half * (screenH * 0.5f);
 }
 
-float Hud::needleAngle(float t01) {
-    const float sweep = 240.0f * DEG2RAD;
-    return -0.5f * sweep + saturate(t01) * sweep;
-}
-
 void Hud::format() {
     HudLayout& L = m_lay;
     if (m_in.reloading)
-        std::swprintf(L.ammo, 48, L"RELOAD");
+        std::swprintf(L.ammo, 48, L"Reloading");
     else if (m_in.empty)
         std::swprintf(L.ammo, 48, L"--  0 | %d", m_in.reserve);
     else
@@ -50,22 +49,20 @@ void Hud::format() {
         std::swprintf(L.gear, 8, L"N");
     else
         std::swprintf(L.gear, 8, L"%d", m_in.gear);
-    std::swprintf(L.rpm, 24, L"%.0f", std::max(m_in.rpm, 0.0f));
 
-    std::swprintf(L.health, 24, L"%d", (int)std::lround(m_in.health));
 
     if (m_in.wantedBusted)
-        std::swprintf(L.wanted, 40, L"BUSTED");
+        std::swprintf(L.wanted, 40, L"Under arrest");
     else if (m_in.wantedWasted)
-        std::swprintf(L.wanted, 40, L"WASTED");
+        std::swprintf(L.wanted, 40, L"Out cold");
     else if (m_in.wantedSeen)
-        std::swprintf(L.wanted, 40, L"WANTED");
+        std::swprintf(L.wanted, 40, L"The police see you");
     else if (m_in.wantedStars > 0 && m_in.wantedLose > 0.12f)
-        std::swprintf(L.wanted, 40, L"LOSING THEM");
+        std::swprintf(L.wanted, 40, L"You are losing them");
     else if (m_in.wantedSearching)
-        std::swprintf(L.wanted, 40, L"SEARCHING");
+        std::swprintf(L.wanted, 40, L"The police are looking for you");
     else if (m_in.wantedStars > 0)
-        std::swprintf(L.wanted, 40, L"WANTED");
+        std::swprintf(L.wanted, 40, L"Wanted by the police");
     else
         L.wanted[0] = 0;
 
@@ -79,9 +76,9 @@ void Hud::format() {
 
     L.online[0] = 0;
     if (m_in.onlineLive) {
-        std::swprintf(L.online, 56, L"ONLINE %d%s",
+        std::swprintf(L.online, 56, L"Online %d%ls",
                       m_in.onlinePeers > 0 ? m_in.onlinePeers : 1,
-                      m_in.onlineHost ? L"  HOST" : L"");
+                      m_in.onlineHost ? L"  host" : L"");
     } else if (m_in.onlineStatus && m_in.onlineStatus[0] &&
                std::strcmp(m_in.onlineStatus, "offline") != 0) {
         int i = 0;
@@ -122,12 +119,6 @@ void Hud::update(const HudFeed& in) {
     L.health01 = saturate(in.health * 0.01f);
     L.speedo01 = saturate(in.speedKmh / kSpeedoMaxKmh);
     L.rpm01 = saturate(in.rpm / std::max(in.rpmMax, 1.0f));
-    L.speedNeedle = needleAngle(L.speedo01);
-    L.rpmNeedle = needleAngle(L.rpm01);
-    const float s = std::max(1.0f, (float)in.screenH / 720.0f);
-    L.speedoR = 56.0f * s;
-    L.speedoCx = (float)in.screenW * 0.5f;
-    L.speedoCy = (float)in.screenH - 18.0f * s - 14.0f * s;
     L.absOn = in.absLit;
     L.tcsOn = in.tcsLit;
     L.escOn = in.escLit;
@@ -147,6 +138,27 @@ void Hud::update(const HudFeed& in) {
     L.wantedWasted = in.wantedWasted;
     L.starFlash = m_starFlash;
     format();
+
+    // What has not changed for a while steps back, and is there again when it does.
+    m_time += dt;
+    m_placeAge += dt; m_healthAge += dt; m_moneyAge += dt;
+    if (std::wcscmp(L.place, m_placeWas) != 0) { std::wmemcpy(m_placeWas, L.place, 48); m_placeAge = 0.0f; }
+    if (in.health < 99.5f || m_flash > 0.0f || in.wantedStars > 0) m_healthAge = 0.0f;
+    if (in.moneyOn && (!m_moneyKnown || in.money != m_moneyHad)) {
+        m_moneyDelta = m_moneyKnown ? in.money - m_moneyHad : 0;
+        if (!m_moneyKnown) m_moneyNow = (float)in.money;
+        m_moneyKnown = true;
+        m_moneyHad = in.money;
+        m_moneyAge = 0.0f;
+    }
+    m_moneyNow = std::fabs(m_moneyNow - (float)in.money) < 1.0f ? (float)in.money : damp(m_moneyNow, (float)in.money, 7.0f, dt);
+    auto stays = [&](float age, float hold, float rest) { return in.calm ? lerpf(1.0f, rest, saturate((age - hold) / 0.8f)) : 1.0f; };
+    L.placeShow = stays(m_placeAge, 8.0f, 0.62f);
+    L.healthShow = stays(m_healthAge, 3.0f, 0.0f);
+    L.moneyShow = stays(m_moneyAge, 8.0f, 0.0f);
+    L.money = (int)std::lround(m_moneyNow);
+    L.moneyDelta = m_moneyDelta;
+    L.deltaShow = m_moneyDelta ? saturate((3.2f - m_moneyAge) / 0.6f) : 0.0f;
 }
 
 } // namespace pm

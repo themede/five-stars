@@ -77,7 +77,7 @@
 //    [ / ] ........... exposure down / up, a quarter stop at a time
 //    , / . ........... time of day back / forward half an hour
 //    N ............... run or stop the clock
-//    M ............... the map: drag, wheel, click for a marker (Shift+M: minimap on / off)
+//    V ............... the map: drag, right button turns, wheel, click for a marker (Shift+V: minimap on / off)
 //    U ............... write person.sav (load with -load); -save <seconds> does it by itself
 //    F10 ............. screen space reflections on / off
 //    F9 .............. reset the character
@@ -114,6 +114,8 @@
 //                -carat <x,z,yaw[,km/h[,steer[,throttle]]]> (start driving there)
 //                -radio -phone -garage
 //                -host [port]  -join host[:port]  -lan  -name <nick>
+//                -server "<title>" -build <version> (what the list of servers shows)
+//                -launched (started by the launcher: it does the starting again)
 //                -shot <seconds> (save one frame that far in, then quit)
 //                -ultra (1920 x 1080, full effects, 4x MSAA where supported)
 //                -res <w>x<h>  -fullscreen (borderless, the whole monitor)
@@ -169,6 +171,7 @@
 #include <cstdlib>
 #include <cstdio>
 #include <array>
+#include <sstream>
 #include <vector>
 #include <map>
 #include <algorithm>
@@ -182,6 +185,7 @@
 #include "render/Quality.h"
 #include "render/DevUI.h"
 #include "game/DevPanel.h"
+#include "game/HeadHair.h"
 #include "game/Hud.h"
 #include "game/Save.h"
 #include "game/Talk.h"
@@ -226,6 +230,7 @@
 #include "game/Traffic.h"
 #include "game/Minimap.h"
 #include "game/CityMap.h"
+#include "game/CityMapView.h"
 #include "game/StartMenu.h"
 #include "game/CitySoundFeed.h"
 #include "game/JobBoard.h"
@@ -587,6 +592,28 @@ static bool flagText(const wchar_t* flag, wchar_t* out, int cap) {
     return true;
 }
 
+// `-server "The old yard"`: the one text that may have spaces, so it comes in
+// quotes. UTF-8, cut between letters.
+static void serverTitle(char* out, int cap) {
+    out[0] = 0;
+    const wchar_t* at = findFlag(L"-server");
+    if (!at) return;
+    at += wcslen(L"-server");
+    while (*at == L' ') ++at;
+    const wchar_t stop = *at == L'"' ? L'"' : L' ';
+    if (stop == L'"') ++at;
+    int n = 0;
+    while (*at && *at != stop) {
+        const int units = IS_HIGH_SURROGATE(at[0]) && IS_LOW_SURROGATE(at[1]) ? 2 : 1;
+        char b[4];
+        const int len = WideCharToMultiByte(CP_UTF8, 0, at, units, b, 4, nullptr, nullptr);
+        if (len <= 0 || n + len >= cap) break;
+        for (int i = 0; i < len; ++i) out[n++] = b[i];
+        at += units;
+    }
+    out[n] = 0;
+}
+
 static void wideToAscii(const wchar_t* w, char* out, int cap) {
     int i = 0;
     if (w) {
@@ -866,9 +893,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     float uiScaleNow = uiScale();
     if (!devui.init(gfx.device(), gfx.context(), gfx.shaderDir(), uiScaleNow))
         MessageBoxA(win.hwnd(), devui.lastError().c_str(), "Dev UI", MB_ICONWARNING);
+    // The map of the city lies under its own names and signs, both on the finished frame.
+    struct Overlay { DevUI* ui; CityMapView view; const CityMap* map = nullptr; } overlay{ &devui };
     gfx.setOverlay([](void* user, int w, int h) {
-        static_cast<DevUI*>(user)->render(w, h);
-    }, &devui);
+        Overlay& o = *static_cast<Overlay*>(user);
+        if (o.map && o.map->isOpen() && o.map->model()) o.view.render(*o.map, w, h);
+        o.ui->render(w, h);
+    }, &overlay);
 
     // What the launcher runs in, else Windows. Before the start screen says a word.
     {
@@ -876,6 +907,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (flagText(L"-lang", want, 8) && want[0]) language() = _wcsicmp(want, L"ru") == 0 ? Lang::Russian : Lang::English;
         else language() = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_RUSSIAN ? Lang::Russian : Lang::English;
     }
+    const Lang given = language();
+    const auto ownLanguage = [&settings, given] { const int l = settings.pick(Opt::Language); language() = l == 1 ? Lang::English : l == 2 ? Lang::Russian : given; };
+    ownLanguage();
     // ---- content -----------------------------------------------------------
     HumanRig rig;
     rig.build();
@@ -908,6 +942,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     slots.open();
     int slotAsked = hasFlag(L"-slot") ? (int)flagValue(L"-slot", -1.0f) : -1;
     enum { PickNone, PickNewYork, PickTimes, PickVillage, PickSaved } pick = PickNone;
+    // What the start screen says about the player and the day; -1: it was not asked.
+    int startWoman = -1, startWeather = -1;
+    float startHour = -1.0f;
+    const bool hosting = hasFlag(L"-host"), visiting = !hosting && (hasFlag(L"-join") || hasFlag(L"-lan"));
     if (__argc <= 1 || hasFlag(L"-menu")) {
         const int latest = slots.newest();
         const bool any = latest >= 0;
@@ -924,6 +962,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             { L"Washington Square", L"The park, brownstones and the beach", L"", true },
             { L"Continue", when, L"", any } };
         if (any) menu.selected = 3;
+        menu.fromSave = 3;
+        std::string kept, ignored;
+        const bool wasWoman = readTextFile("start.txt", kept, ignored) && kept.find("woman 1") != std::string::npos;
+        menu.options.push_back({ L"Character", { L"Man", L"Woman" }, hasFlag(L"-woman") || (wasWoman && !hasFlag(L"-man")) ? 1 : 0 });
+        // Over the network the launcher has chosen the district: the host's own, or
+        // the one the host is in. The hour and the weather are the host's to say.
+        if (hosting || visiting) {
+            const int d = hasFlag(L"-village") || hasFlag(L"-town") ? 2 : hasFlag(L"-times") ? 1 : 0;
+            menu.heading = hosting ? L"Your server on the local network" : L"Joining a server";
+            menu.items = { menu.items[(size_t)d] };
+            menu.items[0].hint = L"";
+            menu.fromSave = -1;
+            menu.selected = 0;
+        }
+        const float hours[] = { 15.0f, 8.0f, 19.0f, 21.5f };
+        if (!visiting) {
+            menu.options.push_back({ L"Time", { L"Day", L"Morning", L"Evening", L"Night" }, hasFlag(L"-night") ? 3 : 0 });
+            menu.options.push_back({ L"Weather", { L"As it comes", L"Clear", L"Cloudy", L"Overcast", L"Fog", L"Rain", L"Storm", L"Snow", L"Blizzard" }, 0 });
+        }
         const float menuShot = flagValue(L"-menu", 0.0f);     // `-menu 1`: a picture of it, and out
         LARGE_INTEGER f0, t0, t1;
         QueryPerformanceFrequency(&f0);
@@ -940,10 +997,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             in.mouseClicked = win.keyPressed(VK_LBUTTON);
             in.navUp = win.keyPressed(VK_UP) || win.keyPressed('W');
             in.navDown = win.keyPressed(VK_DOWN) || win.keyPressed('S');
+            in.navLeft = win.keyPressed(VK_LEFT) || win.keyPressed('A');
+            in.navRight = win.keyPressed(VK_RIGHT) || win.keyPressed('D');
             in.navActivate = win.keyPressed(VK_RETURN) || win.keyPressed(VK_SPACE);
             const float w = (float)win.width(), h = (float)win.height();
-            const int got = menu.update(in, w, h, devui);
+            int got = menu.update(in, w, h, devui);
+            if (got == 0 && (hosting || visiting)) got = hasFlag(L"-village") || hasFlag(L"-town") ? 2 : hasFlag(L"-times") ? 1 : 0;
             if (got == 3) slotAsked = latest;
+            else if (got >= 0) {
+                startWoman = menu.options[0].picked;
+                if (!visiting) {
+                    startHour = hours[menu.options[1].picked];
+                    startWeather = menu.options[2].picked - 1;         // the kinds in their own order
+                }
+                writeTextFile("start.txt", startWoman ? "woman 1\n" : "woman 0\n", ignored);
+            }
             if (got >= 0) pick = got == 0 ? PickNewYork : got == 1 ? PickTimes : got == 2 ? PickVillage : PickSaved;
             devui.begin(win.width(), win.height(), in);
             menu.draw(devui, w, h, t);
@@ -1348,6 +1416,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         for (const auto& f : forced) {
             if (hasFlag(f.flag)) { weather.setAutoCycle(false); weather.forceKind(f.kind); break; }
         }
+        if (startWeather >= 0) { weather.setAutoCycle(false); weather.forceKind((WeatherKind)startWeather); }
     }
     // Roofs after the loose list exists: a crate is not scenery, so rain
     // must not keep landing on the mark it left. Breakables are never roofs.
@@ -1496,7 +1565,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // `-figure 0..7` starts as one of the figures, `-lived 180` after so many days
     // at the gym, `-fitpace` how much faster than life a body changes.
     const int heroFigure = hasFlag(L"-figure") ? std::min(std::max((int)flagValue(L"-figure", 0.0f), 0), (int)Figure::Count - 1) : -1;
-    bool woman = hasFlag(L"-woman") && !hasFlag(L"-man");
+    bool woman = startWoman >= 0 ? startWoman == 1 : hasFlag(L"-woman") && !hasFlag(L"-man");
     FitLife heroFits[2];
     for (int i = 0; i < 2; ++i) {
         BodySpec s;
@@ -2121,8 +2190,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             for (const NyBlock* b : nyc.allBlocks())
                 bigMap.addArea({ b->x0, b->z0, b->x1, b->z1, b->zone == NyZone::Park ? MapAreaKind::Park : MapAreaKind::Yard });
             for (const NyBlock* b : nyc.allBlocks()) footprints(b->facades);
-            for (const NyLabel& l : nyc.labels()) bigMap.addName({ l.text, l.pos, l.rank });
+            // A house is named over its roof, and the higher it is the sooner. What has no
+            // roof - a park, the river - comes before the houses.
+            std::vector<NewYork::Solid> under;
+            for (const NyLabel& l : nyc.labels()) {
+                float top = l.pos.y;
+                nyc.solidsNear(l.pos, 3.0f, under);
+                for (const NewYork::Solid& s : under) top = std::max(top, s.center.y + s.half.y);
+                const bool house = l.rank > 0 && top > 6.0f;
+                bigMap.addName({ l.text, Vec3(l.pos.x, house ? top : l.pos.y, l.pos.z), l.rank, house ? top : 1000.0f });
+            }
         } else footprints(village.facades());
+        minimap.setGround(&bigMap.areas());
     }
     if (newYork) {
         fleet.build(roads, bigMap, 3);
@@ -2846,6 +2925,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (wardrobes[i].valid() && wardrobes[i].worn() != outfits[i] && !wardrobes[i].wear(gfx, outfits[i], err))
             OutputDebugStringA((err + "\n").c_str());
     };
+    // Hair made of strands, read when its head is first seen. `-nostrands` keeps the
+    // cards; `-hairstyle`, `-haircolour` and `-beard` (none: shaved) say what is worn,
+    // the clothes page (Tab) changes it. docs/anatomy/HAIR.md.
+    HeadHair heroHair[2];
+    HeadLook heroLook[2] = { HeadLook::standard(false), HeadLook::standard(true) };
+    for (HeadLook& l : heroLook) {
+        if (const std::string s = flagText(L"-hairstyle"); !s.empty()) l.style = s == "none" ? "" : s;
+        if (const std::string s = flagText(L"-haircolour"); !s.empty()) l.colour = s;
+        if (const std::string s = flagText(L"-beard"); !s.empty()) l.beard = s == "none" ? "" : s;
+    }
+    bool strands = !hasFlag(L"-nostrands"), hairAsked[2] = { false, false };
+    auto combed = [&](int i) -> HeadHair& {
+        std::string err;
+        if (!hairAsked[i]) {
+            hairAsked[i] = true;
+            if (strands && !heroHair[i].load(gfx, peopleDir + (i ? "\\woman" : "\\man"), err)) OutputDebugStringA((err + "\n").c_str());
+        }
+        if (strands && !heroHair[i].styles().empty() && heroHair[i].worn() != heroLook[i] && !heroHair[i].wear(gfx, heroLook[i], err))
+            OutputDebugStringA((err + "\n").c_str());
+        return heroHair[i];
+    };
     // Two shared pedestrians, independent of the player's current preview.
     Soldier pedestrians[2];
     for (int i = 0; i < 2; ++i) {
@@ -3216,6 +3316,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             MessageBoxA(win.hwnd(), "Failed to build the New York meshes", "person", MB_ICONERROR);
             return 1;
         }
+        if (!hasFlag(L"-flatmap")) {
+            if (overlay.view.create(gfx, nycRender, nyc, roads, nycDetail.trees)) { overlay.map = &bigMap; bigMap.setModel(true); }
+            else std::fprintf(stderr, "city map: %s\n", overlay.view.lastError().c_str());
+        }
         if (std::string why; !nyScreens.init(gfx, nySignScreens(), why)) std::fprintf(stderr, "city screens: %s\n", why.c_str());
         fleetRender.create(gfx, nycRender, fleet);
         if (!wagonRender.create(gfx, nycRender)) std::fprintf(stderr, "service vehicles have no meshes\n");
@@ -3236,7 +3340,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (!t.stops() || UnderWays::root(i) != i) continue;
             Vec3 at; int n = 0;
             for (const nysub::Stair& q : nysub::allStairs()) if (UnderWays::root(q.station) == i) { at += q.mouth; ++n; }
-            if (n) bigMap.addPlace({ std::string("subway ") + t.name, at * (1.0f / (float)n), 'S' });
+            if (n) bigMap.addPlace({ t.name, at * (1.0f / (float)n), 'S' });
         }
         nycMovers.push_back(std::make_unique<JobProps>());
         jobProps = static_cast<JobProps*>(nycMovers.back().get());
@@ -3423,12 +3527,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // `-front <metres>` pulls the boom in and lifts the focus to the head, which
     // is the only way to judge millimetre features like a lid or a lash line:
     // at the normal arm length a whole face is ninety pixels.
-    const float faceDist = faceCam ? flagValue(L"-front", 0.0f) : 0.0f;
+    float faceDist = faceCam ? flagValue(L"-front", 0.0f) : 0.0f;
     // `-turn <degrees>` swings that shot round the head. A feature placed on a
     // curved surface - a brow on the ridge, a lid on the eyeball - looks right
     // head on whether or not it is actually ON the surface; only an oblique
     // view shows it floating.
-    const float faceTurn = hasFlag(L"-turn") ? flagValue(L"-turn", 0.0f) * PI / 180.0f : 0.0f;
+    float faceTurn = hasFlag(L"-turn") ? flagValue(L"-turn", 0.0f) * PI / 180.0f : 0.0f;
+    // `-turns 0,90,180:3,30:.6:22`: with -front and -shot, one picture after another in a
+    // single run, each "degrees[:metres[:hour]]"; what is left out stays as it was.
+    std::vector<std::array<float, 3>> faceTurns;
+    { std::stringstream all(flagText(L"-turns")); std::string one; while (std::getline(all, one, ',')) { std::array<float, 3> t = { 0, -1, -1 }; sscanf_s(one.c_str(), "%f:%f:%f", &t[0], &t[1], &t[2]); faceTurns.push_back(t); } }
+    size_t faceTurnAt = 0;
     // `-inspect` points the camera at whatever `-model` loaded, instead of at
     // the character. A reference chart is no use if the thing standing in front
     // of it is the thing in focus.
@@ -3474,6 +3583,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         cam.setFixedView(eye, at, got >= 7 ? c[6] * PI / 180.0f : 0.0f);
     };
     if (!camViews.empty()) applyCamView(camViews[0]);
+    auto applyTurn = [&](const std::array<float, 3>& t) { faceTurn = t[0] * PI / 180.0f; if (t[1] > 0) faceDist = t[1]; if (t[2] >= 0) viewHour = t[2]; };
+    if (!faceTurns.empty()) applyTurn(faceTurns[0]);
     bool showPortrait = (hasFlag(L"-portrait") || hasFlag(L"-expressions")) && !walkDemo && !faceCam && !inspect && !cam.fixedView();
     const bool expressionDemo = hasFlag(L"-expressions");
     bool portraitSnapped = false;
@@ -3487,7 +3598,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const bool  shotFast = sequence && hasFlag(L"-shotfast");
 
     // Hours. Fixed by default so a screenshot is reproducible; N runs the clock.
-    float timeOfDay = hasFlag(L"-night") ? 21.5f : 15.0f;
+    float timeOfDay = startHour >= 0.0f ? startHour : hasFlag(L"-night") ? 21.5f : 15.0f;
     // `-hour H` photographs any other time of day.
     if (const std::string h = flagText(L"-hour"); !h.empty())
         timeOfDay = clampf((float)std::atof(h.c_str()), 0.0f, 23.99f);
@@ -3557,6 +3668,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             for (const std::string& w : sav.wear)
                 if (w.compare(0, who.size(), who) == 0) any |= readOutfitLine(w.c_str() + who.size(), o);
             if (any) outfits[i] = o;
+            for (const std::string& w : sav.wear) if (w.compare(0, who.size() + 5, who + "hair ") == 0) heroLook[i].read(w.substr(who.size() + 5));
         }
         if (sav.timesSquare == timesSquare && sav.newYork == newYork) {
             // relief: saved before there was a hill, or in the flat city: up onto it.
@@ -3689,11 +3801,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // The map takes the mouse the way the panel does.
     auto showBigMap = [&](bool on) {
         if (on) bigMap.open(carplay.driving() ? carplay.car().position() : hero.state().pos);
-        else bigMap.close();
+        else { bigMap.close(); gfx.postfx().resetHistory(); }
         win.setClickToCapture(!on);
         win.setMouseCaptured(!on);
     };
     if (hasFlag(L"-map")) showBigMap(true);
+    // -mapview x,z,pixels a metre,yaw,pitch;...: the map from there, a picture each with -shot
+    std::string mapViews = flagText(L"-mapview");
+    auto nextMapView = [&] {
+        float x, z, zoom, yaw, pitch;
+        const bool good = std::sscanf(mapViews.c_str(), "%f,%f,%f,%f,%f", &x, &z, &zoom, &yaw, &pitch) == 5;
+        const size_t end = mapViews.find(';');
+        mapViews = end == std::string::npos ? std::string() : mapViews.substr(end + 1);
+        if (!good) return false;
+        if (!bigMap.isOpen()) showBigMap(true);
+        bigMap.look(Vec3(x, 0, z), zoom, yaw * DEG2RAD, pitch * DEG2RAD);
+        return true;
+    };
+    nextMapView();
 
     // ---- the menu, the slots, the journal ----------------------------------
     PauseMenu menu;
@@ -3732,6 +3857,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             for (int r = 0; r < kSkinRegions && (heroLivings[i].born || heroLivings[i].skin.tanKnown()); ++r) sav.tan[i][r] = heroLivings[i].skin.tan(r);
         for (int i = 0; i < 2; ++i)
             for (const std::string& l : outfitLines(outfits[i])) sav.wear.push_back((i ? "woman " : "man ") + l);
+        for (int i = 0; i < 2; ++i) sav.wear.push_back((i ? "woman hair " : "man hair ") + heroLook[i].line());
         sav.timesSquare = timesSquare;
         sav.newYork = newYork;
         sav.weapon = weaponDrawn ? (curWeapon + 1) : 0;
@@ -3804,6 +3930,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::wstring startAgain;
     uint32_t settingsSeen = settings.revision();
     float quarrel = 0.0f, healthWas = heroHealth;         // seconds since blows or shots, counting down
+    int windowOpt = settings.pick(Opt::WindowSize);
     const auto applySettings = [&] {
         settingsSeen = settings.revision();
         settings.applyImage(gfx.post(), gfx.ao());
@@ -3816,10 +3943,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         vsync = settings.on(Opt::VSync) && !hasFlag(L"-novsync");
         win.setKeyMap(settings.keyMap());
         keyMap().follow(settings.keyMap());      // the prompts name the keys as they are now
+        ownLanguage();
         devui.setRecolor(&settingsColor, settings.pick(Opt::Palette), settings.on(Opt::HighContrast));
+        // The launcher's own size holds until the player picks another one here.
         int w = 0, h = 0;
         settings.windowSize(w, h);
-        if (!ultra && (w != win.width() || h != win.height())) {
+        const bool launcherSize = hasFlag(L"-res") && settings.pick(Opt::WindowSize) == windowOpt;
+        if (!launcherSize) windowOpt = -1;
+        if (!ultra && !hasFlag(L"-fullscreen") && !launcherSize && (w != win.width() || h != win.height())) {
             RECT r{ 0, 0, w, h };
             AdjustWindowRect(&r, (DWORD)GetWindowLongPtrW(win.hwnd(), GWL_STYLE), FALSE);
             SetWindowPos(win.hwnd(), nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
@@ -3932,6 +4063,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         online.setAnchor(village.spawn(), village.spawnYaw());
         online.setClock(timeOfDay);
         online.setWeather((uint8_t)weather.kind());
+        ServerCard card;
+        card.district = newYork ? 2 : timesSquare ? 1 : 0;
+        wchar_t build[kOnlineName] = {};
+        if (flagText(L"-build", build, kOnlineName)) wideToAscii(build, card.build, kOnlineName);
+        serverTitle(card.title, kOnlineTitle);
+        online.setCard(card);
         wchar_t wjoin[128];
         if (hasFlag(L"-host")) {
             const uint16_t port = (uint16_t)flagValue(L"-host", (float)kOnlinePort);
@@ -4094,7 +4231,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         } else if (boardWasOpen) {
             // Its own keys, read where it is drawn.
         } else if (mapWasOpen) {
-            if (win.keyPressed(VK_ESCAPE) || win.keyPressed('M') || win.keyPressed(VK_TAB)) showBigMap(false);
+            if (win.keyPressed(VK_ESCAPE) || win.keyPressed('V') || win.keyPressed(VK_TAB)) showBigMap(false);
         } else if (selecting) {
             if (win.rawPressed(VK_ESCAPE) || win.keyPressed(VK_TAB)) {
                 outfits[0] = outfitsBefore[0]; outfits[1] = outfitsBefore[1];
@@ -4107,6 +4244,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 di.mouseDown = win.rawDown(VK_LBUTTON); di.mouseClicked = win.rawPressed(VK_LBUTTON);
                 di.mouseX = win.mouseX(); di.mouseY = win.mouseY(); di.wheel = win.wheel();
                 if (dresser.update(di, dt, previewWoman, outfits[previewWoman])) gfx.postfx().resetHistory();
+                if (strands) {
+                    const int k = win.rawPressed('H') ? 1 : win.rawPressed('J') ? 2 : win.rawPressed('K') ? 3 : 0;
+                    if (k && heroLook[previewWoman].next(k, combed(previewWoman).styles())) gfx.postfx().resetHistory();
+                    dresser.hair = heroLook[previewWoman].words();
+                }
                 if (win.rawPressed(VK_RETURN) && residents[previewWoman].valid()) {
                     woman = previewWoman;
                     showSelection(false);
@@ -4167,7 +4309,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (win.keyPressed(VK_F1)) showSkeleton = !showSkeleton;
         if (win.keyPressed(VK_F2)) gfx.setWireframe(!gfx.wireframe());
         if (win.keyPressed(VK_F3)) showIK = !showIK;
-        if (!menuOwned && !boardWasOpen && !mapWasOpen && win.keyPressed('M') && !selecting && !devpanel.visible() && fate.phase() == WastedPhase::Alive) {
+        if (!menuOwned && !boardWasOpen && !mapWasOpen && win.keyPressed('V') && !selecting && !devpanel.visible() && fate.phase() == WastedPhase::Alive) {
             if (win.keyDown(VK_SHIFT)) showMinimap = !showMinimap;
             else showBigMap(true);
         }
@@ -4841,11 +4983,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 seatKeysFree = false;
             }
         }
-        if (carplay.driving() && win.keyPressed('V') && !devpanel.visible()) {
+        if (carplay.driving() && win.keyPressed('M') && !devpanel.visible()) {
             cockpitView = !cockpitView;
             cabinYaw = 0; cabinPitch = -.125f;
         }
-        if (win.keyPressed('V') || devBind.nextCar) {
+        if (win.keyPressed('M') || devBind.nextCar) {
             devBind.nextCar = false;
             if (!carplay.driving() && !carplay.entryActive()) {
                 carKind = (carKind + 1) % (int)CarKind::Count;
@@ -8065,6 +8207,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             cv.lightDir  = lit.lightDir;
             gfx.fitShadowCascades(cv);
         }
+        // Behind the model of the city nobody sees the street: it lives on undrawn.
+        const bool mapOnly = bigMap.isOpen() && bigMap.model();
+        gfx.device()->setMuted(mapOnly);
 
         FrameConstants fc;
         fc.viewProj = viewProj;
@@ -8835,6 +8980,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             gfx.setStreetWater(streetWater.texture());
             gfx.setWeatherConstants(wc);
         }
+        if (strands && resident.valid() && (int)playerBones.size() > rig.head) {
+            HeadSeen hs; hs.head = playerBones[rig.head]; hs.chest = playerBones[rig.chest];
+            hs.wind = seated || interiors.sealed() ? Vec3() : weather.windAt(HairMotion::centre(hs.head)); hs.gust = saturate(length(hs.wind) * 0.12f);
+            hs.wet = heroWet.gpu().v[0]; hs.sun = Vec3(fc.lightDir[0], fc.lightDir[1], fc.lightDir[2]);
+            hs.eye = cam.position(); hs.pixel = 2.0f * tanHalf / (float)std::max(1, win.height()); hs.dt = dt; hs.clock = totalTime;
+            hs.face = &face.pose(); hs.hat = wardrobes[shown].hatField(); hs.cloth = wardrobes[shown].shoulders(); hs.hidden = inCabin;
+            combed(shown).update(gfx, hs);
+        }
         // The wave set, the shore and how far under the surface the camera is.
         // Every shader reads it: the sea surface displaces vertices with it, the
         // sea bed gets its caustics from it, and the fog turns into water.
@@ -8956,7 +9109,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 const Wardrobe& w = wardrobes[shown];
                 const GpuMesh* hairUnderHat[3] = { w.hair(0), w.hair(1), w.hair(2) };
                 w.draw(gfx, far_, shadowPass, noHead);
-                if (!noHead) resident.drawHead(gfx, far_, shadowPass, hairUnderHat);
+                if (!noHead) resident.drawHead(gfx, far_, shadowPass, heroHair[shown].heads(hairUnderHat));
+                heroHair[shown].draw(gfx);
             } else if (resident.valid())
                 resident.drawBody(gfx, inCabin ? 0.f : length(cam.position() - (cs.pos + Vec3(0, 1.1f, 0))),
                                   shadowPass, inCabin && gfx.pass() != RenderPass::Rays && (!shadowPass || gfx.inDepthPrepass()));
@@ -9286,7 +9440,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         gfx.setRayOwner(0);
         };
 
-        if (gfx.beginRays(cam.position())) {
+        if (!mapOnly && gfx.beginRays(cam.position())) {
             drawSolids();
             gfx.endRays();
         }
@@ -9453,6 +9607,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 mi.mouseX = win.mouseX(); mi.mouseY = win.mouseY();
                 mi.mouseDown = win.keyDown(VK_LBUTTON); mi.mouseClicked = win.keyPressed(VK_LBUTTON);
                 mi.wheel = win.wheel();
+                mi.turnDown = win.rawDown(VK_RBUTTON);
+                mi.north = win.rawPressed('R');
                 mi.panX = (float)((win.keyDown('D') || win.keyDown(VK_RIGHT)) - (win.keyDown('A') || win.keyDown(VK_LEFT)));
                 mi.panY = (float)((win.keyDown('W') || win.keyDown(VK_UP)) - (win.keyDown('S') || win.keyDown(VK_DOWN)));
                 mi.zoomKeys = (float)(win.keyDown('E') - win.keyDown('Q'));
@@ -9498,6 +9654,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 hf.weaponName = gun.valid() ? gun.spec().name.c_str() : "";
                 hf.modeName   = gun.valid() ? fireModeName(gun.fireMode()) : "";
                 hf.health    = heroHealth;
+                hf.moneyOn = true; hf.money = fate.cash();
                 hf.driving   = carplay.driving();
                 hf.boarding  = carplay.entryActive();
                 hf.nearDoor  = atDoor;
@@ -9547,7 +9704,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     hf.note(fleetLine);
                 } else if (train.aboard()) {
                     train.line(nycSeconds, fleetLine, 128);
-                    if (underGame.canSit(train) && std::strstr(fleetLine, "next stop")) std::strcat(fleetLine, "      F  sit down");      // under:
+                    if (underGame.canSit(train) && std::strstr(fleetLine, "next stop")) std::strcat(fleetLine, "  F  sit down");      // under:
                     hf.note(fleetLine);
                 } else if (ride.aboard()) {
                     ride.line(nycSeconds, fleetLine, 128);
@@ -9581,7 +9738,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 }
                 else if (newYork && busAboard >= 0) {
                     const bool open = fleet.poses()[(size_t)busAboard + 1].doors;
-                    sprintf_s(fleetLine, open ? "%s  -  F to get off" : "next stop  %s", fleet.nextStop(busAboard).name.c_str());
+                    sprintf_s(fleetLine, open ? "%s  F  get off" : "next stop  %s", fleet.nextStop(busAboard).name.c_str());
                     hf.note(fleetLine);
                 } else if (const int bus = newYork && !carplay.driving() ? fleet.boardable(cs.pos) : -1; bus >= 0) {
                     sprintf_s(fleetLine, "F  board the %s", fleet.lines()[(size_t)fleet.buses()[(size_t)bus].line].name.c_str());
@@ -9604,7 +9761,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 char bayLine[96];
                 if (garage.near() || garage.phase() != GaragePhase::Idle) {
                     sprintf_s(bayLine, "garage %d/%d  %s", garage.filled(), garage.capacity(),
-                              garage.canStore() ? "8 store" : garage.canTake() ? "8 take" : garageDenyName(garage.deny()));
+                              garage.canStore() ? "8  store" : garage.canTake() ? "8  take" : garageDenyName(garage.deny()));
                     hf.note(bayLine);
                 }
                 settings.applyHud(hf);
@@ -9696,7 +9853,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 for (int i = 0; i < remotes.count(); ++i) {
                     const RemoteBody* r = remotes.at(i);
                     if (!r) continue;
-                    minimap.addMark(r->driving ? MapMarkKind::Car : MapMarkKind::Person,
+                    minimap.addMark(MapMarkKind::Player,
                                     r->ctrl.state().pos, r->ctrl.state().yaw);
                 }
                 for (int i = 0; i < wanted.copCount(); ++i)
@@ -10008,7 +10165,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (screen) win.setMuted(true);
                 } else if (!cleanView && !selecting && !bigMap.isOpen() && !menu.visible()) {
                     if (pages) { pages->frame(devui, win, uin, pagesFeed(dt), pagesOut, W, H); pagesDone(); }
-                    const float top = 18.0f * devui.scale() + 2.6f * devui.lineHeight();
+                    const float top = 18.0f * devui.scale() + devui.dock(DevUI::Dock::TopRight);       // under the money
                     board.play(devui, jobs, W, H, top, dt, !pageOpen && win.keyPressed(VK_RETURN));
                     StoryScreenInput si;
                     si.ui = uin;
@@ -10028,15 +10185,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     const Vec3 fwd = cam.forward(), right = normalizeSafe(cross(Vec3(0, 1, 0), fwd), Vec3(1, 0, 0));
                     chatScreen.draw(devui, (float)win.width(), (float)win.height(), ChatView{ cam.position(), fwd, right, cross(fwd, right), std::tan(0.5f * cam.fov()) }, chat, chatWay);
                 }
-                drawNotices(devui, (float)win.width(), (float)win.height(), settings, journal, hints,
-                            newYork && (jobs.state().running() || !story.state().objective.empty() || !tales.state().s.objective.empty()));
+                drawNotices(devui, (float)win.width(), (float)win.height(), settings, journal, hints);
             }
             if (newYork) towersIn.overlay(devui, (float)win.width(), (float)win.height());  // towers:
             if (menu.visible()) menu.draw(devui, (float)win.width(), (float)win.height());
             devui.end();
         }
 
-        gfx.present(vsync, menuDt);
+        gfx.device()->setMuted(false);
+        if (mapOnly && bigMap.isOpen()) gfx.presentOverlay(vsync);
+        else gfx.present(vsync, menuDt);
         if (!pagesOut.picture.empty()) {
             const std::string& name = pagesOut.picture;
             gfx.saveScreenshot(std::wstring(name.begin(), name.end()).c_str());
@@ -10062,18 +10220,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // F12 any time, or `-shot <seconds>` for a picture a script can wait
         // for: the frame is read back off the swap chain, so nothing on top of
         // the window ends up in it.
-        if ((sequence && filmTime >= shotFrom && (++shotFrame % sequenceEvery == 0)) || win.keyPressed(VK_F12) || devBind.screenshot ||
+        if ((sequence && filmTime >= shotFrom && (++shotFrame % sequenceEvery == 0)) || win.rawPressed(VK_F12) || devBind.screenshot ||
             (shotAt > 0.0f && totalTime >= std::max(shotAt, nextShot))) {
             devBind.screenshot = false;
             wchar_t shotPath[260];
             swprintf_s(shotPath, L"%hs%hs%03d.bmp", shotAs.c_str(), fallDemo.kind > 0 ? ("k" + std::to_string(fallDemo.kind) + "_").c_str() : "", shotIndex++);
             gfx.saveScreenshot(shotPath);
             if (shotAt > 0.0f && totalTime >= std::max(shotAt, nextShot)) {
-                if (++camViewAt >= camViews.size()) break;
-                applyCamView(camViews[camViewAt]);
+                if (nextMapView()) nextShot = totalTime + 0.1f; else {
+                if (++faceTurnAt < faceTurns.size()) applyTurn(faceTurns[faceTurnAt]);
+                else if (++camViewAt >= camViews.size()) break;
+                else applyCamView(camViews[camViewAt]);
                 if (viewHour >= 0.0f) timeOfDay = viewHour;
                 gfx.postfx().resetHistory();
                 nextShot = totalTime + 1.2f;        // let the exposure settle
+                }
             }
         }
 
@@ -10346,6 +10507,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     for (Soldier& person : pedestrians) person.release();
     for (Wardrobe& w : wardrobes) w.release();
     for (Soldier& resident : residents) resident.release();
+    for (HeadHair& h : heroHair) h.release();
+    HeadHair::shutdownKit();
     gunBodyMesh.release();
     gunBarrelMesh.release();
     carplay.release();
@@ -10357,6 +10520,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     streetWater.release();
     carRain.release();                      // rain: cars
     gfx.setOverlay(nullptr, nullptr);
+    overlay.view.release();
     devui.shutdown();
     town.release();
     nyScreens.release();
@@ -10364,6 +10528,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     carStock.release();
     gfx.shutdown();
     win.destroy();
+    // Under the launcher it is the launcher that starts the game again: it keeps
+    // watching, and says what it said the first time (launcher/src-tauri/src/main.rs).
+    if (!startAgain.empty() && hasFlag(L"-launched")) {
+        std::string words, error;
+        for (const wchar_t c : startAgain) words += (char)c;
+        if (writeTextFile("restart.txt", words, error)) return 75;
+    }
     if (!startAgain.empty()) {
         wchar_t self[MAX_PATH];
         GetModuleFileNameW(nullptr, self, MAX_PATH);

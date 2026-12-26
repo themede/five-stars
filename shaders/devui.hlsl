@@ -13,21 +13,27 @@
 //  and the coverage comes from the distance to its edge, so a corner is smooth
 //  at any DPI, a shadow is the same shape with a wide edge, and none of it
 //  needs a texture. shape.x tells them apart: a radius below zero is a glyph.
+//
+//  A shape may also be glass: shape.w above zero mixes that much of its colour with
+//  the picture behind it, blurred by VSBlur / PSBlur below, and the alpha of the
+//  colour fades the plate as a whole.
 // =============================================================================
 
 cbuffer UIConstants : register(b0) {
     float4 gScreen;      // xy = viewport size in pixels
 };
 
-Texture2D    gAtlas : register(t0);
-SamplerState gSamp  : register(s0);
+Texture2D    gAtlas  : register(t0);
+Texture2D    gScene  : register(t1);     // blurred, a quarter of the size
+SamplerState gSamp   : register(s0);
+SamplerState gSmooth : register(s1);
 
 struct VSIn {
     float2 pos   : POSITION;     // pixels, origin top left
     float2 uv    : TEXCOORD0;
     float4 col   : COLOR0;
     float4 box   : TEXCOORD1;    // xy = offset from the centre, zw = half size
-    float4 shape : TEXCOORD2;    // radius (< 0: glyph), stroke (0: filled), softness
+    float4 shape : TEXCOORD2;    // radius (< 0: glyph), stroke (0: filled), softness, glass
 };
 struct VSOut {
     float4 pos   : SV_Position;
@@ -53,6 +59,8 @@ float4 PSMain(VSOut i) : SV_Target {
     // The atlas holds coverage, not colour. Sampled outside the branch: a
     // glyph and a shape can meet inside one 2x2 pixel group.
     float a = gAtlas.SampleLevel(gSamp, i.uv, 0).r;
+    float3 rgb = i.col.rgb;
+    if (i.shape.w > 0.0) rgb = lerp(gScene.SampleLevel(gSmooth, i.pos.xy / gScreen.xy, 0).rgb, rgb, i.shape.w);
     if (i.shape.x >= 0.0) {
         float r = min(i.shape.x, min(i.box.z, i.box.w));
         float2 q = abs(i.box.xy) - i.box.zw + r;
@@ -64,5 +72,33 @@ float4 PSMain(VSOut i) : SV_Target {
         a = saturate(0.5 - d / soft);
         if (soft > 1.0) a = a * a * (3.0 - 2.0 * a);
     }
-    return float4(i.col.rgb, i.col.a * a);
+    return float4(rgb, i.col.a * a);
+}
+
+// ---- the picture behind the glass ---------------------------------------------
+// The same b0, t0 and s0, in passes of their own: gScreen.xy is one step of the
+// blur in texture units, gScreen.z says whether it runs along that step or, for
+// the first pass, takes a square of taps on the way down to a quarter.
+struct BlurOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
+BlurOut VSBlur(uint id : SV_VertexID) {
+    BlurOut o;
+    o.uv = float2((id << 1) & 2, id & 2);
+    o.pos = float4(o.uv.x * 2.0 - 1.0, 1.0 - o.uv.y * 2.0, 0.0, 1.0);
+    return o;
+}
+float4 PSBlur(BlurOut i) : SV_Target {
+    float3 sum = 0.0;
+    if (gScreen.z < 0.5) {
+        for (int y = 0; y < 2; ++y)
+            for (int x = 0; x < 2; ++x)
+                sum += gAtlas.SampleLevel(gSamp, i.uv + (float2(x, y) * 2.0 - 1.0) * gScreen.xy, 0).rgb;
+        return float4(sum * 0.25, 1.0);
+    }
+    float all = 0.0;
+    for (int k = -6; k <= 6; ++k) {
+        float w = exp(-0.5 * k * k / 9.0);
+        sum += gAtlas.SampleLevel(gSamp, i.uv + gScreen.xy * k, 0).rgb * w;
+        all += w;
+    }
+    return float4(sum / all, 1.0);
 }

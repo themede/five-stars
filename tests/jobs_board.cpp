@@ -11,6 +11,7 @@
 //      src\game\JobBoard*.cpp src\render\DevUI.cpp src\render\ShaderUtil.cpp src\gpu\Gfx.cpp src\gpu\Vk.cpp
 //      user32.lib gdi32.lib
 // =============================================================================
+#include "../src/core/Lang.h"
 #include "../src/game/CityFleet.h"
 #include "../src/game/CityMap.h"
 #include "../src/game/JobBoard.h"
@@ -105,7 +106,7 @@ static void inspect(Faults& f, const std::string& name, float w, float h, bool p
             if (f.off++ < 6) std::printf("      off: %s %.0f,%.0f..%.0f,%.0f '%s'\n", name.c_str(), x0, y0, x1, y1, narrow(m.s).c_str());
         if (m.what == JobMark::Text) {
             texts.push_back(&m);
-            for (wchar_t c : m.s) if (c < 32 || c > 126) ++f.odd;
+            for (wchar_t c : m.s) if ((c < 32 || c > 126) && c != L'\u00B7' && c != L'\u2190' && c != L'\u2192') if (f.odd++ < 6) std::printf("      letter %04x in '%s' %s\n", (unsigned)c, narrow(m.s).c_str(), name.c_str());
         }
         // In play: the small map at the lower left, the speed at the lower right.
         if (playing && ((x0 < 230.0f && y1 > h - 260.0f) || (x1 > w - 260.0f && y1 > h - 130.0f)))
@@ -368,6 +369,7 @@ static void hands() {
 }
 
 int main(int argc, char** argv) {
+    pm::language() = pm::Lang::English;             // the texts are looked for as they are written
     for (int i = 1; i + 1 < argc; ++i) if (!std::strcmp(argv[i], "-pictures")) g_pictures = argv[i + 1];
     NewYork::layRoads(g_net);
     g_city.build(g_net);

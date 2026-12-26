@@ -1,5 +1,6 @@
 #include "ChatterScreen.h"
 #include "JobBoardPen.h"
+#include "Look.h"
 
 namespace pm {
 namespace {
@@ -9,14 +10,14 @@ UiColor paler(UiColor c, float a) { c.a *= a; return c; }
 
 struct Tone { UiColor ink, bar; };
 Tone toneOf(ChatTone t) {
-    using namespace jobink;
+    using namespace look;
     switch (t) {
-    case ChatTone::Loud:   return { UiColor(1.0f, 0.93f, 0.78f), kGold };
+    case ChatTone::Loud:   return { UiColor(1.0f, 0.93f, 0.78f), kLamp };
     case ChatTone::Cry:    return { kInk, kGood };
-    case ChatTone::Quiet:  return { UiColor(0.80f, 0.84f, 0.89f), kFaint };
+    case ChatTone::Quiet:  return { kSoft, kFaint };
     case ChatTone::Phone:  return { UiColor(0.82f, 0.90f, 0.97f), kWay };
     case ChatTone::Answer: return { kInk, kInk };
-    default:               return { kInk, kDim };
+    default:               return { kInk, kSoft };
     }
 }
 // Where a plate may go when its own place is taken, in widths and heights of itself.
@@ -30,7 +31,7 @@ void ChatterScreen::hud(float w, float h, float s, std::vector<ChatBox>& out) {
     out.push_back({ 0, h - 262.0f, 232.0f, h });                                             // the map and the health
     out.push_back({ w - 262.0f, h - 132.0f, w, h });                                         // the speed
     out.push_back({ w - 0.26f * w, 0, w, 118.0f * s });                                      // money, stars, the task in hand
-    out.push_back({ 0.34f * w, 0, 0.66f * w, 54.0f * s });                                   // the way to go
+    out.push_back({ 0.34f * w, 0, 0.66f * w, 72.0f * s });                                   // the way to go
     out.push_back({ 0.20f * w, h - 118.0f * s, 0.80f * w, h });                              // the story's talk, "press E"
 }
 
@@ -85,11 +86,12 @@ void ChatterScreen::input(Chatter& chat, const ChatterWay& way, const Vec3& play
 }
 
 void ChatterScreen::draw(DevUI& ui, float w, float h, const ChatView& v, const Chatter& chat, const ChatterWay& way, std::vector<JobMark>* trace) {
-    using namespace jobink;
     m_left = m_drawn = 0;
     if (!(w > 200.0f && h > 150.0f)) { m_extra.clear(); return; }
-    JobPen pen(ui, w, h, trace);
-    const float s = pen.s, line = pen.line, cell = pen.cell, gap = 6.0f * s;
+    look::Pen pen(ui);
+    pen.trace = trace;
+    const float s = pen.s, gap = 6.0f * s;
+    auto said = [](const std::string& t) { return look::say(look::widen(t)); };
     m_taken.clear();
     hud(w, h, s, m_taken);
     m_taken.insert(m_taken.end(), m_extra.begin(), m_extra.end());
@@ -121,26 +123,30 @@ void ChatterScreen::draw(DevUI& ui, float w, float h, const ChatView& v, const C
             for (int i : m_offer) if (i >= 0 && i < (int)way.places().size()) rows.push_back(way.places()[(size_t)i].name);
             if (rows.empty()) title = "Nothing near here to ask for";
         }
-        size_t most = title.size();
-        for (const std::string& r : rows) most = std::max(most, r.size() + 3);
-        const float row = 1.35f * line, wide = std::min(cell * (float)most + 4.0f * gap, 0.40f * w);
+        const float key_ = pen.capHeight() + 10.0f * s, row = pen.capHeight() + 7.0f * s, pad = 14.0f * s, head = pen.line(UiFont::TextStrong) + 9.0f * s;
+        float most = pen.width(UiFont::TextStrong, said(title));
+        for (const std::string& r : rows) most = std::max(most, key_ + pen.width(UiFont::Text, said(r)));
+        const float wide = std::min(std::max(most, 150.0f * s) + 2.0f * pad, 0.40f * w), room = wide - 2.0f * pad;
         const float top = 122.0f * s, bottom = h - 138.0f;
         // The way out is told below, if there is room for that line.
-        const float need = row * (float)(rows.size() + 1) + 2.0f * gap;
-        const bool foot = need + row < bottom - top;
-        const float high = need + (foot ? row : 0.0f);
+        const float need = head + row * (float)rows.size() + 2.0f * pad - 7.0f * s;
+        const bool foot = need + row + 7.0f * s < bottom - top;
+        const float high = need + (foot ? row + 7.0f * s : 0.0f);
         const float x = std::min(0.62f * w, w - wide - 2.0f * gap), y = std::max(std::min(0.46f * h - 0.5f * high, bottom - high), std::min(top,
             std::max(h - 138.0f - high, 0.0f)));
-        pen.fill(x, y, wide, high, kPlate);
-        pen.fill(x, y, 3.0f * s, high, kGold);
-        pen.text(x + 2.0f * gap, y + gap, title, kDim, wide - 3.0f * gap);
+        pen.glass({ x, y, wide, high });
+        pen.text(UiFont::TextStrong, x + pad, y + pad, pen.fit(UiFont::TextStrong, said(title), room), look::kLamp);
+        const float mid = 0.5f * (pen.capHeight() - pen.line());
         for (size_t i = 0; i < rows.size(); ++i) {
-            const float at = y + gap + row * (float)(i + 1);
-            pen.text(x + 2.0f * gap, at, std::to_string(i + 1), kGold);
-            pen.text(x + 2.0f * gap + 2.0f * cell, at, rows[i], kInk, wide - 3.0f * gap - 2.0f * cell);
+            const float at = y + pad + head + row * (float)i;
+            pen.cap(x + pad, at, std::to_wstring(i + 1));
+            pen.text(UiFont::Text, x + pad + key_, at + mid, pen.fit(UiFont::Text, said(rows[i]), room - key_), look::kInk);
         }
-        if (foot) pen.text(x + 2.0f * gap, y + gap + row * (float)(rows.size() + 1), m_page == Root ? key + "  Goodbye" : "Esc  Back", kFaint,
-            wide - 3.0f * gap);
+        if (foot) {
+            const float at = y + pad + head + row * (float)rows.size() + 7.0f * s;
+            const float kw = pen.cap(x + pad, at, m_page == Root ? look::widen(key) : L"Esc");
+            pen.text(UiFont::Text, x + pad + kw + 10.0f * s, at + mid, look::say(m_page == Root ? L"Goodbye" : L"Back"), look::kSoft);
+        }
         m_taken.push_back({ x, y, x + wide, y + high });
     }
 
@@ -162,10 +168,10 @@ void ChatterScreen::draw(DevUI& ui, float w, float h, const ChatView& v, const C
         const float pale = answer ? 1.0f : 1.0f - 0.80f * smoothstep01((t->away - 0.35f * t->carry) / (0.65f * t->carry + 6.0f));
         const float a = std::min(in, out) * pale;
         if (a < 0.02f) continue;
-        const std::vector<std::string> words = pen.wrap(t->text, std::min((answer ? 42.0f : 32.0f) * cell, 0.36f * w), 6);
-        size_t most = 1;
-        for (const std::string& l : words) most = std::max(most, l.size());
-        const float wide = cell * (float)most + 2.0f * gap, high = 1.12f * line * (float)words.size() + 1.4f * gap, tail = 9.0f * s;
+        const look::Flow words = pen.flow(UiFont::Text, said(t->text), std::min((answer ? 340.0f : 260.0f) * s, 0.36f * w), 6);
+        float most = 0.0f;
+        for (const auto& l : words.lines) if (!l.empty()) most = std::max(most, l.back().x + pen.width(UiFont::Text, l.back().text));
+        const float wide = most + 22.0f * s, high = words.high() + 12.0f * s, tail = 9.0f * s;
         const uint64_t id = ((uint64_t)t->key << 32) ^ t->life;
         const auto was = m_slot.find(id);
         int found = -1;
@@ -189,17 +195,15 @@ void ChatterScreen::draw(DevUI& ui, float w, float h, const ChatView& v, const C
         m_taken.push_back(b);
         ++m_drawn;
         const Tone tone = toneOf(t->tone);
-        pen.fill(b.x0, b.y0, wide, high, paler(UiColor(0.03f, 0.04f, 0.055f, answer ? 0.82f : 0.66f), a));
-        pen.fill(b.x0, b.y0, 2.5f * s, high, paler(tone.bar, 0.9f * a));
+        pen.fill({ b.x0, b.y0, wide, high }, paler(UiColor(0.03f, 0.04f, 0.055f, answer ? 0.84f : 0.68f), a), 9.0f * s);
         // A stroke to the mouth it came from, when that is not just below.
         if (seen && y > b.y1 + 1.0f && y < b.y1 + 160.0f * s && x > 0.0f && x < w && y < h) {
             const float from = std::min(std::max(x, b.x0 + 6.0f * s), b.x1 - 6.0f * s);
             if (std::none_of(m_taken.begin(), m_taken.end() - 1, [&](const ChatBox& o) { return over({
                 std::min(from, x) - 2.0f, b.y1, std::max(from, x) + 2.0f, y }, o); }))
-                pen.stroke(from, b.y1, x, std::min(y, b.y1 + 60.0f * s), paler(tone.bar, 0.65f * a), 1.5f * s);
+                ui.line2(from, b.y1, x, std::min(y, b.y1 + 60.0f * s), paler(tone.bar, 0.65f * a), 1.5f * s);
         }
-        for (size_t i = 0; i < words.size(); ++i) pen.text(b.x0 + 1.25f * gap, b.y0 + 0.7f * gap + 1.12f * line * (float)i, words[i],
-            paler(tone.ink, a));
+        pen.draw(words, b.x0 + 11.0f * s, b.y0 + 6.0f * s, paler(tone.ink, a));
     }
     m_slot.swap(slots);
 
@@ -208,14 +212,12 @@ void ChatterScreen::draw(DevUI& ui, float w, float h, const ChatView& v, const C
         const Chatter::Mind* m = chat.mind(chat.offered());
         float x, y;
         if (m && onScreen(m->pos + Vec3(0, 1.15f * m->high / 1.75f, 0), x, y)) {
-            const std::string t = key + "  Talk";
-            const float wide = pen.width(t) + 2.0f * gap, high = line + gap;
+            const std::vector<look::PromptPart> t = { { { look::widen(key) }, look::say(L"Talk") } };
+            const float wide = pen.prompt(0, 0, t, look::kInk, true), high = pen.capHeight();
             const ChatBox b{ x + 26.0f * s, y - 0.5f * high, x + 26.0f * s + wide, y + 0.5f * high };
             if (b.x0 > 0 && b.x1 < w && b.y0 > 0 && b.y1 < h && std::none_of(m_taken.begin(), m_taken.end(), [&](const ChatBox& o) {
                 return over(b, o); })) {
-                pen.fill(b.x0, b.y0, wide, high, kPlate);
-                pen.text(b.x0 + gap, b.y0 + 0.5f * gap, key, kGold);
-                pen.text(b.x0 + gap + pen.width(key + "  "), b.y0 + 0.5f * gap, "Talk", kInk);
+                pen.prompt(b.x0, b.y0, t, look::kInk);
             }
         }
     }

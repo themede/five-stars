@@ -175,7 +175,9 @@ void StreetScenes::move(SceneShow& w, const SceneSite& s, SceneActor& a, const S
         a.speed = lengthXZ(a.vel); a.runs = 0.0f; a.off = true;   // the feet are put under them anew when they get off
         return;
     }
-    Vec3 to = goal + a.dodge;
+    // Out of a runner's way: at once and sideways, not round on the heel first.
+    const bool hops = f.afoot && !warming && a.startle > 0.6f && lengthXZ(a.dodge) > 0.05f;
+    Vec3 to = hops ? Vec3(a.aside.x, goal.y, a.aside.z) : goal + a.dodge;
     if (warming) {
         const Vec3 d = to - a.pos;
         const float l = length(d), go = a.hurry * dt;
@@ -197,7 +199,7 @@ void StreetScenes::move(SceneShow& w, const SceneSite& s, SceneActor& a, const S
     d.y = 0;
     const float all = lengthXZ(to - a.pos), l = lengthXZ(d);
     const bool runs = a.hurry > 2.3f;
-    float want = all < 0.02f ? 0.0f : std::min(a.hurry, std::sqrt(2.0f * (runs ? 3.0f : 1.6f) * all) + 0.03f);
+    float want = all < 0.02f ? 0.0f : std::min(hops ? std::max(a.hurry, 2.0f) : a.hurry, std::sqrt(2.0f * (runs ? 3.0f : 1.6f) * all) + 0.03f);
     Vec3 dir = l > 1e-4f ? d * (1.0f / l) : heading(a.yaw);
     // Others in the way: a step aside to where there is more room; no nearer than an arm.
     const Vec3 side(dir.z, 0, -dir.x);
@@ -215,11 +217,11 @@ void StreetScenes::move(SceneShow& w, const SceneSite& s, SceneActor& a, const S
         if (f.afoot) meet(f.player, 0.75f, true);
     }
     if (std::fabs(push) > 1e-3f) dir = normalizeSafe(dir + side * clampf(push, -1.3f, 1.3f), dir);
-    const float toFace = all > 0.45f && !a.strafe ? std::atan2(dir.x, dir.z) : face;
+    const float toFace = all > 0.45f && !a.strafe && !hops ? std::atan2(dir.x, dir.z) : face;
     const float off = std::fabs(wrapPi(toFace - a.yaw));
-    if (!a.strafe && all > 0.45f) want *= saturate(1.4f - off * 0.75f);
+    if (!a.strafe && !hops && all > 0.45f) want *= saturate(1.4f - off * 0.75f);
     want *= brake;
-    a.speed += clampf(want - a.speed, -4.5f * dt, (runs ? 5.0f : 2.0f) * dt);
+    a.speed += clampf(want - a.speed, -4.5f * dt, (runs || hops ? 5.0f : 2.0f) * dt);
     a.speed = std::max(a.speed, 0.0f);
     Vec3 go = dir * std::min(a.speed * dt, std::max(l, 0.0f));
     // No nearer to anybody than they are, if that is near; and never into a box.
@@ -300,13 +302,37 @@ void StreetScenes::play(SceneShow& w, const SceneFeed& f, float dt, bool warming
             const Vec3 v = fast > 0.1f ? f.playerVel * (1.0f / fast) : Vec3();
             const float ahead = dot(e, v), miss = dot(e, Vec3(v.z, 0, -v.x));
             if (fast > 2.6f && ahead > 0.0f && ahead < fast * 0.9f && std::fabs(miss) < 0.75f && a.startle < 0.6f) {
-                // Not into the wall and not off the kerb: whichever way there is ground.
+                // Not into the wall and not off the kerb: whichever way there is ground. Whoever stands
+                // close on that side goes along, and the next one too: in a queue there is no room else.
                 const Vec3 r(v.z, 0, -v.x);
-                float way = miss >= 0.0f ? 1.0f : -1.0f;
-                const Vec3 q = s.local(a.pos + r * (way * 0.8f));
-                if (q.z < 0.3f || q.z > s.lane + 0.5f || insideBox(w, q.x, q.z, 0.25f)) way = -way;
-                a.dodge = r * (way * (0.85f - std::fabs(miss) * (way == (miss >= 0 ? 1.0f : -1.0f) ? 1.0f : -1.0f)));
-                a.startle = 1.5f;
+                SceneActor* row[4];
+                int many = 0;
+                Vec3 step;
+                auto room = [&](float way, bool alone) {
+                    step = r * (way * (0.85f - way * miss));
+                    many = 0;
+                    row[many++] = &a;
+                    const float far_ = lengthXZ(step);
+                    for (int n = 0; n < many; ++n) {
+                        const Vec3 q = s.local(row[n]->pos + step);
+                        if (q.z < 0.3f || q.z > s.lane + 0.5f || insideBox(w, q.x, q.z, 0.25f)) return false;
+                        if (alone || many == 4) continue;
+                        SceneActor* next = nullptr;
+                        float near_ = 0.75f + (n ? 0.0f : far_);
+                        for (SceneActor& o : w.cast) {
+                            if (!o.here || o.stuck_ || &o == row[n]) continue;
+                            const Vec3 b = o.pos - row[n]->pos;
+                            const float on = dot(b, r) * way;
+                            if (on > 0.05f && on < near_ && std::fabs(dot(b, v)) < 0.55f) { near_ = on; next = &o; }
+                        }
+                        if (next) row[many++] = next;
+                    }
+                    return true;
+                };
+                const float way = miss >= 0.0f ? 1.0f : -1.0f;
+                if (!room(way, false) && !room(-way, false) && !room(way, true)) room(-way, true);
+                for (int n = 0; n < many; ++n)
+                    if (!n || dot(row[n]->dodge, step) < dot(step, step)) { row[n]->dodge = step; row[n]->aside = row[n]->pos + step; row[n]->startle = 1.5f; }
             } else if (away < 0.62f && a.startle <= 0.0f) a.dodge = normalizeSafe(Vec3(e.x, 0, e.z), heading(a.yaw)) * (0.70f - away);
             else if (a.startle <= 0.0f && away > 1.1f) a.dodge = dampV(a.dodge, Vec3(), 3.0f, dt);
             if (a.startle > 0.5f && !scenePoseMoves(a.pose) && !folkSits(a.act) && !scenePoseLow(a.pose)) { a.pose = ScenePose::Startle; a.aim = s.local(f.player) + Vec3(0, 1.4f, 0); }

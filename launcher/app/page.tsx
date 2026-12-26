@@ -1,18 +1,18 @@
 "use client";
-import { FolderOpen, Minus, Play, X } from "lucide-react";
+import { ChevronRight, FolderOpen, Minus, Play, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { asFailure, loadApi, type Api, type Failure, type Progress, type Release, type Settings, type Snapshot } from "@/lib/api";
-import { bytes, explain, left, stages, validAddress } from "@/lib/text";
+import { asFailure, loadApi, type Api, type Failure, type Progress, type GameSettings, type Release, type Server, type Settings, type Snapshot } from "@/lib/api";
+import { bytes, day, explain, left, stages } from "@/lib/text";
 import { note, t, useLanguage } from "@/lib/lang";
+import { Backdrop } from "./backdrop";
 import { Choice, Row, Stars, Switch } from "./controls";
+import { Servers } from "./servers";
 
-type View = "play" | "settings" | "files";
+type View = "play" | "servers" | "settings" | "files";
 type Notice = { text: string; bad: boolean; detail?: string };
 
-const WEATHER = [
-  ["auto", "Как пойдёт"], ["clear", "Ясно"], ["cloudy", "Облачно"], ["overcast", "Пасмурно"], ["fog", "Туман"],
-  ["rain", "Дождь"], ["storm", "Гроза"], ["snow", "Снег"], ["blizzard", "Метель"],
-] as const;
+/** How often the network is asked who is there, while anybody is looking. */
+const LOOK = 4000;
 
 export default function Launcher() {
   const [api, setApi] = useState<Api | null>(null);
@@ -22,8 +22,13 @@ export default function Launcher() {
   const [checkFailed, setCheckFailed] = useState<Failure | null>(null);
   const [checking, setChecking] = useState(true);
   const [view, setView] = useState<View>("play");
+  const [developer, setDeveloper] = useState(false);
   const [job, setJob] = useState<Progress | null>(null);
   const [running, setRunning] = useState(false);
+  const [game, setGame] = useState<GameSettings | null>(null);
+  const [servers, setServers] = useState<Server[] | null>(null);
+  const [hosting, setHosting] = useState(false);
+  const [joining, setJoining] = useState("");
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const fail = useCallback((e: unknown) => {
@@ -34,7 +39,7 @@ export default function Launcher() {
   const refresh = useCallback(async (a: Api) => {
     const s = await a.snapshot();
     setSnap(s);
-    setRunning(s.running);
+    setGame(s.game);
     return s;
   }, []);
 
@@ -46,19 +51,50 @@ export default function Launcher() {
   }, []);
 
   useEffect(() => {
-    let off = () => {};
+    let off = () => {}, offAgain = () => {};
     loadApi().then(async (a) => {
       setApi(a);
-      setSettings((await refresh(a)).settings);
+      // Asked once: later on, an answer on its way could be older than the next start.
+      const first = await refresh(a);
+      setSettings(first.settings);
+      setRunning(first.running);
+      offAgain = a.onAgain(() => setHosting(false));
       off = a.onExit((code) => {
         setRunning(false);
+        setHosting(false);
         if (code !== 0) setNotice({ text: t("Игра закрылась с ошибкой (код {}).", code), bad: true });
         void refresh(a);
       });
       void check(a);
     }).catch(fail);
-    return () => off();
+    return () => { off(); offAgain(); };
   }, [check, fail, refresh]);
+
+  // The list keeps itself fresh, on the pages that show it.
+  const looking = view === "play" || view === "servers";
+  useEffect(() => {
+    if (!api || !looking) return;
+    let on = true, timer: ReturnType<typeof setTimeout>;
+    // One lost answer on a busy network is not a closed server; two are.
+    let missed = new Set<string>();
+    const look = async () => {
+      if (!document.hidden) {
+        try {
+          const found = await api.servers();
+          const there = new Set(found.map((s) => s.address)), once = missed;
+          missed = new Set();
+          if (on) setServers((old) => {
+            const late = (old ?? []).filter((s) => !s.here && !there.has(s.address) && !once.has(s.address));
+            late.forEach((s) => missed.add(s.address));
+            return [...found, ...late].sort((a, b) => a.address.localeCompare(b.address));
+          });
+        } catch { if (on) setServers((old) => old ?? []); }
+      }
+      if (on) timer = setTimeout(look, LOOK);
+    };
+    void look();
+    return () => { on = false; clearTimeout(timer); };
+  }, [api, looking]);
 
   // Settings save themselves. Changes made close together go as one write, and
   // whatever needs them - starting the game above all - waits for it.
@@ -79,6 +115,22 @@ export default function Launcher() {
       return next;
     });
   }, [flush, fail]);
+  // The game's own settings go into its file; a slider sends one write at the end.
+  const gameTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gameNext = useRef<GameSettings | null>(null);
+  const flushGame = useCallback(async () => {
+    if (gameTimer.current) clearTimeout(gameTimer.current);
+    const next = gameNext.current;
+    gameNext.current = null;
+    if (next && api) setGame(await api.saveGame(next));
+  }, [api]);
+  const changeGame = (patch: Partial<GameSettings>) => {
+    if (!game) return;
+    gameNext.current = { ...game, ...gameNext.current, ...patch };
+    setGame(gameNext.current);
+    if (gameTimer.current) clearTimeout(gameTimer.current);
+    gameTimer.current = setTimeout(() => void flushGame().catch(fail), 250);
+  };
   /** For the fields that decide where the game is: saved at once, then re-read. */
   const relocate = useCallback(async (patch: Partial<Settings>) => {
     if (!api || !settings) return;
@@ -91,19 +143,18 @@ export default function Launcher() {
   }, [api, settings, flush, refresh, check, fail]);
 
   const language = useLanguage(settings?.language ?? "");
-  if (!api || !snap || !settings) return <main className="shell" data-view="play">{notice && <p className="toast bad">{notice.text}</p>}</main>;
+  if (!api || !snap || !settings || !game) return <main className="shell" data-view="play">{notice && <p className="toast bad">{notice.text}</p>}</main>;
 
   const own = settings.customExe !== "";
   const outdated = !own && snap.installed && release && release.version !== snap.installed.version;
   const canPlay = own ? snap.customOk : snap.installed !== null;
-  const badAddress = settings.online === "join" && !validAddress(settings.address);
-
   const run = async (work: () => Promise<void>, stage: Progress["stage"]) => {
     setNotice(null);
     setJob({ stage, done: 0, total: 1, perSecond: 0 });
     try { await flush(); await work(); } catch (e) { fail(e); }
-    setJob(null);
+    // First what there is now: otherwise "Install" is back for a moment after installing.
     await refresh(api).catch(fail);
+    setJob(null);
   };
   const install = () => run(async () => { setRelease(await api.install(setJob)); setNotice({ text: t("Игра установлена."), bad: false }); }, "download");
   const verify = () => run(async () => {
@@ -112,19 +163,33 @@ export default function Launcher() {
       ? { text: t("Повреждено файлов: {}. Нажмите «Переустановить», сохранения останутся.", broken.length), bad: true, detail: broken.slice(0, 8).join("\n") }
       : { text: t("Все файлы на месте."), bad: false });
   }, "check");
-  const play = async () => {
+  const start = async (work: () => Promise<Settings | void>, host = false) => {
     setNotice(null);
-    if (badAddress) { fail({ code: "bad_address", detail: "" }); return; }
     setRunning(true);
-    try { await flush(); await api.play(); } catch (e) { setRunning(false); fail(e); }
+    setHosting(host);
+    try {
+      await flush(); await flushGame();
+      const changed = await work();
+      if (changed) setSettings(changed);
+    } catch (e) { setRunning(false); setHosting(false); fail(e); }
   };
+  const play = () => start(() => api.play());
+  const join = async (address: string) => {
+    setJoining(address);
+    await start(() => api.join(address));
+    setJoining("");
+  };
+  const near = (servers ?? []).filter((s) => !s.here);
+  // What came with the newest build; without a connection, with the one that is here.
+  const news = release ?? snap.installed;
 
   return (
     <main className="shell" data-view={view}>
+      <Backdrop still={view !== "play" || running} />
       <header data-tauri-drag-region>
         <div className="brand" data-tauri-drag-region>Five Stars</div>
         <nav aria-label={t("Разделы")}>
-          {([["play", "Играть"], ["settings", "Настройки"], ["files", "Файлы"]] as const).map(([v, text]) => (
+          {([["play", "Играть"], ["servers", "Серверы"], ["settings", "Настройки"], ["files", "Файлы"]] as const).map(([v, text]) => (
             <button key={v} aria-current={view === v ? "page" : undefined} onClick={() => setView(v)}>{t(text)}</button>
           ))}
         </nav>
@@ -137,24 +202,26 @@ export default function Launcher() {
       {view === "play" && (
         <section className="play">
           <div className="start">
-            <h1>{settings.online === "solo" ? t("Город ждёт") : settings.online === "host" ? t("Откройте свой город") : t("Город на всех")}</h1>
-            <div className="options">
-              <Row label={t("Персонаж")}><Choice label={t("Персонаж")} value={settings.character} onChange={(character) => change({ character })} options={[["man", t("Мужчина")], ["woman", t("Женщина")]]} /></Row>
-              <Row label={t("Район")}><Choice label={t("Район")} value={settings.district} onChange={(district) => change({ district })} options={[["times", t("Таймс-сквер")], ["village", t("Виллидж")]]} /></Row>
-              <Row label={t("Время")}><Choice label={t("Время")} value={settings.time} onChange={(time) => change({ time })} options={[["day", t("День")], ["night", t("Ночь")]]} /></Row>
-              <Row label={t("Погода")}>
-                <select aria-label={t("Погода")} value={settings.weather} onChange={(e) => change({ weather: e.target.value })}>
-                  {WEATHER.map(([v, text]) => <option key={v} value={v}>{t(text)}</option>)}
-                </select>
-              </Row>
-              <Row label={t("Игра")}><Choice label={t("Игра")} value={settings.online} onChange={(online) => change({ online })} options={[["solo", t("Один")], ["host", t("Открыть город")], ["lan", t("Найти в сети")], ["join", t("По адресу")]]} /></Row>
-              {settings.online === "join" && (
-                <Row label={t("Адрес")}><input type="text" aria-label={t("Адрес")} placeholder="192.168.1.5:27015" spellCheck={false} aria-invalid={settings.address !== "" && badAddress} value={settings.address} onChange={(e) => change({ address: e.target.value })} /></Row>
-              )}
-              {snap.hasSave && (
-                <Row label={t("Продолжить с сохранения")} hint={t("Место, время, погода и персонаж возьмутся из него")}><Switch label={t("Продолжить с сохранения")} value={settings.resume} onChange={(resume) => change({ resume })} /></Row>
-              )}
-            </div>
+            <h1>{t("Город ждёт")}</h1>
+            <p className="lead">{t("Район, персонажа и сохранение вы выберете в самой игре.")}</p>
+          </div>
+
+          <div className="cards">
+            <button className="near" onClick={() => setView("servers")}>
+              <span className={near.length ? "dot live" : "dot"} />
+              <span>
+                <strong>{t("Играть вместе")}</strong>
+                <span>{near.length ? t("Открыто серверов рядом: {}", near.length) : t("Создайте сервер или найдите чужой в своей сети")}</span>
+              </span>
+              <ChevronRight size={20} />
+            </button>
+            {news && news.notes.length > 0 && (
+              <section className="fresh" aria-label={t("Что нового в {}", news.version)}>
+                <header><strong>{t("Что нового в {}", news.version)}</strong>{news.date && <time dateTime={news.date}>{day(news.date)}</time>}</header>
+                <ul>{news.notes.slice(0, 3).map((n) => <li key={n}>{note(n)}</li>)}</ul>
+                {news.notes.length > 3 && <button onClick={() => setView("files")}>{t("Все изменения")}</button>}
+              </section>
+            )}
           </div>
 
           <div className="action">
@@ -177,7 +244,7 @@ export default function Launcher() {
                 {outdated && <button className="quiet" disabled={running} onClick={install}>{t("Обновить до {}", release.version)}</button>}
                 <div className="status">
                   {own ? (
-                    <><strong>{t("Своя сборка")}</strong><span className="path">{snap.customOk ? settings.customExe : t("Файл не найден. Выберите его заново на вкладке «Файлы».")}</span></>
+                    <><strong>{t("Своя сборка")}</strong><span className="path">{snap.customOk ? settings.customExe : t("Файл не найден. Выберите его заново: «Файлы», «Для разработчика».")}</span></>
                   ) : snap.installed ? (
                     <><strong>{t("Версия {}", snap.installed.version)}</strong><span>{outdated ? t("Обновление весит {}", bytes(release.download)) : release ? t("Обновлений нет") : checkFailed && checkFailed.code !== "not_published" ? t("Не удалось проверить обновления") : ""}</span></>
                   ) : release ? (
@@ -186,11 +253,17 @@ export default function Launcher() {
                     <><strong>{t("Игра не установлена")}</strong><span>{checkFailed.code === "network" ? t("Нет связи с сервером. Проверьте интернет.") : explain(checkFailed)}</span></>
                   ) : null}
                 </div>
-                {!canPlay && !release && !checking && <button className="quiet" onClick={() => setView("files")}>{t("Указать сборку")}</button>}
+                {!canPlay && !release && !checking && <button className="quiet" onClick={() => { setDeveloper(true); setView("files"); }}>{t("Указать сборку")}</button>}
               </>
             )}
           </div>
         </section>
+      )}
+
+      {view === "servers" && (
+        <Servers {...{ servers, settings, change, relocate, canPlay, running, hosting, joining, join, fail }} busy={job !== null}
+          address={snap.address} version={own ? "" : snap.installed?.version ?? ""}
+          host={() => start(() => api.host(), true)} toPlay={() => setView("play")} />
       )}
 
       {view === "settings" && (
@@ -206,26 +279,25 @@ export default function Launcher() {
               </select>
             </Row>
           )}
-          <Row label={t("Вертикальная синхронизация")} hint={t("Убирает разрывы кадра и держит частоту монитора")}><Switch label={t("Вертикальная синхронизация")} value={settings.vsync} onChange={(vsync) => change({ vsync })} /></Row>
+          <Row label={t("Вертикальная синхронизация")} hint={t("Убирает разрывы кадра и держит частоту монитора")}><Switch label={t("Вертикальная синхронизация")} value={game.vsync} disabled={running} onChange={(vsync) => changeGame({ vsync })} /></Row>
 
           <h2>{t("Графика")}</h2>
-          <Row label={t("Качество")} hint={{ low: t("Без отражений и мягких теней: для слабых видеокарт"), medium: t("Мягкие тени в углах и свечение"), high: t("Отражения на мокром асфальте и смаз движения"), ultra: t("Всё сразу, с тенями от каждой лампы") }[settings.quality]}>
-            <Choice label={t("Качество")} value={settings.quality} onChange={(quality) => change({ quality })} options={[["low", t("Низкое")], ["medium", t("Среднее")], ["high", t("Высокое")], ["ultra", t("Ультра")]]} />
+          <Row label={t("Качество")} hint={running ? t("Пока игра запущена, меняйте это в её меню") : { low: t("Без отражений и мягких теней: для слабых видеокарт"), medium: t("Мягкие тени в углах и глубина резкости"), high: t("Отражения на мокром асфальте и тени от ламп"), ultra: t("Всё сразу, с самыми дальними тенями и гладкими краями"), custom: t("Настроено по частям в меню игры") }[game.quality]}>
+            <Choice label={t("Качество")} value={game.quality} disabled={running} onChange={(quality) => changeGame({ quality })} options={[["low", t("Низкое")], ["medium", t("Среднее")], ["high", t("Высокое")], ["ultra", t("Ультра")], ...(game.quality === "custom" ? [["custom", t("Своё")] as const] : [])]} />
           </Row>
-          <Row label={t("Сглаживание краёв")} hint={t("MSAA, сильно нагружает видеокарту")}><Choice label={t("Сглаживание краёв")} value={settings.msaa} onChange={(msaa) => change({ msaa })} options={[[1, t("Выкл.")], [2, "2×"], [4, "4×"]]} /></Row>
           <Row label={t("Трассировка лучей RTX")} hint={!snap.rayTracing ? t("Недоступно: видеокарта или драйвер не умеют лучи") : { off: t("Тени и отражения рисуются обычным способом"), low: t("Настоящие тени и отражения, видно и то, что за кадром"), high: t("Ещё затенение углов и отражённый свет: для мощных видеокарт") }[settings.rays]}>
             <Choice label={t("Трассировка лучей RTX")} value={snap.rayTracing ? settings.rays : "off"} disabled={!snap.rayTracing} onChange={(rays) => change({ rays })} options={[["off", t("Выкл.")], ["low", t("Низкая")], ["high", t("Высокая")]]} />
           </Row>
 
           <h2>{t("Звук и игрок")}</h2>
-          <Row label={t("Громкость")}><input type="range" aria-label={t("Громкость")} min={0} max={100} step={5} value={settings.volume} style={{ "--part": `${settings.volume}%` } as React.CSSProperties} onChange={(e) => change({ volume: Number(e.target.value) })} /><output>{settings.volume}%</output></Row>
+          <Row label={t("Громкость")}><input type="range" aria-label={t("Громкость")} min={0} max={100} step={5} disabled={running} value={game.volume} style={{ "--part": `${game.volume}%` } as React.CSSProperties} onChange={(e) => changeGame({ volume: Number(e.target.value) })} /><output>{game.volume}%</output></Row>
           <Row label={t("Имя в сети")} hint={t("До 15 латинских букв, цифр и _")}><input type="text" aria-label={t("Имя в сети")} maxLength={15} spellCheck={false} placeholder={t("Имя Windows")} value={settings.nick} onChange={(e) => change({ nick: e.target.value.replace(/[^A-Za-z0-9_]/g, "") })} /></Row>
           <Row label={t("Сворачивать лаунчер во время игры")}><Switch label={t("Сворачивать лаунчер во время игры")} value={settings.minimize} onChange={(minimize) => change({ minimize })} /></Row>
         </section>
       )}
 
       {view === "files" && (
-        <Files {...{ api, snap, settings, release, busy: job !== null || running, job, install, verify, relocate, fail }}
+        <Files {...{ api, snap, settings, release, busy: job !== null || running, job, install, verify, relocate, fail, developer, setDeveloper }}
           check={() => check(api)} checking={checking}
           uninstall={() => run(async () => { await api.uninstall(); setNotice({ text: t("Игра удалена. Сохранения и снимки остались."), bad: false }); }, "check")} />
       )}
@@ -240,13 +312,15 @@ export default function Launcher() {
   );
 }
 
-function Files({ api, snap, settings, release, busy, job, install, verify, uninstall, relocate, check, checking, fail }: {
+function Files({ api, snap, settings, release, busy, job, install, verify, uninstall, relocate, check, checking, fail, developer, setDeveloper }: {
   api: Api; snap: Snapshot; settings: Settings; release: Release | null; busy: boolean; job: Progress | null;
   install: () => void; verify: () => void; uninstall: () => void; relocate: (p: Partial<Settings>) => Promise<void>;
   check: () => void; checking: boolean; fail: (e: unknown) => void;
+  developer: boolean; setDeveloper: (open: boolean) => void;
 }) {
   const [asking, setAsking] = useState(false);
   const [source, setSource] = useState(settings.source);
+  const news = release ?? snap.installed;
   useEffect(() => setSource(settings.source), [settings.source]);
   const pick = async (from: () => Promise<string | null>, to: (path: string) => Partial<Settings>) => {
     try { const p = await from(); if (p) await relocate(to(p)); } catch (e) { fail(e); }
@@ -270,11 +344,13 @@ function Files({ api, snap, settings, release, busy, job, install, verify, unins
       </Row>
       <Row label={t("Сохранения и снимки экрана")} hint={snap.userDir}><button className="quiet" onClick={() => void api.openFolder("player").catch(fail)}><FolderOpen size={16} />{t("Открыть")}</button></Row>
 
-      {release && release.notes.length > 0 && <>
-        <h2>{t("Что нового в {}", release.version)}</h2>
-        <ul className="news">{release.notes.map((n) => <li key={n}>{note(n)}</li>)}</ul>
+      {news && news.notes.length > 0 && <>
+        <h2>{t("Что нового в {}", news.version)}</h2>
+        <ul className="news">{news.notes.map((n) => <li key={n}>{note(n)}</li>)}</ul>
       </>}
 
+      <details className="developer" open={developer || settings.customExe !== ""} onToggle={(e) => setDeveloper(e.currentTarget.open)}>
+      <summary><ChevronRight size={18} />{t("Для разработчика")}</summary>
       <h2>{t("Своя сборка")}</h2>
       <Row label={settings.customExe ? t("Запускается своя сборка") : t("Запускается установленная игра")} hint={settings.customExe || t("Для разработки: укажите person.exe, и «Играть» запустит его")}>
         <button className="quiet" disabled={busy} onClick={() => pick(api.pickProgram, (customExe) => ({ customExe }))}>{t("Выбрать файл")}</button>
@@ -290,6 +366,7 @@ function Files({ api, snap, settings, release, busy, job, install, verify, unins
           : <button type="button" className="quiet" disabled={busy || checking} onClick={check}>{checking ? t("Проверяем") : t("Проверить")}</button>}
       </form>
       <p className="hint">{release ? t("Доступна версия {}. ", release.version) : checking ? "" : t("По этому адресу сборка не найдена. ")}{t("Лаунчер {}", snap.launcher)}</p>
+      </details>
     </section>
   );
 }

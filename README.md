@@ -3,7 +3,7 @@
 A game about a big city: walk its streets, get behind the wheel, get caught in the rain and the night lights.
 This is an early version, and it is updated often.
 
-![The city at night in the rain](launcher/public/city.jpg)
+![New York at night in the rain](launcher/public/ny-1.jpg)
 
 ## [⬇ Download for Windows](https://github.com/themede/five-stars/releases/latest/download/FiveStars-Setup.exe)
 
