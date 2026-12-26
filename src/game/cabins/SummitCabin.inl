@@ -16,7 +16,7 @@ const std::pair<Vec3,Cover> covers[]={
     {dash,Cover::Hide},{band,Cover::Hide},{lower,Cover::Polymer},{plastic,Cover::Polymer},{piano,Cover::Lacquer},
     {brush,Cover::Brushed},{satin,Cover::Brushed},{rimHide,Cover::Hide},{seat,Cover::Hide},{insert,Cover::Perforated},
     {liner,Cover::Cloth},{carpet,Cover::Suede},{belt,Cover::Cloth},{mesh,Cover::Perforated},{redKey,Cover::Polymer},
-    {thread,Cover::Cloth},{mirror,Cover::Brushed},{key,Cover::Polymer},{sign,Cover::Polymer}
+    {thread,Cover::Cloth},{key,Cover::Polymer},{sign,Cover::Polymer}
 };
 // Light of the displays.
 const Vec3 night(.004f,.006f,.010f), white(.86f,.92f,1.f), dim(.30f,.36f,.44f), line(.050f,.075f,.105f);
@@ -310,6 +310,23 @@ void ends(Mesh& c,float g) {
         patch(c,1,4,-side*X,plastic,[&](float u,float v){return Vec3(side*lerpf(.772f,.790f,v),g+lerpf(.30f,1.12f,v),-.535f+.075f*u);});
     }
 }
+
+// The glass of the inside mirror goes to the shell: there this colour is given a mirror's finish.
+void glass(CarBody::CityModel& m) {
+    auto& c=m.cabin;
+    size_t kept=0;
+    for(size_t i=0;i+2<c.idx.size();i+=3) {
+        const bool pane=lengthSq(c.verts[c.idx[i]].col-mirror)<.0000001f;
+        for(int k=0;k<3;++k) {
+            if(!pane) { c.idx[kept++]=c.idx[i+k]; continue; }
+            auto v=c.verts[c.idx[i+k]];
+            v.col=mirror;
+            m.shell.idx.push_back(uint32_t(m.shell.verts.size()));
+            m.shell.verts.push_back(v);
+        }
+    }
+    c.idx.resize(kept);
+}
 } // namespace summitCab
 
 template<> struct OwnCabin<CarKind::Summit> {
@@ -333,6 +350,7 @@ template<> struct OwnCabin<CarKind::Summit> {
         starter(m,g);
         keys(m.steering);
         ends(m.cabin,g);
+        glass(m);
         m.live.leverAt=Vec3(.0042f,g+.7651f,.3844f);
         m.live.leverSlot[0]=Vec3(0,0,.006f);
         for(int i=2;i<12;++i) m.live.leverSlot[i]=Vec3(0,0,-.006f);
