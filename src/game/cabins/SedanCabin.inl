@@ -532,12 +532,14 @@ struct Cab {
         };
         skin(w,48,10,satin,[&](float u,float v){return clasp(u,v*TWO_PI);},true);
         tube(w,48,.0010f,chrome,[&](float t){return clasp(t,1.35f)+Z*.0004f;},5);
-        // An emblem of nobody: a ring with two chevrons.
+        // An emblem of nobody: a ring with three bars, each shorter than the one above.
         const Vec3 e(0,.004f,.0445f);
         disc(w,e+Z*.0002f,Z,.0145f,piano,36);
         sweepArc(e+Z*.0004f,Z,X,Y,.0145f,0,TWO_PI,40,.0014f,.0015f,chrome,w);
-        for(float y:{-.0050f,.0012f}) for(float s:{-1.f,1.f})
-            stroke(w,Z,e+Vec3(0,y+.0055f,.0008f),e+Vec3(s*.0078f,y-.0010f,.0008f),.0021f,chrome);
+        for(int i=0;i<3;++i) {
+            const float x=.0086f-.0026f*i,y=.0046f-.0046f*i;
+            stroke(w,Z,e+Vec3(-x,y,.0008f),e+Vec3(x,y,.0008f),.0020f,chrome);
+        }
 
         // The column with its stalks stands still: indicators left, the selector right.
         const Vec3 axis=rotate(cab.wheelRot,Z), hub=cab.wheelHub;
@@ -868,11 +870,11 @@ struct Cab {
 
     // ---- doors ----------------------------------------------------------------------------
     // Lower edge of the side glass, right side.
-    static float beltY(float z) {return lerpf(.955f,.999f,smooth((.351f-z)/.72f));}
+    static float beltY(float z) {return lerpf(.955f,.999f,smooth((.351f-z)/.72f))-.009f*smooth((z-.360f)/.09f);}
     struct Card {float z0,z1,wood0,wood1,arm0,arm1; bool front;};
     // How far the card is drawn back: at the dash end in front, over the wheel behind.
     static float retreat(const Card& k,float z,float y) {
-        if(k.front) return .046f*smooth((z-.340f)/.040f);
+        if(k.front) return .046f*smooth((z-.340f)/.040f)*smooth((.952f-y)/.020f);
         return -.082f*smooth((-1.130f-z)/.11f)*smooth((.800f-y)/.13f);
     }
     static Vec3 woodEdge(const Card& k,float z) {    // x: upper edge, y: lower
@@ -922,7 +924,7 @@ struct Cab {
         tube(m,n,.0022f,seam,[&](float u){return lower(zAt(u),1);},5);
         // The foot: pocket with a lip, carpet at the bottom.
         skin(m,n,14,espresso,[&](float u,float v){
-            const float z=zAt(u),a=smooth((k.arm0+.05f-z)/.10f)*smooth((z-k.arm1+.02f)/.10f);
+            const float z=zAt(u),a=smooth((k.arm0+(k.front?-.10f:.05f)-z)/.10f)*smooth((z-k.arm1+.02f)/.10f);
             const Vec3 p[]={{.7420f,.503f,0},{.7460f,.450f,0},{lerpf(.7480f,.7440f,a),.400f,0},{lerpf(.7500f,.6960f,a),lerpf(.375f,.396f,a),0},
                             {lerpf(.7510f,.6920f,a),lerpf(.350f,.378f,a),0},{lerpf(.7530f,.7080f,a),.320f,0},{.7560f,.264f,0}};
             const Vec3 q=through(p,v);
@@ -953,7 +955,7 @@ struct Cab {
             },true);
         }
         // Windows and mirrors on the arm rest, a grip let into its face.
-        const float zw=k.front?.035f:-.775f;
+        const float zw=k.front?.035f:-.835f;
         {
             const Vec3 a=lower(zw,.385f),o(a.x+s*.018f,a.y+.0035f,a.z);
             const Quat q=Quat::rotX(HALF_PI);
@@ -969,7 +971,7 @@ struct Cab {
             }
         }
         // The speaker under it: pierced metal in a chrome ring.
-        const float zp=k.front?.262f:-.600f, rp=k.front?.054f:.050f, yp=k.front?.4460f:.560f;
+        const float zp=k.front?.262f:-.582f, rp=k.front?.054f:.050f, yp=k.front?.4460f:.560f;
         {
             const Vec3 o=put(k.front?.7390f:.7360f,yp,zp)-X*(s*.0040f), out=X*-s;
             skin(m,40,5,mesh,[&](float u,float v){
@@ -990,7 +992,7 @@ struct Cab {
         plate(bright,put(.7535f,.300f,k.front?-.310f:-.950f)-X*(s*.0030f),side,.0200f,.0065f,.0030f,.004f,.0012f,lamp,4);
     }
     void doors() {
-        const Card front{.584f,-.434f,.345f,-.434f,.300f,-.432f,true}, rear{-.505f,-1.320f,-.505f,-1.225f,-.590f,-1.060f,false};
+        const Card front{.584f,-.434f,.345f,-.434f,.300f,-.432f,true}, rear{-.505f,-1.320f,-.505f,-1.225f,-.655f,-1.075f,false};
         for(float s:{-1.f,1.f}) {
             Mesh card;
             door(card,front,s,card);
@@ -1009,7 +1011,7 @@ struct Cab {
                 return at(s*lerpf(.7560f+retreat(front,z,.264f),.862f,v),.265f,z);
             },s<0);
             // The corner before the glass carries the high speaker, a rose of metal.
-            const Vec3 a=at(s*.7640f,.958f,.560f),b=at(s*.7540f,.957f,.352f),t=at(s*.7360f,1.050f,.352f);
+            const Vec3 a=at(s*.7640f,.944f,.572f),b=at(s*.7540f,.950f,.352f),t=at(s*.7360f,1.050f,.352f);
             skin(card,8,8,espresso,[&](float u,float v){return lerp(lerp(a,b,u),t,v)-X*(s*.006f*std::sin(PI*u)*(1-v));},s>0);
             const Vec3 n=normalize(Vec3(-s*.96f,.10f,-.24f)),r=normalize(cross(n,Y)),up=cross(r,n);
             const Vec3 o=lerp(lerp(a,b,.72f),t,.32f)+n*.0045f;
@@ -1050,11 +1052,19 @@ struct Cab {
         });
         for(float s:{-1.f,1.f}) {
             // Kick panel, sill with its tread plate, the post between the doors down to it.
-            skin(c,14,12,espresso,[&](float u,float v){
+            skin(c,14,16,espresso,[&](float u,float v){
                 const float z=lerpf(.872f,.592f,u),h=lerpf(.940f,y-.002f,v),k=smooth((.86f-z)/.23f);
                 return at(s*(lerpf(.588f,.738f,k)-.055f*k*smooth((.300f-h)/.045f)),h,z);
             },s<0);
-            skin(c,3,10,plastic,[&](float u,float v){return at(s*lerpf(.737f,.852f,u),lerpf(.940f,.250f,v),.592f+.004f*u);},s<0);
+            skin(c,3,16,plastic,[&](float u,float v){
+                const float h=lerpf(.940f,y-.002f,v);
+                return at(s*lerpf(.738f-.055f*smooth((.300f-h)/.045f),.845f-.085f*smooth((h-.800f)/.140f),u),h,.592f+.004f*u);
+            },s<0);
+            // The corner where the dash, the post and the high speaker meet.
+            skin(c,1,1,espresso,[&](float u,float v){
+                const Vec3 p=lerp(lerp(at(.690f,.9565f,.700f),at(.746f,.9555f,.632f),u),lerp(at(.690f,.9550f,.560f),at(.776f,.9545f,.548f),u),v);
+                return Vec3(s*p.x,p.y,p.z);
+            },s<0);
             for(int k:{0,1}) {
                 const float a=k?-.500f:.600f,b=k?-1.130f:-.500f;
                 skin(c,20,8,plastic,[&](float u,float v){
