@@ -23,6 +23,7 @@ constexpr int      kOnlineMaxPeers = 8;
 constexpr uint16_t kOnlinePort    = 27015;
 constexpr int      kOnlineName    = 16;
 constexpr int      kOnlinePktMax  = 192;
+constexpr int      kOnlineTitle   = 64;            // bytes of UTF-8, the zero included
 constexpr int      kOnlineEntity0 = 200;           // weapon-world ids 200..207
 constexpr uint8_t  kOnlineOnFoot  = 0xFF;          // State.carKind: not in a car
 
@@ -56,6 +57,18 @@ struct OnlinePose {
     uint8_t weapon  = 0;
     uint8_t carKind = kOnlineOnFoot;
     uint8_t steer   = 128;             // 0..255 maps to -1..1 at the rim
+};
+
+// What a host says about itself to somebody who is still choosing. It follows the
+// old Announce, whose readers stop before it; a host that sends none is an older
+// game, and its district stays unknown. The launcher reads the same bytes
+// (launcher/src-tauri/src/servers.rs).
+constexpr uint8_t kOnlineDistrictUnknown = 0xFF;
+struct ServerCard {
+    uint8_t district = kOnlineDistrictUnknown;     // 0 the Village, 1 Times Square, 2 New York
+    uint8_t most     = kOnlineMaxPeers;
+    char    build[kOnlineName]  = {};              // the version the launcher installed, or empty
+    char    title[kOnlineTitle] = {};              // what the player called it, UTF-8
 };
 
 struct WelcomeInfo {
@@ -309,6 +322,27 @@ inline int rdAnnounce(const uint8_t* d, int n, int at, char* name,
     at = rdName(d, n, at, name);
     at = rdU8(d, n, at, players);
     return rdU16(d, n, at, port);
+}
+
+inline int wrCard(uint8_t* d, int cap, int at, const ServerCard& c) {
+    at = wrU8(d, cap, at, c.district);
+    at = wrU8(d, cap, at, c.most);
+    at = wrName(d, cap, at, c.build);
+    if (at < 0 || at + kOnlineTitle > cap) return -1;
+    std::memcpy(d + at, c.title, kOnlineTitle);
+    d[at + kOnlineTitle - 1] = 0;
+    return at + kOnlineTitle;
+}
+inline int rdCard(const uint8_t* d, int n, int at, ServerCard& c) {
+    c = ServerCard();
+    if (at < 0 || at >= n) return at;              // an older game says nothing more
+    at = rdU8(d, n, at, c.district);
+    at = rdU8(d, n, at, c.most);
+    at = rdName(d, n, at, c.build);
+    if (at < 0 || at + kOnlineTitle > n) return -1;
+    std::memcpy(c.title, d + at, kOnlineTitle);
+    c.title[kOnlineTitle - 1] = 0;
+    return at + kOnlineTitle;
 }
 
 inline int wrHit(uint8_t* d, int cap, uint16_t seq, uint8_t sender,

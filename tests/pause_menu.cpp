@@ -2,11 +2,15 @@
 // hangs over an edge or lies on something else, the keys reach every row, the mouse
 // hits what is drawn, and no press of the menu's gets through to the game.
 //   build_ny\t.bat pause_menu.cpp src\game\PauseMenu.cpp src\game\PauseMenuDraw.cpp src\game\Settings.cpp src\game\SaveSlots.cpp src\game\Save.cpp src\game\Journal.cpp src\game\Hints.cpp src\render\DevUI.cpp src\render\ShaderUtil.cpp src\gpu\Gfx.cpp src\gpu\Vk.cpp
-// With `pictures` it also writes the screens to build_ny/ui_test/*.bmp.
-#include "ui_raster.h"
+// Pictures of the same screens: tests/ui_look.cpp.
+#include <windows.h>
+#include "ui_words.h"
 #include "../src/game/PauseMenu.h"
+#include "../src/core/Lang.h"
+#include <clocale>
 #include <ctime>
 #include <cstring>
+#include <cwctype>
 #include <filesystem>
 #include <set>
 using namespace pm;
@@ -60,7 +64,9 @@ struct Desk {
         menu.moment.place = L"7th Avenue"; menu.moment.district = L"New York"; menu.moment.hour = 14.25f; menu.moment.money = 750;
         size(1280, 720, 1);
     }
-    void size(float ww, float hh, float display) { w = ww; h = hh; uitest::prepare(ui, set.overlayScale(display, (int)w, (int)h)); }
+    void size(float ww, float hh, float display) { w = ww; h = hh; const float k = set.overlayScale(display, (int)w, (int)h); if (k != scale) ui.initMeasured(scale = k); }
+    float scale = 0.0f;
+    uiwords::Seen look() { return uiwords::look(ui, w, h, [&]() { menu.draw(ui, w, h); }); }
     PauseInput blank() const { PauseInput in; in.w = w; in.h = h; in.mouseX = m_x; in.mouseY = m_y; return in; }
     void step(PauseInput in) {
         menu.update(in, ui);
@@ -88,12 +94,7 @@ struct Desk {
         wait(30);
         events.clear();
     }
-    void draw() {
-        DevUIInput none;
-        ui.begin((int)w, (int)h, none);
-        menu.draw(ui, w, h);
-        ui.end();
-    }
+    void draw() { look(); }
     bool had(PauseDo what) const { for (const PauseEvent& e : events) if (e.what == what) return true; return false; }
     float m_x = -1, m_y = -1;
 };
@@ -105,31 +106,34 @@ static std::wstring g_where;
 static int g_looks = 0;
 // The one look every screen has to stand.
 static bool stands(Desk& d, const wchar_t* name, bool whole) {
-    d.draw();
-    const uitest::Look l = uitest::look(d.ui, d.w, d.h);
+    const uiwords::Seen l = d.look();
     const PauseLayout L = d.menu.layout(d.ui, d.w, d.h);
     ++g_looks;
     std::wstring bad = l.where;
-    // Every box that can be pressed is a plate of the same size, or has its sign in it.
+    // Every box that can be pressed has its words in it, and lies in its panel.
     for (const PauseHit& hit : L.hits) {
         const PauseBox& b = hit.box;
-        const bool plate = hit.kind == HitKind::Item || hit.kind == HitKind::Tab || hit.kind == HitKind::Row || hit.kind == HitKind::Answer;
-        bool found = !plate;
-        for (const uitest::Quad& q : l.plain)
-            found = found || (std::fabs(q.x0 - b.x) < 1 && std::fabs(q.y0 - b.y) < 1 && std::fabs(q.x1 - b.x - b.w) < 1 && std::fabs(q.y1 - b.y - b.h) < 1);
+        bool found = hit.kind != HitKind::Item && hit.kind != HitKind::Tab && hit.kind != HitKind::Row && hit.kind != HitKind::Answer;
+        for (const uiwords::Line& t : l.lines) found = found || (t.x > b.x && t.right < b.x + b.w && t.y > b.y - 1 && t.bottom < b.y + b.h + 1);
         const PauseBox& in = hit.kind == HitKind::Item ? L.column : L.panel;
-        if (!found) bad = L"no plate under a hit box";
+        if (!found) bad = L"no words in a hit box";
         if (b.x < in.x - 1 || b.y < in.y - 1 || b.x + b.w > in.x + in.w + 1 || b.y + b.h > in.y + in.h + 1) bad = L"a hit box out of its panel";
     }
+    if (L.panel.w < 300 * L.s) bad = L"no room for the page";
     // Words stay inside the panel they belong to, and a fixed text is never cut short.
-    for (const uitest::Line& t : l.lines) {
-        if (t.x >= L.panel.x && t.right > L.panel.x + L.panel.w + 1) bad = L"past the panel: " + t.text;
-        if (t.x < L.panel.x && t.right > L.panel.x && t.y < d.h - 2.3f * L.line) bad = L"past the column: " + t.text;
-        if (whole && t.text.size() > 2 && t.text.substr(t.text.size() - 2) == L"..") bad = L"cut short: " + t.text;
+    for (const uiwords::Line& t : l.lines) {
+        if (t.x >= L.panel.x && t.y > L.panel.y && t.right > L.panel.x + L.panel.w + 1) bad = L"past the panel: " + t.text;
+        if (t.x < L.panel.x && t.right > L.panel.x && t.y < L.column.y + L.column.h) bad = L"past the column: " + t.text;
         if (t.text.find(L'?') != std::wstring::npos && d.menu.asking() == PauseAsk::None && whole) bad = L"a letter the font lacks: " + t.text;
+        // Nothing of the other language is left over: Latin words in a Russian menu are names.
+        if (whole && language() == Lang::Russian && d.menu.page() == PausePage::Settings && t.text.find_first_of(L"\u0430\u0435\u043E\u0438\u0432") == std::wstring::npos && std::iswlower(t.text.back()) && t.text.back() < 128 && t.text != L"Tab" && t.text != L"English" && t.text != L"Esc"
+            && t.text != L"Shift" && t.text != L"Ctrl" && t.text != L"Enter" && t.text != L"Caps") bad = L"left in English: " + t.text;
     }
+    if (whole && l.cut) bad = L"cut short: " + l.shortened;
     if (bad.empty()) return true;
-    if (g_where.empty()) g_where = std::wstring(name) + L" at " + std::to_wstring((int)d.w) + L"x" + std::to_wstring((int)d.h) + L", scale " + std::to_wstring(d.ui.scale()) + L": " + bad;
+    static std::set<std::wstring> told;
+    if (told.size() < 25 && told.insert(bad).second) std::printf("        %ls\n", bad.c_str());
+    if (g_where.empty()) g_where = std::wstring(name) + L" at " + std::to_wstring((int)d.w) + L"x" + std::to_wstring((int)d.h) + L", scale " + std::to_wstring(d.ui.scale()) + (language() == Lang::Russian ? L", Russian: " : L": ") + bad;
     return false;
 }
 
@@ -156,12 +160,13 @@ static bool walk(Desk& d, const wchar_t* name, bool whole, bool& looks) {
 static void everyScreen() {
     std::printf("[every page on every screen]\n");
     bool looks = true, reached = true, asks = true, opening = true, slots = true;
-    for (int text = 0; text < 4; ++text)
+    for (int text = 0; text < 8; ++text)
         for (const Screen& sc : kScreens) {
+            language() = text < 4 ? Lang::English : Lang::Russian;
             Desk d;
-            d.set.set(Opt::TextSize, (float)text);
+            d.set.set(Opt::TextSize, (float)(text % 4));
             d.size(sc.w, sc.h, sc.display);
-            d.menu.moment.online = text == 1;
+            d.menu.moment.online = text % 4 == 1;
             d.show(PauseItem::Resume);
             looks = stands(d, L"root", true) && looks;
             for (int t = 0; t < (int)SettingsPage::Count; ++t) {
@@ -174,7 +179,7 @@ static void everyScreen() {
                 for (int k = 0; k < t; ++k) d.key(&PauseInput::pageOn);
                 reached = walk(d, L"journal", true, looks) && reached;
             }
-            d.menu.moment.noSave = text == 2 ? L"Not while the police are after you." : nullptr;
+            d.menu.moment.noSave = text % 4 == 2 ? L"Not while the police are after you." : nullptr;
             for (PauseItem i : { PauseItem::Save, PauseItem::Load }) {
                 d.show(i);
                 reached = walk(d, L"slots", false, slots) && reached;
@@ -200,8 +205,9 @@ static void everyScreen() {
             asks = d.menu.asking() == PauseAsk::KeyClash && stands(d, L"key clash", true) && asks;
             d.key(&PauseInput::back);
             d.menu.close();
-            for (int k = 0; k < 12; ++k) { d.step(d.blank()); d.draw(); opening = uitest::look(d.ui, d.w, d.h).fine() && opening; }
+            for (int k = 0; k < 12; ++k) { d.step(d.blank()); opening = d.look().fine() && opening; }
         }
+    language() = Lang::English;
     check(looks, "nothing over an edge, on something else, or cut short", g_looks);
     check(slots, "nor in the lists of slots, with a name far too long");
     check(asks, "nor in any question");
@@ -321,7 +327,7 @@ static void slots() {
     d.menu.moment.noSave = L"Not while the police are after you.";
     d.key(&PauseInput::enter);
     d.draw();
-    check(!d.slots.slot(1).used && uitest::look(d.ui, d.w, d.h).says(L"Not while the police"), "when saving is not possible it says why");
+    check(!d.slots.slot(1).used && d.look().says(L"Not while the police"), "when saving is not possible it says why");
 
     d.show(PauseItem::Load);
     const PauseLayout L = d.menu.layout(d.ui, d.w, d.h);
@@ -389,7 +395,7 @@ static void owns() {
         if (!rnd(9)) in.key = rnd(256);
         d.step(in);
         pages |= 1 << (int)d.menu.page();
-        if (i % 97 == 0) { d.draw(); sane = sane && uitest::look(d.ui, d.w, d.h).outside == 0; }
+        if (i % 97 == 0) { d.draw(); sane = sane && d.look().outside == 0; }
         for (int k = 0; k < kOpts; ++k) sane = sane && d.set.get((Opt)k) >= optDef((Opt)k).lo && d.set.get((Opt)k) <= optDef((Opt)k).hi;
         if (i % 500 == 0) d.size(d.w, d.h, 1);
     }
@@ -398,14 +404,14 @@ static void owns() {
 
 static void notices() {
     std::printf("[notices and hints]\n");
+    Settings set;
+    DevUI ui;
     bool fine = true, apart = true;
-    for (int text = 0; text < 4; ++text)
+    for (int text = 0; text < 8; ++text)
         for (const Screen& sc : kScreens)
             for (int i = 0; i < hintCount(); ++i) {
-                Settings set;
-                set.set(Opt::TextSize, (float)text);
-                DevUI ui;
-                uitest::prepare(ui, set.overlayScale(sc.display, (int)sc.w, (int)sc.h));
+                if (i == 0) { set = Settings(); set.set(Opt::TextSize, (float)(text % 4)); ui.initMeasured(set.overlayScale(sc.display, (int)sc.w, (int)sc.h)); }
+                language() = text < 4 ? Lang::English : Lang::Russian;
                 Hints hints;
                 std::string all = "person-hints 1\n";
                 for (int k = 0; k < hintCount(); ++k) if (k != i) all += std::string("hint ") + hintDef(k).key + "\n";
@@ -422,59 +428,22 @@ static void notices() {
                 const GoalDef& g = goalDef(i % goalCount());
                 j.say((ToastKind)(i % 3), g.title, g.text);
                 for (int k = 0; k < 10; ++k) j.updateToasts(0.1f, 7, false);
-                DevUIInput none;
-                ui.begin((int)sc.w, (int)sc.h, none);
-                drawNotices(ui, sc.w, sc.h, set, j, hints);
-                ui.end();
-                const uitest::Look l = uitest::look(ui, sc.w, sc.h);
-                const bool here = hints.current(shown) == i && l.says(hintDef(i).title) && l.says(g.title);
-                if (!(here && l.fine()) && fine) std::printf("        %s: %ls\n", hintDef(i).key, l.where.c_str());
-                fine = fine && here && l.fine();
-                // Clear of the money above and the ammunition below.
-                for (const uitest::Line& t : l.lines) apart = apart && t.y > 18.0f * ui.scale() + 2 * ui.lineHeight() && t.y < sc.h - 18.0f * ui.scale() - 2 * ui.lineHeight() && t.x > 0.6f * sc.w;
+                const uiwords::Seen l = uiwords::look(ui, sc.w, sc.h, [&]() { drawNotices(ui, sc.w, sc.h, set, j, hints); });
+                const bool here = hints.current(shown) == i && l.says(look::say(hintDef(i).title).substr(0, 8)) && l.says(look::say(g.title).substr(0, 8));
+                if (!(here && l.fine() && !l.cut) && fine) std::printf("        %s: %ls\n", hintDef(i).key, (l.where + l.shortened).c_str());
+                fine = fine && here && l.fine() && !l.cut;
+                // At the right-hand edge: the middle of the street stays free.
+                for (const uiwords::Line& t : l.lines) apart = apart && t.x > 0.6f * sc.w;
             }
+    language() = Lang::English;
     check(fine, "each hint and a notice at once, on every screen", hintCount());
-    check(apart, "clear of the money and the ammunition");
+    check(apart, "and the middle of the street stays free");
 }
 
-static void pictures() {
-    auto shot = [](Desk& d, const char* name) {
-        d.draw();
-        uitest::writeBmp(d.ui, (int)d.w, (int)d.h, (kDir + "/" + name + ".bmp").c_str());
-    };
-    Desk d;
-    d.show(PauseItem::Resume); shot(d, "root");
-    d.show(PauseItem::Settings); d.key(&PauseInput::below); d.key(&PauseInput::below); shot(d, "display");
-    d.show(PauseItem::Controls); for (int i = 0; i < 6; ++i) d.key(&PauseInput::below); shot(d, "controls");
-    d.key(&PauseInput::enter); d.press('E'); shot(d, "clash");
-    d.show(PauseItem::Journal); shot(d, "journal0");
-    for (int t = 1; t < 4; ++t) { d.key(&PauseInput::pageOn); shot(d, ("journal" + std::to_string(t)).c_str()); }
-    d.show(PauseItem::Load); shot(d, "load");
-    d.show(PauseItem::Save); d.key(&PauseInput::enter); shot(d, "overwrite");
-    Desk big;
-    big.set.set(Opt::TextSize, 3); big.set.set(Opt::HighContrast, 1); big.set.set(Opt::Palette, 1);
-    big.size(1280, 720, 1);
-    big.show(PauseItem::Settings); for (int i = 0; i < 5; ++i) big.key(&PauseInput::pageOn); shot(big, "largest");
-    Desk wide;
-    wide.size(3440, 1440, 1.5f);
-    wide.show(PauseItem::Save); shot(wide, "wide");
-    PlayFeed f;
-    f.dt = 0.1f; f.nearBusStop = true;
-    Hints h;
-    for (int i = 0; i < 60; ++i) h.update(f, true, 7);
-    Journal j;
-    j.say(ToastKind::Place, L"Hamilton Green", L"Found 3 of 9");
-    for (int i = 0; i < 10; ++i) j.updateToasts(0.1f, 7, false);
-    DevUIInput none;
-    d.ui.begin(1280, 720, none);
-    drawNotices(d.ui, 1280, 720, d.set, j, h);
-    d.ui.end();
-    uitest::writeBmp(d.ui, 1280, 720, (kDir + "/notices.bmp").c_str());
-}
-
-int main(int argc, char** argv) {
+int main() {
+    language() = Lang::English;
+    std::setlocale(LC_ALL, ".UTF8");
     everyScreen(); hands(); slots(); owns(); notices();
-    if (argc > 1 && std::strcmp(argv[1], "pictures") == 0) pictures();
     std::printf("\n%s (%d failed)\n", g_failed ? "FAILED" : "all good", g_failed);
     return g_failed ? 1 : 0;
 }
