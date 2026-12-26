@@ -3,6 +3,7 @@
 // one does when something comes from behind with a siren. See Drivers.h.
 #include "Drivers.h"
 #include "DriversWords.h"
+#include "../world/LandHeight.h"
 #include "../world/Roads.h"
 #include <algorithm>
 #include <cmath>
@@ -111,7 +112,7 @@ void Drivers::sirens(Driver& d, const DriverCar& c) {
     for (const DriverSiren& s : m_f.sirens) {
         const Vec3 rel = c.pos - s.pos;
         const float away = lengthXZ(rel), v = lengthXZ(s.vel);
-        if (away > 80.0f || std::fabs(rel.y) > 4.0f) continue;
+        if (away > 80.0f || std::fabs(Land::over(c.pos) - Land::over(s.pos)) > 4.0f) continue;
         const Vec3 f = v > 1.0f ? s.vel * (1.0f / v) : c.fwd;
         const float on = dot(rel, f);
         if (dot(f, c.fwd) < 0.7f || std::fabs(rel.x * f.z - rel.z * f.x) > 9.0f) continue;

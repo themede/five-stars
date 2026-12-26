@@ -294,7 +294,7 @@ float4 PSMain(VSOut i) : SV_Target
         // Lacquer deepens what is under it, and the road throws itself at the
         // sills. The film is laid out on the car, not the world, so it travels.
         base *= 0.40 + 0.56 * base;
-        float film = exp(-max(i.wpos.y - 0.10, 0.0) * 3.4)
+        float film = exp(-max(i.wpos.y - landHeight(i.wpos.xz) - 0.10, 0.0) * 3.4)
                    * (0.30 + 0.95 * finishFbm(i.uv * float2(2.3, 5.1) + 7.0));
         film = saturate(film * 0.75) + 0.05;
         base = lerp(base, float3(0.135, 0.122, 0.105), film);

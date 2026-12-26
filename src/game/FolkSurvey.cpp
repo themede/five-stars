@@ -8,6 +8,7 @@
 #include "../world/NyDetail.h"
 #include "../world/NyElevated.h"
 #include "../world/NyPark.h"
+#include "../world/NyRelief.h"
 #include "../world/NySubway.h"
 #include <algorithm>
 #include <atomic>
@@ -634,6 +635,32 @@ void FolkPlan::survey(const NewYork& city, const NyDetail& detail, const StandTo
         r.path0 = (int)paths.size(); r.paths = (int)found[i].paths.size();
         for (FolkSpot& s : found[i].spots) { if (s.mate >= 0) s.mate += r.spot0; spots.push_back(s); }
         for (FolkPath& p : found[i].paths) paths.push_back(std::move(p));
+    }
+    lift();
+}
+
+// relief: a hall goes up with its house, a pavement with the hill. Tunnels stay.
+void FolkPlan::lift() {
+    if (!NyRelief::on()) return;
+    for (FolkSpot& s : spots) s.at = NyRelief::lifted(s.at);
+    for (FolkBusker& b : buskers) b.at = NyRelief::lifted(b.at);
+    for (FolkPath& p : paths)
+        for (const FolkNode& n : p.way.at) if (n.p.y > -0.6f && Land::floorAt(n.p.x, n.p.z) > 0.0f) { p.hill = true; break; }
+    for (FolkRoom& r : rooms) {
+        if (r.floor < -0.6f || r.hi.x < NyRelief::kX0 || r.lo.x > NyRelief::kX1 || r.hi.z < NyRelief::kZ0 || r.lo.z > NyRelief::kZ1) continue;
+        if (r.kind != FolkHall::Street && r.kind != FolkHall::Plaza && r.kind != FolkHall::Park) {
+            const float up = NyRelief::datum(Vec3(0.5f * (r.lo.x + r.hi.x), std::max(1.0f, r.floor + 1.0f), 0.5f * (r.lo.z + r.hi.z)));
+            r.lo.y += up; r.hi.y += up; r.floor += up;
+            continue;
+        }
+        // Out of doors it reaches from its lowest ground to over its highest.
+        float low = 1e9f, high = 0.0f;
+        const int nx = 1 + (int)((r.hi.x - r.lo.x) / 4.0f), nz = 1 + (int)((r.hi.z - r.lo.z) / 4.0f);
+        for (int i = 0; i <= nx; ++i) for (int k = 0; k <= nz; ++k) {
+            const float y = Land::streetAt(lerpf(r.lo.x, r.hi.x, (float)i / (float)nx), lerpf(r.lo.z, r.hi.z, (float)k / (float)nz));
+            low = std::min(low, y); high = std::max(high, y);
+        }
+        r.lo.y += low; r.hi.y += high; r.floor += low;
     }
 }
 

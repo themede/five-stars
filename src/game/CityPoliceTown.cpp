@@ -112,7 +112,7 @@ bool PoliceWorks::place(const Vec3& around, float least, float most, PolicePlace
         Vec3 p;
         if (!walk->randomSpot(around, least, most, rng, p) || !ground.settle(p, .34f, 1.2f)) continue;
         if (hidden && !mayCome(p)) continue;
-        const int l = roads->nearestLink(p, 9.0f);
+        const int l = ground.linkAt(p, 9.0f);
         if (l < 0) continue;
         float s = 0.0f, side = 0.0f;
         roads->project(l, p, s, side);

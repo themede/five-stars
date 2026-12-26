@@ -16,7 +16,7 @@ namespace pm {
 template <class C> void mindCars(const std::vector<C>& cars, const Vec3& eye, float within, std::vector<MindCar>& out) {
     out.clear();
     for (const C& c : cars) {
-        if (lengthXZ(c.pos - eye) > within || c.pos.y > 2.5f || c.pos.y < -2.5f) continue;
+        if (lengthXZ(c.pos - eye) > within || std::fabs(Land::over(c.pos)) > 2.5f) continue;
         MindCar m;
         m.pos = Vec3(c.pos.x, 0, c.pos.z); m.vel = Vec3(c.vel.x, 0, c.vel.z); m.fwd = c.fwd;
         m.halfLength = c.halfLength; m.halfWidth = c.halfWidth;
@@ -33,7 +33,7 @@ inline void mindBuses(const CityFleet& fleet, std::vector<MindBus>& out) {
         b.doors = p.doors; b.wait = fleet.buses()[i].wait;
         // The front door, on the right; a pace out from the body.
         b.door = p.pos + p.forward() * (p.halfLength - 1.5f) + p.right() * (p.halfWidth + 0.30f);
-        b.door.y = 0.0f;
+        b.door.y = Land::streetAt(b.door.x, b.door.z);
         out.push_back(b);
     }
 }

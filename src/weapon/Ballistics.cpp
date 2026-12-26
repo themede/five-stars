@@ -2,6 +2,9 @@
 //  Ballistics.cpp - material table, terminal ballistics maths, test world.
 // =============================================================================
 #include "Ballistics.h"
+#include "../world/LandHeight.h"
+#include <algorithm>
+#include <cmath>
 
 namespace pm {
 
@@ -452,6 +455,47 @@ static bool rayCapsule(const Vec3& o, const Vec3& d, float len,
     return found;
 }
 
+// Raised ground: `t` comes in as the end of the ray and goes out as where it meets the
+// land inside the hills' rectangle. From below there is no ground, as with the plane.
+static bool rayLand(const Vec3& a, const Vec3& dir, float groundY, float& t, Vec3& n) {
+    float from = 0.0f, to = t;
+    auto clip = [&](float o, float d, float lo, float hi) {
+        if (std::fabs(d) < 1e-9f) { if (o < lo || o > hi) to = -1.0f; return; }
+        const float p = (lo - o) / d, q = (hi - o) / d;
+        from = std::max(from, std::min(p, q)); to = std::min(to, std::max(p, q));
+    };
+    clip(a.x, dir.x, Land::x0, Land::x1);
+    clip(a.z, dir.z, Land::z0, Land::z1);
+    clip(a.y, dir.y, -1.0e9f, groundY + Land::top + 0.01f);
+    if (to < from) return false;
+    auto over = [&](float s) {
+        const Vec3 p = a + dir * s;
+        return p.y - groundY - Land::floor(p.x, p.z);
+    };
+    float gap = over(from);
+    if (gap <= 0.0f) return false;
+    const float closing = std::fabs(dir.y) + 0.2f;             // no street is as steep as one in five
+    for (float s = from; s < to; ) {
+        // Long strides while high: a house may stand two metres off the street beside it.
+        const float next = std::min(to, s + std::max(1.5f, (gap - 2.5f) / closing));
+        const float there = over(next);
+        if (there > 0.0f) { s = next; gap = there; continue; }
+        float lo = s, hi = next;
+        for (int i = 0; i < 14; ++i) { const float mid = 0.5f * (lo + hi); (over(mid) > 0.0f ? lo : hi) = mid; }
+        t = lo;
+        const Vec3 p = a + dir * lo, q = a + dir * (hi + 0.01f);
+        if (Land::floor(q.x, q.z) - Land::floor(p.x, p.z) > 0.04f) {
+            // The step up to a house that stands higher than its pavement.
+            n = std::fabs(dir.x) > std::fabs(dir.z) ? Vec3(dir.x > 0 ? -1.0f : 1.0f, 0, 0) : Vec3(0, 0, dir.z > 0 ? -1.0f : 1.0f);
+            return true;
+        }
+        const bool level = Land::floor(p.x + 0.2f, p.z) == Land::floor(p.x - 0.2f, p.z) && Land::floor(p.x, p.z + 0.2f) == Land::floor(p.x, p.z - 0.2f);
+        n = level ? Vec3(0, 1, 0) : normalize(Vec3(-Land::gradeAt(p.x, p.z, Vec3(1, 0, 0)), 1.0f, -Land::gradeAt(p.x, p.z, Vec3(0, 0, 1))));
+        return true;
+    }
+    return false;
+}
+
 bool TestWorld::trace(const Vec3& a, const Vec3& b, int ignore, TraceHit& out) const {
     Vec3 delta = b - a;
     float len = length(delta);
@@ -461,21 +505,28 @@ bool TestWorld::trace(const Vec3& a, const Vec3& b, int ignore, TraceHit& out) c
     TraceHit best;
     best.t = len;
 
-    // Ground plane.
+    auto ground = [&](float t, const Vec3& n) {
+        best.hit = true;
+        best.t = t;
+        best.pos = a + dir * t;
+        best.normal = n;
+        best.surface = groundSurfaceFn
+                     ? groundSurfaceFn(groundSurfaceUser, best.pos.x, best.pos.z)
+                     : groundSurface;
+        best.entity = -1;
+        best.zone = HitZone::Body;
+        best.armor = 0.0f;
+    };
+    const bool hills = Land::floor
+        && std::max(a.x, b.x) > Land::x0 && std::min(a.x, b.x) < Land::x1
+        && std::max(a.z, b.z) > Land::z0 && std::min(a.z, b.z) < Land::z1;
+
+    // Ground plane. Under a hill there is none.
     if (dir.y < -1e-6f && a.y > groundY) {
         float t = (groundY - a.y) / dir.y;
-        if (t > 0.0f && t < best.t) {
-            best.hit = true;
-            best.t = t;
-            best.pos = a + dir * t;
-            best.normal = Vec3(0, 1, 0);
-            best.surface = groundSurfaceFn
-                         ? groundSurfaceFn(groundSurfaceUser, best.pos.x, best.pos.z)
-                         : groundSurface;
-            best.entity = -1;
-            best.zone = HitZone::Body;
-            best.armor = 0.0f;
-        }
+        const Vec3 p = a + dir * t;
+        const bool under = hills && p.x > Land::x0 && p.x < Land::x1 && p.z > Land::z0 && p.z < Land::z1;
+        if (t > 0.0f && t < best.t && !under) ground(t, Vec3(0, 1, 0));
     }
 
     for (const Box& box : boxes) {
@@ -514,6 +565,12 @@ bool TestWorld::trace(const Vec3& a, const Vec3& b, int ignore, TraceHit& out) c
             best.zone = zone;
             best.armor = cap.armor;
         }
+    }
+
+    // Last: the march is then no longer than it has to be.
+    if (hills) {
+        float t = best.t; Vec3 n;
+        if (rayLand(a, dir, groundY, t, n)) ground(t, n);
     }
 
     if (best.hit) out = best;

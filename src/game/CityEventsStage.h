@@ -4,14 +4,31 @@
 //  Internal to CityEvents*.cpp. A stage function is given an EventStage and puts
 //  people and things into it for this very moment; it keeps nothing. Places are given
 //  in the site's space: x to the right, z along it, y up, metres.
+//
+//  relief: the stages know nothing of hills. They are played on the flat plan, the player
+//  and the eye put down on it, and what they have made is lifted afterwards (eventland).
 // =============================================================================
 #pragma once
 #include "CityEvents.h"
+#include "../world/LandHeight.h"
 #include "../world/NyHarbourKit.h"
 #include "../world/Roads.h"
 #include "FolkBody.h"
 
 namespace pm {
+
+// ---- relief: from the plan to the world, for the scenes of the events and of the seasons ----
+namespace eventland {
+constexpr float kHung = 4.0f;                                // higher up than this it hangs on a house, or is on its roof
+float under(const Vec3& plan);                               // how much a place of the plan is lifted by
+inline void lift(Vec3& p) { p.y += under(p); }
+void lift(Mat4& at);                                         // uprights stay upright, what lies or has legs follows the slope
+void liftSpan(Mat4& at);                                     // of eventSpan: from one lifted end to the other
+void lift(EventSolid& s);                                    // down to the lowest ground under it
+void lift(EventWagon& w);
+void lift(EventPerson& p);
+bool spans(EventThing w);
+}
 
 namespace cityevent {
 using folk::mix;
@@ -51,6 +68,7 @@ struct EventStage {
     float  done;                 // how much of the player's part is done, 0..1
 
     std::vector<EventSpot> spots;
+    std::vector<size_t> whole;   // relief: things of `out` that are lifted already
     float  beat = 0.0f;          // 1: now is the moment
     Vec3   aim;
 
@@ -71,6 +89,8 @@ struct EventStage {
     // Rises out of the ground as it is put up; nothing below 0.02.
     void thing(EventThing w, const Vec3& l, float yaw = 0.0f, float risen = 1.0f, float scale = 1.0f);
     void span(EventThing w, const Vec3& a, const Vec3& b, float thick) { out.things.push_back({ w, eventSpan(site.p(a.x, a.y, a.z), site.p(b.x, b.y, b.z), thick) }); }
+    // One of several that make a machine: all go up by the ground of the place it stands on.
+    void part(EventThing w, Mat4 at, float by) { at.m[3][1] += by; whole.push_back(out.things.size()); out.things.push_back({ w, at }); }
     void solid(const Vec3& l, float hx, float hy, float hz);
     void light(const Vec3& l, const Vec3& col, float power, float range) { EventLight e; e.pos = site.p(l.x, l.y, l.z); e.color = col; e.power = power; e.range = range; out.lights.push_back(e); }
     void noise(CityVoiceKind k, const Vec3& l, float gain, int variant = 0);

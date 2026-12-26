@@ -161,7 +161,9 @@ void PoliceWorks::witness(PoliceAct a, const Vec3& where_, float severity) {
             if (away > 60.0f && to > info.heard) continue;
             PoliceCaller c;
             c.what.act = a; c.what.severity = severity; c.what.where = where_; c.what.heading = youVel;
-            if (!(*testify)(p.soul, a, c.what.look, c.what.where)) continue;
+            Vec3 at = landUp(c.what.where);                      // relief: his mind lives in the game
+            if (!(*testify)(p.soul, a, c.what.look, at)) continue;
+            c.what.where = landDown(at);
             c.pos = p.pos; c.seed = folk::mix(rng, (uint32_t)i); c.dial = rnd(3.0f, 6.0f); c.talk = rnd(5.0f, 9.0f);
             callers.push_back(c);
             ++rang;

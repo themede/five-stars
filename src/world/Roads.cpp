@@ -8,6 +8,7 @@
 //  moved by moving its node.
 // =============================================================================
 #include "Roads.h"
+#include "LandHeight.h"
 #include <algorithm>
 #include <cmath>
 
@@ -329,7 +330,7 @@ int RoadNet::nearestLink(const Vec3& p, float reach) const {
         const float past = std::max(std::max(-s, s - L.length), 0.0f);
         const float off = std::max(std::fabs(side) - L.halfWidth(), 0.0f) + past;
         if (off > reach) continue;
-        const float y = (L.shape >= 0) ? m_shapes[L.shape].at(s, 0.0f).y : 0.0f;
+        const float y = (L.shape >= 0) ? m_shapes[L.shape].at(s, 0.0f).y : Land::streetAt(p.x, p.z);
         const float d = off + 2.0f * std::fabs(p.y - y) + 0.01f * std::fabs(side);
         if (d < bestD) { bestD = d; best = i; }
     }
@@ -397,7 +398,11 @@ Vec3 RoadNet::laneRightAt(const LaneRef& r, float s) const {
 
 float RoadNet::laneGrade(const LaneRef& r, float s) const {
     const RoadLink& L = m_links[r.link];
-    if (L.shape < 0) return 0.0f;
+    if (L.shape < 0) {
+        if (!Land::street) return 0.0f;
+        const Vec3 p = lanePoint(r, s);
+        return Land::gradeAt(p.x, p.z, laneDir(r));
+    }
     const float g = m_shapes[L.shape].grade(alongLink(L, r.dir, s));
     return r.dir == 0 ? g : -g;
 }
@@ -412,7 +417,9 @@ Vec3 RoadNet::lanePoint(const LaneRef& r, float s) const {
     const Vec3 right  = laneRight(r);
     const Vec3 start  = (r.dir == 0) ? m_nodes[L.a].pos + L.dir * L.trim[0]
                                      : m_nodes[L.b].pos - L.dir * L.trim[1];
-    return start + right * L.laneOffset(r.dir, r.index) + travel * s;
+    Vec3 p = start + right * L.laneOffset(r.dir, r.index) + travel * s;
+    p.y += Land::streetAt(p.x, p.z);
+    return p;
 }
 
 PathSpan RoadNet::laneSpan(const LaneRef& r) const {
@@ -720,6 +727,7 @@ int RoadNet::axisGroup(int linkId) const {
 }
 
 void RoadNet::updateSignals(float dt) {
+    if (m_plan) m_plan->step(dt);
     const float c = signals.cycle();
     m_clock += dt;
     if (c > 0.0f && m_clock > c) m_clock = std::fmod(m_clock, c);
@@ -729,6 +737,7 @@ Light RoadNet::light(int nodeId, int fromLink) const {
     if (nodeId < 0 || nodeId >= (int)m_nodes.size()) return Light::Green;
     const RoadNode& N = m_nodes[nodeId];
     if (!N.signalled) return Light::Green;
+    if (m_plan) return m_plan->light(nodeId, fromLink, 0);
 
     const float c = signals.cycle();
     const float half = c * 0.5f;
@@ -754,6 +763,7 @@ float RoadNet::lightRemaining(int nodeId, int fromLink) const {
     if (nodeId < 0 || nodeId >= (int)m_nodes.size()) return 1e9f;
     const RoadNode& N = m_nodes[nodeId];
     if (!N.signalled) return 1e9f;
+    if (m_plan) return m_plan->left(nodeId, fromLink, 0);
 
     const float c = signals.cycle();
     const float half = c * 0.5f;
@@ -762,6 +772,23 @@ float RoadNet::lightRemaining(int nodeId, int fromLink) const {
     if (u < signals.green) return signals.green - u;
     if (u < signals.green + signals.yellow) return signals.green + signals.yellow - u;
     return c - u;
+}
+
+float RoadNet::lineBack(int link, int node) const {
+    if (!m_plan || link < 0 || node < 0 || !m_nodes[(size_t)node].signalled) return 0.0f;
+    const RoadLink& L = m_links[(size_t)link];
+    return !L.fast() && L.lanes[0] == 1 && L.lanes[1] == 1 ? 4.2f : 0.0f;
+}
+
+Light RoadNet::lightFor(int nodeId, int fromLink, int turn) const {
+    if (m_plan && nodeId >= 0 && nodeId < (int)m_nodes.size() && m_nodes[nodeId].signalled) return m_plan->light(nodeId, fromLink, turn);
+    return light(nodeId, fromLink);
+}
+
+float RoadNet::redFor(int nodeId, int fromLink) const {
+    if (light(nodeId, fromLink) != Light::Red) return 0.0f;
+    if (m_plan) return m_plan->redFor(nodeId, fromLink);
+    return signals.cycle() - signals.green - signals.yellow - lightRemaining(nodeId, fromLink);
 }
 
 } // namespace pm

@@ -14,15 +14,19 @@ std::unique_ptr<NyMover> MindsStage::makeThings() {
 }
 
 float MindsStage::Ground::under(float x, float z, float near_) const {
-    if (level || !tops) return flat;
+    // relief: how the hill lies there; what is asked of the tops is asked on the plan.
+    const float lie = clampf(hill.x * (x - at.x) + hill.z * (z - at.z), -0.20f, 0.20f);
+    if (level || !tops) return flat + lie;
+    const float up = land + lie;
+    near_ -= up;
     // The step itself where there is one near the slope they climb; else the slope: the block
     // of a stoop is one great step, and those one sees are inside it.
-    const float mean = flat + clampf(slope.x * (x - at.x) + slope.z * (z - at.z), -0.40f, 0.40f);
+    const float mean = flat - land + clampf(slope.x * (x - at.x) + slope.z * (z - at.z), -0.40f, 0.40f);
     float y = 0.0f;
     const bool ground = !tops->noGround(x, z, near_) && near_ > -0.36f;
     if (!tops->below(x, z, mean + 0.17f, y)) y = ground ? 0.0f : -99.0f;
     else if (ground) y = std::max(y, 0.0f);
-    return std::fabs(y - mean) < 0.20f ? y : mean;
+    return (std::fabs(y - mean) < 0.20f ? y : mean) + up;
 }
 
 void MindsStage::begin(const Vec3& eye, double seconds, float dt) {
@@ -41,7 +45,7 @@ MindsStage::Actor& MindsStage::play(const MindBody& b, bool due) {
     if (a.life != b.life) { a.figure.forget(); a.dog.on = false; a.posed = false; a.owed = 0.0f; a.life = b.life; }
     a.frame = m_frame;
     Ground g;
-    g.tops = m_tops; g.level = !b.steps; g.flat = b.pos.y; g.at = b.pos; g.slope = b.slope;
+    g.tops = m_tops; g.level = !b.steps; g.flat = b.pos.y; g.at = b.pos; g.slope = b.slope; g.land = b.land; g.hill = b.hill;
     // Far off, or behind the back, the feet wait for the next picture and catch up then.
     a.owed = std::min(a.owed + m_dt, 0.25f);
     if (due || !a.posed || b.away < 30.0f) {
@@ -75,7 +79,9 @@ void MindsStage::things(const MindBody& b, Actor& a) {
     if (b.gesture == MindGesture::Pram) {
         const int kind = (int)(folk::mix(b.seed, 941) % 3u);
         // On stairs it lies as the stairs lie; two hold it, clear of the steps.
-        m_things->add((MindThing)((int)MindThing::Pram0 + kind), a.place);
+        Mat4 at = a.place;
+        for (int i : { 0, 2 }) at.m[i][1] += b.hill.x * at.m[i][0] + b.hill.z * at.m[i][2];       // relief: all its wheels on the hill
+        m_things->add((MindThing)((int)MindThing::Pram0 + kind), at);
     }
     if (b.dog && a.dog.on) {
         AnimalPose p;
@@ -83,7 +89,7 @@ void MindsStage::things(const MindBody& b, Actor& a) {
         m_dogs.push_back(p);
         if (b.away < 40.0f) {
             const Vec3 hand = b.gesture == MindGesture::Lead && !f.hand[1] ? f.palm[0] : f.palm[1];
-            mindLead(*m_things, hand, a.dog.collar(), 1.7f, b.pos.y);
+            mindLead(*m_things, hand, a.dog.collar(), 1.7f, b.pos.y, a.dog.pos.y);
         }
     }
     if (b.away > 60.0f) return;

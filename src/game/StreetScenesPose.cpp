@@ -262,6 +262,11 @@ void scenePose(const SceneActor& a, const SceneSite& s, double seconds, FolkPose
     if (a.runs < 1.0f) {
         FolkStride st;
         a.feet.stride(st);
+        if (s.hill) {                                             // relief: the feet's own height lags on a slope, and we are drawn at `pos`
+            const float low = a.feet.at().y - a.pos.y;
+            for (Vec3& k : st.ankle) k.y += low;
+            st.hips += low;
+        }
         folkWalk(st, a.carry, t, who, go);
         if (over || (a.prop != SceneThing::Count && p != ScenePose::Act && w <= .001f)) {
             // The arms once more, over the same trunk; whatever will be used on the spot is carried there.

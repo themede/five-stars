@@ -21,6 +21,12 @@
 //
 //  Local axes of a place: x along the pavement, z away from what it stands against (a
 //  wall or the kerb), y up. Metres, seconds, hours 0..24. Day 0 is a Monday.
+//
+//  relief: y is height over the ground right there, not over the middle of the place, so a
+//  direction knows nothing of hills: a queue goes up one and every cart in it stands on
+//  its own bit. What is higher than kHung, or behind the wall's face, goes with the house. SceneSite::p
+//  and local turn that into the world and back; everything in SceneFeed and in the lists
+//  given out is where it is in the world. Bodies and carts stay upright.
 // =============================================================================
 #pragma once
 #include <cstdint>
@@ -29,6 +35,7 @@
 #include <vector>
 #include "CityEvents.h"
 #include "FolkGait.h"
+#include "../world/LandHeight.h"
 #include "../world/NyScenesThings.h"
 
 namespace pm {
@@ -73,7 +80,7 @@ struct SceneInfo {
 const SceneInfo& sceneInfo(SceneKind k);
 
 struct SceneSite {
-    Vec3  at;                        // on the wall or kerb line, in the middle
+    Vec3  at;                        // on the wall or kerb line, in the middle; the world's height
     float yaw = 0.0f;                // local z
     int   anchor = SceneWall;
     float half = 0.0f, deep = 0.0f;  // the free ground
@@ -84,10 +91,30 @@ struct SceneSite {
     uint8_t taste = 0;               // which of SceneInfo::taste
     float busy = 1.0f;
     uint32_t seed = 1;
+    bool  hill = false;              // raised ground here, or on the way past
+    float house = 0.0f;              // a wall's own level, over the pavement in the middle
+    static constexpr float kHung = 2.6f;
     Vec3 fwd() const { return Vec3(std::sin(yaw), 0, std::cos(yaw)); }
     Vec3 right_() const { return Vec3(std::cos(yaw), 0, -std::sin(yaw)); }
-    Vec3 p(float x, float y, float z) const { return at + right_() * x + fwd() * z + Vec3(0, y, 0); }
-    Vec3 local(const Vec3& w) const { const Vec3 d = w - at; return Vec3(dot(d, right_()), d.y, dot(d, fwd())); }
+    // How much higher than in the middle that stands which has a place y over (wx, wz), z from the line.
+    float rise(float wx, float wz, float y, float z) const {
+        if (!hill) return 0.0f;
+        return y > kHung || (z < -0.05f && anchor != SceneKerb) ? house : Land::streetAt(wx, wz) - at.y;
+    }
+    Vec3 p(float x, float y, float z) const {
+        Vec3 o = at + right_() * x + fwd() * z + Vec3(0, y, 0);
+        if (hill) o.y += rise(o.x, o.z, y, z);
+        return o;
+    }
+    Vec3 local(const Vec3& w) const {
+        const Vec3 d = w - at;
+        Vec3 o(dot(d, right_()), d.y, dot(d, fwd()));
+        if (hill) {                                                   // a person up the street is not up the wall: over his own ground first
+            const float land = rise(w.x, w.z, 0.0f, o.z);
+            o.y -= d.y - land > kHung ? house : land;
+        }
+        return o;
+    }
 };
 
 // What they do beyond FolkAct (StreetScenesPose*.cpp).

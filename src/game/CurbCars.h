@@ -18,6 +18,7 @@
 // =============================================================================
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <unordered_map>
 #include <vector>
 #include "../world/NewYork.h"
@@ -35,6 +36,7 @@ struct CurbPlace {
     int      link = -1;
     int      side = 1;                   // of the link: +1 with its direction, -1 against it
     float    s = 0;                      // of the middle, metres along the link
+    float    slope = 0;                  // the street rises this much a metre, the way a car faces
     int      group = -1;
     uint32_t seed = 1;
 };
@@ -58,6 +60,7 @@ struct CurbPose {
     Vec3     pos;                        // the origin of the model: under its middle, on the ground
     float    yaw = 0;
     float    pitch = 0, roll = 0;        // on a flat tyre, or rocking on its springs
+    float    slope = 0;                  // of the hill it stands on, the way it faces; `pitch` has it too
     float    steer = 0, spin = 0;        // of the wheels, radians
     uint8_t  broken = 0;                 // bits by NyCarPane
     uint8_t  flat = 0;                   // bits by wheel, as in NyCarModel::wheelAt
@@ -153,6 +156,13 @@ public:
     void give(int place, NyCarId model, int look, const Vec3& paint);        // he has parked one himself
 
     // For tests and pictures.
+    // flow: the traffic parks for itself (FlowKerb.h). Whether one could back in there now; a car of the
+    // traffic that has stopped kSwingIn metres before the place, `s` along its lane, does so from where it
+    // stands; and one that has pulled out is offered to the traffic, which says whether it takes it.
+    static constexpr float kSwingIn = 8.2f;
+    bool freePlace(int place) const;
+    bool adopt(int place, const CurbCar& c, float s);
+    std::function<bool(const LaneRef& lane, float s, float v, const CurbCar& c)> handOver;
     bool leaveNow(int place);
     bool comeNow(int place, const CurbCar& c);
     bool unloadNow(int link, float s, int side);

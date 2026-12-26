@@ -107,6 +107,7 @@ struct NyDetail {
     std::vector<CityLamp>       lamps;     // light sources, on after dark
     std::vector<NyLabel>        labels;    // names for the map
     std::vector<NyTree>         trees;     // drawn by the vegetation system
+    std::vector<Vec3>           doors;     // the thresholds of shops, for the level a house stands at (NyRelief)
     std::vector<StreetThing>    things;    // what a car knocks down, besides the blocks' own lamps and fixtures
     std::vector<NyGreenPlan>    greens;    // lawns that are grown rather than painted (NyGreen)
     std::vector<NyGreenPlan::Hedge> hedges; // and hedges that stand by themselves

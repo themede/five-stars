@@ -98,7 +98,46 @@ cbuffer CBWeather : register(b3)
     float4 gWind;    // xyz = wind velocity (m/s), w = gust 0..1
     float4 gAtmos;   // x = fog density, y = temperature C, z = rain, w = snow
     float4 gPuddle;  // x = 1 / window size, y = half window (0 = no field), zw = its middle
+    float4 gLand[2]; // metres at the crossings of Third Avenue, z = 320 + 80 i. All zero = a flat city
 };
+
+// How high the street is here. Mirrors NyRelief::street (docs/city/RELIEF.md): one hill on
+// one avenue. Whoever wants the height over the street subtracts this from the world y.
+float landEase(float t)
+{
+    const float s = 0.18, g = 1.0 / (1.0 - s);
+    t = saturate(t);
+    float e = min(t, 1.0 - t);
+    float r = e < s ? 0.5 * g * e * e / s : g * (e - 0.5 * s);
+    return t < 0.5 ? r : 1.0 - r;
+}
+float landHeight(float2 p)
+{
+    float h = 0.0;
+    [branch] if (gLand[0].y + gLand[1].x > 0.0 && p.x > 212.0 && p.x < 618.0 && p.y > 320.0 && p.y < 880.0)
+    {
+        // Half the width of the streets from 24th on, building line to centre.
+        static const float across[8] = { 11.0, 8.5, 11.0, 8.5, 8.5, 11.0, 8.5, 20.0 };   // the last: level before the subway stairs
+        float at = (p.y - 320.0) / 80.0;
+        int k = clamp((int)at, 0, 6);
+        float m = (at - (float)k) * 80.0;
+        float v = landEase((m - across[k]) / (80.0 - across[k] - across[k + 1]));
+        float u = p.x < 430.0 ? landEase((p.x - 212.0) / 206.0) : landEase((618.0 - p.x) / 176.0);
+        h = lerp(gLand[k >> 2][k & 3], gLand[(k + 1) >> 2][(k + 1) & 3], v) * u;
+    }
+    return h;
+}
+// 0..1, how surely water runs off instead of standing. As in StreetWater.cpp.
+float landRuns(float2 p)
+{
+    float r = 0.0;
+    [branch] if (gLand[0].y + gLand[1].x > 0.0 && p.x > 212.0 && p.x < 618.0 && p.y > 320.0 && p.y < 880.0)
+    {
+        float h = landHeight(p);
+        r = smoothstep(0.003, 0.03, length(float2(landHeight(p + float2(0.5, 0.0)), landHeight(p + float2(0.0, 0.5))) - h) * 2.0);
+    }
+    return r;
+}
 
 // The water in the street, world/StreetWater.h: the same depth the tyres and
 // the shoes feel. r = sqrt(mm / 64), g = stir (1 = something just went through).
@@ -960,7 +999,9 @@ float streetWaterWeight(float3 p)
 {
     if (gPuddle.y <= 0.0) return 0.0;
     float2 d = abs(p.xz - gPuddle.zw);
-    return saturate((gPuddle.y - max(d.x, d.y)) / 6.0) * saturate((0.45 - abs(p.y)) / 0.10);
+    float within = saturate((gPuddle.y - max(d.x, d.y)) / 6.0);
+    if (within <= 0.0) return 0.0;
+    return within * saturate((0.45 - abs(p.y - landHeight(p.xz))) / 0.10);
 }
 
 // x = millimetres of standing water, y = stir. Bilinear by hand: the window is
@@ -1051,7 +1092,8 @@ float puddleMask(float3 worldPos, float3 N)
     float cell = saturate((skyNoise(worldPos.xz * 1.65) - 0.5) * 1.5 + 0.5);     // patches, not squares
     float fine = weatherHash(worldPos.xz * 0.37);
     float hollow = cell * 0.70 + fine * 0.30;
-    return saturate((wet - 0.22) * 1.55 - hollow * 0.95) * saturate(up * 1.35 - 0.40);
+    float left = saturate((wet - 0.22) * 1.55 - hollow * 0.95) * saturate(up * 1.35 - 0.40);
+    return left > 0.0 ? left * (1.0 - landRuns(worldPos.xz)) : 0.0;
 }
 
 // Water does two things to a surface and only one of them is "shinier": it

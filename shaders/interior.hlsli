@@ -303,7 +303,7 @@ float3 interiorThroughGlass(float3 reflection, float3 wpos, float3 normal, float
     float F = f0 + (1-f0)*pow(1-saturate(-dot(incident,paneN)),5);
     float3 sky = streetMirror(wpos,mirror,.6,.6)*gIblParams.y;
     // A pane that looks down mirrors the street, not the pale horizon under the sky.
-    float down = wpos.y + mirror.y/max(length(mirror.xz),.02)*23;
+    float down = wpos.y - landHeight(wpos.xz) + mirror.y/max(length(mirror.xz),.02)*23;
     float3 street = .115*(gSky.rgb*.42 + gLightColor.rgb*.07)*gIblParams.y;
     sky = lerp(sky,street*(.8+.4*finishNoise(wpos.xz*.6+mirror.xz*9)),(1-smoothstep(.2,2.4,down))*saturate(gCamFwd.w));
     float3 L = gLightDir.xyz;

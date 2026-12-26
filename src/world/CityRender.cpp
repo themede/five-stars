@@ -1,4 +1,5 @@
 #include "CityRender.h"
+#include "LandHeight.h"
 #include "Facades.h"
 #include "StreetKinds.h"
 #include "../render/MeshBuilder.h"
@@ -517,7 +518,14 @@ bool CityRender::create(Renderer& gfx, const City& city, const std::vector<CityL
     if (houses) data.shopfronts = houses->shopfronts();
     else for (const CityFacade& b : city.facades())
         if (b.kind != CityFacade::Church) facade(data,b,++id);
-    for (const CityLamp& lamp : lamps) data.own(Vec3(lamp.pos.x,0,lamp.pos.z), [&] { lantern(data,lamp); });
+    for (const CityLamp& lamp : lamps) {                     // a post stands on its street, on a hill too
+        SimpleMeshData* const all[] = { &data.masonry, &data.glass, &data.oak, &data.iron, &data.fabric, &data.timber, &data.hardware, &data.signs, &data.directions, &data.lenses };
+        const float land = Land::streetAt(lamp.pos.x, lamp.pos.z);
+        size_t from[10];
+        for (int i = 0; i < 10; ++i) from[i] = all[i]->verts.size();
+        data.own(Vec3(lamp.pos.x,0,lamp.pos.z), [&] { lantern(data,lamp); });
+        if (land != 0.0f) for (int i = 0; i < 10; ++i) for (size_t v = from[i]; v < all[i]->verts.size(); ++v) all[i]->verts[v].pos.y += land;
+    }
     for (const CityFixture& item : city.fixtures()) streetFurniture(data,item);
     // Follow the actual tread bounds so the illuminated nosings never
     // affect the height query or project above the steps.

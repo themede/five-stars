@@ -2,6 +2,7 @@
 // one to the next and dies down, those who belong together, and what a pavement gets up to
 // by itself: a quarrel, a hand in somebody's bag, two who know each other.
 #include "Psyche.h"
+#include "../world/LandHeight.h"
 #include "../world/StandTops.h"
 #include <algorithm>
 #include <cmath>
@@ -228,8 +229,9 @@ void Psyche::idle(PsySelf& s) {
         // The house is on one side; which one, the wall says.
         if (!m_f.tops) return;
         bool found = false;
+        const float high = s.body.pos.y - Land::floorAt(s.body.pos.x, s.body.pos.z) + 1.3f;       // relief: the tops lie on the plan
         const Vec3 p = s.body.pos, ahead(std::sin(s.body.yaw), 0, std::cos(s.body.yaw)), right(ahead.z, 0, -ahead.x);
-        for (float side : { 1.0f, -1.0f }) { const Vec3 q = p + right * (side * 3.4f); if (!found && m_f.tops->wallBetween(p.x, p.z, q.x, q.z, p.y + 1.3f)) { n.pos = q + Vec3(0, 1.5f, 0); found = true; } }
+        for (float side : { 1.0f, -1.0f }) { const Vec3 q = p + right * (side * 3.4f); if (!found && m_f.tops->wallBetween(p.x, p.z, q.x, q.z, high)) { n.pos = q + Vec3(0, 1.5f, 0); found = true; } }
         if (!found) return;
     }
     begin(s, w->act, n, w->why);

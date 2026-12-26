@@ -1,5 +1,6 @@
 #include "CityFleet.h"
 #include "CityMap.h"
+#include "../world/LandHeight.h"
 #include "../world/NewYork.h"
 #include "../world/Roads.h"
 #include <algorithm>
@@ -152,14 +153,14 @@ void CityFleet::update(float dt) {
     }
     for (Bus& b : m_buses) {
         if (b.atStop) {
-            b.wait -= dt;
+            b.wait -= dt; b.stood += dt;
             if (b.wait <= 0.0f) depart(b);
             continue;
         }
         const float was = b.ride.gone();
         b.ride.update(dt);
         b.spin += (b.ride.gone() - was) / 0.48f;
-        if (b.ride.arrived()) { b.atStop = true; b.wait = dwell; }
+        if (b.ride.arrived()) { b.atStop = true; b.wait = dwell; b.stood = 0.0f; }
     }
     refresh();
 }
@@ -180,7 +181,7 @@ void CityFleet::refresh() {
         p.halfLength = kBusHalf; p.halfWidth = kBusWide; p.height = kBusHigh; p.mass = 13000.0f;
         p.braking = b.atStop || b.ride.braking();
         p.blinker = b.atStop ? (b.wait < 2.0f ? -1 : 1) : b.ride.blinker();
-        p.doors = b.atStop && b.wait > 1.5f && b.wait < dwell - 0.8f;
+        p.doors = b.atStop && b.wait > 1.5f && b.stood > 0.8f;
         m_poses.push_back(p);
     }
 }
@@ -208,6 +209,7 @@ bool CityFleet::callCab(const Vec3& player, const Vec3& from, Vec3& stand) {
             }
         if (least > 1e8f) return false;
         m_cab = best;
+        ++m_cabNumber;
         m_cabOut = true;
         m_cabStill = 0.0f;
     }
@@ -230,7 +232,7 @@ int CityFleet::boardable(const Vec3& p, float reach) const {
 }
 Vec3 CityFleet::aboard(int i) const {
     const FleetPose& b = m_poses[(size_t)i + 1];
-    return b.pos + b.forward() * 1.6f + Vec3(0, 0.38f, 0);
+    return b.pos + b.forward() * 1.6f + Vec3(0, 0.38f + 1.6f * Land::gradeAt(b.pos.x, b.pos.z, b.forward()), 0);
 }
 Vec3 CityFleet::stepOff(int i) const {
     const FleetPose& b = m_poses[(size_t)i + 1];

@@ -15,14 +15,20 @@
 //      doors, stations        where somebody who went in can come out again
 //
 //  Units: metres, seconds. The ground is y = 0, floors are what the boxes say.
+//
+//  relief: all of it is asked on the plan, with heights over the ground underfoot: a real
+//  place goes through landDown() first (PlanLand.h). Only the eye looks through the city as
+//  it stands: sees() lifts both ends and the boxes, and the hill itself is in the way.
 // =============================================================================
 #pragma once
 #include <cstdint>
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "PlanLand.h"
 #include "../world/NewYork.h"
 #include "../world/NyDetail.h"
+#include "../world/Sidewalks.h"
 
 namespace pm {
 class RoadNet;
@@ -50,6 +56,8 @@ public:
     bool  settle(Vec3& p, float r, float within) const;
     bool  onRoad(const Vec3& p) const;              // a roadway, not a pavement
     bool  under(const Vec3& p) const { return p.y < -0.6f; }
+    // relief: the pavement and the floor of a house beside it can be a wall apart, though the plan has both at 0.
+    static bool level(float ground, float x, float z, float y) { return !Land::floor || y < -0.6f || std::fabs(Land::floorAt(x, z) - ground) < kStep; }
 
     // ---- an eye ---------------------------------------------------------------
     // Nothing solid between two points in space. Counts every call in `looks`.
@@ -73,6 +81,8 @@ public:
     // Every way out for somebody who is in `room`, or under the ground when room is -1.
     void  exits(const Vec3& p, std::vector<Vec3>& out) const;
 
+    int   linkAt(const Vec3& p, float reach) const;                          // RoadNet::nearestLink, which asks for a real place
+
     // ---- words ------------------------------------------------------------------
     std::string street(const Vec3& p) const;        // "Third Avenue", "44th Street", "Hamilton Green"
     std::string corner(const Vec3& p) const;        // "Third Avenue and 44th Street"
@@ -81,11 +91,11 @@ public:
     const NewYork& city() const { return *m_city; }
     const RoadNet& roads() const { return *m_roads; }
     const WalkNet& walk() const { return *m_walk; }
-    float highest(const Vec3& p, float reach) const;                         // the tallest thing within reach, for whoever flies
+    float highest(const Vec3& p, float reach) const;                         // the tallest thing within reach, in the game: for whoever flies
     size_t boxes() const { return m_box.size(); }
 
 private:
-    struct Box { float x0, y0, z0, x1, y1, z1; bool stand; };
+    struct Box { float x0, y0, z0, x1, y1, z1; bool stand; float up = 0.0f; };          // up: how much higher it stands in the game
     struct Span { uint32_t from, count; };
     static constexpr float kCell = 4.0f;
     static int     cell(float v) { return (int)std::floor(v * (1.0f / kCell)); }
@@ -96,6 +106,8 @@ private:
         return s.count ? &s : nullptr;
     }
     void add(const Vec3& c, const Vec3& h, bool stand);
+    void addOnHill(const Vec3& c, const Vec3& h, bool stand);
+    static bool hillBetween(const Vec3& a, const Vec3& b);
     void sortIn();
     void findDoors();
     void findStations();

@@ -1,5 +1,6 @@
 // TradeSites.cpp - see TradeSites.h.
 #include "TradeSites.h"
+#include "PlanLand.h"
 #include "Shops.h"
 #include <algorithm>
 #include <cmath>
@@ -141,6 +142,14 @@ void TradeSites::init(IncidentGround* g, const NyDetail* d) {
     flat(1006, "Garden floor, Kings",        3, .45f, .90f, .85f, Vec3(2160, 0, 560), g);
     flat(1007, "Under the elevated",         2, .20f, .05f, .60f, Vec3(430, 0, -640), g);
     flat(1008, "Top floor, no lift",         2, 1.0f, .65f, .78f, Vec3(2705, 0, 30), g);
+    // relief: found on the plan, kept where they are. What is on a wall or in a box goes with the ground before it.
+    if (Land::floor) for (TradeSpot& s : m_all) {
+        const float at = landAt(s.at), box = s.isFlat ? at : landAt(s.thing);
+        const bool own = s.inside || s.site.kind == FirmKind::Cart;
+        s.behind.y += !s.isFlat && own ? landAt(s.behind) : box;
+        s.thing.y += box; s.at.y += at;
+        s.queue = landUp(s.queue); s.road = landUp(s.road);
+    }
 }
 const TradeSpot* TradeSites::find(int id) const {
     for (const TradeSpot& s : m_all) if (s.id() == id) return &s;

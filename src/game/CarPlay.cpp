@@ -1,4 +1,5 @@
 #include "CarPlay.h"
+#include "../world/LandHeight.h"
 #include "CrashCar.h"
 #include "RouteDriver.h"
 #include "../world/Highway.h"
@@ -272,12 +273,12 @@ void CarPlay::setKind(CarKind k) {
     m_look = nullptr;
     m_customPaint = false;
     m_paint = carPaint(k);
-    if (m_crash) m_crash->make(m_gfx, k == m_namedFor ? m_named : std::string(), k, m_error, m_paint, m_assetRoot, Vec3(p.x, 0.0f, p.z), yaw);
+    if (m_crash) m_crash->make(m_gfx, k == m_namedFor ? m_named : std::string(), k, m_error, m_paint, m_assetRoot, Vec3(p.x, Land::streetAt(p.x, p.z), p.z), yaw);
     else {
         m_stock = carSetup(k);
         const CarSetup now = tunedSetup(m_stock, parts[(int)k].on);
         m_car.init(now.pt, now.ch, true);
-        m_car.place(Vec3(p.x, 0.0f, p.z), yaw);
+        m_car.place(Vec3(p.x, Land::streetAt(p.x, p.z), p.z), yaw);
     }
     if (m_gfx) buildMeshes(*m_gfx);
     else m_loc.bind(m_car.spec);

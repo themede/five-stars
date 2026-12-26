@@ -7,6 +7,7 @@
 #include "../anim/SoftFlesh.h"
 #include "../anim/MuscleWork.h"
 #include "../game/SkinState.h"
+#include "../world/LandHeight.h"
 #include "MeshOrient.h"
 #include "Png.h"
 #include <cmath>
@@ -94,6 +95,7 @@ struct CBWeatherGPU {
     float wind[4];
     float atmos[4];
     float puddle[4];
+    float land[8];     // relief: Kiln Hill, see landHeight() in common.hlsli
 };
 // Mirrors cbuffer CBWater (b6) in common.hlsli. The wave array is the contract
 // between the water simulation and the surface shader - both evaluate the same
@@ -673,6 +675,8 @@ void Renderer::setWeatherConstants(const WeatherConstants& wc) {
     memcpy(c.wind, wc.wind, sizeof(c.wind));
     memcpy(c.atmos, wc.atmos, sizeof(c.atmos));
     memcpy(c.puddle, wc.puddle, sizeof(c.puddle));
+    // relief: the heights at the crossings of Third Avenue. All zero = flat.
+    for (int i = 0; i < 8; ++i) c.land[i] = Land::streetAt(430.0f, 320.0f + 80.0f * (float)i);
     m_gpu.setTexture(20, m_streetWater ? m_streetWater->srv() : nullptr);
     m_cbWeather->update(&c, sizeof(c));
     m_weatherBytes.assign((const uint8_t*)&c, (const uint8_t*)&c + sizeof(c));

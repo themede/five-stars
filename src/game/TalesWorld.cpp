@@ -1,6 +1,7 @@
 // TalesWorld.cpp - where the tales happen: the story's places, and those of the tales,
 // asked for by the names the district gives them. See Tales.h and StoryWorld.cpp.
 #include "Tales.h"
+#include "../world/LandHeight.h"
 #include "../world/NewYork.h"
 #include "../world/NyDetail.h"
 #include "../world/NyPark.h"
@@ -157,6 +158,11 @@ const std::vector<TaleWorld::Rule>& TaleWorld::rules() {
     return all;
 }
 
+// relief: as in StoryWorld
+static float ground(const Vec3& p) { return Land::floorAt(p.x, p.z); }
+static Vec3 raised(const Vec3& p) { return Vec3(p.x, p.y + ground(p), p.z); }
+static Vec3 planned(const Vec3& p) { return Vec3(p.x, p.y - ground(p), p.z); }
+
 void TaleWorld::build(const StoryWorld& story, const NewYork& city, const NyDetail& parts) {
     m_all = story;
     m_city = &city;
@@ -174,7 +180,7 @@ void TaleWorld::build(const StoryWorld& story, const NewYork& city, const NyDeta
                 const float a = TWO_PI * (float)i / 12.0f;
                 const Vec3 q = p + Vec3(std::sin(a), 0, std::cos(a)) * d;
                 float y;
-                if (!stands(q, body, y) || std::fabs(y - p.y) > 0.5f || (std::fabs(y) < 0.3f && walk.onRoadway(q))) continue;
+                if (!stands(q, body, y) || std::fabs(y - p.y) > 0.5f || (std::fabs(y - ground(q)) < 0.3f && walk.onRoadway(q))) continue;
                 out = Vec3(q.x, y, q.z);
                 return true;
             }
@@ -207,8 +213,8 @@ void TaleWorld::build(const StoryWorld& story, const NewYork& city, const NyDeta
             for (const NyPlace& q : parts.places)
                 if (!std::strncmp(q.name, r.what, n) && (!best || lengthXZ(q.pos - hint) < lengthXZ(best->pos - hint))) best = &q;
             if (!best) break;
-            p.look = best->pos + Vec3(std::sin(best->yaw), 0, std::cos(best->yaw)) * 1.8f + Vec3(0, 1.5f, 0);
-            p.ok = settle(best->pos, 0.8f, 0.30f, p.stand);
+            p.look = raised(best->pos) + Vec3(std::sin(best->yaw), 0, std::cos(best->yaw)) * 1.8f + Vec3(0, 1.5f, 0);
+            p.ok = settle(raised(best->pos), 0.8f, 0.30f, p.stand);
             break;
         }
         case How::Room:
@@ -216,7 +222,7 @@ void TaleWorld::build(const StoryWorld& story, const NewYork& city, const NyDeta
                 if (std::strcmp(q.name, r.what)) continue;
                 // Its floor is a step above or below what the room says of itself.
                 for (float up : { 0.0f, 0.2f, -0.2f, 0.4f }) {
-                    const Vec3 mid(0.5f * (q.lo.x + q.hi.x), q.lo.y + up, 0.5f * (q.lo.z + q.hi.z));
+                    const Vec3 mid = raised(Vec3(0.5f * (q.lo.x + q.hi.x), q.lo.y + up, 0.5f * (q.lo.z + q.hi.z)));
                     if (p.ok) break;
                     p.ok = settle(mid, 0.45f * std::min(q.hi.x - q.lo.x, q.hi.z - q.lo.z), 0.35f, p.stand);
                     p.look = mid + Vec3(1.5f, 1.5f, 0);
@@ -263,9 +269,9 @@ void TaleWorld::build(const StoryWorld& story, const NewYork& city, const NyDeta
             p.stand = s.walk;
             p.look = s.look;
         }
-        p.street = std::fabs(p.stand.y) < 0.6f;
-        p.indoors = nyIndoors(parts.rooms, p.stand);
-        const JobSpot& s = jobs.nearest(p.stand);
+        p.street = std::fabs(planned(p.stand).y) < 0.6f;
+        p.indoors = nyIndoors(parts.rooms, planned(p.stand));
+        const JobSpot& s = jobs.nearest(planned(p.stand));
         p.at = s.at;
         p.atYaw = s.yaw;
         p.ok = person(p);

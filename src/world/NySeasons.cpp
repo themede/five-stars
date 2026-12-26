@@ -1,5 +1,7 @@
 // What is up, where, now. See NySeasons.h; the plan is made in NySeasonsPlan/Places/Squares.
 #include "NySeasonsPlan.h"
+#include "LandHeight.h"
+#include "NyRelief.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -12,6 +14,84 @@ constexpr float kSolidReach = 90.0f;
 constexpr float kFine[kSeasonLayers] = { 42, 30, 28, 18, 24, 20, 20, 24 }, kKeep = 9.0f;
 constexpr float kCell[kSeasonLayers] = { 200, 80, 60, 40, 60, 50, 40, 50 };
 int64_t cellKey(int layer, int x, int z) { return ((int64_t)layer << 56) ^ ((int64_t)(x + 4096) << 28) ^ (int64_t)(z + 4096); }
+
+// ---- relief: what a place goes up with ----
+enum class Holds : uint8_t { Ground, Across, Foot, House };      // Foot: by the ground at its foot, in one piece
+Holds holds(const SeasonPlace& p) {
+    using I = SeasonItem;
+    switch (p.item) {
+    case I::LightString: case I::LightMotif: case I::LanternString: case I::ColourAcross: case I::BuntingAcross: case I::BannerAcross: case I::PennantAcross:
+    case I::WashLine: return Holds::Across;
+    case I::CrownLights: case I::TrunkLights: case I::CrownSnow: case I::CrownBlossom: case I::CrownLeaves: case I::TreeGhosts: case I::NestBox:
+    case I::PostGarland: case I::PostFigure: case I::PostFlags: case I::ColourPost: case I::TeamPost: return Holds::Foot;
+    case I::DoorWreath: case I::WallWreath: case I::LeafWreath: case I::WindowScene: case I::PaneBulbs: case I::ShopSwag: case I::ColourSwag:
+    case I::WindowCandles: case I::SillSnow: case I::AwningSnow: case I::Icicles: case I::LanternPair: case I::KnotBanner: case I::FlowerBox:
+    case I::OpenWindow: case I::WindowFan: case I::WindowFanCloth: case I::ColourSheet: case I::TeamSheet: case I::Web: case I::WallSpider:
+    case I::WallBats: case I::PosterRow: return Holds::House;
+    default: return p.pos.y > 1.4f ? Holds::House : Holds::Ground;                     // the rest up there is on a roof
+    }
+}
+bool onHill(const SeasonPlace& p) {
+    return Land::street && p.pos.x > Land::x0 - 40 && p.pos.x < Land::x1 + 40 && p.pos.z > Land::z0 - 40 && p.pos.z < Land::z1 + 40;
+}
+float houseAt(const Vec3& p) { const NyRelief::Lot* l = NyRelief::lotAt(p.x, p.z, 2.5f); return l ? l->y : Land::streetAt(p.x, p.z); }
+// What the two ends of a string are fixed to, -x and +x.
+void endsOf(const SeasonPlace& p, float& a, float& b) { a = NyRelief::datum(p.p(-p.size.x, 0, 0)); b = NyRelief::datum(p.p(p.size.x, 0, 0)); }
+// How much its `pos` is lifted.
+float liftOf(const SeasonPlace& p) {
+    if (!onHill(p)) return 0.0f;
+    const Holds h = holds(p);
+    if (h == Holds::House) return houseAt(p.pos);
+    if (h != Holds::Across) return Land::streetAt(p.pos.x, p.pos.z);
+    float a, b;
+    endsOf(p, a, b);
+    return .5f * (a + b);
+}
+void add(SimpleMeshData& to, const SimpleMeshData& from) {
+    const uint32_t base = (uint32_t)to.verts.size();
+    to.verts.insert(to.verts.end(), from.verts.begin(), from.verts.end());
+    for (uint32_t i : from.idx) to.idx.push_back(base + i);
+}
+// As seasonBuild, but standing on the hill and hanging between its houses.
+void buildLifted(const SeasonPlace& p, NyPart& part, NyDetail& extra, int day, bool rough) {
+    NyPart one;
+    NyDetail its;
+    seasonBuild(p, one, its, day, rough);
+    const Holds h = holds(p);
+    const float by = liftOf(p);
+    float a = by, b = by;
+    if (h == Holds::Across) endsOf(p, a, b);
+    // A cloth between two houses leans from one to the other as a whole: nothing in it is torn.
+    const float tilt = (b - a) / std::max(2.0f * p.size.x, .1f);
+    const Vec3 r = p.right();
+    auto high = [&](const Vec3& v) { return by + tilt * dot(v - p.pos, r); };
+    auto put = [&](SimpleMeshData& m, SimpleMeshData& to) {
+        if (m.verts.empty()) return;
+        if (h == Holds::Ground) NyRelief::lift(m, true);
+        else for (SimpleVertex& v : m.verts) {
+            v.pos.y += high(v.pos);
+            if (tilt != 0.0f) v.nrm = normalizeSafe(v.nrm - r * (tilt * v.nrm.y), v.nrm);
+        }
+        add(to, m);
+    };
+    for (int i = 0; i < (int)NySkin::Count; ++i) put(one.skin[i], part.skin[i]);
+    put(one.glass, part.glass); put(one.paint, part.paint); put(one.glow, part.glow);
+    const uint32_t base = (uint32_t)part.leaves.verts.size();                // fallen leaves lie as the ground does
+    for (FallenVert v : one.leaves.verts) {
+        v.pos[1] += h == Holds::Ground ? Land::streetAt(v.pos[0], v.pos[2]) : high(Vec3(v.pos[0], v.pos[1], v.pos[2]));
+        part.leaves.verts.push_back(v);
+    }
+    for (uint32_t i : one.leaves.idx) part.leaves.idx.push_back(base + i);
+    for (NewYork::Solid s : its.solids) {
+        if (h == Holds::Ground) { NyRelief::lift(s, extra.solids); continue; }
+        s.center.y += high(s.center);
+        extra.solids.push_back(s);
+    }
+    for (CityLamp l : its.lamps) {
+        l.pos.y += h == Holds::Ground ? Land::streetAt(l.pos.x, l.pos.z) : high(l.pos);
+        extra.lamps.push_back(l);
+    }
+}
 double msNow() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 }
 
@@ -164,7 +244,7 @@ void NySeasons::release(int i) {
 bool NySeasons::seen(const SeasonFeed& f, const SeasonPlace& p, SeasonLayer l) const {
     const SeasonRoom r = seasonMake(p.item).room(p.size);
     const float big = .5f * std::sqrt((r.x1 - r.x0) * (r.x1 - r.x0) + (r.y1 - r.y0) * (r.y1 - r.y0) + (r.z1 - r.z0) * (r.z1 - r.z0));
-    const Vec3 to = p.p(.5f * (r.x0 + r.x1), .5f * (r.y0 + r.y1), .5f * (r.z0 + r.z1)) - f.eye;
+    const Vec3 to = p.p(.5f * (r.x0 + r.x1), .5f * (r.y0 + r.y1) + liftOf(p), .5f * (r.z0 + r.z1)) - f.eye;
     const float d = length(to);
     if (d > seasonRange(l) + kCell[(int)l] * 1.5f) return false;
     if (d < big + 3.0f) return true;                            // near enough to see its shadow
@@ -221,7 +301,11 @@ void NySeasons::ask(Near& n) {
 void NySeasons::bake(Job& j) const {
     const double t = msNow();
     const std::vector<int>& in = m_cells[(size_t)j.cell].in;
-    for (size_t i = 0; i < in.size(); ++i) if (j.up[i]) seasonBuild(m_places[(size_t)in[i]], j.part, j.extra, j.day, j.rough);
+    for (size_t i = 0; i < in.size(); ++i) if (j.up[i]) {
+        const SeasonPlace& p = m_places[(size_t)in[i]];
+        if (onHill(p)) buildLifted(p, j.part, j.extra, j.day, j.rough);
+        else seasonBuild(p, j.part, j.extra, j.day, j.rough);
+    }
     j.ms = (float)(msNow() - t);
 }
 void NySeasons::worker() {
@@ -380,7 +464,7 @@ void NySeasons::turn(const SeasonFeed& f, float dt) {
         m_crew.place = next; m_crew.up = wants(next); m_crew.done = 0; m_crew.at = b.pos; m_crew.walking = true;
     } else {
         SeasonPlace man; man.pos = m_crew.stand; man.item = SeasonItem::Snowman; man.size = Vec3(0, 2, 0);
-        if (!seen(f, man, SeasonLayer::Stand) || length(m_crew.stand - f.eye) > 90) { m_crew = SeasonCrew{}; m_rest = 25.0f; }
+        if (!seen(f, man, SeasonLayer::Stand) || length(m_crew.stand + Vec3(0, liftOf(man), 0) - f.eye) > 90) { m_crew = SeasonCrew{}; m_rest = 25.0f; }
     }
 }
 

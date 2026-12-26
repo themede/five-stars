@@ -6,13 +6,13 @@
 
 namespace pm {
 namespace {
-// Into the space of the car and back, its lean left out.
+// Into the space of the car and back, its lean left out. Its floor goes with the hill.
 struct Local {
-    Vec3 pos; float c, s;
-    explicit Local(const CurbPose& p) : pos(p.pos), c(std::cos(p.yaw)), s(std::sin(p.yaw)) {}
-    Vec3 turn(const Vec3& d) const { return Vec3(d.x * c - d.z * s, d.y, d.x * s + d.z * c); }
+    Vec3 pos; float c, s, k;
+    explicit Local(const CurbPose& p) : pos(p.pos), c(std::cos(p.yaw)), s(std::sin(p.yaw)), k(p.slope) {}
+    Vec3 turn(const Vec3& d) const { const float z = d.x * s + d.z * c; return Vec3(d.x * c - d.z * s, d.y - k * z, z); }
     Vec3 in(const Vec3& p) const { return turn(p - pos); }
-    Vec3 way(const Vec3& d) const { return Vec3(d.x * c + d.z * s, d.y, -d.x * s + d.z * c); }
+    Vec3 way(const Vec3& d) const { return Vec3(d.x * c + d.z * s, d.y + k * d.z, -d.x * s + d.z * c); }
     Vec3 out(const Vec3& p) const { return way(p) + pos; }
 };
 // Where a ray goes into a box; false when it does not, or starts inside.
@@ -60,7 +60,7 @@ void CurbCars::box(const CurbPose& p, Vec3& centre, Vec3& half, Vec3& topCentre,
     auto along = [&](float hw, float hl, float h) { return c > s ? Vec3(hw + k * s * hl, h, hl) : Vec3(hl, h, hw + k * c * hl); };
     centre = p.pos + Vec3(0, .5f * f.belt, 0);
     half = along(.5f * f.wide, .5f * f.len, .5f * f.belt);
-    topCentre = p.pos + dir * (.5f * (f.cabF + f.cabR)) + Vec3(0, .5f * (f.belt + f.high), 0);
+    topCentre = p.pos + dir * (.5f * (f.cabF + f.cabR)) + Vec3(0, .5f * (f.belt + f.high) + p.slope * (.5f * (f.cabF + f.cabR)), 0);
     topHalf = along(.5f * f.wide - (f.sort == NyCarSort::Van || f.sort == NyCarSort::Lorry ? .08f : .20f), .5f * (f.cabF - f.cabR), .5f * (f.high - f.belt));
 }
 void CurbCars::solidsNear(const Vec3& p, float radius, std::vector<NewYork::Solid>& out) const {
@@ -173,12 +173,12 @@ bool CurbCars::trace(const Vec3& from, const Vec3& dir, float reach, CurbTrace& 
         const Cell& cell = m_cells[(size_t)c];
         float t;
         Vec3 n;
-        const Vec3 lo(cell.lo.x, -.1f, cell.lo.z), hi(cell.hi.x, 3.5f, cell.hi.z);
+        const Vec3 lo = cell.lo - Vec3(0, .1f, 0), hi = cell.hi + Vec3(0, .1f, 0);
         const bool inside = from.x > lo.x && from.x < hi.x && from.z > lo.z && from.z < hi.z && from.y < hi.y;
         if (!inside && (!into(from, dir, lo, hi, t, n) || t > hit.t)) continue;
         for (int gi : cell.groups) {
             const Group& g = m_groups[(size_t)gi];
-            const Vec3 gl(g.lo.x, -.1f, g.lo.z), gh(g.hi.x, 3.5f, g.hi.z);
+            const Vec3 gl = g.lo - Vec3(0, .1f, 0), gh = g.hi + Vec3(0, .1f, 0);
             const bool in = from.x > gl.x && from.x < gh.x && from.z > gl.z && from.z < gh.z && from.y < gh.y;
             if (!in && (!into(from, dir, gl, gh, t, n) || t > hit.t)) continue;
             for (int i = g.first; i < g.first + g.count; ++i) if (m_now[(size_t)i].here) meet(pose(i, m_now[(size_t)i]), i, -1);

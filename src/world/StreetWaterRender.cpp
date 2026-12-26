@@ -1,6 +1,8 @@
 // StreetWater on the graphics card: two bytes a cell, the window as a torus.
 #include "StreetWater.h"
 #include "../gpu/Gfx.h"
+#include <algorithm>
+#include <cmath>
 
 namespace pm {
 
@@ -26,7 +28,9 @@ void StreetWater::upload() {
     for (int o = 0; o < kN * kN; ++o) {
         const float mm = cellMM(o);
         m_bytes[(size_t)o * 2] = mm > 0.0f ? (uint8_t)(std::sqrt(saturate(mm * k)) * 255.0f + 0.5f) : 0;
-        m_bytes[(size_t)o * 2 + 1] = m_stir[o];
+        // A stream is never smooth, but not foam either: that begins at 0.3 in the shader.
+        const float run = m_site[o].run ? 60.0f * (float)m_site[o].run / 255.0f * saturate(mm - 1.0f) : 0.0f;
+        m_bytes[(size_t)o * 2 + 1] = std::max(m_stir[o], (uint8_t)run);
     }
     m_dev->updateTexture(m_tex, 0, m_bytes.data());
 }

@@ -4,6 +4,7 @@
 #include "Drivers.h"
 #include "DriversWords.h"
 #include "Traffic.h"
+#include "../world/LandHeight.h"
 #include <algorithm>
 #include <cmath>
 
@@ -14,7 +15,7 @@ void Drivers::player(Driver& d, const DriverCar& c, float dt) {
     const DriverWays& w = driverWays(d.kind);
     const Vec3 rel = m_f.player - c.pos, right(c.fwd.z, 0.0f, -c.fwd.x);
     const float on = dot(rel, c.fwd), side = dot(rel, right), away = lengthXZ(rel), his = lengthXZ(m_f.playerVel);
-    const bool level = std::fabs(rel.y) < 3.0f;
+    const bool level = std::fabs(Land::over(m_f.player) - Land::over(c.pos)) < 3.0f;
     if (away > 60.0f || !level || (!m_f.afoot && !m_f.driving)) { d.inWay = d.crawl = d.rest = 0.0f; d.hadOut = false; if (d.act == DriverAct::Tail || d.act == DriverAct::Protest || d.act == DriverAct::Edge || d.act == DriverAct::GiveWay) end(d); return; }
 
     // A car that has had to do with him knows him again; a cabbie talks to other cabbies.

@@ -195,6 +195,7 @@ void build(const NewYork& city, Shop& s) {
     s.backDoor = -s.a * (s.half - 1.15f);
 
     buildShell(s);
+    s.out->doors.push_back(s.f.at(s.door, 0, 0));
     buildFront(s);
     dress(s);
     kFill[(int)s.kind](s);

@@ -4,6 +4,12 @@
 //  Made once, from the rooms, the counters and the benches the district's parts
 //  hand over: every hall gets places to sit, stand, lean and talk, and ways to walk.
 //  Nobody is there yet; Folk.h decides who is, near the eye, hour by hour.
+//
+//  relief: the surveys read the flat plan of the district. What comes out of them is
+//  half and half: spots, buskers and rooms are where they are in the world; the nodes
+//  of a FolkPath stay on the plan, their y being height over what is underfoot there,
+//  so that whoever walks one takes the ground of his own place, not of the line's.
+//  FolkPath::real gives a place on it, or beside it, its height.
 // =============================================================================
 #pragma once
 #include <string>
@@ -11,6 +17,7 @@
 #include "FolkGround.h"
 #include "FolkPose.h"
 #include "Shops.h"
+#include "../world/LandHeight.h"
 
 namespace pm {
 
@@ -35,7 +42,11 @@ struct FolkSpot {
     uint32_t seed = 1;
     FolkSpot& does(FolkAct a) { if (acts < 4) act[acts++] = a; return *this; }
 };
-struct FolkPath { FolkWay way; int hall = 0; float busy = 1.0f; uint32_t seed = 1; };
+struct FolkPath {
+    FolkWay way; int hall = 0; float busy = 1.0f; uint32_t seed = 1;
+    bool hill = false;             // some of it is on raised ground
+    Vec3 real(Vec3 plan) const { if (hill) plan.y += Land::floorAt(plan.x, plan.z); return plan; }
+};
 
 // A room, or several that are one; a platform; a square.
 struct FolkRoom {
@@ -63,6 +74,8 @@ struct FolkPlan {
     void survey(const NewYork& city, const NyDetail& detail, const StandTops& tops, uint32_t seed = 0xF01Cu);
     // The pavements instead (FolkStreets.cpp).
     void surveyStreets(const NewYork& city, const StandTops& tops, const WalkNet& walk, uint32_t seed = 0x57EEu);
+private:
+    void lift();                             // relief: from the plan to the world, once, when a survey is done
 };
 
 // How full a hall is at an hour, 0..1: of its places to stand, sit or walk.

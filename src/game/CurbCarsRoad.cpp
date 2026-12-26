@@ -1,6 +1,7 @@
 // CurbCarsRoad.cpp - see the header.
 #include "CurbCarsRoad.h"
 #include "StreetFleet.h"
+#include "../world/LandHeight.h"
 #include <algorithm>
 #include <cmath>
 
@@ -72,8 +73,9 @@ CurbPose curbRoadPose(const CurbRoadCar& car, const CurbRoadState& s) {
 Vec3 curbHeadlight(const CurbRoadCar& car, const CurbRoadState& s, Vec3& ahead) {
     const NyCarInfo& f = nyCarInfo(car.model);
     const Vec3 dir(std::sin(s.yaw), 0, std::cos(s.yaw));
-    ahead = normalize(dir + Vec3(0, -.22f, 0));
-    return Vec3(s.pos.x, s.pos.y - curbChassis(car.model).cgHeight + .47f * f.belt + .15f, s.pos.z) + dir * (.5f * f.len + .15f);
+    const float grade = Land::gradeAt(s.pos.x, s.pos.z, dir);                       // its nose is higher uphill, and looks up it
+    ahead = normalize(dir + Vec3(0, -.22f + grade, 0));
+    return Vec3(s.pos.x, s.pos.y - curbChassis(car.model).cgHeight + .47f * f.belt + .15f + grade * (.5f * f.len + .15f), s.pos.z) + dir * (.5f * f.len + .15f);
 }
 
 // ================================ the physics ================================

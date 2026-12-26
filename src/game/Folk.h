@@ -11,6 +11,10 @@
 //  put (FolkGait). They go round the player and each other, and have no bodies: no
 //  bullet, car or shoulder touches them. A Crowd actor costs a hundred of these.
 //
+//  relief: everything of FolkFeed, and Person::pos, feet and place, is where it is in the
+//  world. Only the ways they follow lie on the flat plan (FolkPlan.h), and the StandTops
+//  handed to the surveys are the plan's.
+//
 //      folk.survey(city, detail, tops);        // before NewYorkRender::create
 //      folk.init(rig);                         // the pedestrian meshes' rig
 //      movers.push_back(folk.makeProps());     // what they hold, drawn as a NyMover
@@ -115,6 +119,7 @@ private:
         const StandTops* tops = nullptr;
         float flat = 0.0f;
         bool  level = true;
+        bool  hill = false;            // relief: `flat` and `tops` are the plan's, the answer is not
         float under(float x, float z, float near_) const override;
     };
     struct Seat { Vec3 in; float yaw; int kind; };          // kind 0 a seat, 1 a rail, 2 a pole

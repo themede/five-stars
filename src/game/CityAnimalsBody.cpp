@@ -177,6 +177,13 @@ CityAnimalLook CityAnimals::shown(const Animal& a) const {
     for (int i = 0; i < 4; ++i) o.foot[i] = lerp(p.foot[i], q.foot[i], k);
     for (float CityAnimalLook::* m : { &CityAnimalLook::fore, &CityAnimalLook::hind, &CityAnimalLook::pitch, &CityAnimalLook::roll, &CityAnimalLook::headYaw, &CityAnimalLook::headPitch, &CityAnimalLook::headOut,
                                    &CityAnimalLook::tailYaw, &CityAnimalLook::tailPitch, &CityAnimalLook::spread, &CityAnimalLook::wing, &CityAnimalLook::tip, &CityAnimalLook::sweep }) mixed(m);
+    if (Land::street) {
+        const float land = lerpf(a.landWas, a.land, k);
+        const float gx = a.slope ? Land::gradeAt(o.pos.x, o.pos.z, Vec3(1, 0, 0)) : 0.0f, gz = a.slope ? Land::gradeAt(o.pos.x, o.pos.z, Vec3(0, 0, 1)) : 0.0f;
+        for (Vec3& q_ : o.foot) q_.y += land + gx * (q_.x - o.pos.x) + gz * (q_.z - o.pos.z);
+        o.pos.y += land;
+        if (!isBird(a.kind)) o.pitch += std::atan(gx * o.ahead.x + gz * o.ahead.z);        // the back goes with the ground, two legs stand upright
+    }
     return o;
 }
 
@@ -184,8 +191,9 @@ void CityAnimals::show(NyAnimals& out, const Vec3& eye) const {
     out.clear();
     for (const auto& g : m_awake) {
         const AnimalSite& s = m_sites[(size_t)g->site];
-        if (g->food > 0) out.add(AnimalThing::Crumbs, nykit::pose(g->crumbs + kUp * .004f, 0, 0, 0, .35f + .65f * saturate(g->food / 8)));
-        if (s.place == AnimalPlace::Rats) for (size_t i = 0; i < s.spots.size(); ++i) out.add(AnimalThing::Hole, nykit::pose(s.spots[i], std::atan2(s.dirs[i].x, s.dirs[i].z)));
+        auto on = [&](Mat4 m) { if (s.at.y >= -1.0f) eventland::lift(m); return m; };
+        if (g->food > 0) out.add(AnimalThing::Crumbs, on(nykit::pose(g->crumbs + kUp * .004f, 0, 0, 0, .35f + .65f * saturate(g->food / 8))));
+        if (s.place == AnimalPlace::Rats) for (size_t i = 0; i < s.spots.size(); ++i) out.add(AnimalThing::Hole, on(nykit::pose(s.spots[i], std::atan2(s.dirs[i].x, s.dirs[i].z))));
         for (const Animal& a : g->all) {
             const AnimalShape& h = animalShape(a.kind, a.look);
             if (!a.shown) continue;

@@ -66,6 +66,7 @@ void CityService::build(const RoadNet& net, const CityMap& map, const Decks* dec
     m_clock = 0.0f;
     m_nextCall = 25.0f;
     m_open = net;
+    m_open.setPlan(nullptr);                 // its lights are the ones below, always green
     // A cycle that never leaves the first green: every approach may go.
     m_open.signals.green = 10.0f;
     m_open.signals.yellow = m_open.signals.allRed = -4.5f;

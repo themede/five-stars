@@ -272,6 +272,8 @@
 #include "world/NewYork.h"
 #include "world/NewYorkRender.h"
 #include "world/NyParts.h"
+#include "world/NyRelief.h"
+#include "world/LandHeight.h"
 #include "world/NyFleetRender.h"
 #include "game/CityFleet.h"
 #include "game/TrainRide.h"
@@ -310,6 +312,7 @@
 #include "game/PsycheBody.h"
 #include "game/PsycheFolk.h"
 #include "game/DriversTraffic.h"
+#include "game/Flow.h"                 // flow:
 #include "render/CityScreens.h"
 #include "world/NySigns.h"
 #include "world/NyShore.h"
@@ -1565,10 +1568,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const float saveAt = (float)std::atof(flagText(L"-save").c_str());     // what U does, that many seconds in
     const bool streetDemo = hasFlag(L"-street");
     // `-at x,z[,yawDegrees]` or `-at x,y,z,yawDegrees`: start somewhere else.
+    NyRelief::on(newYork && !hasFlag(L"-flat"));                           // relief: before anything asks how high the ground is
     float atWhere[4] = {};
     const int atCount = std::sscanf(flagText(L"-at").c_str(), "%f,%f,%f,%f", &atWhere[0], &atWhere[1], &atWhere[2], &atWhere[3]);
-    const Vec3 spawnPos = atCount >= 4 ? Vec3(atWhere[0], atWhere[1], atWhere[2])
-                        : atCount >= 2 ? Vec3(atWhere[0], 0.0f, atWhere[1])
+    const Vec3 spawnPos = atCount >= 4 ? Vec3(atWhere[0], atWhere[1] < -0.6f ? atWhere[1] : std::max(atWhere[1], Land::streetAt(atWhere[0], atWhere[2])), atWhere[2])   // relief:
+                        : atCount >= 2 ? Vec3(atWhere[0], Land::streetAt(atWhere[0], atWhere[1]), atWhere[1])
                         : seaDemo   ? Vec3(0.0f, 0.0f, 21.0f)
                         : vaultDemo ? Vec3(1.05f, 0.0f, 14.20f)
                         : stairDemo ? Vec3(-15.0f, 0.0f, -3.0f)
@@ -1827,7 +1831,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     else if (timesSquare) nav.init(Vec3(-180, 0, -270), 2.0f, 180, 270);
     else nav.init(Vec3(-80.0f, 0.0f, -100.0f), 2.0f, 80, 90);
     for (const Obstacle& o : obstacles)
-        nav.stampSolid(o.center, o.half, 0.40f);
+        nav.stampSolid(o.center - Vec3(0, Land::streetAt(o.center.x, o.center.z), 0), o.half, 0.40f);
     NavFollow navFollow;
     bool navToCar = false;
     bool boardKeysFree = false;     // the movement keys were let go after the door key
@@ -1999,6 +2003,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         progress(L"Raising the blocks", 0.52f);
         nyc.build(roads);
         buildNyParts(nyc, roads, nycDetail);
+        NyRelief::settle(nyc, nycDetail);            // relief: the houses find their level
         nyc.addSolids(nycDetail.solids);
         nyc.addLabels(nycDetail.labels);
         nyc.addUnder(nycDetail.cuts, nycDetail.vaults);
@@ -2011,7 +2016,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         for (const NyRoom& r : nycDetail.rooms) {
             Room m;
             m.kind = RoomKind::Hideout;
-            m.minp = r.lo; m.maxp = r.hi;
+            const Vec3 up(0, NyRelief::datum(Vec3(0.5f * (r.lo.x + r.hi.x), 1.0f, 0.5f * (r.lo.z + r.hi.z))), 0);       // relief:
+            m.minp = r.lo + up; m.maxp = r.hi + up;
             m.ambient = r.ambient; m.muffle = r.muffle;
             m.weatherSeal = true;
             m.name = r.name;
@@ -2021,7 +2027,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         lamps = nyc.lamps();
         for (CityLamp& l : nycDetail.lamps) l.always = nyIndoors(nycDetail.rooms, l.pos);
         lamps.insert(lamps.end(), nycDetail.lamps.begin(), nycDetail.lamps.end());
+        const size_t posts = nyc.lamps().size();                                                 // relief: posts stand in the street, the rest where it is fixed
+        for (size_t i = 0; i < lamps.size(); ++i) lamps[i].pos.y += i < posts ? Land::streetAt(lamps[i].pos.x, lamps[i].pos.z) : NyRelief::datum(lamps[i].pos);
         cityEar->init(nyc, nycDetail);
+        if (NyRelief::on()) {                                                                    // relief: rooms sound where they are
+            std::vector<NyRoom> up = nycDetail.rooms;
+            for (NyRoom& r : up) {
+                const float y = NyRelief::datum(Vec3(0.5f * (r.lo.x + r.hi.x), 1.0f, 0.5f * (r.lo.z + r.hi.z)));
+                r.lo.y += y; r.hi.y += y;
+            }
+            cityEar->sound.setRooms(up);
+        }
 
     }
 
@@ -2197,6 +2213,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Vec3  storyTarget;
     bool  storyLed = false;               // the marker on the map is the story's
     bigMap.setRoads(&roads);
+    bigMap.ground = Land::street;                                            // relief: the marker, the clicks and the camera follow the hill
     {
         float x0 = 1e9f, z0 = 1e9f, x1 = -1e9f, z1 = -1e9f;
         for (int i = 0; i < roads.nodeCount(); ++i) {
@@ -2258,6 +2275,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (timesSquare) village.connectPlazas(walk);
     if (newYork && !walk.valid()) OutputDebugStringA("no pavements\n");
     traffic.setCrossings(&walk.crossings());
+    Flow flow;                                               // flow: where the drivers go and what comes of it
+    if (newYork) flow.init(roads, walk, 0xF10Fu, &fleet);
 
     // What the feet and the tyres stand on. Weather ice is still a global
     // multiplier; this is sand vs tarmac vs stone, derived from the same
@@ -2297,7 +2316,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     remotes.setHeightQuery(&Ground::heightCb, &ground);
     // On foot and at the wheel the ground may be a bridge. Each has a probe that
     // knows how high it is itself, so the road overhead is never the floor.
-    StandTops nycTops;
+    StandTops nycTops;                    // of the plan, all of it flat; the street life reads it
+    StandTops liftedTops;                 // relief: ... and where they are, for the player
     GroundProbe heroProbe, carProbe;
     heroProbe.ground = carProbe.ground = &ground;
     heroProbe.refY = spawnPos.y;
@@ -2309,7 +2329,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (newYork) {
         heroProbe.decks = carProbe.decks = &nyc.decks();
         nyc.standTops(nycTops);
-        heroProbe.tops = &nycTops;
+        if (NyRelief::on()) nyc.standTops(liftedTops, true);                                     // relief:
+        heroProbe.tops = NyRelief::on() ? &liftedTops : &nycTops;
         crowd.setStep(StandTops::kStep);
         beats.cfg.cooldown = 75.0f;     // a city of its own size: less at every corner
         loco.setHeightQuery(&GroundProbe::cb, &heroProbe);
@@ -2565,7 +2586,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         plants.settings.drawRange = 340.0f;
         auto plantAll = [&](const std::vector<NyTree>& trees) {
             for (const NyTree& t : trees) {
-                const int i = plants.plant(PlantKind::Sapling, t.pos, (float)t.seed * 0.7f, true);
+                const int i = plants.plant(PlantKind::Sapling, t.pos + Vec3(0, Land::streetAt(t.pos.x, t.pos.z), 0), (float)t.seed * 0.7f, true);      // relief:
                 if (i < 0) continue;
                 plants.at(i).height = t.height;
                 plants.at(i).radius = t.radius;
@@ -2774,7 +2795,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (entryDemo.from == 5) {
             // The cab has parked too close to the driver's door.
             const Vec3 by = car - rotate(q, Vec3(0.5f * (cabSpec.bodyWidth + v.spec.bodyWidth) + 0.30f, 0.0f, 0.0f));
-            taxiCab.pos = Vec3(by.x, 0.0f, by.z);
+            taxiCab.pos = Vec3(by.x, Land::streetAt(by.x, by.z), by.z);
             taxiCab.yaw = cabYaw = quatYawOf(q);
         }
         if (entryDemo.cab()) { car = taxiCab.pos; at = car + Vec3(1.5f, 0, newYork ? -6.4f : -13.0f); }
@@ -3309,6 +3330,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     NyFleetRender fleetRender;
     NyWagonRender wagonRender;
     std::vector<std::unique_ptr<NyMover>> nycMovers;
+    size_t planMovers = 0;                // relief:
     JobProps* jobProps = nullptr;         // one of them
     TaleProps*  talesProps = nullptr;
     StoryProps* storyProps = nullptr;     // and another
@@ -3457,6 +3479,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         folk.noSubway = true;                              // under: its riders are people now
         underRender.setTiles(t);                           // under:
         underRender.take(nycDetail);                       // under: the subway draws itself
+        for (NyPlace& p : nycDetail.places) {              // relief: counters and seats, once all who plan on the flat have read them
+            p.pos = NyRelief::lifted(p.pos);
+            p.to = NyRelief::lifted(p.to);
+        }
         if (hasFlag(L"-nodirt")) nycRender.dirt = 0.0f;
         else if (hasFlag(L"-dirt")) nycRender.dirt = flagValue(L"-dirt", 1.0f);
         if (!nycDetail.greens.empty() && !hasFlag(L"-oldground")) {      // the park's ground, grown
@@ -3477,6 +3503,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         fleetRender.create(gfx, nycRender, fleet);
         if (!wagonRender.create(gfx, nycRender)) std::fprintf(stderr, "service vehicles have no meshes\n");
         nycMovers = makeNyMovers();
+        planMovers = nycMovers.size();                                                        // relief: they stand where the plan has them
         for (NyModel& m : nycMovers[1]->models) m.part.lit = true;       // the subway
         {
             auto things = makeNyShore();
@@ -3616,7 +3643,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     auto refreshPool = [&](const Vec3& at) {
         if (!newYork || lengthXZ(at - poolAt) < 14.0f) return;
         poolAt = at;
-        nyc.solidsNear(at, nyc.cfg.solidLoad, poolNear);
+        nyc.solidsNear(at - Vec3(0, Land::streetAt(at.x, at.z), 0), nyc.cfg.solidLoad, poolNear);
+        NyRelief::lift(poolNear);                                                                // relief:
         // The player's furniture before all else: it is what they stand among.
         if (pages)
             for (const NewYork::Solid& s : pages->solids())
@@ -3647,8 +3675,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             world.boxes[k].surface = s.surface;
         }
         nav.init(at - Vec3(180, 0, 180), 2.0f, 180, 180);
-        for (const Obstacle& o : obstacles)
-            if (o.center.y - o.half.y < 1.8f) nav.stampSolid(o.center, o.half, 0.40f);
+        for (const Obstacle& o : obstacles) {
+            const Vec3 c = o.center - Vec3(0, Land::streetAt(o.center.x, o.center.z), 0);          // relief: over the street it stands on
+            if (c.y - o.half.y < 1.8f) nav.stampSolid(c, o.half, 0.40f);
+        }
     };
     // towers: -tower which,storey[,room] begins inside one.
     if (int tw = 0, ts = 0, tr = -1; newYork && std::sscanf(flagText(L"-tower").c_str(), "%d,%d,%d", &tw, &ts, &tr) >= 2) {
@@ -3960,7 +3990,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         gfx.post().maxCoc = .0010f;
     }
     if (loaded) {
-        const WorldSave& sav = savedGame;
+        WorldSave sav = savedGame;
         for (int i = 0; i < 2; ++i) heroLivings[i].skin.setTan(sav.tan[i]);
         for (int i = 0; i < 2 && !sav.wear.empty(); ++i) {
             const std::string who = i ? "woman " : "man ";
@@ -3971,6 +4001,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             for (const std::string& w : sav.wear) if (w.compare(0, who.size() + 5, who + "hair ") == 0) heroLook[i].read(w.substr(who.size() + 5));
         }
         if (sav.timesSquare == timesSquare && sav.newYork == newYork) {
+            // relief: saved before there was a hill, or in the flat city: up onto it.
+            if (newYork && sav.feet.y > -0.6f && Land::floorAt(sav.feet.x, sav.feet.z) - sav.feet.y > 0.3f) sav.feet.y += Land::floorAt(sav.feet.x, sav.feet.z);
             refreshPool(sav.feet);
             heroProbe.refY = sav.feet.y;
             carProbe.refY = sav.carPos.y;
@@ -4207,7 +4239,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // minds: made on a thread of its own while the rest loads
     if (newYork && street.stage && !hasFlag(L"-nosouls")) {
         soulCity.init(minds, events.day(), timeOfDay);
-        soulCity.clear = [&](const Vec3& eye, const Vec3& at) { return police.ground().shown(eye, at) > 0.0f; };
+        soulCity.clear = [&](const Vec3& eye, const Vec3& at) { return police.ground().shown(landDown(eye), landDown(at)) > 0.0f; };      // relief: that ground is asked on the plan
         police.testify = [&](int soul, PoliceAct a, PoliceLook& look, Vec3& where) { return soulCity.testify(soul, a, look, where); };
         if (const std::string* t = savedExtra.find("souls")) soulCity.load(*t);
         soulTalk.init(soulCity);
@@ -4292,7 +4324,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         f.degrees = weather.temperature(); f.wind = length(weather.windAt(cam.position()));
         f.eye = cam.position(); f.eyeForward = cam.forward(); f.eyeRight = normalizeSafe(cross(Vec3(0, 1, 0), cam.forward()), Vec3(1, 0, 0));
         f.fov = cam.fov();
-        f.floor = [&](const Vec3& p) { float y; return nycTops.below(p.x, p.z, p.y, y) ? std::max(y, 0.0f) : 0.0f; };
+        f.floor = [&](const Vec3& p) {                                          // relief:
+            const float land = std::max(Land::floorAt(p.x, p.z), 0.0f);
+            float y;
+            return (NyRelief::on() ? liftedTops : nycTops).below(p.x, p.z, p.y, y) ? std::max(y, land) : land;
+        };
         // A ball, near enough: rays through its middle and its edges, stopped a radius short.
         f.trace = [&](const Vec3& a, const Vec3& b, float r) {
             const float l = length(b - a);
@@ -5344,7 +5380,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             loose.reset();
             nav.resetWalkable(true);
             for (const Obstacle& o : obstacles)
-                nav.stampSolid(o.center, o.half, 0.40f);
+                nav.stampSolid(o.center - Vec3(0, Land::streetAt(o.center.x, o.center.z), 0), o.half, 0.40f);
             for (int i = 0; i < loose.count(); ++i) {
                 const DebrisPiece* d = loose.pieceOf(i);
                 const int pi = loose.propOf(i);
@@ -5409,7 +5445,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         cabRide.sitIn();
                 }
                 else if (taxi.phase() == TaxiPhase::Arrived) {
-                    if (taxi.pay(pocket)) {
+                    if (const float had = pocket, asks = taxi.meter(); taxi.pay(pocket)) {
+                        flow.cabby.paid(asks, (float)(had - pocket));                                      // flow:
                         fate.setCash((int)pocket);
                         cabRide.leave();
                         entryDemo.rode = true;
@@ -5607,7 +5644,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (navFollow.path().empty() || navFollow.arrived() || navRepath <= 0.0f) {
                     nav.resetWalkable(true);
                     for (const Obstacle& o : obstacles)
-                        nav.stampSolid(o.center, o.half, 0.40f);
+                        nav.stampSolid(o.center - Vec3(0, Land::streetAt(o.center.x, o.center.z), 0), o.half, 0.40f);
                     NavPath path;
                     if (nav.findPath(hero.state().pos, carplay.car().position(), path)) {
                         navFollow.setPath(path);
@@ -5649,11 +5686,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         bool heroOnDeck = false;
         if (newYork) {
             if (towersIn.version() != towerSolids) { towerSolids = towersIn.version(); poolAt = Vec3(1e9f, 0, 1e9f); }  // towers:
-            heroProbe.tops = towersIn.tops() ? towersIn.tops() : &nycTops;  // towers:
+            heroProbe.tops = towersIn.tops() ? towersIn.tops() : NyRelief::on() ? &liftedTops : &nycTops;  // towers:
             // A parked car in the way of one that moves is a body before it is reached, not a wall.
             if (curbKnocks(curb, traffic, carplay.bodyHull())) poolAt = Vec3(1e9f, 0, 1e9f);
             if (!knocks.empty() && (knockLeft -= dt) <= 0.0f) nextKnock();
             refreshPool(driving ? carplay.car().position() : hero.state().pos);
+            if (NyRelief::on()) for (Obstacle& o : obstacles) o.land = Land::streetAt(o.center.x, o.center.z);       // relief: what stands on a hill is a wall there
             float up;
             const Vec3 at = hero.state().pos;
             heroProbe.onFloor = false;
@@ -5892,7 +5930,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             const Vec3 v = rb->ctrl.state().velocity;
             const float yaw = rb->ctrl.state().yaw;
             VehicleSense s;
-            s.pos = Vec3(p.x, 0.0f, p.z);
+            s.pos = Vec3(p.x, Land::streetAt(p.x, p.z), p.z);                                   // relief:
             s.vel = v;
             s.fwd = Vec3(std::sin(yaw), 0.0f, std::cos(yaw));
             s.pred1 = s.pos + s.vel;
@@ -5926,6 +5964,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         trafficObstacles.clear();
         if (newYork) {
             service.obstacles(trafficObstacles);
+            flow.obstacles(trafficObstacles);                // flow:
             for (const CurbBlock& b : curb.blocks()) {
                 TrafficObstacle o;
                 o.pos = b.pos; o.vel = b.vel; o.fwd = b.fwd; o.vehicle = true;
@@ -6081,6 +6120,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (!driversSaved.empty()) { drivers.load(driversSaved); driversSaved.clear(); }
                 driversTell(drivers, traffic);
                 driversFeet(drivers, traffic, trafficObstacles);
+                {                                            // flow:
+                    FlowFeed wf;
+                    wf.seconds = nycSeconds; wf.day = events.day(); wf.hour = timeOfDay; wf.eye = cam.position(); wf.rain = df.rain;
+                    wf.traffic = &traffic; wf.fleet = &fleet; wf.service = &service; wf.drivers = &drivers; wf.curb = &curb; wf.obstacles = &trafficObstacles;
+                    wf.hired = taxi.hired(); wf.aboard = taxi.seated() || cabRide.seated(); wf.arrived = taxi.phase() == TaxiPhase::Arrived;
+                    wf.progress = taxi.progress(); wf.meter = taxi.meter(); wf.where = taxi.destName();
+                    for (const auto& s : df.sirens) wf.siren = wf.siren || lengthXZ(s.pos - fleet.cab().pos()) < 60.0f;
+                    traffic.cfg.maxCars = (int)((float)settings.share(Opt::Traffic, kTrafficCars) * Flow::volume(timeOfDay));
+                    flow.update(wf, dt);
+                }
                 service.yield(traffic, dt);
             }
             traffic.update(dt, cam.position(), cam.forward());
@@ -6092,7 +6141,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 VehicleSense s;
                 s.pos = tc.pos;
                 // The people read cars on the flat. One on another level is not there.
-                if (newYork && std::fabs(tc.pos.y - tc.cgHeight - hero.state().pos.y) > 3.0f && tc.pos.y > 3.5f)
+                if (newYork && std::fabs(Land::over(tc.pos) - tc.cgHeight - Land::over(hero.state().pos)) > 3.0f && Land::over(tc.pos) > 3.5f)      // relief:
                     s.pos.y -= 1000.0f, s.pos.x += 4000.0f;
                 // Where it will be in a second, not where its nose points: the
                 // car coming round the corner is aimed at the kerb and headed
@@ -6367,7 +6416,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (looseNow > 0 || looseWereAwake > 0) {
                 nav.resetWalkable(true);
                 for (const Obstacle& o : obstacles)
-                    nav.stampSolid(o.center, o.half, 0.40f);
+                    nav.stampSolid(o.center - Vec3(0, Land::streetAt(o.center.x, o.center.z), 0), o.half, 0.40f);
             }
             looseWereAwake = looseNow;
         }
@@ -8843,7 +8892,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     mindSights.clear();
                     for (size_t i = 0; i < folk.plan().buskers.size(); ++i) {
                         const FolkBusker& b = folk.plan().buskers[i];
-                        if (std::fabs(b.at.y) < 1.5f && lengthXZ(b.at - ff.eye) < 140.0f)
+                        if (std::fabs(Land::over(b.at)) < 1.5f && lengthXZ(b.at - ff.eye) < 140.0f)       // relief: over his own ground
                             mindSights.push_back({ b.at, 1.8f, 16.0f, 0.4f, MindLure::Music, 0x1000u + (uint32_t)i });
                     }
                     for (size_t i = 0; i < events.today().size(); ++i) {
@@ -9121,6 +9170,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 tradeCars.insert(tradeCars.end(), trade->scene.cars().begin(), trade->scene.cars().end());
                 incidentThings->show(tradeCars);
                 tradeThings->show(trade->scene.things());
+                flow.scene(townScene, lampDim);              // flow:
 
                 shutNow = events.closed();
                 shutNow.insert(shutNow.end(), police.blocked().begin(), police.blocked().end());
@@ -9281,6 +9331,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     alsoThere.push_back(p);
                 }
                 for (const DriverFigure& f : drivers.figures()) alsoThere.push_back(driverPerson(f));
+                if (EventPerson p; flow.cabby.person(p, cabSpec.cgHeight)) alsoThere.push_back(p);         // flow: somebody drives the cab
                 if (streetFalls) streetGame.dress(townScene);
                 eventsDraw.update(townScene, nycSeconds, FolkFrustum{ cam.position(), fwd, right, cross(fwd, right), th, as }, &alsoThere);
                 seasonsDraw.update(seasonsLife.scene(), nycSeconds, FolkFrustum{ cam.position(), fwd, right, cross(fwd, right), th, as });
@@ -9318,6 +9369,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 for (const SeasonSpeech& l : seasonsLife.speech()) say(l.text, l.pos, l.left);
                 for (const TowerWord& l : towersIn.words(ef.player)) say(l.text, l.head, l.left);  // towers:
                 for (const TradeLine& l : trade->scene.lines()) say(l.text, l.pos, l.left);          // trade:
+                if (const CabWords& w = flow.cabby.words(); !w.text.empty()) say(w.text, taxiCab.pos + Vec3(0, 1.35f, 0), w.lasts - w.age);         // flow:
                 // Mouths: whoever has the floor, and whoever has one of these lines over the head.
                 if (folkReal(&town)) {
                     mouths.clear(); voices.clear();
@@ -9378,7 +9430,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
             for (size_t i = 0; i < nycMovers.size(); ++i) {
                 nycMovers[i]->update(nycSeconds, timeOfDay, cam.position());
-                for (size_t k = 0; k < nycMoverIds[i].size(); ++k) nycRender.place(nycMoverIds[i][k], nycMovers[i]->models[k].at);
+                for (size_t k = 0; k < nycMoverIds[i].size(); ++k) nycRender.place(nycMoverIds[i][k], nycMovers[i]->models[k].at, i < planMovers);      // relief:
             }
             nycFirst = false;
             // The signs come last (below, after the traffic): they take what room is left.
@@ -10050,7 +10102,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (vis.empty()) {
                     nav.resetWalkable(true);
                     for (const Obstacle& o : obstacles)
-                        nav.stampSolid(o.center, o.half, 0.40f);
+                        nav.stampSolid(o.center - Vec3(0, Land::streetAt(o.center.x, o.center.z), 0), o.half, 0.40f);
                     nav.findPath(cs.pos, carplay.car().position(), vis);
                 }
                 const Vec3 lift(0.0f, 0.14f, 0.0f);

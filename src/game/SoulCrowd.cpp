@@ -63,7 +63,7 @@ void SoulCrowd::causes() {
     if (m_done.size() > 64) m_done.erase(m_done.begin());
     const SoulFact f = know.fact(best.root);
     SoulGathering g;
-    g.cause = best.c; g.tale = f.tale; g.root = best.root; g.place = f.place; g.whom = f.whom != kSoulNobody ? f.whom : f.who; g.at = souls.ground().at(f.place).at;
+    g.cause = best.c; g.tale = f.tale; g.root = best.root; g.place = f.place; g.whom = f.whom != kSoulNobody ? f.whom : f.who; g.at = mindReal(souls.ground().at(f.place).at);
     float most = 0.25f;
     for (const Soul& s : souls.all())
         for (const SoulBelief& b : know.of(s.id)) {
@@ -120,7 +120,9 @@ bool SoulCrowd::layOut(SoulGathering& g) {
             }
         if (s.size() > most) { most = s.size(); g.slots = s; g.face = d; }
     }
-    g.at = mid;
+    // relief: found on the plan; from here on they are places in the world.
+    g.at = mindReal(mid);
+    for (SoulGathering::Slot& s : g.slots) s.at = mindReal(s.at);
     return most >= 5;
 }
 

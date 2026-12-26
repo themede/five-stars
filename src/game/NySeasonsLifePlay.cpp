@@ -63,6 +63,7 @@ bool NySeasonsLife::offer(char* out, int n) const {
 }
 void NySeasonsLife::marks(std::vector<SeasonMark>& out) const {
     if (m_day < -999999) return;
+    const size_t had = out.size();
     if (seasonShare(SeasonSet::Holiday, m_day) > .97f)
         for (int q = 0; q < 2; ++q)
             if (m_squares.rink[q].good) out.push_back({ gate(m_squares.rink[q]), "Ice rink" });
@@ -71,6 +72,7 @@ void NySeasonsLife::marks(std::vector<SeasonMark>& out) const {
     const int y = seasonYearDay(m_day);
     if (y == 364 && m_squares.mast.good) out.push_back({ m_squares.mast.at, "New Year's Eve" });
     if (m_squares.lunar.good && dragonDances(y, 15.0f)) out.push_back({ m_squares.lunar.at, "Dragon dance" });
+    for (size_t i = had; i < out.size(); ++i) eventland::lift(out[i].pos);
 }
 
 // ---- what F would do here, the nearest need first --------------------------------------------------------------
@@ -589,7 +591,7 @@ bool NySeasonsLife::load(const std::string& text) {
     m_forcedLights = lit & 3;
     m_best = best > 0 ? best : 1e9f;
     m_men = std::move(men);
-    m_ride = SeasonRide{}; m_flakes.clear(); m_snowball = false; m_count = -1;
+    m_ride = m_shown = SeasonRide{}; m_flakes.clear(); m_snowball = false; m_count = -1;
     return true;
 }
 

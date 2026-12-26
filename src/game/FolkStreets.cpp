@@ -1,7 +1,8 @@
 // The pavements: where people walk, wait, lean, talk and queue. Every block has a
 // round of its own, and down both sides of every avenue there is a long way that
 // goes over the crossings with the lights. How far one may step aside is felt out
-// against the solids, so nobody walks through a hydrant or a stair.
+// against the solids, so nobody walks through a hydrant or a stair. All of it on the flat
+// plan; FolkPlan::lift puts it on the hill at the end.
 #include "FolkBody.h"
 #include "FolkPlan.h"
 #include "../world/NewYork.h"
@@ -291,6 +292,7 @@ void FolkPlan::surveyStreets(const NewYork& city, const StandTops& tops, const W
             left.swap(rest);
         }
     }
+    lift();
 }
 
 } // namespace pm

@@ -1,11 +1,66 @@
 // The common tools of the stages: where a thing stands, who has come yet, the roads.
 #include "CityEventsStage.h"
+#include "../world/NyRelief.h"
 #include "../world/Roads.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 
 namespace pm {
+
+// ---- from the plan to the world ------------------------------------------------------------
+namespace eventland {
+float under(const Vec3& p) {
+    if (!Land::street) return 0.0f;
+    return p.y > kHung ? NyRelief::datum(p) : Land::street(p.x, p.z);
+}
+void lift(Mat4& m) {
+    if (!Land::street) return;
+    const Vec3 p(m.m[3][0], m.m[3][1], m.m[3][2]);
+    m.m[3][1] += under(p);
+    if (p.y > kHung) return;
+    const float gx = Land::gradeAt(p.x, p.z, Vec3(1, 0, 0)), gz = Land::gradeAt(p.x, p.z, Vec3(0, 0, 1));
+    for (int r = 0; r < 3; ++r) m.m[r][1] += gx * m.m[r][0] + gz * m.m[r][2];
+}
+void liftSpan(Mat4& m) {
+    if (!Land::street) return;
+    const Vec3 a(m.m[3][0], m.m[3][1], m.m[3][2]), b = a + Vec3(m.m[2][0], m.m[2][1], m.m[2][2]);
+    const float ya = under(a), yb = under(b);
+    m.m[3][1] += ya;
+    m.m[2][1] += yb - ya;
+}
+void lift(EventSolid& s) {
+    if (!Land::street) return;
+    const Vec3 lo = s.centre - s.half, hi = s.centre + s.half;
+    const float by = under(Vec3(s.centre.x, lo.y, s.centre.z));
+    float low = by;
+    if (lo.y < .3f) for (float x : { lo.x, hi.x }) for (float z : { lo.z, hi.z }) low = std::min(low, Land::street(x, z));
+    s.centre.y += .5f * (by + low);
+    s.half.y += .5f * (by - low);
+}
+void lift(EventWagon& w) {
+    if (!Land::street) return;
+    auto put = [](Vec3& p, float yaw, float& pitch) {
+        pitch += std::atan(Land::gradeAt(p.x, p.z, Vec3(std::sin(yaw), 0, std::cos(yaw))));
+        p.y += Land::street(p.x, p.z);
+    };
+    WagonState& s = w.state;
+    s.lean -= std::atan(Land::gradeAt(s.pos.x, s.pos.z, Vec3(std::cos(s.yaw), 0, -std::sin(s.yaw))));
+    put(s.pos, s.yaw, s.pitch);
+    put(s.tpos, s.tyaw, s.tpitch);
+}
+void lift(EventPerson& p) {
+    if (!Land::street) return;
+    const float by = under(p.pos);
+    if (p.pose == EventPose::Rope || p.pose == EventPose::Hose) {      // what they pull at or aim at has gone up by its own ground
+        const Vec3 f(std::sin(p.yaw), 0, std::cos(p.yaw)), r(f.z, 0, -f.x);
+        p.hold.y += under(p.pos + r * p.hold.x + f * p.hold.z + Vec3(0, p.hold.y, 0)) - by;
+    }
+    p.pos.y += by;
+}
+bool spans(EventThing w) { return w == EventThing::Rope || w == EventThing::Hose || w == EventThing::Jet || w == EventThing::ShellTrail; }
+}
+
 namespace cityevent {
 
 void Lap::at(float s, Vec3& p, float& yaw) const {

@@ -2,6 +2,7 @@
 #include "CityAnimals.h"
 #include "CityEventsStage.h"
 #include "../world/NyHarbourKit.h"
+#include "../world/NyRelief.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -13,6 +14,34 @@ using nykit::kUp;
 using folk::mix;
 using folk::unit;
 
+// ---- relief ----
+namespace {
+constexpr float kLedge = .6f;                                // from here up it is a wall's, a roof's: that goes with its house
+float landAt(const Vec3& plan) { return plan.y < -.6f ? 0.0f : plan.y > kLedge ? NyRelief::datum(plan) : Land::streetAt(plan.x, plan.z); }
+// Whoever comes to them, down on the plan. Under the ground nothing was lifted.
+Vec3 planned(Vec3 p) { if (p.y >= -.6f) p.y -= Land::floorAt(p.x, p.z); return p; }
+Vec3 real(Vec3 plan) { plan.y += landAt(plan); return plan; }
+}
+void CityAnimals::ground(const AnimalSite& s, Animal& a, float dt) const {
+    if (!Land::street) return;
+    a.slope = false;
+    if (s.at.y < -1.0f) { a.land = 0; return; }
+    const Vec3& p = a.now.pos;
+    if (a.tree >= 0 && a.mood != AnimalMood::Flee) {         // on a trunk, or on the way to or from it
+        const NyTree& t = m_trees[(size_t)a.tree];
+        const Vec3 foot = a.mood != AnimalMood::Leap ? t.pos : a.to.y > a.from.y ? a.from : a.to;
+        const float tree = Land::streetAt(t.pos.x, t.pos.z), k = a.mood == AnimalMood::Leap ? smoothstep01(a.t / a.until) : 0.0f;
+        a.land = a.mood != AnimalMood::Leap ? tree : a.to.y > a.from.y ? lerpf(landAt(foot), tree, k) : lerpf(tree, landAt(foot), k);
+    } else if (a.mood == AnimalMood::Leap) a.land = lerpf(landAt(a.from), landAt(a.to), saturate((a.t - .22f) / std::max(a.until - .22f, .01f)));
+    else if (isBird(a.kind) && !a.now.legs && !s.wet) {      // in the air: over there by the time it lands
+        const float want = a.mood == AnimalMood::Down && s.place == AnimalPlace::Flock ? landAt(a.goal) : s.place == AnimalPlace::Tower ? Land::streetAt(p.x, p.z) : Land::streetAt(s.at.x, s.at.z);
+        a.land = dt > 0 ? moveTowards(a.land, want, 1.5f * dt) : want;
+    } else {
+        a.slope = p.y <= kLedge;
+        a.land = landAt(p);
+    }
+}
+
 void CityAnimals::init(const NewYork& city, const RoadNet& net, const StandTops& tops, const NyDetail* detail, uint32_t seed) {
     m_ground.init(city, net, tops, detail);
     m_awake.clear(); m_alarms.clear(); m_voices.clear(); m_noise.clear(); m_people.clear(); m_near.clear();
@@ -22,12 +51,12 @@ void CityAnimals::init(const NewYork& city, const RoadNet& net, const StandTops&
 
 void CityAnimals::sound(CityVoiceKind k, int variant, const Vec3& p, float gain, float lasts) {
     Voice v;
-    v.n.kind = k; v.n.variant = variant; v.n.pos = p; v.n.gain = gain; v.n.id = 0xA0000000u + (++m_voice & 0xffffu);
+    v.n.kind = k; v.n.variant = variant; v.n.pos = real(p); v.n.gain = gain; v.n.id = 0xA0000000u + (++m_voice & 0xffffu);
     v.left = lasts;
     if (m_voices.size() < 12) m_voices.push_back(v);
 }
 
-void CityAnimals::alarm(const Vec3& pos, float radius) { if (m_alarms.size() < 16) m_alarms.push_back({ pos, radius }); }
+void CityAnimals::alarm(const Vec3& pos, float radius) { if (m_alarms.size() < 16) m_alarms.push_back({ planned(pos), radius }); }
 
 std::unique_ptr<AnimalGroup> CityAnimals::begin(int site) const {
     const AnimalSite& s = m_sites[(size_t)site];
@@ -74,6 +103,8 @@ std::unique_ptr<AnimalGroup> CityAnimals::begin(int site) const {
         else to(a, AnimalMood::Still, .3f + 1.5f * rnd(a));
         a.goal = p;
         a.was = a.now;
+        ground(s, a, 0);
+        a.landWas = a.land;
         g->all.push_back(a);
     }
     if (s.place == AnimalPlace::Walk) { g->ownerWas[0] = g->owner.x; g->ownerWas[1] = g->owner.z; g->ownerWas[2] = g->s; }
@@ -119,7 +150,7 @@ void CityAnimals::think(const AnimalFeed& f) {
     const size_t heard = m_alarms.size();
     for (auto& g : m_awake) {
         const AnimalSite& s = m_sites[(size_t)g->site];
-        for (Animal& a : g->all) a.was = a.now;
+        for (Animal& a : g->all) { a.was = a.now; a.landWas = a.land; }
         if (s.place != AnimalPlace::Flock) g->t += s.place == AnimalPlace::Tower ? 0 : dt;
         if (s.place != AnimalPlace::Flock) g->food = std::max(0.0f, g->food - dt);
         g->ownerWas[0] = g->owner.x; g->ownerWas[1] = g->owner.z; g->ownerWas[2] = g->s;
@@ -133,19 +164,22 @@ void CityAnimals::think(const AnimalFeed& f) {
         case AnimalPlace::Tower: hawk(*g, s, dt); break;
         default: break;
         }
+        for (Animal& a : g->all) ground(s, a, dt);
     }
     // Everybody has heard those; what was raised during this thought waits for the next.
     m_alarms.erase(m_alarms.begin(), m_alarms.begin() + (std::ptrdiff_t)heard);
 }
 
-void CityAnimals::update(const AnimalFeed& f, float dt) {
+void CityAnimals::update(const AnimalFeed& world, float dt) {
+    AnimalFeed f = world;
+    f.eye = planned(f.eye); f.player = planned(f.player);
     dt = clampf(dt, 0, .25f);
     m_seconds = f.seconds; m_hour = f.hour; m_rain = f.rain; m_player = f.player; m_playerVel = f.playerVel; m_eye = f.eye; m_afoot = f.afoot;
     m_wake -= dt;
     if (m_wake <= 0 || m_awake.empty()) { wake(f); m_wake = .4f; }
     m_near.clear();
     if (f.afoot) m_near.push_back({ f.player, f.playerVel, .35f, false, true });
-    for (int i = 0; i < f.count; ++i) { const AnimalThreat& t = f.about[i]; if (lengthSq(t.pos - f.eye) < sq(150.0f)) m_near.push_back({ t.pos, t.vel, t.radius, t.car, false }); }
+    for (int i = 0; i < f.count; ++i) { const AnimalThreat& t = f.about[i]; if (lengthSq(t.pos - world.eye) < sq(150.0f)) m_near.push_back({ planned(t.pos), t.vel, t.radius, t.car, false }); }
     m_left += dt;
     int n = 0;
     const double each = 1.0 / 30.0;
@@ -165,7 +199,7 @@ void CityAnimals::update(const AnimalFeed& f, float dt) {
         float yaw;
         p.travel = lerpf(g->ownerWas[2], g->s, m_blend);
         lap.at(p.travel, l, yaw);
-        p.pos = s.at + cross(kUp, heading(s.yaw)) * l.x + heading(s.yaw) * l.z; p.yaw = s.yaw + yaw;
+        p.pos = real(s.at + cross(kUp, heading(s.yaw)) * l.x + heading(s.yaw) * l.z); p.yaw = s.yaw + yaw;
         p.pose = EventPose::Walk; p.speed = 1.05f; p.settle = g->settle; p.seed = s.seed; p.scale = .95f + .10f * unit(s.seed, 9);
         m_people.push_back(p);
     }

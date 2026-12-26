@@ -70,12 +70,14 @@ public:
     LaneRider&       cab() { return m_cab; }
     const LaneRider& cab() const { return m_cab; }
     bool cabOut() const { return m_cabOut; }
+    int  cabNumber() const { return m_cabNumber; }           // another one, another driver
 
     // ---- the buses ----------------------------------------------------------
     struct Bus {
         LaneRider ride;
         int   line = 0, next = 0;        // the stop it is going to, or stands at
         float wait = 0.0f;               // seconds left at the stop
+        float stood = 0.0f;              // and spent there
         bool  atStop = false;
         float spin = 0.0f;
     };
@@ -88,6 +90,8 @@ public:
     Vec3 stepOff(int bus) const;
     const BusStop& nextStop(int bus) const;
     float dwell = 9.0f;
+    // How much longer it stands where it stands (FlowBus.h).
+    void  stand(int bus, float seconds) { if (bus >= 0 && bus < (int)m_buses.size() && m_buses[(size_t)bus].atStop) m_buses[(size_t)bus].wait = seconds; }
 
     const std::vector<FleetPose>& poses() const { return m_poses; }    // 0 is the cab
 
@@ -103,6 +107,7 @@ private:
     LaneRider m_cab;
     float m_cabSpin = 0.0f, m_cabStill = 0.0f;
     bool  m_cabOut = false;
+    int   m_cabNumber = 1;
     std::vector<BusLine> m_lines;
     std::vector<Bus> m_buses;
     std::vector<FleetPose> m_poses;

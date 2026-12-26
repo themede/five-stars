@@ -48,7 +48,7 @@ void PoliceWorks::crewBack(PoliceMan& m) {
 void PoliceWorks::driverStep() {
     driveIn = std::max(0.0f, driveIn - kDt); redIn = std::max(0.0f, redIn - kDt);
     if (!feed.driving || feed.carSpeed < 2.5f || stance >= PoliceStance::Word) { pullFor = pullStill = 0.0f; redLink = -1; return; }
-    const int link = roads->nearestLink(you, .5f);
+    const int link = ground.linkAt(you, .5f);
     const Vec3 way = normalizeSafe(Vec3(youVel.x, 0, youVel.z), Vec3(std::sin(youYaw), 0, std::cos(youYaw)));
     // Over the stop line while it shows red: he was on a road's lanes, now he is in the junction.
     if (link >= 0 && !roads->link(link).fast()) {

@@ -3,6 +3,7 @@
 // ring somebody; or only to fetch a parcel from the back. See Drivers.h.
 #include "Drivers.h"
 #include "DriversWords.h"
+#include "../world/LandHeight.h"
 #include <algorithm>
 #include <cmath>
 
@@ -52,6 +53,9 @@ void Drivers::place(Outing& o, const DriverCar& c) const {
     const bool end_ = std::fabs(z) / c.halfLength > std::fabs(x) / c.halfWidth;
     o.look = c.pos - down + (end_ ? c.fwd * ((z > 0.0f ? 1.0f : -1.0f) * (c.halfLength + kBody + 0.25f)) - r * (0.55f * c.halfWidth)
                                   : r * ((x > 0.0f ? 1.0f : -1.0f) * (c.halfWidth + kBody + 0.2f)) + c.fwd * clampf(z, -c.halfLength, c.halfLength));
+    // Before the bonnet of a car that stands uphill the street is higher than under its middle.
+    for (Vec3* p : { &o.door, &o.look }) p->y += Land::streetAt(p->x, p->z) - Land::streetAt(c.pos.x, c.pos.z);
+    o.pos = o.door;
     o.yaw = std::atan2(-r.x, -r.z);
 }
 
@@ -81,8 +85,10 @@ bool Drivers::walkTo(Outing& o, const Vec3& to, float pace, float dt, const Driv
     }
     const Vec3 way = next - o.pos;
     const float far_ = std::max(lengthXZ(way), 1e-4f), step = std::min(pace * dt, far_);
+    const float land = Land::streetAt(o.pos.x, o.pos.z);
     o.pos = o.pos + Vec3(way.x, 0, way.z) * (step / far_);
-    o.pos.y += (to.y - o.pos.y) * std::min(1.0f, 4.0f * dt);
+    o.pos.y += Land::streetAt(o.pos.x, o.pos.z) - land;
+    o.pos.y += (Land::over(to) - Land::over(o.pos)) * std::min(1.0f, 4.0f * dt);
     o.speed = pace; o.travel += step;
     const float yaw = std::atan2(way.x, way.z);
     o.yaw = wrapPi(o.yaw + clampf(wrapPi(yaw - o.yaw), -7.0f * dt, 7.0f * dt));
@@ -171,7 +177,7 @@ void Drivers::outings(float dt) {
             const float reach = m_f.driving ? m_f.playerWide + 1.0f : 1.45f;
             if (lengthXZ(e) < reach + 0.35f) { go(Outing::Argue); break; }
             const Vec3 to = m_f.driving ? m_f.player - rightOf(m_f.playerFwd) * reach : m_f.player + normalizeSafe(Vec3(e.x, 0, e.z), Vec3(1, 0, 0)) * reach;
-            walkTo(o, Vec3(to.x, o.door.y, to.z), walk, dt, *c);
+            walkTo(o, Vec3(to.x, o.door.y + (Land::streetAt(to.x, to.z) - Land::streetAt(o.door.x, o.door.z)), to.z), walk, dt, *c);
             o.stance = DriverStance::Walk;
             break;
         }

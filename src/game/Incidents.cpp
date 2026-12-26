@@ -1,7 +1,11 @@
 // The director of the small things: how long the street stays quiet, what comes next and
 // where, and what the player is told, paid and shown. The incidents themselves are in
 // Incidents<Theme>.cpp, their common ground in IncidentsStage.cpp.
+//
+// relief: all of those think on the plan, where the street is y = 0 (PlanLand.h). The player
+// is put down on it in update(), and everything that is asked for from here is put back up.
 #include "IncidentsStage.h"
+#include "PlanLand.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -120,7 +124,7 @@ bool Incidents::begin(int kind, const Vec3& around, float least, float most, con
     if (kind < 0 || kind >= (int)incidentKinds().size()) return false;
     stop();
     const IncidentInfo& k = incidentKinds()[(size_t)kind];
-    m_feed.player = around;
+    m_feed.player = landDown(around);
     for (int go = 0; go < 4000; ++go) {
         if (!m_ground.find(k.spot, around, least, most, m_rng, m_wantAt, k.shops)) continue;
         if (k.to1 > 0) {
@@ -194,6 +198,7 @@ void Incidents::update(const IncidentFeed& f, float dt) {
     const bool pressed = m_feed.press || f.press;
     const int chosen = f.choice >= 0 ? f.choice : m_feed.choice;
     m_feed = f; m_feed.press = pressed; m_feed.choice = chosen;
+    m_feed.player = landDown(f.player); m_feed.eye = landDown(f.eye);
     if (f.day >= 0) m_book.day = f.day;
     else if (m_hourWas >= 0 && f.hour < m_hourWas - 12.0f) ++m_book.day;
     m_hourWas = f.hour;
@@ -204,7 +209,7 @@ void Incidents::update(const IncidentFeed& f, float dt) {
         think(m_feed);
         m_feed.press = false; m_feed.choice = -1;             // a key counts in one step only
     }
-    show(f);
+    show(m_feed);
 }
 
 // ---- what is seen ------------------------------------------------------------------------------------------
@@ -216,6 +221,9 @@ void Incidents::show(const IncidentFeed& f) {
     m_play->lines(m_lines);
     m_choices = m_play->choices();
     m_goal = m_play->goal();
+    landUp(m_scene);
+    for (IncidentRoadUser& r : m_inRoad) r.pos = landUp(r.pos);
+    for (IncidentLine& l : m_lines) l.pos = landUp(l.pos);
 }
 void Incidents::addTo(EventScene& all) const {
     auto join = [](auto& to, const auto& from) { to.insert(to.end(), from.begin(), from.end()); };
@@ -230,7 +238,14 @@ bool Incidents::offer(char* out, int n) const {
 float Incidents::timeLeft() const { return m_play && !m_play->over() ? m_play->timeLeft() : -1.0f; }
 float Incidents::share() const { return m_play ? m_play->share() : 0.0f; }
 int   Incidents::passengers() const { return m_play ? m_play->riders() : 0; }
-const std::vector<IncidentTask>& Incidents::tasks() const { static const std::vector<IncidentTask> none; return m_play ? m_play->tasks() : none; }
+const std::vector<IncidentTask>& Incidents::tasks() const { 
+    static const std::vector<IncidentTask> none;
+    if (!m_play) return none;
+    if (!Land::floor) return m_play->tasks();
+    m_tasks = m_play->tasks();
+    for (IncidentTask& t : m_tasks) t.at = landUp(t.at);
+    return m_tasks;
+}
 bool Incidents::notice(char* out, int n) {
     if (m_notices.empty()) return false;
     std::snprintf(out, (size_t)n, "%s", m_notices.front().c_str());
@@ -239,7 +254,7 @@ bool Incidents::notice(char* out, int n) {
 }
 bool Incidents::takeCall(IncidentCall& out) {
     if (m_calls.empty()) return false;
-    out = m_calls.front();
+    out = m_calls.front(); out.at = landUp(out.at);
     m_calls.erase(m_calls.begin());
     return true;
 }
@@ -247,8 +262,8 @@ void Incidents::marks(std::vector<IncidentMark>& out) const {
     out.clear();
     if (!m_play || m_play->over()) return;
     Vec3 at;
-    if (m_play->marked(at)) out.push_back({ at, m_play->goal(), true });
-    else if (m_play->seen()) out.push_back({ m_play->cast().empty() ? m_play->place().at : m_play->cast()[0].pos, m_play->info().title, false });
+    if (m_play->marked(at)) out.push_back({ landUp(at), m_play->goal(), true });
+    else if (m_play->seen()) out.push_back({ landUp(m_play->cast().empty() ? m_play->place().at : m_play->cast()[0].pos), m_play->info().title, false });
 }
 std::vector<IncidentEntry> Incidents::notebook() const {
     std::vector<IncidentEntry> out;

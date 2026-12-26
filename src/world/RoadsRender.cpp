@@ -11,6 +11,8 @@
 //  its dashes move over, and its stop line grows, without a second edit.
 // =============================================================================
 #include "Roads.h"
+#include "NyRelief.h"
+#include "LandHeight.h"
 #include "../render/MeshBuilder.h"
 #include <algorithm>
 #include <cmath>
@@ -188,7 +190,7 @@ bool RoadNet::createMeshes(Renderer& r) {
             const int ahead = nodeAhead(kerb);
             if (m_nodes[ahead].legs < 3) continue;
             const float width = (float)lanes * L.laneWidth;
-            const Vec3 at = lanePoint(kerb, laneLength(kerb)) - laneDir(kerb) * (reach+.45f) + side * (0.5f * L.parking);
+            const Vec3 at = Land::plan(lanePoint(kerb, laneLength(kerb))) - laneDir(kerb) * (reach+.45f) + side * (0.5f * L.parking);
             const Vec3 inner = at - side * (width - 0.5f * L.laneWidth);
             addStripe(paint, at + side * (L.laneWidth * 0.5f), inner, 0.18f,
                       kPaintWhite, kPaintY);
@@ -196,6 +198,12 @@ bool RoadNet::createMeshes(Renderer& r) {
         for (size_t i = first; i < paint.verts.size(); ++i) paint.verts[i].col += Vec3(200.0f, 200.0f, 200.0f + turned(L));
     }
 
+    // The strips lie under the pavements of New York: on a slope a finger lower, so that two
+    // sheets cut in different places never cross.
+    if (NyRelief::on()) for (SimpleVertex& v : sidewalk.verts) v.pos.y -= 0.03f;
+    NyRelief::lift(road, true);
+    NyRelief::lift(sidewalk, true);
+    NyRelief::lift(paint, true);
     m_asphalt = r.createSimpleMesh(road.verts, road.idx);
     m_sidewalk = r.createSimpleMesh(sidewalk.verts, sidewalk.idx);
     m_markings = r.createSimpleMesh(paint.verts, paint.idx);
@@ -304,6 +312,13 @@ void RoadNet::drawSignals(Renderer& r, bool shadowPass) const {
         }
         const float y=l==Light::Green ? 3.18f : l==Light::Yellow ? 3.55f : 3.92f;
         r.drawStatic(m_headMesh,matFromQuatPos(rotation,h.pos+Vec3(0,y,0)),colour,shadowPass);
+        // The left arrow, below the others: lit while those who turn have the junction to themselves.
+        if (m_plan && l == Light::Red && lightFor(h.node, h.link, -1) == Light::Green && !shadowPass) {
+            const Vec3 left = rotate(rotation, Vec3(1, 0, 0));
+            const Vec3 at = h.pos + Vec3(0, 2.81f, 0);
+            for (int k = 0; k < 3; ++k)
+                r.drawStatic(m_headMesh, matScale(k ? Vec3(0.42f, 0.42f, 1) : Vec3(1.1f, 0.30f, 1)) * matFromQuatPos(rotation, k ? at + left * 0.05f + Vec3(0, k == 1 ? 0.055f : -0.055f, 0) : at), Vec3(0.20f, 1.00f, 0.35f), false);
+        }
     }
 }
 

@@ -62,12 +62,12 @@ void PoliceWorks::airStep() {
         const float away = length(d), most = (feed.driving ? 30.0f : 13.0f) * kDt;
         beamAt += d * (away > most ? most / away : 1.0f);
     }
-    copter.beam = beamAt;
+    copter.beam = landUp(beamAt);                      // relief: it flies in the game, not on the plan; the light falls on the slope
     if (!copterLeaves) {
         // By day the whole street under it, by night only what is in the light.
         const float away = lengthXZ(copter.pos - you), reach_ = night() ? 0.0f : feed.driving ? 75.0f : 42.0f;
         const bool in = lengthXZ(beamAt - you) < (feed.driving ? 10.0f : 6.5f) || away < reach_;
-        const bool sees = in && away < 130.0f && you.y > -.6f && youRoom < 0 && (steps % 4 == 0 ? (copterHas = ground.shown(copter.pos, you) > 0.0f && !underTree(you)) : copterHas);
+        const bool sees = in && away < 130.0f && you.y > -.6f && youRoom < 0 && (steps % 4 == 0 ? (copterHas = ground.shown(landDown(copter.pos), you) > 0.0f && !underTree(you)) : copterHas);
         if (sees && (copterBlind < 4.0f || wouldKnow(20.0f) || lengthXZ(youVel) > 3.0f)) {
             if (copterBlind > 6.0f && copterSay <= 0.0f) { onAir(PoliceSay::AirCopterSee, -1, you, youVel); copterSay = 14.0f; }
             copterBlind = 0.0f; copterSees = true;

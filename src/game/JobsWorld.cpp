@@ -2,6 +2,7 @@
 #include "Jobs.h"
 #include "CityFleet.h"
 #include "CityMap.h"
+#include "../world/LandHeight.h"
 #include "../world/NewYork.h"
 #include "../world/NyDetail.h"
 #include "../world/Roads.h"
@@ -82,7 +83,11 @@ const std::vector<uint32_t>* JobWorld::cell(float x, float z) const {
     return i < 0 || k < 0 || i >= m_gw || k >= m_gh ? nullptr : &m_grid[(size_t)k * (size_t)m_gw + (size_t)i];
 }
 
-bool JobWorld::clear(const Vec3& p, float r) const {
+// relief: the boxes are those of the plan, whoever asks stands on the ground of the game.
+static Vec3 planned(const Vec3& p) { return Vec3(p.x, p.y - Land::floorAt(p.x, p.z), p.z); }
+
+bool JobWorld::clear(const Vec3& where, float r) const {
+    const Vec3 p = planned(where);
     for (const NyRect& c : m_city->cuts())
         if (p.x > c.x0 - r && p.x < c.x1 + r && p.z > c.z0 - r && p.z < c.z1 + r) return false;
     for (float dx : { -r, r }) for (float dz : { -r, r }) {
@@ -97,7 +102,8 @@ bool JobWorld::clear(const Vec3& p, float r) const {
     return true;
 }
 
-bool JobWorld::sees(const Vec3& from, const Vec3& at, float spare) const {
+bool JobWorld::sees(const Vec3& eye, const Vec3& goal, float spare) const {
+    const Vec3 from = planned(eye), at = planned(goal);
     const Vec3 d = at - from;
     const float len = length(d);
     if (len < 1.0f) return true;
@@ -168,7 +174,8 @@ const JobSpot& JobWorld::nearest(const Vec3& p) const {
     size_t best = 0;
     float bestD = 1e18f;
     for (size_t i = 0; i < m_spots.size(); ++i) {
-        const float d = lengthSq(m_spots[i].walk - p);
+        const Vec3& w = m_spots[i].walk;
+        const float d = lengthSq(Vec3(w.x, w.y - Land::floorAt(w.x, w.z), w.z) - p);
         if (d < bestD) { bestD = d; best = i; }
     }
     return m_spots[best];
@@ -208,9 +215,11 @@ void JobWorld::findHomes(const NewYork& city) {
                 net.project(li, h.door, s, off);
                 const float way = off < 0.0f ? -1.0f : 1.0f;
                 for (float shift : { 0.0f, 1.2f, -1.2f, 2.2f, -2.2f }) {
-                    const Vec3 w = net.node(L.a).pos + L.dir * clampf(s + shift, 8.0f, L.length - 8.0f) + L.right * (way * (L.halfWidth() + 1.8f));
+                    Vec3 w = net.node(L.a).pos + L.dir * clampf(s + shift, 8.0f, L.length - 8.0f) + L.right * (way * (L.halfWidth() + 1.8f));
+                    w.y += Land::floorAt(w.x, w.z);
                     if (!clear(w, 0.4f)) continue;
                     h.walk = w;
+                    h.door.y = 1.3f + Land::floorAt(f.center.x, f.center.z);
                     h.name = address(net, li, w, way);
                     row.push_back(h);
                     break;
@@ -397,7 +406,7 @@ void JobWorld::setOffices(const std::vector<NyPlace>& places) {
         for (const NyPlace& p : places)
             if (p.use == NyUse::Work && p.id == k) {
                 JobSpot s = nearest(p.pos);
-                s.walk = p.pos;
+                s.walk = p.pos + Vec3(0, Land::floorAt(p.pos.x, p.pos.z), 0);
                 if (p.name[0]) s.name = p.name;
                 m_office[k] = s;
                 break;

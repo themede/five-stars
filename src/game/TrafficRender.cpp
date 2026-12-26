@@ -12,6 +12,7 @@
 // =============================================================================
 #include "Traffic.h"
 #include "../render/MeshReduce.h"
+#include "../world/LandHeight.h"
 #include "CarBody.h"
 #include "CarAsset.h"
 #include "../vehicle/Locators.h"
@@ -318,12 +319,13 @@ void Traffic::addLights(Renderer& r, float dim, const Vec3& viewPos) const {
 
         const Vec3 fwd = c.forward();
         PunctualLight p;
+        const float g = Land::gradeAt(c.pos.x, c.pos.z, fwd);
         // One cone per traffic vehicle, centred between the actual lenses.
         const Vec3 lamp=vehicleLampLocal(carChassis(c.kind),true,true);
-        p.position = c.pos + Vec3(0,lamp.y,0) + fwd * (lamp.z+.15f);
+        p.position = c.pos + Vec3(0,lamp.y + g * (lamp.z+.15f),0) + fwd * (lamp.z+.15f);
         // Aimed at the road ten metres off, and falling away softly from the middle: a wide even
         // cone burnt the asphalt under the bumper white.
-        p.direction = normalizeSafe(fwd + Vec3(0.0f, -0.07f, 0.0f), fwd);
+        p.direction = normalizeSafe(fwd + Vec3(0.0f, -0.07f + g, 0.0f), fwd);
         p.color = kHeadlight;
         p.intensity = 160.0f * dim;
         p.range = 32.0f;

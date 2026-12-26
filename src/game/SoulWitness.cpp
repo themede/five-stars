@@ -1,5 +1,6 @@
 #include "SoulWitness.h"
 #include "FolkBody.h"
+#include "../world/LandHeight.h"
 #include <algorithm>
 #include <cmath>
 
@@ -52,7 +53,7 @@ int SoulWitness::sight(int soul, int fact, int deed, int grade, float heard, con
             w.face = !as.hidden && away < 9.0f && q > 0.45f;
             w.looks.armed = as.armed ? roll() < 0.4f + 0.6f * q : grade > 3 && roll() < 0.10f * s.trait(PsyTrait::Nervy);        // there are those who always see a gun
         }
-    } else if (ear < heard && grade > 1) { w.sure = 0.25f + 0.35f * saturate(1.0f - ear / heard); w.where = where + Vec3(16.0f * (roll() - 0.5f), 0, 16.0f * (roll() - 0.5f)); ++counts.heard; }
+    } else if (ear < heard && grade > 1) { w.sure = 0.25f + 0.35f * saturate(1.0f - ear / heard); w.where = where + Vec3(16.0f * (roll() - 0.5f), 0, 16.0f * (roll() - 0.5f)); w.where.y += Land::streetAt(w.where.x, w.where.z) - Land::streetAt(where.x, where.z); ++counts.heard; }
     else return -1;
     ++counts.sights; counts.wrong += w.wrong;
     // What they have seen they believe, in their own version of it.

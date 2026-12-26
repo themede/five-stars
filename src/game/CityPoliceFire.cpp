@@ -17,7 +17,7 @@ class Hydrant : public PoliceScene {
         for (const Vec3& h : W->hydrants) if (const float d = lengthXZ(h - m_at.at); d < least && W->mayCome(h)) { least = d; best = &h; }
         if (!best) return false;
         at_ = *best;
-        const int l = W->roads->nearestLink(at_, 8.0f);
+        const int l = W->ground.linkAt(at_, 8.0f);
         if (l < 0) return false;
         float s = 0.0f, side = 0.0f;
         W->roads->project(l, at_, s, side);

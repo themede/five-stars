@@ -20,6 +20,10 @@
 //      seasons.init(city, net, detail, tops);   // before the parts are emptied
 //      each frame:  seasons.update(feed, dt);   // then each(), solids(), lamps(), crew()
 //
+//  relief: the plan is flat, like the district's: places(), squares() and crew() are on it.
+//  Triangles, solids and lamps are lifted when a cell is built, so each(), solids() and
+//  lamps() are where they are in the world. The eye in the feed is the world's too.
+//
 //  Units: metres, seconds, hours 0..24. Day 0 is a Monday, the first of January; a year
 //  has 365 days, as in src/game/CityEvents.h.
 // =============================================================================

@@ -101,7 +101,8 @@ void Minds::swing(int place) {
     const MindSpot& s = m_places.at(place);
     const Vec3 at = s.room ? s.at + s.face * 0.35f : s.in - s.face * 0.75f;
     for (MindDoor& d : m_doors) if (d.place == place) { d.open = 1.0f; return; }
-    m_doors.push_back({ at + Vec3(0, s.high, 0), s.yaw(), 1.0f, place });
+    const float land = s.room ? Land::floorAt(s.in.x, s.in.z) : Land::streetAt(s.at.x, s.at.z);      // relief: as ground()
+    m_doors.push_back({ at + Vec3(0, s.high + land, 0), s.yaw(), 1.0f, place });
 }
 
 // Steps, and a pram. Is there nobody? True: somebody is on the way, wait for them.

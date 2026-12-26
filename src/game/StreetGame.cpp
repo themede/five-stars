@@ -3,8 +3,10 @@
 #include <cmath>
 #include "../render/MeshBuilder.h"
 #include "../world/CityRender.h"
+#include "../world/LandHeight.h"
 #include "../world/NewYorkRender.h"
 #include "../world/NyEventThings.h"
+#include "../world/NyRelief.h"
 #include "../world/Roads.h"
 
 namespace pm {
@@ -35,12 +37,12 @@ void StreetGame::init(const NewYork& city, RoadNet& roads, const NyDetail& detai
     for (const NyBlock* b : city.allBlocks()) {
         for (const CityFixture& f : b->fixtures)
             if (f.kind == FixtureKind::Hydrant || f.kind == FixtureKind::Bin)
-                all.push_back({ f.kind == FixtureKind::Hydrant ? StreetKind::Hydrant : StreetKind::Bin, f.base, std::atan2(f.out.x, f.out.z), 1.0f });
+                all.push_back({ f.kind == FixtureKind::Hydrant ? StreetKind::Hydrant : StreetKind::Bin, NyRelief::lifted(f.base), std::atan2(f.out.x, f.out.z), 1.0f });
         for (const CityLamp& l : b->lamps)
-            all.push_back({ l.pos.y < 5.0f ? StreetKind::Lantern : StreetKind::Lamp, Vec3(l.pos.x, 0, l.pos.z), 0.0f, l.pos.y });
+            all.push_back({ l.pos.y < 5.0f ? StreetKind::Lantern : StreetKind::Lamp, Vec3(l.pos.x, Land::streetAt(l.pos.x, l.pos.z), l.pos.z), 0.0f, l.pos.y });
     }
     for (int i = 0; i < roads.headCount(); ++i) all.push_back({ StreetKind::Signal, roads.headFoot(i), roads.headYaw(i), 3.55f });
-    all.insert(all.end(), detail.things.begin(), detail.things.end());
+    for (StreetThing t : detail.things) { t.foot = NyRelief::lifted(t.foot); all.push_back(t); }       // the plan is flat, the ground is not
     m_hit.init(std::move(all), ground, user);
     m_hit.onChange = [this](int i, bool down) {
         const StreetThing& t = m_hit.thing(i);
@@ -243,8 +245,8 @@ bool StreetGame::stage(StreetKind k, const Vec3& from, const NewYork& city, cons
     std::vector<Place> found;
     for (size_t n = 0; n < near_.size() && n < 150; ++n) {
         const Vec3 at = m_hit.thing(near_[n].second).foot;
-        city.solidsNear(at, 45.0f, s);
-        for (const Vec3& c : cars) if (lengthXZ(c - at) < 45.0f) s.push_back({ c + Vec3(0, 0.7f, 0), Vec3(1.7f, 0.7f, 1.7f) });
+        city.solidsNear(Land::plan(at), 45.0f, s);
+        for (const Vec3& c : cars) if (lengthXZ(c - at) < 45.0f) s.push_back({ Land::plan(c) + Vec3(0, 0.7f, 0), Vec3(1.7f, 0.7f, 1.7f) });
         for (const Vec3& d : { Vec3(0, 0, 1), Vec3(0, 0, -1), Vec3(1, 0, 0), Vec3(-1, 0, 0) }) {
             // How far it is clear behind and ahead, a car wide.
             float behind = 24.0f, ahead = 30.0f;                 // m

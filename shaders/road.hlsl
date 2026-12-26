@@ -765,6 +765,7 @@ float roadWet(inout float3 c, inout float r, inout float m, inout float ao, inou
 
     float level = saturate((wet - 0.25) / 0.75);
     float stand = level * 1.75 - 1.0 + pool * 0.62;
+    if (field < 1.0) stand -= 1.6 * landRuns(wpos.xz);        // far off too, nothing stands on a slope
     // relief breaks the shore line: water in the hollows, stones standing clear
     float water = smoothstep(0.0, 0.16, stand - clamp(h * 120.0, -0.12, 0.16));
     // Near the camera the real depth, against the relief of the stones in mm.

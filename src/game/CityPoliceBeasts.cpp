@@ -1,6 +1,7 @@
 // The horses of the park patrol, and Copter Two. See CityPoliceKit.h.
 #include "CityPoliceKit.h"
 #include "FolkBody.h"
+#include "../world/LandHeight.h"
 #include <algorithm>
 #include <cmath>
 
@@ -76,7 +77,13 @@ void PoliceStable::add(const PoliceMount& h, double seconds) {
     const size_t base = (size_t)(h.coat % kCoats) * kPieces;
     const bool trot = h.speed > 2.4f;
     const float stride = trot ? 2.3f : 1.7f, duty = trot ? .46f : .62f, on = saturate(h.speed / .7f), w = TWO_PI * h.travel / stride;
-    const float bob = on * (trot ? .030f : .012f) * std::sin(2.0f * w), t = (float)std::fmod(seconds, 7200.0);
+    // relief: on a slope each hoof is on its own ground, and the trunk so much lower that the lowest reaches it.
+    const Vec3 ahead(std::sin(h.yaw), 0, std::cos(h.yaw)), aside(ahead.z, 0, -ahead.x);
+    const bool hill = Land::street && h.pos.y > .01f;
+    auto under = [&](float x, float z) { const Vec3 p = h.pos + aside * x + ahead * z; return hill ? Land::streetAt(p.x, p.z) - Land::streetAt(h.pos.x, h.pos.z) : 0.0f; };
+    float dip = 0.0f;
+    if (hill) for (float x : { -.15f, .15f }) for (float z : { kHaunch, kShoulder }) dip = std::min(dip, under(x, z));
+    const float bob = dip + on * (trot ? .030f : .012f) * std::sin(2.0f * w), t = (float)std::fmod(seconds, 7200.0);
     const Mat4 at = matFromQuatPos(Quat::rotY(h.yaw), h.pos);
     models[base].at.push_back(matFromQuatPos(Quat::rotX(on * .008f * std::sin(w)), Vec3(0, bob, 0)) * at);
     // The head nods twice a stride at a walk; standing it looks about and shakes off a fly.
@@ -90,7 +97,9 @@ void PoliceStable::add(const PoliceMount& h, double seconds) {
         float z, lift = 0.0f;
         if (p < duty) z = reach - p * stride; else { const float v = (p - duty) / (1.0f - duty); z = lerpf(-reach, reach, smoothstep01(v)); lift = (trot ? .20f : .11f) * std::sin(PI * v); }
         z = z * on + idle * (i == 3 ? -.10f : 0.0f);
-        const Vec3 hip(side * .155f, kHigh + bob, hind ? kHaunch : kShoulder), foot(side * .150f, .005f + lift * on + idle * (i == 3 ? .015f : 0.0f), (hind ? kHaunch - .05f : kShoulder + .02f) + z);
+        const Vec3 hip(side * .155f, kHigh + bob, hind ? kHaunch : kShoulder);
+        Vec3 foot(side * .150f, .005f + lift * on + idle * (i == 3 ? .015f : 0.0f), (hind ? kHaunch - .05f : kShoulder + .02f) + z);
+        foot.y += under(foot.x, foot.z);
         // Two bones to a point; a fore knee bends ahead, a hock behind.
         const Vec3 d = foot - hip;
         const float len = clampf(length(d), .3f, kUp + kLow - .002f), a = std::acos(clampf((kUp * kUp + len * len - kLow * kLow) / (2.0f * kUp * len), -1.0f, 1.0f)), swing = std::atan2(d.z, -d.y);

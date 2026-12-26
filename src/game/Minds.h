@@ -31,6 +31,10 @@
 //  the regulars, whose day goes on by the clock.
 //
 //  Metres, seconds, hours 0..24. +z north, a yaw of 0 looks there.
+//
+//  relief: what comes in and what goes out has its true height. In between - net, places,
+//  MindPerson - all is on the flat plan, y over one's own ground: update() lowers the feed,
+//  show() lifts the bodies, and so no plan or path has to know of a hill.
 // =============================================================================
 #pragma once
 #include <cstdint>
@@ -53,6 +57,7 @@ class SoulLegs;
 struct NyDetail;
 
 // ---- what comes in -------------------------------------------------------------------
+// Of cars only x and z are asked.
 struct MindCar { Vec3 pos, vel, fwd = Vec3(0, 0, 1); float halfLength = 2.2f, halfWidth = 0.9f; };
 struct MindBus { int id = 0, line = 0; Vec3 pos, fwd = Vec3(0, 0, 1), door; bool doors = false; float wait = 0.0f; };     // door: on the road beside it, kerb side
 enum class MindLure : uint8_t { Music = 0, Accident, Show, Event };
@@ -124,6 +129,8 @@ struct MindBody {
     int      bags = 0;                         // shopping, in the other hand
     bool     steps = false;                    // on stairs or a stoop: the floor is not level
     Vec3     slope;                            // ... but rises by so much for a metre north and one east
+    float    land = 0.0f;                      // the ground they are on, within pos.y
+    Vec3     hill;                             // ... and how it rises for a metre north and one east; none in a house
     float    away = 0.0f;                      // from the eye
     int      number = -1;                      // of a regular; MindsRegulars has the name
     int      soul = -1;                        // of a resident; Souls knows the rest
@@ -165,7 +172,7 @@ struct MindPerson {
     float    clock = 0.0f;                     // seconds in this phase
     float    waited = 0.0f;                    // at the kerb
 
-    // where
+    // where, on the plan
     Vec3     pos, vel, want;                   // want: the velocity last decided on
     float    yaw = 0.0f, face = 0.0f;
     bool     faces = false;                    // turn to `face` rather than the way they go
@@ -256,7 +263,7 @@ public:
     int   wanted() const { return m_target; }
     float ground() const { return m_ground; }                  // metres of pavement round here, each by how busy it is
 
-    // For tests: everybody, hidden ones too.
+    // For tests: everybody, hidden ones too, and on the plan.
     const std::vector<std::unique_ptr<MindPerson>>& people() const { return m_people; }
     struct Counts {
         long long born = 0, doorsIn = 0, doorsOut = 0, stairsIn = 0, stairsOut = 0, rides = 0, alights = 0, bought = 0, sat = 0, greets = 0, asks = 0, tips = 0,
@@ -282,6 +289,8 @@ private:
     void  sweep();
     void  sort();
     void  show();
+    int   doorOf(const MindPerson& p) const;                   // the one they are going through, or -1
+    void  ground(const MindPerson& p, MindBody& b) const;      // relief: its height under them, and its slope
     MindPerson* find(uint32_t key) const { const auto i = m_by.find(key); return i == m_by.end() ? nullptr : i->second; }
     static int cellOf(float x, float z) { return ((int)std::floor(x * 0.25f) & 63) * 64 + ((int)std::floor(z * 0.25f) & 63); }
     template <class F> void nearTo(const Vec3& p, F f) const {
@@ -338,7 +347,11 @@ private:
     void  keepOn(MindPerson& p, Vec3& q) const;
     bool  keptOut(const Vec3& q, float r, Vec3* out = nullptr) const;
 
-    MindFeed m_f;
+    MindFeed m_f;                                              // on the plan
+    Vec3     m_eye;                                            // the real one
+    std::vector<MindBus>   m_buses;                            // relief: lowered copies, on a hill only
+    std::vector<MindSight> m_sights;
+    std::vector<MindKeep>  m_keeps;
     float    m_dt = 0.016f;
     MindsNet m_net;
     MindsPlaces m_places;

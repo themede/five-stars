@@ -1,5 +1,6 @@
 #include "LaneRider.h"
 #include "CityMap.h"
+#include "../world/LandHeight.h"
 #include "../world/Roads.h"
 #include <algorithm>
 #include <cmath>
@@ -25,7 +26,10 @@ bool LaneRider::kerb(const RoadNet& net, const Vec3& p, Vec3& at, float& yaw) {
             // project() measures from a; a lane that runs from b counts from there.
             const float a = clampf(s, in, out), along = (d ? L.length - a : a) - L.trim[d];
             const Vec3 q = net.lanePoint(r, along);
-            const float c = lengthSq(q - p);
+            // Over the land: `p` may be of the flat plan, or on the hill.
+            Vec3 e = q - p;
+            e.y = Land::over(q) - Land::over(p);
+            const float c = lengthSq(e);
             if (c >= best) continue;
             best = c;
             at = q;
@@ -42,7 +46,9 @@ bool LaneRider::place(const RoadNet& net, const Vec3& p) {
     m_v = m_gone = m_pitch = 0.0f;
     m_braking = m_red = false;
     m_blink = 0;
-    return kerb(net, p, m_pos, m_yaw);
+    if (!kerb(net, p, m_pos, m_yaw)) return false;
+    m_pitch = std::atan(Land::gradeAt(m_pos.x, m_pos.z, Vec3(std::sin(m_yaw), 0, std::cos(m_yaw))));
+    return true;
 }
 
 bool LaneRider::go(const CityMap& map, const Vec3& to) { return goVia(map, { to }); }
@@ -141,7 +147,10 @@ void LaneRider::build(const CityMap& map, const std::vector<int>& ways, float s0
             const int n = std::max(3, (int)(across / 1.5f));
             for (int j = 1; j < n; ++j) {
                 const float t = (float)j / (float)n, u = 1.0f - t;
-                add(exit * (u * u * u) + b1 * (3 * u * u * t) + b2 * (3 * u * t * t) + in * (t * t * t), L.speed);
+                Vec3 q = exit * (u * u * u) + b1 * (3 * u * u * t) + b2 * (3 * u * t * t) + in * (t * t * t);
+                // Pulling out on a hill it stays on the ground between the two.
+                q.y += Land::streetAt(q.x, q.z) - lerpf(Land::streetAt(exit.x, exit.z), Land::streetAt(in.x, in.z), t * t * (3 - 2 * t));
+                add(q, L.speed);
             }
             if (i > 0 && std::fabs(turn) > 0.5f) m_bends.push_back({ at, turn > 0 ? -1 : 1 });
         }
@@ -156,7 +165,9 @@ void LaneRider::build(const CityMap& map, const std::vector<int>& ways, float s0
     if (m_line.size() < 2) { halt(); return; }
     // The front axle has to have somewhere to stand when the middle has arrived.
     const float end = m_length;
-    add(exit + dir * cfg.half, 9.0f);
+    Vec3 nose = exit + dir * cfg.half;
+    nose.y += Land::streetAt(nose.x, nose.z) - Land::streetAt(exit.x, exit.z);
+    add(nose, 9.0f);
     m_length = end;
     limits();
 }
@@ -244,8 +255,10 @@ void LaneRider::update(float dt) {
     if (m_length - m_s < 1.5f) want = std::max(want, m_length - m_s > 0.05f ? 0.5f : 0.0f);
     float hard = cfg.brake;
     for (const Stop& s : m_stops) {
-        const float d = s.s - m_s - cfg.half;
+        float d = s.s - m_s - cfg.half;
         if (d < 0.0f) continue;
+        // Behind the line where the line is; whoever is over it already stops at the end of the lane.
+        if (const float back = m_net->lineBack(s.link, s.node); d > back) d -= back;
         if (d > 90.0f) break;
         const Light l = m_net->light(s.node, s.link);
         if (l == Light::Green) break;

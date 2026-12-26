@@ -12,10 +12,12 @@ Vec3 heading(float yaw) { return Vec3(std::sin(yaw), 0, std::cos(yaw)); }
 size_t cellOf(int x, int z) { return ((uint32_t)x * 73856093u ^ (uint32_t)z * 19349663u) & 1023u; }
 int cellAt(float v) { return (int)std::floor(v / 64.0f); }
 
-struct FlatFloor : FolkFeet::Floor {
-    float y;
-    explicit FlatFloor(float at) : y(at) {}
-    float under(float, float, float) const override { return y; }
+// The floor of somebody at `pos`: level, or the hill, as far over it as he is.
+struct SiteFloor : FolkFeet::Floor {
+    float y, over;
+    bool  hill;
+    SiteFloor(const SceneSite& s, const Vec3& pos) : y(pos.y), over(s.hill ? s.local(pos).y : 0.0f), hill(s.hill) {}
+    float under(float x, float z, float) const override { return hill ? Land::streetAt(x, z) + over : y; }
 };
 
 // Does the straight way from a to b (site axes) cross what the scene stands on?
@@ -164,7 +166,7 @@ void StreetScenes::move(SceneShow& w, const SceneSite& s, SceneActor& a, const S
     const float face = wrapPi(s.yaw + a.face);
     a.startle = std::max(0.0f, a.startle - dt);
     // On a board or a cradle one is carried; but one has to have got there on foot.
-    if (a.stuck_ && !a.aboard) a.aboard = warming || lengthXZ(goal - a.pos) < 0.30f || std::fabs(goal.y - a.pos.y) > 0.5f;
+    if (a.stuck_ && !a.aboard) a.aboard = warming || lengthXZ(goal - a.pos) < 0.30f || std::fabs(a.to.y - s.local(a.pos).y) > 0.5f;
     if (!a.stuck_) a.aboard = false;
     if (a.aboard) {
         const Vec3 was = a.pos, d = goal - was;
@@ -239,8 +241,10 @@ void StreetScenes::move(SceneShow& w, const SceneSite& s, SceneActor& a, const S
     if (after.z < 0.22f && after.z < here.z && there.z >= 0.2f) go = Vec3();
     a.stuckFor = all > 0.3f && lengthXZ(go) < 0.25f * a.hurry * dt ? a.stuckFor + dt : std::max(0.0f, a.stuckFor - 2.0f * dt);
     a.vel = dt > 1e-5f ? go * (1.0f / dt) : Vec3();
+    const float over = s.hill ? s.local(a.pos).y : 0.0f;
     a.pos = a.pos + go;
-    a.pos.y = moveTowards(a.pos.y, to.y, 1.2f * dt);
+    if (s.hill) a.pos.y = Land::streetAt(a.pos.x, a.pos.z) + moveTowards(over, a.to.y, 1.2f * dt);      // relief: his own ground, not the line to where he goes
+    else a.pos.y = moveTowards(a.pos.y, to.y, 1.2f * dt);
     const float turn = (runs ? 6.0f : 3.4f) * dt;
     a.yaw = wrapPi(a.yaw + clampf(wrapPi(toFace - a.yaw) * std::min(1.0f, 9.0f * dt), -turn, turn));
 
@@ -250,7 +254,7 @@ void StreetScenes::move(SceneShow& w, const SceneSite& s, SceneActor& a, const S
     if (a.runs > 0.0f) sceneRun(a, lengthXZ(go));
     if (a.runs < 1.0f) {
         if (a.off) { a.feet.place(a.pos, a.yaw, a.scale, a.seed); a.off = false; }
-        const FlatFloor floor(a.pos.y);
+        const SiteFloor floor(s, a.pos);
         a.feet.step(dt, a.pos, a.yaw, a.vel, floor);
     }
     const bool still = lengthXZ(to - a.pos) < 0.06f && std::fabs(wrapPi(face - a.yaw)) < 0.16f;
@@ -272,8 +276,9 @@ void StreetScenes::flee(SceneShow& w, const SceneSite& s, const SceneFeed& f) {
         SceneActor& a = w.cast[(size_t)i];
         if (!a.here) continue;
         a.stuck_ = false;
-        if (a.pos.y > 1.0f) continue;                             // up on a cradle there is nowhere to go
-        a.pos.y = s.at.y;
+        const float over = s.local(a.pos).y;
+        if (over > 1.0f) continue;                                // up on a cradle there is nowhere to go
+        a.pos.y -= over;
         const uint32_t seed = a.seed;
         SceneCue c = st.leave(i, side);
         c.a.clock = unit(seed, 71) < 0.18f ? 5.0f + 4.0f * unit(seed, 72) : 0.15f + 0.55f * unit(seed, 73);
@@ -292,7 +297,7 @@ void StreetScenes::play(SceneShow& w, const SceneFeed& f, float dt, bool warming
         const float was = w.over;
         w.over += dt;
         if (w.panic > 0.0f) w.panic += dt;
-        else for (int i = 0; i < (int)w.cast.size(); ++i) { const float at = 0.3f + 0.7f * (float)i; if (w.cast[(size_t)i].here && was >= at && w.cast[(size_t)i].pos.y < 1.0f) st.leave(i); }
+        else for (int i = 0; i < (int)w.cast.size(); ++i) { const float at = 0.3f + 0.7f * (float)i; if (w.cast[(size_t)i].here && was >= at && s.local(w.cast[(size_t)i].pos).y < 1.0f) st.leave(i); }
     }
     for (SceneActor& a : w.cast) if (a.here) {
         // Whoever comes running is given room.
@@ -373,10 +378,11 @@ void StreetScenes::update(const SceneFeed& f, float dt) {
         const bool turned = std::fabs(std::sin(s.yaw)) > 0.5f;
         for (const SceneShow::Box& b : w->boxes) {
             m_solids.push_back({ s.p(b.x, 0.5f * b.high, b.z), turned ? Vec3(b.hz, 0.5f * b.high, b.hx) : Vec3(b.hx, 0.5f * b.high, b.hz) });
+            if (s.hill) { const float down = 0.05f * std::max(b.hx, b.hz); m_solids.back().centre.y -= down; m_solids.back().half.y += down; }      // to the ground at its lower end
             const int n = std::max(1, (int)std::ceil(b.hx / std::max(b.hz, 0.35f)));
             for (int i = 0; i < n; ++i) m_keeps.push_back({ s.p(b.x + b.hx * ((2.0f * (float)i + 1.0f) / (float)n - 1.0f), 0, b.z), 0.35f + std::max(b.hz, b.hx / (float)n) });
         }
-        for (const SceneActor& a : w->cast) if (a.here && a.pos.y < 1.0f) m_keeps.push_back({ a.pos, 0.65f });
+        for (const SceneActor& a : w->cast) if (a.here && s.local(a.pos).y < 1.0f) m_keeps.push_back({ a.pos, 0.65f });
         for (const SceneActor& a : w->gone) m_keeps.push_back({ a.pos, 0.45f });
     }
 }
@@ -421,7 +427,7 @@ SceneCue SceneStage::leave(int i, int side) {
     if (!side) side = unit(a.seed, 21) < 0.5f ? -1 : 1;
     if ((side > 0 ? site.right : site.left) < 5.0f) side = -side;
     a.to = Vec3(side > 0 ? site.right : -site.left, 0, lane + 0.3f * both(a.seed, 22)); a.face = side > 0 ? HALF_PI : -HALF_PI; a.hurry = 1.1f + 0.35f * unit(a.seed, 6);
-    a.pose = ScenePose::Act; a.act = FolkAct::Stand; a.carry = FolkCarry::Free; a.prop = SceneThing::Count; a.strafe = a.stuck_ = false; a.pos.y = site.at.y;
+    a.pose = ScenePose::Act; a.act = FolkAct::Stand; a.carry = FolkCarry::Free; a.prop = SceneThing::Count; a.strafe = a.stuck_ = false; a.pos.y -= site.local(a.pos).y;
     a.step = 0; a.clock = 0; a.value = 0; a.dodge = Vec3();
     w.gone.push_back(a);
     return SceneCue(w.gone.back());
@@ -499,7 +505,23 @@ void SceneStage::thing(SceneThing k, float x, float y, float z, float yaw, float
     if (scale != 1.0f) for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) m.m[r][c] *= scale;
     thingAt(k, m);
 }
-void SceneStage::thingAt(SceneThing k, const Mat4& local) { if (!warming) town.m_things.push_back({ k, local * matFromQuatPos(Quat::rotY(site.yaw), site.at) }); }
+void SceneStage::thingAt(SceneThing k, const Mat4& local) {
+    if (warming) return;
+    Mat4 m = local * matFromQuatPos(Quat::rotY(site.yaw), site.at);
+    if (site.hill) {
+        // relief: what is fixed to the front goes with it. The rest follows the pavement: uprights stay
+        // upright, what lies or stands on four legs has all of them on the ground.
+        const bool front = k == SceneThing::DoorHole || k == SceneThing::DoorLeaf || k == SceneThing::ShutterBox || k == SceneThing::Shutter || k == SceneThing::Awning;
+        const Vec3 at(m.m[3][0], m.m[3][1], m.m[3][2]);
+        const float y = local.m[3][1], z = local.m[3][2];
+        m.m[3][1] += front ? site.house : site.rise(at.x, at.z, y, z);
+        if (!front && y <= SceneSite::kHung && (z >= -0.05f || site.anchor == SceneKerb)) {
+            const float gx = Land::gradeAt(at.x, at.z, Vec3(1, 0, 0)), gz = Land::gradeAt(at.x, at.z, Vec3(0, 0, 1));
+            for (int r = 0; r < 3; ++r) m.m[r][1] += gx * m.m[r][0] + gz * m.m[r][2];
+        }
+    }
+    town.m_things.push_back({ k, m });
+}
 void SceneStage::span(SceneThing k, const Vec3& a, const Vec3& b, float thick) { if (!warming) town.m_things.push_back({ k, sceneSpan(site.p(a.x, a.y, a.z), site.p(b.x, b.y, b.z), thick) }); }
 
 void SceneStage::door(float x, float open) {

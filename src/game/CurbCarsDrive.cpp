@@ -4,6 +4,7 @@
 // car that goes where the car points: the nose swings out by itself, and a car backs
 // into a gap along exactly the line it will leave by.
 #include "CurbCars.h"
+#include "../world/LandHeight.h"
 #include <algorithm>
 #include <cmath>
 
@@ -18,6 +19,8 @@ LaneRef laneOf(const RoadNet& net, int link, int side) {
     return l;
 }
 float wrap(float a) { while (a > PI) a -= TWO_PI; while (a < -PI) a += TWO_PI; return a; }
+// Metres along a lane are counted on the level; the line of a car on a hill climbs.
+Vec3 level(const Vec3& dir, const Vec3& at) { return Land::streetAt(at.x, at.z) == 0.0f ? dir : normalizeSafe(Vec3(dir.x, 0, dir.z), dir); }
 }
 
 // ================================= lines =====================================
@@ -44,12 +47,12 @@ Vec3 CurbCars::on(const Path& p, float s, Vec3* dir) const {
 bool CurbCars::swing(int place, const CurbCar& c, const Vec3& to, Path& path) const {
     const CurbPlace& p = m_places[(size_t)place];
     const NyCarInfo& f = nyCarInfo(c.model);
-    const Vec3 dir(std::sin(p.yaw), 0, std::cos(p.yaw)), right(dir.z, 0, -dir.x), start = pose(place, c).pos + dir * f.axleR;
+    const Vec3 dir(std::sin(p.yaw), 0, std::cos(p.yaw)), right(dir.z, 0, -dir.x), start = pose(place, c).pos + (dir + Vec3(0, p.slope, 0)) * f.axleR;
     const float run = dot(to - start, dir), over = dot(start - to, right);
     for (int i = 0; i <= 20; ++i) {
         const float t = (float)i / 20.0f;
         Vec3 q = start + dir * (run * t) - right * (over * t * t * (3 - 2 * t));
-        q.y = lerpf(start.y, to.y, t);
+        q.y = lerpf(start.y, to.y, t) + (Land::streetAt(q.x, q.z) - lerpf(Land::streetAt(start.x, start.z), Land::streetAt(to.x, to.z), t));
         lay(path, q);
     }
     // Along it, the four sides of both: no way of looking from which they are not apart by a hand.
@@ -214,7 +217,7 @@ bool CurbCars::step(Drive& d, float dt) {
         if (passes(4)) say(CurbEventKind::Unload, d.id, d.car.model, tail, std::atan2(right.x, right.z), std::max(d.wait - 8, 5.0f), tail + right * 4.6f);
         if (d.wait < 5 && d.wait + dt >= 5) say(CurbEventKind::GetIn, d.id, d.car.model, door, std::atan2(right.x, right.z), 2.4f);
         if (d.wait > 0 || !gap(axle + dir * 6, dir)) { if (d.wait > -40) return true; }
-        for (float s = dot(axle - m_net->lanePoint(d.lane, 0), dir) + 4; s < m_net->laneLength(d.lane); s += 4) lay(d.path, m_net->lanePoint(d.lane, s));
+        for (float s = dot(axle - m_net->lanePoint(d.lane, 0), level(dir, axle)) + 4; s < m_net->laneLength(d.lane); s += 4) lay(d.path, m_net->lanePoint(d.lane, s));
         lay(d.path, m_net->lanePoint(d.lane, m_net->laneLength(d.lane)));
         d.step = Step::Away;
         d.clock = 0;
@@ -294,6 +297,11 @@ bool CurbCars::step(Drive& d, float dt) {
         const float off = lengthXZ(pos - m_feed.eye);
         const bool lost = off > 205 || (off > 55 && !seen(pos)) || (d.clock > 90 && !seen(pos));
         if (lost) { if (d.place >= 0) m_held[(size_t)d.place] = 0; return false; }
+        // Straight in its lane it is one of the traffic.
+        if (handOver && !d.delivery && d.at > kSwing + 1.0f && std::fabs(wrap(std::atan2(dir.x, dir.z) - std::atan2(m_net->laneDirAt(d.lane, 0).x, m_net->laneDirAt(d.lane, 0).z))) < .02f) {
+            const float s = dot(pos - m_net->lanePoint(d.lane, 0), level(dir, pos));
+            if (s > 1 && s < m_net->laneLength(d.lane) - 9 && handOver(d.lane, s, d.v, d.car)) { if (d.place >= 0) m_held[(size_t)d.place] = 0; return false; }
+        }
         if (d.place >= 0 && d.clock > 6) { m_held[(size_t)d.place] = 0; d.place = -1; }      // the gap is anybody's now
     }
     return true;
@@ -309,6 +317,7 @@ CurbPose CurbCars::poseOf(const Drive& d) const {
     q.pos = axle - dir * f.axleR;
     q.yaw = std::atan2(dir.x, dir.z);
     q.pitch = std::asin(clampf(dir.y, -.5f, .5f));
+    q.slope = Land::gradeAt(q.pos.x, q.pos.z, dir);
     const float curl = wrap(std::atan2(ahead.x, ahead.z) - q.yaw) / .9f;
     const bool rolling = d.step != Step::Boarding && d.step != Step::Waiting;
     q.steer = clampf(std::atan(curl * (f.axleF - f.axleR)), -.62f, .62f);
@@ -366,6 +375,30 @@ void CurbCars::schedule(float dt) {
             if (unloadNow(p.link, p.s, p.side)) { m_nextVan = 130 + 160 * roll(); return; }
         }
     }
+}
+
+bool CurbCars::freePlace(int place) const {
+    if (place < 0 || place >= (int)m_places.size() || m_held[(size_t)place] || m_places[(size_t)place].ahead < kFree) return false;
+    for (int c : m_awake) for (int gi : m_cells[(size_t)c].groups) {
+        const Group& g = m_groups[(size_t)gi];
+        if (place >= g.first && place < g.first + g.count) return !m_now[(size_t)place].here;
+    }
+    return false;                                        // nobody knows
+}
+
+bool CurbCars::adopt(int place, const CurbCar& c, float s) {
+    if (!freePlace(place)) return false;
+    const CurbPlace& p = m_places[(size_t)place];
+    const NyCarInfo& f = nyCarInfo(c.model);
+    Drive d;
+    d.lane = laneOf(*m_net, p.link, p.side);
+    if (!swing(place, c, m_net->lanePoint(d.lane, s + f.axleR), d.path)) return false;
+    d.id = ++m_number; d.place = place; d.car = c; d.car.turned = false; d.car.here = true; d.dice = m_dice | 1;
+    d.at = d.path.len();
+    d.step = Step::Backing;
+    m_held[(size_t)place] = 1;
+    m_drives.push_back(std::move(d));
+    return true;
 }
 
 bool CurbCars::leaveNow(int place) {

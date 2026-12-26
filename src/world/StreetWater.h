@@ -14,6 +14,8 @@
 //    capacity ...... millimetres when full: the gutter is deep, a kerb is not
 //    disturbance ... what a wheel or a foot has pushed aside. It flows back
 //                    from the water around it and no water is made or lost.
+//    slope ......... on a hill (LandHeight.h) the capacity shrinks to a film and a
+//                    stream in the gutter, and grows at the foot
 //
 //  Who does what:
 //    cars, people ... depth(), film(), then push(): water leaves the place and
@@ -101,7 +103,8 @@ public:
     StreetWaterSettings settings;
 
 private:
-    struct Site { uint8_t bed = 0, cap = 0; };        // bed 0..255, capacity mm * 4
+    // bed 0..255, capacity mm * 4, how fast it runs off a slope 0..255
+    struct Site { uint8_t bed = 0, cap = 0, run = 0; };
     Site  siteAt(int i, int j) const;
     void  scroll(int ci, int cj, bool all);
     float cellMM(int o) const;

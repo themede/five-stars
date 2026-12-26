@@ -42,7 +42,7 @@ const char* Minds::nameOf(uint32_t key) const {
 }
 
 bool Minds::looked(const Vec3& p) const {
-    const Vec3 d = p + Vec3(0, 0.9f, 0) - m_f.eye;
+    const Vec3 d = mindReal(p) + Vec3(0, 0.9f, 0) - m_eye;
     const float l = length(d);
     if (l > farOff) return false;
     if (l < 2.0f) return true;
@@ -390,6 +390,14 @@ void Minds::update(const MindFeed& f, float dt) {
     const double t0 = now();
     dt = clampf(dt, 0.0f, 0.1f);
     m_f = f; m_dt = dt;
+    m_eye = f.eye;
+    if (Land::street) {                                       // relief: down on to the plan
+        m_f.eye = mindPlan(f.eye); m_f.player = mindPlan(f.player);
+        auto down = [](auto& to, const auto*& from, auto at) { if (!from) return; to = *from; for (auto& k : to) k.*at = mindPlan(k.*at); from = &to; };
+        down(m_buses, m_f.buses, &MindBus::pos);
+        down(m_sights, m_f.sights, &MindSight::pos);
+        down(m_keeps, m_f.keeps, &MindKeep::at);
+    }
     ++m_frame;
     cost.thought = cost.sampled = 0;
     float later = std::fabs(f.hour - m_hourWas);
@@ -402,8 +410,8 @@ void Minds::update(const MindFeed& f, float dt) {
     if (!m_legs) m_regulars->tend(*this, dt, false);
     sort();
     // Buses with their doors open let people out.
-    if (f.buses)
-        for (const MindBus& b : *f.buses) {
+    if (m_f.buses)
+        for (const MindBus& b : *m_f.buses) {
             if (!b.doors || lengthXZ(b.pos - f.eye) > reach) continue;
             for (int i : m_here[(int)MindPlace::Stop]) if (m_places.at(i).owner == b.line && lengthXZ(m_places.at(i).in - b.pos) < 15.0f) { alight(b, i); break; }
         }
@@ -416,7 +424,7 @@ void Minds::update(const MindFeed& f, float dt) {
             if (left <= 0.0f) continue;
             // The same again only means: go on.
             const bool same = p->bid.what == b.what && b.what == MindBidding::Gather && lengthXZ(p->bid.target - b.target) < 0.5f && p->beat == 1 && !p->way.empty();
-            p->bid = b; p->bid.seconds = left; if (!same) p->beat = 0;
+            p->bid = b; p->bid.target = mindPlan(b.target); p->bid.seconds = left; if (!same) p->beat = 0;
             if (p->aside != MindAside::None && b.what != MindBidding::Look) { p->aside = MindAside::None; p->pair = 0; }
             ++counts.bids;
         }
@@ -463,22 +471,51 @@ void Minds::update(const MindFeed& f, float dt) {
     show();
 }
 
+int Minds::doorOf(const MindPerson& p) const {
+    if (p.aside == MindAside::Help) return p.inside;
+    auto of = [](const MindTask* t) { return t && (t->what == MindDo::Enter || t->what == MindDo::Leave) ? t->place : -1; };
+    if (!p.boss) return of(p.task());
+    if (p.beat == 77) return p.inside;                        // still behind the one he follows
+    const MindPerson* o = find(p.boss);
+    return o && p.loose ? of(o->task()) : -1;
+}
+
+// relief: the street under them; in a room its floor, which is level. On the last foot before the
+// wall one goes over into the other. A painted door has no room behind it: street to the end.
+void Minds::ground(const MindPerson& p, MindBody& b) const {
+    if (!Land::street || p.pos.y < -0.6f || p.pos.x < Land::x0 || p.pos.x > Land::x1 || p.pos.z < Land::z0 || p.pos.z > Land::z1) return;
+    b.land = Land::streetAt(p.pos.x, p.pos.z);
+    b.hill = Vec3(Land::gradeAt(p.pos.x, p.pos.z, Vec3(1, 0, 0)), 0, Land::gradeAt(p.pos.x, p.pos.z, Vec3(0, 0, 1)));
+    const int at = doorOf(p);
+    if (at < 0) {                                            // about in a shop, or anywhere but in a door: what is underfoot
+        const float floor = Land::floorAt(p.pos.x, p.pos.z);
+        if (floor != b.land) { b.land = floor; b.hill = Vec3(); }
+        return;
+    }
+    const MindSpot& s = m_places.at(at);
+    if (!s.room || !mindDoor(s.kind)) return;
+    const float in = smoothstep01(dot(p.pos - s.at, s.face) / 0.35f);
+    b.land = lerpf(b.land, Land::floorAt(s.in.x, s.in.z), in);
+    b.hill = b.hill * (1.0f - in);
+}
+
 void Minds::show() {
     m_bodies.clear();
     m_inRoad.clear();
     for (const auto& one : m_people) {
         MindPerson& p = *one;
         if (p.hidden) { p.seen = false; continue; }
-        if (p.cross >= 0 && !m_net.paved(p.pos)) m_inRoad.push_back({ p.pos, p.vel, p.key });
+        if (p.cross >= 0 && !m_net.paved(p.pos)) m_inRoad.push_back({ mindReal(p.pos), p.vel, p.key });
         if (p.away > reach + (p.seen ? 6.0f : 0.0f)) { p.seen = false; continue; }
         p.seen = true;
         MindBody b;
         b.key = p.key; b.life = p.life; b.seed = p.seed; b.role = p.role; b.number = p.number; b.soul = p.soul;
         b.woman = p.woman; b.child = p.child; b.old = p.old; b.scale = p.scale;
-        b.pos = p.pos; b.yaw = p.yaw; b.vel = p.vel; b.speed = lengthXZ(p.vel);
+        ground(p, b);
+        b.pos = p.pos + Vec3(0, b.land, 0); b.yaw = p.yaw; b.vel = p.vel; b.speed = lengthXZ(p.vel);
         b.walks = !p.posed; b.act = p.act; b.fit = p.fit; b.gesture = p.gesture; b.since = p.since;
         b.nook = p.aside == MindAside::Shelter && p.beat > 0 ? p.inside : -1;
-        b.looks = p.looking; b.look = p.look; b.pair = p.pair; b.part = p.part; b.bags = p.bags; b.steps = p.steps;
+        b.looks = p.looking; b.look = p.looking ? mindReal(p.look) : p.look; b.pair = p.pair; b.part = p.part; b.bags = p.bags; b.steps = p.steps;
         if (p.steps) {
             const MindTask* t = p.task();
             const int at = p.stair >= 0 ? p.stair : p.aside == MindAside::Help ? p.inside : t ? t->place : -1;
@@ -488,7 +525,7 @@ void Minds::show() {
                 b.slope = s.face * ((s.climb(a + 0.2f) - s.climb(a - 0.2f)) / 0.4f);
             }
         }
-        b.away = length(p.pos + Vec3(0, 0.9f, 0) - m_f.eye);
+        b.away = length(b.pos + Vec3(0, 0.9f, 0) - m_eye);
         b.carry = p.carry;
         const bool wet = p.umbrella && m_f.rain > 0.12f;
         if (wet) b.carry = FolkCarry::Umbrella;

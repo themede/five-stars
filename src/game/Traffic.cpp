@@ -19,6 +19,7 @@
 // =============================================================================
 #include "Traffic.h"
 #include "../world/Ground.h"
+#include "../world/LandHeight.h"
 #include <algorithm>
 #include <cmath>
 
@@ -71,6 +72,8 @@ bool rectOverlap(const Rect2& A, const Rect2& B, Vec3& normal, float& depth) {
 
 // Two things further apart in height than this are on different roads.
 constexpr float kOtherLevel = 3.0f;
+// ... measured from the land: forty metres down a hill it is a storey lower, and still in front.
+bool otherLevel(const Vec3& a, const Vec3& b) { return std::fabs(Land::over(a) - Land::over(b)) > kOtherLevel; }
 // Seconds of green a driver leaves to those still walking before he looks for his own way over.
 constexpr float kPeoplePatience = 2.0f;
 
@@ -173,7 +176,7 @@ bool Traffic::addCar(const LaneRef& lane, float s, bool primed) {
         const Vec3 p = m_net->lanePoint(lane, s), f = m_net->laneDirAt(lane, s);
         for (const TrafficObstacle& o : *m_obs) {
             const Vec3 rel = o.pos - p;
-            if (!o.vehicle || std::fabs(rel.y) > kOtherLevel) continue;
+            if (!o.vehicle || otherLevel(o.pos, p)) continue;
             const float along = dot(rel, f), side = std::fabs(rel.x * f.z - rel.z * f.x), half = std::max(o.halfLength, o.radius);
             if (side < 2.6f + o.halfWidth && along > -(half + 10.0f) && along < half + 32.0f) return false;
         }
@@ -242,6 +245,19 @@ bool Traffic::addCar(const LaneRef& lane, float s, bool primed) {
     m_cars.push_back(c);
     placeOnPath((int)m_cars.size() - 1);
     return true;
+}
+
+bool Traffic::adopt(const LaneRef& lane, float s, float v, const std::function<ChassisSpec(TrafficCar&)>& what) {
+    const auto was = dress;
+    dress = [&](uint32_t, TrafficCar& c) { return what(c); };
+    const bool in = addCar(lane, s, true);
+    dress = was;
+    if (in) m_cars.back().speed = std::min(v, m_cars.back().speed);
+    return in;
+}
+
+void Traffic::release(uint32_t id) {
+    for (int i = 0; i < (int)m_cars.size(); ++i) if (m_cars[(size_t)i].id == id) { removeCar(i); return; }
 }
 
 void Traffic::removeCar(int i) {
@@ -317,7 +333,7 @@ void Traffic::despawn(const Vec3& viewPos, const Vec3& viewFwd) {
         // A wreck is cleared once it has been sat there long enough AND nobody
         // is looking at it: cars do not vanish out of a rear view mirror.
         if (c.stray) gone = dist > cfg.despawn || (!seen && c.wreckAge > 4.0f * cfg.wreckLife && dist > 50.0f);
-        else if (c.wrecked() && c.wreckAge > cfg.wreckLife && (!seen || dist > 50.0f))
+        else if (c.wrecked() && !c.kept && c.wreckAge > cfg.wreckLife && (!seen || dist > 50.0f))
             gone = true;
         if (gone) removeCar(i);
     }
@@ -374,7 +390,7 @@ bool Traffic::laneOver(const TrafficCar& c, const LaneRef& lane, const Crossing&
     for (const TrafficObstacle& o : *m_obs) {
         if (o.vehicle || o.movable) continue;
         const Vec3 rel = o.pos - at;
-        if (std::fabs(rel.y) > kOtherLevel || std::fabs(dot(rel, dir)) > 4.0f) continue;
+        if (std::fabs(dot(rel, dir)) > 4.0f || otherLevel(o.pos, at)) continue;
         const float across = dot(rel, side), v = dot(o.vel, side), wide = c.halfWidth + o.radius + 0.35f;
         if (std::fabs(across) < wide) return false;
         // The longer he has stood, the smaller the gap he takes.
@@ -404,6 +420,8 @@ Traffic::Ahead Traffic::scanLane(int me, const LaneRef& lane, float from, float 
         const TrafficCar& o = m_cars[j];
         const float d = queuePos(o) - from;
         if (d <= 0.0f || d > window) continue;
+        // What he is going round is not what he follows.
+        if (c.order.around != 0.0f && queuePos(o) < c.order.aroundTo + 1.0f && (o.wrecked() || o.will.shut || o.order.blink == 2) && o.speed < 0.3f) continue;
         const float gap = d - c.halfLength - o.halfLength;
         if (gap < r.gap) {
             r.gap = std::max(gap, -0.5f);
@@ -492,7 +510,7 @@ bool Traffic::laneChangeSafe(int me, const LaneRef& target) const {
         const Vec3 p = m_net->lanePoint(target, c.s), f = m_net->laneDirAt(target, c.s);
         for (const TrafficObstacle& o : *m_obs) {
             const Vec3 rel = o.pos - p;
-            if (!o.vehicle || std::fabs(rel.y) > kOtherLevel) continue;
+            if (!o.vehicle || otherLevel(o.pos, p)) continue;
             const float along = dot(rel, f), side = std::fabs(rel.x * f.z - rel.z * f.x), half = c.halfLength + std::max(o.halfLength, o.radius);
             const float vo = dot(o.vel, f), wide = o.halfWidth > 0.0f ? o.halfWidth : o.radius;
             if (side > c.halfWidth + wide + 0.3f) continue;
@@ -506,17 +524,18 @@ bool Traffic::laneChangeSafe(int me, const LaneRef& target) const {
 Traffic::Ahead Traffic::scanObstacles(int me) const {
     Ahead r;
     const TrafficCar& c = m_cars[me];
-    const Vec3 f = c.forward(), rt = c.right();
+    const bool round = c.order.around != 0.0f && !c.inJunction;
+    const Vec3 f = round ? m_net->laneDirAt(c.lane, c.s) : c.forward(), rt = round ? m_net->laneRightAt(c.lane, c.s) : c.right();
 
     // Anything in the strip of road directly in front of the bumper. A corridor
     // test rather than a path test: over the thirty metres that matter it is the
     // same answer, and it costs four dot products.
     auto consider = [&](const Vec3& p, const Vec3& v, float radius, bool stuck, int who = -1) {
         const Vec3 rel = p - c.pos;
-        if (std::fabs(rel.y) > kOtherLevel) return;
         const float along = dot(Vec3(rel.x, 0.0f, rel.z), f);
-        if (along <= 0.0f || along > 55.0f) return;
-        if (std::fabs(dot(rel, rt)) > c.halfWidth + radius + 0.20f) return;
+        if (along <= 0.0f || along > 55.0f || otherLevel(p, c.pos)) return;
+        // Going round: the strip is where he will drive, not where he is.
+        if (std::fabs(dot(rel, rt) + (round ? c.lateral - c.order.around : 0.0f)) > c.halfWidth + (round ? std::min(radius, 1.25f) : radius) + 0.20f) return;
         const float gap = along - c.halfLength - radius;
         if (gap < r.gap) {
             r.gap = std::max(gap, -0.5f);
@@ -528,7 +547,7 @@ Traffic::Ahead Traffic::scanObstacles(int me) const {
 
     if (m_obs)
         for (const TrafficObstacle& o : *m_obs)
-            consider(o.pos, o.vel, o.radius, lengthXZ(o.vel) < 0.8f, (int)(&o - m_obs->data()));
+            if (!o.behind) consider(o.pos, o.vel, o.radius, lengthXZ(o.vel) < 0.8f, (int)(&o - m_obs->data()));
 
     // Wrecks, wherever they finished up. Their queue slot is frozen where the
     // crash happened, so this is what covers one that slid across a junction or
@@ -558,6 +577,52 @@ Traffic::Ahead Traffic::scanObstacles(int me) const {
     return r;
 }
 
+// Whether a body that follows a curve from s0 to its end, and a little beyond, keeps off one that
+// stands at `at`: the real corners, for a long car's bonnet swings wide of its path.
+static bool sweepClear(const PathSpan& path, float s0, float hw, float hl, const Vec3& at, const Vec3& dir, float ohw, float ohl) {
+    constexpr float air = 0.25f;
+    const float end = path.length + hl;
+    for (float s = s0; s <= end; s += 0.7f) {
+        const Vec3 f = path.tangent(std::min(s, path.length));
+        const Vec3 p = path.at(std::min(s, path.length)) + f * std::max(s - path.length, 0.0f), e = at - p;
+        const float c = std::fabs(f.x * dir.x + f.z * dir.z), q = std::fabs(f.x * dir.z - f.z * dir.x);
+        const float a = std::fabs(e.x * f.x + e.z * f.z), b = std::fabs(e.x * f.z - e.z * f.x);
+        const float u = std::fabs(e.x * dir.x + e.z * dir.z), w = std::fabs(e.x * dir.z - e.z * dir.x);
+        if (a < hl + ohl * c + ohw * q + air && b < hw + ohl * q + ohw * c + air &&
+            u < ohl + hl * c + hw * q + air && w < ohw + hl * q + hw * c + air) return false;
+    }
+    return true;
+}
+
+// Somebody comes the other way, in the lane beside this one, and will be here within seconds.
+bool Traffic::meets(const TrafficCar& c) const {
+    const LaneRef other{ c.lane.link, 1 - c.lane.dir, 0 };
+    if (m_net->lanesOn(other.link, other.dir) <= 0) return false;
+    const float here = m_net->laneLength(c.lane) - c.s;
+    for (int j : inLane(other)) {
+        if (j < 0 || j >= (int)m_cars.size() || m_cars[(size_t)j].inJunction) continue;
+        const float to = here - m_cars[(size_t)j].s;
+        if (to > -8.0f && to < 14.0f + 3.0f * (c.speed + m_cars[(size_t)j].speed)) return true;
+    }
+    return false;
+}
+
+// How far into the curve a car may wait for its gap so that the one opposite, who turns left as
+// well, gets round in front of it. Negative: there is no such place, it waits at the line.
+float Traffic::poiseAt(const TrafficCar& c, int nodeId) const {
+    const RoadNode& N = m_net->node(nodeId);
+    PathSpan over = c.conn;                                  // the same turn from the other side
+    for (Vec3* p : { &over.p0, &over.p1, &over.p2 }) { p->x = 2.0f * N.pos.x - p->x; p->z = 2.0f * N.pos.z - p->z; }
+    // ... and whoever comes straight on from there, in the lane next to the middle.
+    PathSpan on = over;
+    const Vec3 way = over.tangent(0.0f);
+    on.length = 2.0f * N.radius; on.p2 = on.p0 + way * on.length; on.p1 = on.p0 + way * (0.5f * on.length);
+    for (float s = clampf(N.radius - 0.5f * m_net->laneWidth(c.lane) - c.halfLength + 0.4f, 1.2f, 0.45f * c.conn.length); s >= 0.6f; s -= 0.6f)
+        if (sweepClear(on, 0.0f, 1.0f, 2.5f, c.conn.at(s), c.conn.tangent(s), c.halfWidth, c.halfLength) &&
+            sweepClear(over, 0.0f, 1.0f, 2.5f, c.conn.at(s), c.conn.tangent(s), c.halfWidth, c.halfLength)) return s;
+    return -1.0f;
+}
+
 bool Traffic::junctionClear(int me, int nodeId) const {
     const TrafficCar& c = m_cars[me];
     if (!c.nextLane.valid() || nodeId < 0) return true;
@@ -570,16 +635,128 @@ bool Traffic::junctionClear(int me, int nodeId) const {
         // cars arriving together would otherwise both look at an empty junction
         // and both set off into it; the lower index gets to be the one who does.
         const bool committed = !o.inJunction && o.entering && o.nextLane.valid() &&
-                               j < me && m_net->nodeAhead(o.lane) == nodeId;
+                               (j < me || c.inJunction) && m_net->nodeAhead(o.lane) == nodeId;
         if (!inside && !committed) continue;
         // Somebody out of my own lane is somebody I am following, not somebody I
         // am crossing: their curve IS my curve, and the gap to them is the car
         // following model's business.
         if (o.lane.sameLane(c.lane)) continue;
+        // One who waits in the middle for his gap is a thing to go past, not a path to cross.
+        if (o.poised && inside) {
+            const Vec3 stand = o.conn.at(std::max(o.holdAt, o.s)), dir = o.conn.tangent(std::max(o.holdAt, o.s));
+            if (sweepClear(c.conn, c.inJunction ? c.s : 0.0f, c.halfWidth, c.halfLength, stand, dir, o.halfWidth, o.halfLength)) continue;
+        }
         if (spansConflict(c.conn, o.conn, c.halfWidth + o.halfWidth + 0.7f))
             return false;
     }
     return true;
+}
+
+bool Traffic::oncoming(int me, int nodeId) const {
+    const TrafficCar& c = m_cars[me];
+    const Vec3 f = m_net->laneDirAt(c.lane, m_net->laneLength(c.lane));
+    Vec3 at = m_net->node(nodeId).pos;
+    at.y += Land::streetAt(at.x, at.z);            // a node is a place of the flat plan
+    // Seconds until its tail is out of their way. The longer it waits the less it asks for beyond that.
+    const float rest = (c.inJunction ? c.conn.length - c.s : m_net->laneLength(c.lane) - c.s + c.conn.length) + c.halfLength;
+    const float v = std::max(c.speed, 1.0f), reach = std::min(c.turnCap, 6.5f);
+    const float up = std::max((reach - v) / 2.4f, 0.0f), run = 0.5f * (v + reach) * up;
+    const float need = (rest < run ? 2.0f * rest / (v + reach) : up + (rest - run) / reach) + std::max(1.6f - 0.8f * c.aggression - 0.06f * std::min(c.peopleWait + c.poisedFor, 12.0f), 0.3f);
+    // With one lane everybody behind him stands as long as he does. So he slips over before the one across from
+    // him has got going, and when that has not worked for a while somebody who still can lets him in.
+    const bool narrow = m_net->lanesOn(c.lane.link, c.lane.dir) < 2;
+    const float waited = c.peopleWait + c.poisedFor, bold = 3.0f - 4.0f * c.aggression;
+    for (int j = 0; j < (int)m_cars.size(); ++j) {
+        const TrafficCar& o = m_cars[j];
+        if (j == me || o.wrecked() || o.lane.link == c.lane.link) continue;
+        if (o.inJunction ? o.node != nodeId : m_net->nodeAhead(o.lane) != nodeId) continue;
+        if (o.intentTurn < 0 && o.intentTurn > -2) continue;                 // turns left as well: junctionClear settles that
+        if (dot(m_net->laneDirAt(o.lane, m_net->laneLength(o.lane)), f) > -0.7f) continue;
+        if (o.inJunction) { if (dot(o.pos - at, f) > -(o.halfLength + c.halfWidth + 1.0f)) return true; continue; }
+        const float to = m_net->laneLength(o.lane) - o.s - o.halfLength;
+        const Light l = m_net->lightFor(nodeId, o.lane.link, 0);
+        if (l == Light::Red || (l == Light::Yellow && to > 0.12f * sq(o.speed) + 1.0f)) continue;
+        // Stands, and has a reason to that will last. What held it a moment ago may be gone by now
+        // for both of them, so only a full street beyond counts, and one who means to stand.
+        if (o.speed < 0.6f && (o.sees.halt == HaltExit || o.will.shut)) continue;
+        if (narrow && o.speed < 0.5f && to > -0.5f && (waited > bold || o.accel < 0.3f)) continue;
+        if (narrow && waited > 7.0f && to > 3.0f + sq(o.speed) / 4.5f) continue;
+        const float there = to + 1.5f, u = std::max(o.speed, 2.0f);
+        // From a stand it takes a second to be off, and nobody turns in front of a moving bonnet.
+        if ((o.speed < 1.0f ? 0.8f + std::sqrt(2.0f * there / 2.2f) : there / u) < need) return true;
+    }
+    if (m_obs)
+        for (const TrafficObstacle& o : *m_obs) {
+            if (!o.vehicle) continue;
+            const Vec3 e = o.pos - at;
+            const float v0 = -dot(o.vel, f), ahead = dot(e, f);
+            if (v0 < 1.0f || otherLevel(o.pos, at) || std::fabs(e.x * f.z - e.z * f.x) > 8.0f || ahead < -o.halfLength - 2.0f) continue;
+            if ((ahead - o.halfLength - 2.0f) / std::max(v0, 2.0f) < need) return true;
+        }
+    return false;
+}
+
+// Something that means to stand there, so soon after the corner that whoever turns in behind it stays in the junction.
+bool Traffic::shutBeyond(const TrafficCar& c, const LaneRef& exit) const {
+    if (!m_obs || !exit.valid()) return false;
+    const Vec3 from = m_net->lanePoint(exit, 0.0f), dir = m_net->laneDirAt(exit, 0.0f), side = m_net->laneRightAt(exit, 0.0f);
+    for (const TrafficObstacle& o : *m_obs) {
+        if (!o.vehicle || lengthXZ(o.vel) > 0.3f) continue;
+        const Vec3 e = o.pos - from;
+        const float s = dot(e, dir), hl = o.halfLength > 0.0f ? o.halfLength : o.radius, hw = o.halfWidth > 0.0f ? o.halfWidth : o.radius;
+        if (s + hl < 0.0f || s - hl > 2.0f * c.halfLength + 5.0f || otherLevel(o.pos, from)) continue;
+        if (std::fabs(dot(e, side)) < hw + c.halfWidth) return true;
+    }
+    return false;
+}
+
+bool Traffic::wayOver(const TrafficCar& c, const LaneRef& lane, const Crossing& x, float seconds) const {
+    if (!m_obs) return !x.busy();
+    const Vec3 from = m_net->lanePoint(lane, 0.0f), dir = m_net->laneDirAt(lane, 0.0f), side = m_net->laneRightAt(lane, 0.0f);
+    const Vec3 at = from + dir * dot(x.mid - from, dir);
+    bool anybody = false;
+    for (const TrafficObstacle& o : *m_obs) {
+        if (o.vehicle || o.movable) continue;
+        const Vec3 rel = o.pos - at;
+        if (std::fabs(dot(rel, dir)) > 4.0f || otherLevel(o.pos, at)) continue;
+        const float across = dot(rel, side), v = dot(o.vel, side), wide = c.halfWidth + o.radius + 0.45f;
+        if (std::fabs(across) > 0.5f * x.length + 1.0f) continue;
+        anybody = true;
+        if (std::fabs(across) < wide) return false;
+        for (float t = 0.5f; t < seconds; t += 0.5f) if (std::fabs(across + v * t) < wide) return false;
+    }
+    return anybody || !x.busy();                   // somebody we were not shown: take the crossing's word
+}
+
+void Traffic::corner(TrafficCar& c, bool flow) const {
+    c.conn = m_net->connector(c.lane, c.nextLane);
+    if (!flow) c.intentTurn = m_net->turnSign(c.lane, c.nextLane);
+    c.turnCap = flow || c.intentTurn == 0 ? 99.0f
+        : std::sqrt(cfg.turnLatAccel * m_grip * (0.8f + 0.5f * c.aggression) * std::max(c.conn.length / HALF_PI, 2.0f));
+}
+
+// The way out of the junction, for somebody who knows where he is going.
+void Traffic::takeExit(int me, float toEnd, bool flow, bool fast) {
+    TrafficCar& c = m_cars[me];
+    const int n = m_net->nodeAhead(c.lane), lanes = m_net->lanesOn(c.lane.link, c.lane.dir);
+    // A driver who has overlooked his street (Drivers.h) does not follow the order either.
+    const int turn = !flow && c.will.turn > -2 && c.will.turn != c.order.turn ? c.will.turn : c.order.turn;
+    if (c.state == DriveState::Cruise && c.intentTurn != turn && (c.intentTurn < -1 || toEnd > 12.0f || c.exitShut > 1.5f)) { c.intentTurn = turn; c.exitShut = 0.0f; c.nextLane = LaneRef(); c.turnCap = 99.0f; }
+    if (c.nextLane.valid() || toEnd > (fast ? 120.0f : 50.0f)) return;
+    const int legs = m_net->node(n).legs;
+    const int prefer = flow ? c.lane.index : m_net->laneForTurn(c.lane, turn);
+    if (c.lane.index != prefer && toEnd > 14.0f && legs > 2) return;
+    if (!flow && turn == c.order.turn && c.order.link >= 0 && !m_net->shut(c.order.link) && (c.lane.index == prefer || legs <= 2)) {
+        const int out = m_net->lanesOn(c.order.link, c.order.dir);
+        const int same = std::min(c.lane.index + std::max(out - lanes, 0) * (c.lane.index == lanes - 1 && lanes > 1 ? 1 : 0), out - 1);
+        c.nextLane = { c.order.link, c.order.dir, legs <= 2 ? std::min(c.lane.index, out - 1) : turn < 0 ? 0 : turn > 0 ? out - 1 : std::max(same, 0) };
+    } else {
+        // Not in the lane for it: on with the others, and another way from there.
+        if (!flow && c.lane.index != prefer) c.missed = true;
+        c.nextLane = m_net->chooseExit(c.lane, m_rng);
+        for (int k = 0; k < 8 && !flow && c.nextLane.valid() && m_net->turnSign(c.lane, c.nextLane) != 0 && c.lane.index != prefer; ++k) c.nextLane = m_net->chooseExit(c.lane, m_rng);
+    }
+    if (c.nextLane.valid()) corner(c, flow);
 }
 
 // ============================ the driving model ===============================
@@ -656,15 +833,18 @@ void Traffic::think(int i, float dt) {
     // The turn is picked well before the junction, and independently of the
     // lane they are in: that is what gives them time to be in the right one.
     // chooseExit then waits until they are (or until they run out of road).
+    c.holds = false;
+    const bool ordered = cfg.thinks && !c.inJunction && c.order.on && c.order.node == m_net->nodeAhead(c.lane);
+    if (ordered) takeExit(i, toEnd, flow, fast);
     if (!c.inJunction && c.intentTurn < -1 && toEnd < (flow ? cfg.fastPlan : 110.0f))
         c.intentTurn = m_net->chooseTurn(c.lane, m_rng);
     // A will of its own, as long as there is time to get into the lane for it.
-    if (!c.inJunction && !flow && c.will.turn > -2 && c.intentTurn != c.will.turn && c.state == DriveState::Cruise && toEnd > 30.0f && toEnd < 110.0f) {
+    if (!ordered && !c.inJunction && !flow && c.will.turn > -2 && c.intentTurn != c.will.turn && c.state == DriveState::Cruise && toEnd > 30.0f && toEnd < 110.0f) {
         uint32_t dice = c.id * 2654435761u | 1u;
         for (int k = 0; k < 12; ++k) if (m_net->chooseTurn(c.lane, dice) == c.will.turn) { c.intentTurn = c.will.turn; c.nextLane = LaneRef(); c.turnCap = 99.0f; break; }
     }
 
-    if (!c.inJunction && !c.nextLane.valid() && toEnd < (fast ? 120.0f : 50.0f)) {
+    if (!ordered && !c.inJunction && !c.nextLane.valid() && toEnd < (fast ? 120.0f : 50.0f)) {
         const int prefer = (c.intentTurn < -1) ? c.lane.index
                                                : m_net->laneForTurn(c.lane, c.intentTurn);
         if (c.lane.index == prefer || toEnd < 28.0f) {
@@ -758,23 +938,27 @@ void Traffic::think(int i, float dt) {
         // white lines are where somebody is about to be walking and a bumper
         // parked on them is a bumper somebody has to walk round.
         float lineBack = 0.6f + std::max(c.will.shy, 0.0f);
+        // In a narrow street the line is further back, so everything there is to look at begins earlier.
+        const float early = cfg.thinks && !fast && m_net->node(n).signalled && m_net->lanesOn(c.lane.link, c.lane.dir) < 2 ? 1.8f : 0.0f;
         uint8_t halt = 0;
         auto because = [&](bool was, uint8_t why) { if (stop && !was) halt = (uint8_t)(halt | why); return stop; };
         bool so = false;
 
-        const Light lt = m_net->light(n, c.lane.link);
+        const int way = cfg.thinks && c.intentTurn == -1 ? -1 : 0;           // the arrow is only for those who go left
+        const Light lt = way ? m_net->lightFor(n, c.lane.link, way) : m_net->light(n, c.lane.link);
         if (lt == Light::Red) {
             stop = true;
         } else if (lt == Light::Yellow) {
             // The yellow decision: can I be through before it turns, and if not,
             // can I stop for it? A driver who cannot do either has to pick, and
             // the reckless ones pick wrong.
-            const float left = m_net->lightRemaining(n, c.lane.link);
+            const float left = way && m_net->plan() ? m_net->plan()->left(n, c.lane.link, way) : m_net->lightRemaining(n, c.lane.link);
             const bool clears = c.speed * left > toEnd + c.halfLength;
             const float stopping = sq(c.speed) / (2.0f * brakePlan());
             stop = !clears && toEnd > stopping * 0.75f;
             if (c.reckless && !clears && toEnd < stopping * 1.8f && c.speed * (left + 0.5f) > toEnd) stop = false;
         }
+        if (cfg.thinks && c.order.keepOut) stop = true;
         so = because(so, HaltLight);
         c.sees.green = N.signalled && lt == Light::Green;
 
@@ -852,38 +1036,72 @@ void Traffic::think(int i, float dt) {
         // the road being turned INTO is one whose light, if it has one, is the
         // pedestrian's - the green that sent this car round the corner is the
         // same green that told them to walk.
-        if (!stop && c.nextLane.valid() && toEnd < 6.0f + c.speed * 1.2f) {
+        if (!stop && c.nextLane.valid() && toEnd < 6.0f + early + c.speed * 1.2f) {
             const Crossing* x = crossingOn(n, c.nextLane.link);
-            if (x && (x->busy() || x->demanded()) &&
+            if (cfg.thinks && N.signalled) {
+                // Into the junction as soon as his own lane of it will be free when he gets there.
+                if (x && x->busy() && c.nextLane.link != c.lane.link && m_net->turnSign(c.lane, c.nextLane) != 0 && c.peopleGo <= 0.0f && !wayOver(c, c.nextLane, *x, 2.6f - std::min(0.12f * c.peopleWait, 1.6f))) stop = true;
+            } else if (x && (x->busy() || x->demanded()) &&
                 !between(c, c.nextLane, *x, lt)) stop = true;
         }
 
         so = because(so, HaltTurn);
         // Counted over the reds too, or a short green ends before anybody has lost patience.
-        if (lt == Light::Green && stop && c.speed < 0.5f && toEnd < 8.0f) c.peopleWait += dt;
+        if (lt == Light::Green && stop && c.speed < 0.5f && toEnd < 8.0f + early) c.peopleWait += dt;
         else if (c.speed > 2.0f) c.peopleWait = 0.0f;
         c.peopleGo = std::max(0.0f, c.peopleGo - dt);
 
         // Look before pulling out. A green light says the other axis has been
         // stopped; it does not say the junction is empty, and the car still
         // finishing its left turn across it is exactly what an accident is.
-        if (!stop && !flow && toEnd < 3.0f + c.speed * 1.0f && !junctionClear(i, n))
+        if (!stop && !flow && toEnd < (cfg.thinks ? 6.4f : 3.0f) + early + c.speed * 1.0f && !junctionClear(i, n))
             stop = true;
+        // Left, with others coming the other way: up into the middle if nobody waits there already,
+        // and round when there is a gap, or when they have red.
+        if (cfg.thinks && !stop && !flow && N.legs >= 3 && c.intentTurn == -1 && c.nextLane.valid() && toEnd < 6.0f + early + c.speed * 1.4f && oncoming(i, n)) {
+            bool room = N.signalled && N.radius > 5.5f && (lt == Light::Green);
+            for (int j = 0; j < (int)m_cars.size() && room; ++j)
+                if (j != i && m_cars[(size_t)j].inJunction && m_cars[(size_t)j].node == n && m_cars[(size_t)j].lane.sameLane(c.lane)) room = false;
+            const float hold = !room ? -1.0f : c.poised ? c.holdAt : poiseAt(c, n);
+            if (hold > 0.0f) { c.poised = true; c.poisedFor = 0.0f; c.holdAt = hold; }
+            else { c.poised = false; stop = true; }
+        } else if (toEnd > 1.0f) {
+            c.poised = false;
+            if (cfg.thinks && c.intentTurn == -1 && c.nextLane.valid() && toEnd < 6.0f + early + c.speed * 1.4f) c.holdAt = N.signalled && N.radius > 5.5f ? poiseAt(c, n) : -1.0f;
+        }
 
         so = because(so, HaltJunction);
 
         // Do not go into a junction you cannot get out of. Without this rule a
         // queue that has backed up through a crossing parks a car in the middle
         // of it, and the next green on the other axis drives straight into it.
-        if (!stop && !flow && c.nextLane.valid() && toEnd < 4.0f + c.speed * 1.2f) {
+        if (cfg.thinks && !flow && !c.inJunction && c.nextLane.valid() && toEnd < 34.0f) {
+            if ((c.looked -= dt) <= 0.0f) {
+                c.looked = 0.4f + 0.2f * c.aggression;
+                c.exitFull = shutBeyond(c, c.nextLane);
+                const int lanes = m_net->lanesOn(c.nextLane.link, c.nextLane.dir);
+                for (int k = 1; c.exitFull && k < lanes; ++k) {
+                    LaneRef other = c.nextLane; other.index = (c.nextLane.index + k) % lanes;
+                    if (shutBeyond(c, other)) continue;
+                    c.nextLane = other; corner(c, flow); c.exitFull = false;
+                }
+            }
+            c.exitShut = c.exitFull ? c.exitShut + dt : 0.0f;
+            // Half a minute at the line is as long as anybody believes that it will go away.
+            if (c.exitFull && c.exitShut < 30.0f && toEnd < 4.0f + early + c.speed * 1.2f) stop = true;
+        } else if (!c.inJunction) { c.exitShut = 0.0f; c.exitFull = false; }
+        if (!stop && !flow && c.nextLane.valid() && toEnd < 4.0f + early + c.speed * 1.2f) {
             const Ahead exit = scanLane(i, c.nextLane, -(toEnd + c.conn.length), 90.0f);
             const float roomPast = exit.gap - toEnd - c.conn.length;
-            if (exit.valid() && exit.speed < 1.5f &&
-                roomPast < 2.0f * c.halfLength + cfg.minGap)
+            if (exit.valid() && (cfg.thinks ? exit.speed < 5.0f && roomPast + 1.6f * exit.speed < 2.0f * c.halfLength + cfg.minGap
+                                            : exit.speed < 1.5f && roomPast < 2.0f * c.halfLength + cfg.minGap))
                 stop = true;
         }
 
         so = because(so, HaltExit);
+        // In a street of one lane each way whoever turns in swings over the middle: the line is
+        // further back there, behind the stripes.
+        if (cfg.thinks && !fast && N.signalled && m_net->lanesOn(c.lane.link, c.lane.dir) < 2 && c.halfLength < 4.0f) lineBack = std::max(lineBack, 4.8f);
         c.sees.halt = halt; c.sees.toLine = toEnd - c.halfLength;
         // Committed: from here the next thing that happens is the junction, and
         // everybody else arriving at it has to take that into account.
@@ -901,18 +1119,61 @@ void Traffic::think(int i, float dt) {
             line.gap = std::max(toEnd - c.halfLength - lineBack + cfg.minGap, 0.0f);
             line.speed = 0.0f;
             acc = std::min(acc, idm(c, line, desired));
+        } else if (cfg.thinks && c.poised) {
+            Ahead line;                                      // up to where he will wait, from before the line on
+            line.gap = std::max(toEnd + c.holdAt + cfg.minGap, 0.0f);
+            line.speed = 0.0f;
+            acc = std::min(acc, idm(c, line, desired));
         }
     } else if (c.nextLane.valid()) {
         // Already committed and somebody has stepped onto the crossing being
         // turned across. Now it IS worth stopping in the junction: the
         // alternative is driving over them.
         const Crossing* x = crossingOn(c.node, c.nextLane.link);
-        if (x && x->busy()) {
+        if (cfg.thinks) {
+            // The gap he saw has closed before he was across: he is still where he can wait.
+            if (!c.poised && c.intentTurn == -1 && c.holdAt > 0.0f && c.s < c.holdAt - 0.12f * sq(c.speed) && oncoming(i, c.node)) c.poised = true;
+            if (c.poised) {
+                c.poisedFor += dt;
+                // Only when nobody comes, and the one across from him is not under way already.
+                if (c.s > c.holdAt + 1.2f || (!oncoming(i, c.node) && junctionClear(i, c.node))) c.poised = false;
+                else {
+                    Ahead line;
+                    c.holds = true;
+                    line.gap = std::max(c.holdAt - c.s + cfg.minGap, 0.0f);
+                    line.speed = 0.0f;
+                    acc = std::min(acc, idm(c, line, desired));
+                }
+            }
+            // Between those who walk, at a walk; past them once his bonnet is over the stripes.
+            if (x && x->busy() && toEnd > c.halfLength - 0.8f && !wayOver(c, c.nextLane, *x, 1.6f)) {
+                Ahead line;
+                c.holds = true;
+                line.gap = std::max(toEnd - c.halfLength - 1.4f + cfg.minGap, 0.0f);
+                line.speed = 0.0f;
+                acc = std::min(acc, idm(c, line, desired));
+            } else if (x && x->busy()) acc = std::min(acc, 1.2f * (3.6f - c.speed));
+        } else if (x && x->busy()) {
             Ahead line;
             line.gap = std::max(toEnd - c.halfLength - 0.5f, 0.0f);
             line.speed = 0.0f;
             acc = std::min(acc, idm(c, line, desired));
         }
+    }
+
+    // Going round something: carefully, and nobody comes, for those were asked to wait.
+    if (cfg.thinks && c.order.around != 0.0f) acc = std::min(acc, 1.4f * (4.6f - c.speed));
+    // Everybody else stands because of everybody else. This one can move, so he does, at a crawl.
+    if (cfg.thinks && c.order.pushOn && c.inJunction && acc < 0.6f && (!wall.valid() || wall.gap > 1.5f) && lead.gap > 2.0f) acc = 0.8f * (1.5f - c.speed);
+
+    // A place of his own choosing to stop at, beside the kerb.
+    if (cfg.thinks && c.order.stop >= 0.0f && !c.inJunction) {
+        Ahead line;
+        line.gap = std::max(c.order.stop - c.s + cfg.minGap, 0.0f);
+        line.speed = 0.0f;
+        acc = std::min(acc, idm(c, line, desired));
+        // The last metre at a crawl, for a following model never quite arrives.
+        if (c.order.stop - c.s > 0.3f && c.order.stop - c.s < 2.0f && c.speed < 0.5f && !lead.valid()) acc = std::max(acc, 0.5f);
     }
 
     // The right foot is not a servo, and neither is the driver behind it. The
@@ -983,6 +1244,8 @@ void Traffic::think(int i, float dt) {
     } else {
         c.blinker = 0.0f;
     }
+    if (cfg.thinks && c.order.blink && c.state == DriveState::Cruise) c.blinker = c.order.blink == 2 ? 2.0f : 1.0f;
+    if (cfg.thinks && c.order.stop >= 0.0f && c.state == DriveState::Cruise) return;                 // stays in his lane now
 
     // ---- 6. should I be in a different lane -------------------------------
     if (c.state != DriveState::Cruise || c.inJunction) return;
@@ -1022,6 +1285,9 @@ void Traffic::think(int i, float dt) {
         want = 0;                       // it stays where it is, whoever is ahead
     } else if (c.patience > 1.4f - 1.0f * c.aggression) {
         want = -1;                      // pull out towards the centre and pass
+    } else if ((c.order.on || c.order.over) && cfg.thinks && !fast) {
+        // Early into the lane for what comes after the next junction, or into the shorter queue.
+        if (c.order.lane >= 0 && c.order.lane < lanes && c.order.lane != c.lane.index && c.intentTurn >= -2) want = c.order.lane < c.lane.index ? -1 : 1;
     } else if (!heldUp && (c.lane.index > 0 || fast) &&
                (!lead.valid() || lead.gap > (fast ? 70.0f : 28.0f))) {
         want = 1;                       // the road is clear: get back in
@@ -1039,6 +1305,8 @@ void Traffic::think(int i, float dt) {
     if (!target.valid() && want == -1) target = m_net->neighbour(c.lane, 1);
     if (leaves(target)) return;
     if (!target.valid()) return;
+    // Not from a stand with nowhere to go forward: that is a car across two lanes.
+    if (cfg.thinks && !fast && c.speed < 2.5f && (toEnd < 26.0f || (lead.valid() && lead.gap < 3.5f))) { c.sees.wantsOver = true; c.sees.overTo = target.index; return; }
     if (!laneChangeSafe(i, target)) { c.sees.wantsOver = true; c.sees.overTo = target.index; return; }
 
     c.state = DriveState::Changing;
@@ -1076,7 +1344,10 @@ void Traffic::advance(int i, float dt) {
         c.turnCap = 99.0f;
     };
     if (c.state == DriveState::Changing) {
-        c.changeT += dt / std::max(changeTime(c), 0.1f);
+        // The body goes over as far as its wheels carry it: at a walk that takes fifteen metres,
+        // and standing still it does not go over at all.
+        c.changeT += cfg.thinks ? std::min(dt / std::max(changeTime(c), 0.1f), ds * 0.4f / (1.5f * std::max(std::fabs(c.changeTo - c.changeFrom), 0.5f)))
+                                : dt / std::max(changeTime(c), 0.1f);
         if (c.changeT >= 1.0f) {
             settle();
         } else {
@@ -1089,10 +1360,25 @@ void Traffic::advance(int i, float dt) {
     // Off the middle of the lane and back to it, never sideways on the spot, and straight again
     // by the time the junction's curve begins.
     if (c.will.lean != 0.0f) c.leans = true;
-    if (c.leans && c.state == DriveState::Cruise && !c.inJunction) {
+    if (c.order.around != 0.0f && cfg.thinks && c.state == DriveState::Cruise && !c.inJunction) {
+        // Right out of the lane, past what stands in it, and back: as steeply as the wheels allow.
+        const float was = c.lateral, rate = std::min((c.speed < 2.5f ? 0.8f : 0.42f) * c.speed, 2.0f) * clampf(std::fabs(c.order.around - was) / 0.5f, 0.15f, 1.0f);
+        c.lateral = moveTowards(was, c.order.around, rate * dt);
+        c.lateralRate = (c.lateral - was) / std::max(dt, 1e-4f);
+        c.leans = c.wide = true;
+    } else if (c.wide && c.state == DriveState::Cruise && !c.inJunction) {
+        const float was = c.lateral, rate = std::min(0.42f * c.speed, 2.0f) * clampf(std::fabs(was) / 0.5f, 0.15f, 1.0f);
+        c.lateral = moveTowards(was, 0.0f, rate * dt);
+        c.lateralRate = (c.lateral - was) / std::max(dt, 1e-4f);
+        if (c.lateral == 0.0f) { c.lateralRate = 0.0f; c.wide = false; }
+    } else if (c.leans && c.state == DriveState::Cruise && !c.inJunction) {
         const float most = clampf((m_net->laneLength(c.lane) - c.s - 2.0f) * 0.09f, 0.0f, 2.0f);
-        const float rate = std::min(0.45f * c.speed, 2.2f), was = c.lateral;
-        c.lateral = clampf(was + clampf(c.will.lean - was, -rate * dt, rate * dt), -most, most);
+        // Lanes are two and a half metres apart in a side street: the bonnet must not swing over.
+        const float rate = cfg.thinks ? std::min(0.14f * c.speed, 1.2f) : std::min(0.45f * c.speed, 2.2f), was = c.lateral;
+        float lean = c.will.lean;
+        // Whatever draws him over the middle, not into somebody's headlights.
+        if (cfg.thinks && lean < -0.2f && c.lane.index == 0 && meets(c)) lean = -0.2f;
+        c.lateral = clampf(was + clampf(lean - was, -rate * dt, rate * dt), -most, most);
         c.lateralRate = (c.lateral - was) / std::max(dt, 1e-4f);
         if (c.will.lean == 0.0f && std::fabs(c.lateral) < 0.01f) { c.lateral = c.lateralRate = 0.0f; c.leans = false; }
     }
@@ -1130,6 +1416,8 @@ void Traffic::advance(int i, float dt) {
             m_nodeClaim[c.node] = -1;
         c.claimed = false;
         c.entering = false;
+        c.poised = c.wide = false;
+        c.order.on = false;
         c.node = -1;
         c.turnCap = 99.0f;
         c.intentTurn = -2;
@@ -1261,6 +1549,8 @@ void Traffic::driveWreck(int i, float dt) {
         c.pos.y = groundAt(c.pos.x, c.pos.z) - feel.sink + c.cgHeight;
     }
     c.yaw = wrapPi(c.yaw + c.yawRate * dt);
+    // On a hill it lies along the slope the way it has turned.
+    if (Land::streetAt(c.pos.x, c.pos.z) != 0.0f) c.pitch = std::atan(Land::gradeAt(c.pos.x, c.pos.z, c.forward()));
     c.yawRate = damp(c.yawRate, 0.0f, 2.6f, dt);
     c.speed = lengthXZ(c.vel);
     c.accel = 0.0f;

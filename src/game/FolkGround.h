@@ -15,7 +15,8 @@
 
 namespace pm {
 
-// A way to walk: a line with the free room beside it.
+// A way to walk: a line with the free room beside it. It stays on the flat plan it was found
+// on: over a hill the heights here are those over the ground, see FolkPlan.h.
 struct FolkNode { Vec3 p; float left = 0.0f, right = 0.0f; };       // how far one can step aside
 struct FolkWay {
     std::vector<FolkNode> at;                                       // half a metre apart

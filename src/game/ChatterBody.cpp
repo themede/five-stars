@@ -1,4 +1,5 @@
 #include "ChatterBody.h"
+#include "../world/LandHeight.h"
 #include "FolkBody.h"
 #include "../world/NewYork.h"
 #include "../world/StandTops.h"
@@ -113,12 +114,18 @@ void ChatterBody::findDoors(const NewYork& city) {
     }
 }
 
+// relief: a height over the ground of the place, as the plan has it.
+static float over(const Vec3& p) { return p.y - Land::floorAt(p.x, p.z); }
+
 float ChatterBody::Floor::under(float x, float z, float near_) const {
-    if (level || !tops) return flat;
+    // relief: people are where they are, ways and tops lie on the plan.
+    const float lie = Land::floorAt(x, z);
+    if (level || !tops) return flat + (lie - Land::floorAt(at.x, at.z));
+    near_ -= lie;
     float y = 0.0f;
     const bool on = tops->below(x, z, near_ + 0.36f, y), ground = !tops->noGround(x, z, near_) && near_ > -0.36f;
-    if (on) return ground ? std::max(y, 0.0f) : y;
-    return ground ? 0.0f : near_;
+    if (on) return (ground ? std::max(y, 0.0f) : y) + lie;
+    return (ground ? 0.0f : near_) + lie;
 }
 
 // ==================================== on their way ====================================
@@ -133,7 +140,7 @@ bool ChatterBody::findWay(const Folk& folk, const Folk::Person& p, Held& h) cons
     for (int i = r.path0; i < r.path0 + r.paths && i < (int)plan.paths.size(); ++i) {
         const FolkWay& w = plan.paths[(size_t)i].way;
         for (size_t k = 0; k < w.at.size(); ++k) {
-            const Vec3 e = w.at[k].p - p.pos;
+            const Vec3 e = plan.paths[(size_t)i].real(w.at[k].p) - p.pos;
             const float d = lengthXZ(e) + 2.0f * std::fabs(e.y);
             if (d < best) { best = d; h.path = i; h.s = w.long_ * (float)k / (float)std::max(w.at.size() - 1, (size_t)1); }
         }
@@ -186,11 +193,11 @@ bool ChatterBody::along(const Folk& folk, Folk::Person& p, Held& h, float pace, 
     const float l = length(e), most = (1.15f * h.speed + 0.5f) * dt;
     if (l > most) e = e * (most / l);
     const Vec3 vel = dt > 1e-5f ? e * (1.0f / dt) : Vec3();
-    p.pos = Vec3(p.pos.x + e.x, now.p.y, p.pos.z + e.z);
+    p.pos = folk.plan().paths[(size_t)h.path].real(Vec3(p.pos.x + e.x, now.p.y, p.pos.z + e.z));
     const float to = lengthXZ(vel) > 0.3f ? std::atan2(vel.x, vel.z) : p.yaw;
     p.yaw = wrapPi(p.yaw + clampf(wrapPi(to - p.yaw), -6.0f * dt, 6.0f * dt));
     Floor floor;
-    floor.tops = m_tops; floor.level = way.level; floor.flat = now.p.y;
+    floor.tops = m_tops; floor.level = way.level; floor.flat = p.pos.y; floor.at = p.pos;
     p.feet.step(dt, p.pos, p.yaw, vel, floor);
     return true;
 }
@@ -211,11 +218,13 @@ bool ChatterBody::step(Folk::Person& p, Held& h, const Vec3& to, float pace, flo
     e.y = 0.0f;
     const float l = length(e);
     Floor floor;
-    floor.flat = p.pos.y;
+    floor.flat = p.pos.y; floor.at = p.pos;
     if (l < 0.03f) { h.speed = 0.0f; p.feet.step(dt, p.pos, p.yaw, Vec3(), floor); return true; }
     h.speed = std::min(h.speed + 4.0f * dt, std::min(pace, 0.15f + 2.5f * l));
     const Vec3 vel = e * (h.speed / l), go = vel * std::min(dt, l / std::max(h.speed, 0.01f));
+    const float was = Land::floorAt(p.pos.x, p.pos.z);
     p.pos = p.pos + go;
+    p.pos.y += Land::floorAt(p.pos.x, p.pos.z) - was;
     // Further than two paces one goes forwards; nearer, sideways or back.
     if (l > 1.2f) p.yaw = wrapPi(p.yaw + clampf(wrapPi(std::atan2(e.x, e.z) - p.yaw), -4.0f * dt, 4.0f * dt));
     p.feet.step(dt, p.pos, p.yaw, vel, floor);
@@ -248,7 +257,7 @@ void ChatterBody::begin(const Folk& folk, Folk::Person& p, Held& h) {
         for (float turn : { 0.0f, 0.8f, -0.8f, 1.5f, -1.5f }) {
             const Vec3 to = p.pos + rotate(Quat::rotY(turn), away) * 0.7f;
             const Vec3 body = to + rotate(Quat::rotY(turn), away) * 0.28f;
-            if (m_tops && (m_tops->wallBetween(p.pos.x, p.pos.z, body.x, body.z, p.pos.y + 0.8f) || m_tops->noGround(to.x, to.z, p.pos.y))) continue;
+            if (m_tops && (m_tops->wallBetween(p.pos.x, p.pos.z, body.x, body.z, over(p.pos) + 0.8f) || m_tops->noGround(to.x, to.z, over(p.pos)))) continue;
             if (h.path >= 0) {                                    // and not into the road
                 Vec3 d;
                 const FolkNode n = folk.plan().paths[(size_t)h.path].way.spot(h.s, &d);
@@ -284,7 +293,7 @@ void ChatterBody::run(const Folk& folk, Folk::Person& p, Held& h, const ChatBody
         if (lengthXZ(e) > 0.2f) p.yaw = wrapPi(p.yaw + clampf(wrapPi(std::atan2(e.x, e.z) - p.yaw), -rate * dt, rate * dt));
         h.speed = 0.0f;
         Floor floor;
-        floor.flat = p.pos.y;
+        floor.flat = p.pos.y; floor.at = p.pos;
         p.feet.step(dt, p.pos, p.yaw, Vec3(), floor);
     };
     h.strides = false; h.shown = Pose::None; p.act = FolkAct::Stand;
@@ -306,7 +315,7 @@ void ChatterBody::run(const Folk& folk, Folk::Person& p, Held& h, const ChatBody
         if (h.door < 0 && !m_doors.empty())
             for (size_t i = 0; i < m_doors.size(); ++i) {
                 if (std::fabs(m_doors[i].x - p.pos.x) > 4.5f || std::fabs(m_doors[i].z - p.pos.z) > 4.5f || m_inside[i] >= 5) continue;
-                if (lengthXZ(m_doors[i] - h.order.target) < away - 1.0f || std::fabs(p.pos.y) > 0.5f) continue;
+                if (lengthXZ(m_doors[i] - h.order.target) < away - 1.0f || std::fabs(over(p.pos)) > 0.5f) continue;
                 h.door = (int)i; ++m_inside[i];
                 break;
             }
@@ -331,8 +340,8 @@ void ChatterBody::run(const Folk& folk, Folk::Person& p, Held& h, const ChatBody
         if (what == ChatDo::HelpUp && away < 3.2f && away > near_) {      // the last steps are straight to them
             h.strides = true;
             const Vec3 e = Vec3(to.x, 0, to.z) * ((away - near_ + 0.02f) / away), goal = p.pos + e;
-            if (!m_tops || (!m_tops->wallBetween(p.pos.x, p.pos.z, goal.x, goal.z, p.pos.y + 0.45f) && !m_tops->wallBetween(p.pos.x, p.pos.z,
-                goal.x, goal.z, p.pos.y + 1.2f))) { step(p, h, goal, 1.5f, dt); return; }
+            if (!m_tops || (!m_tops->wallBetween(p.pos.x, p.pos.z, goal.x, goal.z, over(p.pos) + 0.45f) && !m_tops->wallBetween(p.pos.x, p.pos.z,
+                goal.x, goal.z, over(p.pos) + 1.2f))) { step(p, h, goal, 1.5f, dt); return; }
         }
         if (h.path >= 0 && away > near_) {
             const FolkWay& w = folk.plan().paths[(size_t)h.path].way;

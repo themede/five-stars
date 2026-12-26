@@ -4,6 +4,7 @@
 // district and how to ask for it. What has no such name any more falls back on the
 // street door of the building it was in, so that a mission can still be finished.
 #include "Story.h"
+#include "../world/LandHeight.h"
 #include "../world/NewYork.h"
 #include "../world/NyDetail.h"
 #include "../world/NyElevated.h"
@@ -156,7 +157,13 @@ const std::vector<StoryWorld::Rule>& StoryWorld::rules() {
 }
 
 // =================================== standing ===================================
-bool StoryWorld::stands(const Vec3& p, float r, float& floor) const {
+// relief: places are where they are in the game, what stands round them is as in the plan.
+static float ground(const Vec3& p) { return Land::floorAt(p.x, p.z); }
+static Vec3 raised(const Vec3& p) { return Vec3(p.x, p.y + ground(p), p.z); }
+static Vec3 planned(const Vec3& p) { return Vec3(p.x, p.y - ground(p), p.z); }
+
+bool StoryWorld::stands(const Vec3& where, float r, float& floor) const {
+    const Vec3 p = planned(where);
     std::vector<NewYork::Solid> all;
     m_city->solidsNear(p, r + 0.3f, all);
     bool hole = p.x > ny::kShoreX - 0.5f;
@@ -172,6 +179,7 @@ bool StoryWorld::stands(const Vec3& p, float r, float& floor) const {
     if (std::fabs(floor - p.y) > 0.6f) return false;
     for (const NewYork::Solid& s : all)
         if (over(s, r) && s.center.y + s.half.y > floor + kStepUp && s.center.y - s.half.y < floor + kHead) return false;
+    floor += ground(p);
     return true;
 }
 
@@ -205,7 +213,7 @@ bool StoryWorld::resolve(const Rule& r, StoryPlace& out) const {
             for (int i = 0; i < (d > 0.0f ? 12 : 1); ++i) {
                 const float a = TWO_PI * (float)i / 12.0f;
                 const Vec3 q = p + Vec3(std::sin(a), 0, std::cos(a)) * d;
-                if (!stands(q, kBody, y) || std::fabs(y - p.y) > 0.5f || (std::fabs(y) < 0.3f && m_walk->onRoadway(q))) continue;
+                if (!stands(q, kBody, y) || std::fabs(y - p.y) > 0.5f || (std::fabs(y - ground(q)) < 0.3f && m_walk->onRoadway(q))) continue;
                 out.stand = Vec3(q.x, y, q.z);
                 return true;
             }
@@ -216,8 +224,8 @@ bool StoryWorld::resolve(const Rule& r, StoryPlace& out) const {
         const NyPlace* best = nullptr;
         for (const NyPlace& p : m_parts->places)
             if (std::strncmp(p.name, r.what, what.size()) == 0 && (!best || (!anywhere && lengthXZ(p.pos - hint) < lengthXZ(best->pos - hint)))) best = &p;
-        if (!best || !settle(best->pos, 0.8f)) return false;
-        out.look = best->pos + Vec3(std::sin(best->yaw), 0, std::cos(best->yaw)) * 1.8f + Vec3(0, 1.5f, 0);
+        if (!best || !settle(raised(best->pos), 0.8f)) return false;
+        out.look = raised(best->pos) + Vec3(std::sin(best->yaw), 0, std::cos(best->yaw)) * 1.8f + Vec3(0, 1.5f, 0);
         break;
     }
     case How::Door:
@@ -365,10 +373,10 @@ void StoryWorld::build(const JobWorld& jobs, const WalkNet& walk, const NewYork&
             p.stand = s.walk;
             p.look = s.look;
         }
-        p.street = !p.road && std::fabs(p.stand.y) < 0.6f;
-        p.indoors = nyIndoors(parts.rooms, p.stand);
+        p.street = !p.road && std::fabs(planned(p.stand).y) < 0.6f;
+        p.indoors = nyIndoors(parts.rooms, planned(p.stand));
         if (!p.road) {
-            const JobSpot& s = jobs.nearest(p.stand);
+            const JobSpot& s = jobs.nearest(planned(p.stand));
             p.at = s.at;
             p.atYaw = s.yaw;
             putPerson(p);
@@ -388,12 +396,12 @@ StoryPlace StoryWorld::shopNear(int kind, const Vec3& from, const StoryPlace& ot
     float best = 1e9f;
     for (const NyPlace& q : m_parts->places) {
         float y;
-        if (q.use != NyUse::Shop || q.id != kind || std::fabs(q.pos.y) > 0.6f || lengthXZ(q.pos - from) >= best || !stands(q.pos, kBody, y)) continue;
+        if (q.use != NyUse::Shop || q.id != kind || std::fabs(planned(q.pos).y) > 0.6f || lengthXZ(q.pos - from) >= best || !stands(q.pos, kBody, y)) continue;
         best = lengthXZ(q.pos - from);
         p.name = q.name;
         p.stand = Vec3(q.pos.x, y, q.pos.z);
     }
-    const JobSpot& s = m_jobs->nearest(p.stand);
+    const JobSpot& s = m_jobs->nearest(planned(p.stand));
     p.at = s.at;
     p.atYaw = s.yaw;
     return p;
@@ -402,10 +410,10 @@ StoryPlace StoryWorld::shopNear(int kind, const Vec3& from, const StoryPlace& ot
 // =================================== the way ====================================
 float StoryWorld::ordinary(const Vec3& from, const StoryPlace& to, bool driving) const {
     // Lifts and stairs cost the same whichever they are, near enough.
-    const float levels = (std::fabs(from.y) > 2.0f ? 25.0f : 0.0f) + (std::fabs(to.stand.y) > 2.0f && !to.road ? 25.0f : 0.0f) + (to.indoors ? 12.0f : 0.0f);
+    const float levels = (std::fabs(planned(from).y) > 2.0f ? 25.0f : 0.0f) + (std::fabs(planned(to.stand).y) > 2.0f && !to.road ? 25.0f : 0.0f) + (to.indoors ? 12.0f : 0.0f);
     const float straight = 1.35f * lengthXZ(to.stand - from);
     if (driving) {
-        JobSpot a = m_jobs->nearest(from), b;
+        JobSpot a = m_jobs->nearest(planned(from)), b;
         b.at = to.at;
         b.walk = to.stand;
         const JobWorld::Trip t = m_jobs->drive(a, b);
@@ -418,10 +426,22 @@ float StoryWorld::ordinary(const Vec3& from, const StoryPlace& to, bool driving)
 std::vector<Vec3> StoryWorld::path(const Vec3& from, const Vec3& to) const {
     std::vector<Vec3> line{ from };
     std::vector<WalkStep> legs;
-    if (lengthXZ(to - from) > 12.0f && m_walk->route(from, to, legs))
+    if (lengthXZ(to - from) > 12.0f && m_walk->route(planned(from), planned(to), legs))
         for (const WalkStep& s : legs) if (lengthXZ(s.pos - line.back()) > 0.3f) line.push_back(Vec3(s.pos.x, from.y, s.pos.z));
     if (lengthXZ(to - line.back()) > 0.3f || line.size() < 2) line.push_back(to);
-    return line;
+    if (!Land::floor || std::fabs(planned(from).y) > 1.0f) return line;
+    // Up and down with the pavement.
+    std::vector<Vec3> climb{ from };
+    for (size_t i = 1; i < line.size(); ++i) {
+        const Vec3 a = line[i - 1], b = line[i];
+        const bool end = i + 1 == line.size() && std::fabs(to.y - from.y) > 0.01f && std::fabs(planned(to).y) > 1.0f;       // stairs, at the end
+        const int n = 1 + (int)(lengthXZ(b - a) / 3.0f);
+        for (int k = 1; k <= n; ++k) {
+            const Vec3 q = lerp(a, b, (float)k / (float)n);
+            climb.push_back(end && k == n ? to : Vec3(q.x, ground(q), q.z));
+        }
+    }
+    return climb;
 }
 
 } // namespace pm

@@ -158,6 +158,19 @@ struct SignalSpec {
     float cycle() const { return 2.0f * (green + yellow + allRed); }
 };
 
+// A town whose lights think for themselves (FlowLights.h). Without one every junction runs
+// the cycle above. `turn`: -1 for whoever goes left, whose arrow may outlast the main light.
+class SignalPlan {
+public:
+    virtual ~SignalPlan() = default;
+    virtual void  step(float dt) = 0;
+    virtual Light light(int node, int link, int turn) const = 0;
+    // Green and yellow: seconds left of it. Red: seconds in which people may still be on the
+    // crossing of that road, 0 while an arrow sends cars over it.
+    virtual float left(int node, int link, int turn) const = 0;
+    virtual float redFor(int node, int link) const = 0;       // seconds since it turned red, 0 when it is not
+};
+
 class RoadNet {
 public:
     void clear();
@@ -198,6 +211,15 @@ public:
     // Seconds left in whatever this approach is showing - a driver deciding
     // whether to run a yellow needs to know how long they have.
     float lightRemaining(int nodeId, int fromLink) const;
+    Light lightFor(int nodeId, int fromLink, int turn) const;
+    // How far before the end of its lane a queue stops, where a car that turns in swings over the middle: one lane
+    // each way. Only while a plan runs the lights; metres.
+    float lineBack(int link, int node) const;
+    float redFor(int nodeId, int fromLink) const;
+    // Kept, not owned; a copy of the net keeps asking the same one.
+    void  setPlan(SignalPlan* p) { m_plan = p; }
+    SignalPlan* plan() const { return m_plan; }
+    int   axisOf(int linkId) const { return axisGroup(linkId); }        // which of the two take turns: 0 mostly x, 1 mostly z
 
     // ---- the graph --------------------------------------------------------
     int nodeCount() const { return (int)m_nodes.size(); }
@@ -312,6 +334,7 @@ private:
     std::vector<int>      m_shut;
     int   m_laneCount = 0;
     float m_clock = 0.0f;
+    SignalPlan* m_plan = nullptr;
 
     // Where the light heads stand: one per signalled approach, with the leg it
     // belongs to so its state can be looked up while drawing.
