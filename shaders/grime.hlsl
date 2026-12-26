@@ -31,7 +31,7 @@ VSOut VSMain(VSIn i)
     float through = saturate(dot(applyFog(float3(1, 1, 1), o.wpos) - applyFog(float3(0, 0, 0), o.wpos), 0.3333));
     o.at = float4(i.uv, max(i.tan.x, 0.0), through);
     o.dir = i.nrm.xz;
-    o.clip = mul(float4(o.wpos, 1.0), gViewProj);
+    o.clip = toClip(o.wpos);
     return o;
 }
 

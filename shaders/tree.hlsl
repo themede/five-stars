@@ -135,7 +135,7 @@ VSOut VSMain(VSIn v)
     o.var  = float4(v.b.x, v.b.y, v.pos.y * v.i0.w, v.b.w);
     o.tint = float4(v.i3.rgb, v.i3.w);
     o.leaf = float4(v.i4.rgb, v.i2.w);
-    o.clip = mul(float4(wp, 1.0), gViewProj);
+    o.clip = toClip(wp);
     return o;
 }
 
@@ -146,7 +146,7 @@ bool fallen(VSIn v) { return v.i4.w > 0.004 && v.b.x <= v.i4.w; }
 VSOut VSLeaf(VSIn v)
 {
     VSOut o = VSMain(v);
-    if (fallen(v)) { o.wpos = v.i0.xyz; o.clip = mul(float4(v.i0.xyz, 1.0), gViewProj); }
+    if (fallen(v)) { o.wpos = v.i0.xyz; o.clip = toClip(v.i0.xyz); }
     return o;
 }
 
@@ -492,7 +492,7 @@ ImpOut VSImpostor(ImpIn v)
     o.toEye = float3(e.x, 0.0, e.y);
     o.mixf = float4(smoothstep(0.15, 0.85, f), v.i3.w, v.i2.w, size * v.i0.w);
     o.leaf = v.i4;
-    o.clip = mul(float4(p, 1.0), gViewProj);
+    o.clip = toClip(p);
     return o;
 }
 

@@ -20,14 +20,11 @@ VSOut VSLawn(uint vid : SV_VertexID, LawnIn i)
     VSOut o;
     o.wpos = float3(p.x, terLand(terFields(p)), p.y);
     o.nrm = float3(0, 1, 0);
-    [branch] if (n > 1)
-    {
-        const float e = 0.25;
-        float x = terLand(terFields(p + float2(e, 0))) - terLand(terFields(p - float2(e, 0)));
-        float z = terLand(terFields(p + float2(0, e))) - terLand(terFields(p - float2(0, e)));
-        // Outside of what is painted the height is nothing at all: no slope from there.
-        if (abs(x) < 0.2 && abs(z) < 0.2) o.nrm = normalize(float3(-x, 2.0 * e, -z));
-    }
-    o.clip = mul(float4(o.wpos, 1.0), gViewProj);
+    const float e = 0.25;
+    float x = terLand(terFields(p + float2(e, 0))) - terLand(terFields(p - float2(e, 0)));
+    float z = terLand(terFields(p + float2(0, e))) - terLand(terFields(p - float2(0, e)));
+    // Outside of what is painted the height is nothing at all: no slope from there.
+    if (abs(x) < 0.2 && abs(z) < 0.2) o.nrm = normalize(float3(-x, 2.0 * e, -z));
+    o.clip = toClip(o.wpos);
     return o;
 }

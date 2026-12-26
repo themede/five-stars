@@ -35,12 +35,12 @@ int main(int argc, char** argv) {
     const double tookGreen = now() - t0;
     for (const NyPart& p : d.parts) after += p.skin[(int)NySkin::Grass].idx.size() / 3;
     std::snprintf(s, sizeof s, "(%zu shrubs, %zu hedges, %zu sheets of lawn; %zu green triangles, %zu left; %.2f s)", g.shrubs.size(), g.rows.size(), g.sheets.size(), before, after, tookGreen);
-    check(g.shrubs.size() > 8000 && g.rows.size() > 500, "green balls and boxes are found", s);
+    check(g.shrubs.size() > 12000 && g.rows.size() > 500, "green balls and boxes are found", s);
     {
         NyGreenery again; again.take(d);
         check(again.shrubs.empty() && again.rows.empty(), "and none is left behind");
         bool good = true;
-        for (const NyShrub& q : g.shrubs) good = good && q.half.x > 0.04f && q.half.x < 3.3f && q.half.y < 3.3f && std::isfinite(q.c.x + q.c.y + q.c.z) && q.tint.x > 0.4f;
+        for (const NyShrub& q : g.shrubs) good = good && q.half.x > 0.04f && q.half.x < 3.3f && q.half.y < 4.5f && std::isfinite(q.c.x + q.c.y + q.c.z) && q.tint.x > 0.4f;
         for (const NyGreenery::Row& r : g.rows) good = good && r.high > 0.2f && r.half > 0.05f && lengthXZ(r.b - r.a) > 0.15f;
         check(good, "each of a size a plant can have");
         bool room = false;
@@ -91,7 +91,7 @@ int main(int argc, char** argv) {
     }
 
     // ---- every block there is
-    size_t blocks = 0, whole = 0, edge = 0, bad = 0, high = 0, gaps = 0, rims = 0, inside = 0, over = 0;
+    size_t blocks = 0, whole = 0, edge = 0, bad = 0, high = 0, low = 0, gaps = 0, rims = 0, inside = 0, over = 0;
     double grown = 0, worst = 0, spent = 0;
     NyLawns::Block o;
     for (int bz = -120; bz < 150; ++bz) for (int bx = -60; bx < 300; ++bx) {
@@ -114,6 +114,7 @@ int main(int argc, char** argv) {
                 gaps += path < -0.05f || kind == NyLawns::Kind::None;
                 bad += std::fabs(land - y) > 0.13f;
                 high += land > y + 0.05f;
+                low += path > 0.05f && land < y;
             } else {
                 over += turf > 0.05f && path < -0.02f;
                 rims += path > 0.0f;
@@ -125,6 +126,8 @@ int main(int argc, char** argv) {
     check(spent / (double)blocks < 0.006, "a block is painted while it is still far off", s);
     std::snprintf(s, sizeof s, "(%zu of %zu places on a lawn)", gaps, inside);
     check(gaps < inside / 500, "the grown ground covers the sheet under it", s);
+    std::snprintf(s, sizeof s, "(%zu of %zu places)", low, inside);
+    check(low < inside / 2000, "nowhere does the sheet show through it", s);
     std::snprintf(s, sizeof s, "(%zu places; %zu higher than the lawn)", bad, high);
     check(bad < inside / 1000 && high == 0, "it lies at the height of the lawn and creeps no further than a foot", s);
     std::snprintf(s, sizeof s, "(%.0f%% of a lawn, %zu tufts where there is no soil)", 100 * grown / (double)inside, over);

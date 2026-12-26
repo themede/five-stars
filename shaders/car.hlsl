@@ -112,7 +112,7 @@ CarOut VSMain(CarIn i)
     o.id   = i.id.xy;
     o.paint = i.paint; o.paint2 = i.paint2; o.lampA = i.lampA; o.lampB = i.lampB;
     o.rim = i.rim; o.cabin = i.cabin; o.dead = i.dead; o.coatp = i.coatp;
-    o.clip = mul(float4(o.wpos, 1.0), gViewProj);
+    o.clip = toClip(o.wpos);
     return o;
 }
 
@@ -155,7 +155,7 @@ PreOut VSPrepass(CarIn i)
     o.nrm   = normalize(instDir(i, i.nrm.xyz));
     o.depth = dot(o.wpos - gCamPos.xyz, gCamFwd.xyz);
     o.rm    = roughMetalOf(i.id.x, i.coatp);
-    o.clip  = mul(float4(o.wpos, 1.0), gViewProj);
+    o.clip  = toClip(o.wpos);
     return o;
 }
 

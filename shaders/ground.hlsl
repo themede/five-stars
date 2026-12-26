@@ -45,7 +45,7 @@ VSOut VSMain(VSIn i)
     o.uv   = gSurface.x < 0.0 ? i.uv : float2(i.uv.x * su, i.uv.y * sv);
     if (((int)gSurface.w & 8) != 0) o.uv = i.uv + 0.5;
     o.tan  = float4(tW / su, hand);
-    o.clip = mul(float4(wp, 1.0), gViewProj);
+    o.clip = toClip(wp);
     return o;
 }
 

@@ -142,7 +142,7 @@ VSOut VSMain(VSIn i)
     VSOut o;
     o.wpos = i.pos;
     o.nrm  = i.nrm;
-    o.clip = mul(float4(i.pos, 1.0), gViewProj);
+    o.clip = toClip(i.pos);
     return o;
 }
 

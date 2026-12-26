@@ -19,7 +19,7 @@ namespace pm {
 
 struct NyGreenery {
     struct Row   { Vec3 a, b; float half, high; Vec3 tint; };   // a hedge, on the ground from a to b
-    struct Sheet { Vec3 p[3]; };                                // a triangle of lawn, level
+    struct Sheet { Vec3 p[3]; bool hill = false; };                                // a triangle of lawn, level
 
     std::vector<NyShrub> shrubs;
     std::vector<Row>     rows;

@@ -16,7 +16,7 @@ struct VSOut
 VSOut VSMain(VSIn i)
 {
     VSOut o;
-    o.clip = mul(float4(i.pos, 1.0), gViewProj);
+    o.clip = toClip(i.pos);
     o.col  = i.col;
     return o;
 }

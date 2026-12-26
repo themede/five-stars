@@ -211,7 +211,7 @@ VSOut VSMain(VSIn i)
     o.wpos = disp;
     o.nrm  = nrm;
     o.info = float4(foam, depth, bed, dot(disp - gCamPos.xyz, gCamFwd.xyz));
-    o.clip = mul(float4(disp, 1.0), gViewProj);
+    o.clip = toClip(disp);
     return o;
 }
 

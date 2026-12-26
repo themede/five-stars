@@ -61,7 +61,7 @@ VSOut place(VSIn i)
     float4x4 m = gBones[i.bones.x]*i.weight.x + gBones[i.bones.y]*i.weight.y + gBones[i.bones.z]*i.weight.z + gBones[i.bones.w]*i.weight.w;
     o.wpos = p; o.nrm = n; o.tan = mul(float4(i.tan.xyz, 0.0), m).xyz;
     o.uv = i.uv; o.seam = i.seam; o.rest = i.pos.xyz; o.kind = i.kind.xyz;
-    o.clip = mul(float4(p, 1.0), gViewProj);
+    o.clip = toClip(p);
     return o;
 }
 VSOut VSMain(VSIn i)    { return place(i); }

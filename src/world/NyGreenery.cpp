@@ -3,7 +3,6 @@
 #include <atomic>
 #include <cmath>
 #include <thread>
-#include <unordered_map>
 
 namespace pm {
 namespace {
@@ -108,6 +107,46 @@ bool asBox(const std::vector<Vec3>& p, size_t tris, Vec3& c, Vec3& h, Vec3& way)
     return true;
 }
 
+// Turned on a lathe, in however few facets: a dome, two pyramids foot to foot, a flame, a cone. Rings
+// about one upright axis, drawing in to the top.
+bool asTurned(std::vector<Vec3> p, NyShrub& s) {
+    auto before = [](const Vec3& a, const Vec3& b) { return a.y != b.y ? a.y < b.y : a.x != b.x ? a.x < b.x : a.z < b.z; };
+    for (Vec3& q : p) q = Vec3(std::round(q.x / kSame) * kSame, std::round(q.y / kSame) * kSame, std::round(q.z / kSame) * kSame);
+    std::sort(p.begin(), p.end(), before);
+    p.erase(std::unique(p.begin(), p.end(), [](const Vec3& a, const Vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; }), p.end());
+    struct Ring { float y, hx, hz; };
+    std::vector<Ring> ring;
+    Vec3 axis;
+    size_t most = 0;
+    for (int pass = 0; pass < 2; ++pass)                     // first where the axis is: the middle of the fullest ring
+        for (size_t i = 0, e; i < p.size(); i = e) {
+            for (e = i + 1; e < p.size() && p[e].y - p[e - 1].y < 1.5f * kSame; ++e) {}
+            const float n = (float)(e - i);
+            Vec3 mid(0, 0, 0);
+            for (size_t k = i; k < e; ++k) mid = mid + p[k] * (1.0f / n);
+            if (!pass) { if (e - i > most) { most = e - i; axis = mid; } continue; }
+            if (e - i == 2) return false;
+            float xx = 0, zz = 0;
+            for (size_t k = i; k < e; ++k) { xx += sq(p[k].x - axis.x); zz += sq(p[k].z - axis.z); }
+            const Ring r{ mid.y, std::sqrt(2.0f * xx / n), std::sqrt(2.0f * zz / n) };
+            if (lengthXZ(mid - axis) > 0.012f + 0.03f * std::max(r.hx, r.hz)) return false;
+            if (e - i > 1) for (size_t k = i; k < e; ++k)
+                if (std::fabs(sq((p[k].x - axis.x) / std::max(r.hx, 1e-4f)) + sq((p[k].z - axis.z) / std::max(r.hz, 1e-4f)) - 1.0f) > 0.15f) return false;
+            ring.push_back(r);
+        }
+    if (most < 4 || ring.size() < 2 || ring.size() > 16) return false;
+    const Ring* wide = &ring[0];
+    for (const Ring& r : ring) if (r.hx > wide->hx) wide = &r;
+    if (ring.back().hx > 0.55f * wide->hx) return false;                         // a drum, a pot
+    float y = 0, n = 0;
+    for (const Ring& r : ring) if (r.hx > 0.96f * wide->hx) { y += r.y; ++n; }
+    const float lo = ring.front().y, high = ring.back().y - lo;
+    y = clampf(y / n, lo + 0.36f * high, lo + 0.62f * high);
+    if (high < 0.13f || high > 6.0f || std::min(wide->hx, wide->hz) < 0.07f || std::max(wide->hx, wide->hz) > 3.2f) return false;
+    s.c = Vec3(axis.x, y, axis.z); s.half = Vec3(wide->hx, lo + high - y, wide->hz); s.foot = lo;
+    return true;
+}
+
 void look(const NyPart& part, const std::vector<NyRoom>& rooms, Found& out) {
     const SimpleMeshData& m = part.skin[(int)NySkin::Grass];
     if (m.idx.empty()) return;
@@ -116,7 +155,7 @@ void look(const NyPart& part, const std::vector<NyRoom>& rooms, Found& out) {
     std::vector<Vec3> p;
     for (const Thing& g : w.things) {
         Vec3 lo(1e9f, 1e9f, 1e9f), hi(-1e9f, -1e9f, -1e9f), col(0, 0, 0);
-        float level = 0.0f;                                      // square metres that lie flat, facing up
+        float level = 0.0f, sloped = 0.0f;                       // square metres that lie flat, facing up; and of those what one walks up
         for (uint32_t k = 0; k < g.count; ++k) {
             const uint32_t t = w.tri[g.first + k];
             const SimpleVertex &a = m.verts[m.idx[t * 3]], &b = m.verts[m.idx[t * 3 + 1]], &c = m.verts[m.idx[t * 3 + 2]];
@@ -126,7 +165,10 @@ void look(const NyPart& part, const std::vector<NyRoom>& rooms, Found& out) {
             }
             const Vec3 n = cross(b.pos - a.pos, c.pos - a.pos);
             const float area = 0.5f * length(n);
-            if (area > 1e-6f && std::fabs(n.y) > kFlat * area && a.nrm.y > 0.9f) level += area;
+            if (area > 1e-6f && std::fabs(n.y) > kFlat * area && a.nrm.y > 0.9f) {
+                level += area;
+                if (lengthXZ(n) > 0.03f * std::fabs(n.y)) sloped += area;
+            }
             col = col + a.col;
         }
         col = col * (1.0f / (float)g.count);
@@ -134,7 +176,7 @@ void look(const NyPart& part, const std::vector<NyRoom>& rooms, Found& out) {
         const bool in = part.clean || nyIndoors(rooms, mid);
         if (in) continue;
 
-        if (leafy(col) && g.count >= 10 && g.count <= 600 && hi.y - lo.y > 0.12f && hi.y - lo.y < 6.0f) {
+        if (leafy(col) && g.count >= 8 && g.count <= 600 && hi.y - lo.y > 0.12f && hi.y - lo.y < 6.0f) {
             p.clear();
             for (uint32_t k = 0; k < g.count; ++k)
                 for (int c = 0; c < 3; ++c) {
@@ -167,19 +209,27 @@ void look(const NyPart& part, const std::vector<NyRoom>& rooms, Found& out) {
                     out.got.rows.push_back({ foot - way * h.x, foot + way * h.x, h.z, 2.0f * h.y, NyGreenery::leafTint(col) });
                     took = true;
                 }
+            } else {
+                NyShrub s;
+                if (asTurned(p, s)) {
+                    s.tint = NyGreenery::leafTint(col);
+                    out.got.shrubs.push_back(s);
+                    took = true;
+                }
             }
             if (took) {
                 for (uint32_t k = 0; k < g.count; ++k) out.gone[w.tri[g.first + k]] = 1;
                 continue;
             }
         }
+        const bool hill = sloped > 0.25f * level && hi.y - lo.y > 0.25f;
         if (level > 0.8f && lawny(col) && hi.y > -0.4f && hi.y < 14.0f)
             for (uint32_t k = 0; k < g.count; ++k) {
                 const uint32_t t = w.tri[g.first + k];
                 const Vec3 &a = m.verts[m.idx[t * 3]].pos, &b = m.verts[m.idx[t * 3 + 1]].pos, &c = m.verts[m.idx[t * 3 + 2]].pos;
                 const Vec3 n = cross(b - a, c - a);
                 const float area = 0.5f * length(n);
-                if (area > 1e-5f && std::fabs(n.y) > kFlat * area && m.verts[m.idx[t * 3]].nrm.y > 0.9f) out.got.sheets.push_back({ { a, b, c } });
+                if (area > 1e-5f && std::fabs(n.y) > kFlat * area && m.verts[m.idx[t * 3]].nrm.y > 0.9f) out.got.sheets.push_back({ { a, b, c }, hill });
             }
     }
 }
@@ -198,46 +248,6 @@ void without(SimpleMeshData& m, const std::vector<char>& gone) {
     }
     m.verts.swap(v);
     m.idx.swap(idx);
-}
-
-// A sheet of lawn may be one triangle from wall to wall. With a corner of it behind the eye the
-// card is out by centimetres over parts of such a one, and the ground that lies millimetres above
-// goes under it. Every edge too long is cut in the middle, whoever has it, so none comes apart.
-void cutSmall(SimpleMeshData& m) {
-    constexpr float kLong = 12.0f;
-    auto far_ = [&](uint32_t a, uint32_t b) { return lengthSq(m.verts[a].pos - m.verts[b].pos) > kLong * kLong; };
-    std::unordered_map<uint64_t, uint32_t> cut;
-    auto middle = [&](uint32_t a, uint32_t b) {
-        const auto made = cut.emplace((uint64_t)std::min(a, b) << 32 | std::max(a, b), (uint32_t)m.verts.size());
-        if (made.second) {
-            const SimpleVertex p = m.verts[std::min(a, b)], q = m.verts[std::max(a, b)];
-            SimpleVertex v = p;
-            v.pos = (p.pos + q.pos) * 0.5f;
-            v.nrm = normalizeSafe(p.nrm + q.nrm, p.nrm);
-            v.col = (p.col + q.col) * 0.5f;
-            m.verts.push_back(v);
-        }
-        return made.first->second;
-    };
-    std::vector<uint32_t> out, left;
-    for (size_t t = 0; t + 2 < m.idx.size(); t += 3) {
-        left.assign(m.idx.begin() + t, m.idx.begin() + t + 3);
-        while (!left.empty()) {
-            const uint32_t c = left[left.size() - 1], b = left[left.size() - 2], a = left[left.size() - 3];
-            left.resize(left.size() - 3);
-            const bool ab = far_(a, b), bc = far_(b, c), ca = far_(c, a);
-            if (!ab && !bc && !ca) { out.insert(out.end(), { a, b, c }); continue; }
-            // Round the corners: each cut corner is one, what is left between them the rest.
-            uint32_t ring[6]; int n = 0;
-            ring[n++] = a; if (ab) ring[n++] = middle(a, b);
-            ring[n++] = b; if (bc) ring[n++] = middle(b, c);
-            ring[n++] = c; if (ca) ring[n++] = middle(c, a);
-            if (n == 6) { left.insert(left.end(), { ring[0], ring[1], ring[5], ring[1], ring[2], ring[3], ring[3], ring[4], ring[5], ring[1], ring[3], ring[5] }); continue; }
-            const int from = ab ? 1 : bc ? (n == 4 ? 2 : 2) : 3;                 // a cut, to fan out from
-            for (int k = 1; k + 1 < n; ++k) left.insert(left.end(), { ring[from], ring[(from + k) % n], ring[(from + k + 1) % n] });
-        }
-    }
-    m.idx.swap(out);
 }
 
 } // namespace
@@ -264,7 +274,6 @@ void NyGreenery::take(NyDetail& d) {
         rows.insert(rows.end(), g.rows.begin(), g.rows.end());
         sheets.insert(sheets.end(), g.sheets.begin(), g.sheets.end());
         if (!g.shrubs.empty() || !g.rows.empty()) without(d.parts[i].skin[(int)NySkin::Grass], found[i].gone);
-        if (!g.sheets.empty()) cutSmall(d.parts[i].skin[(int)NySkin::Grass]);
     }
 }
 

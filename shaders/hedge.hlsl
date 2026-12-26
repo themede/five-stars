@@ -205,7 +205,7 @@ LeafOut makeLeaf(uint vid, HedgeIn h, uniform bool full)
 
     LeafOut o;
     o.wpos = wp;
-    o.clip = mul(float4(wp, 1.0), gViewProj);
+    o.clip = toClip(wp);
     float bent = corner == 1 ? 0.35 : corner == 3 ? -0.35 : 0.0;
     o.nrm = normalize(lerp(face + side * bent, k.n, lerp(0.30, 0.70, saturate(dist / 30.0))));
     o.col = float4(0, 0, 0, 1); o.light = float2(0, corner == 1 ? 1.0 : corner == 3 ? -1.0 : 0.0); o.lamps = 0;
@@ -279,7 +279,7 @@ HullOut makeHull(uint vid, HedgeIn h, uniform bool full, uniform bool shadow)
     float far = saturate((distance(gCamPos.xyz, k.p) * gGrB.w - HEDGE_REACH * 0.35) / (HEDGE_REACH * 0.5));
     float sink = isShrub(h) ? min(0.035, 0.09 * min(h.size.x, h.size.y)) : 0.035;
     o.wpos = k.p + k.n * (shadow ? 0.0 : lerp(-sink, 0.005, far));
-    o.clip = mul(float4(o.wpos, 1.0), shadow ? gShadowViewProj : gViewProj);
+    o.clip = shadow ? mul(float4(o.wpos, 1.0), gShadowViewProj) : toClip(o.wpos);
     o.nrm = k.n;
     o.ex = float4(isShrub(h) ? dot(o.wpos.xz, float2(0.8, 0.6)) : h.size.w + u * h.size.x, k.up, k.hole, h.ends.w);
     o.tint = h.own.rgb;

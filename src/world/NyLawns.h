@@ -63,7 +63,7 @@ private:
         float    y = 0.0f;                                        // of most of its lawn
         uint32_t lawn[kFine] = {};
         uint16_t hard[kCoarse] = {};
-        int8_t   up[kPer * kPer], out[kPer * kPer];               // from y, in steps of 2.5 mm: the lawn, and what lies beyond or over it
+        int8_t   up[kPer * kPer], out[kPer * kPer];               // from y, in steps of a third of a centimetre: the lawn, and what lies beyond or over it
     };
     struct Cell { int32_t raw = -1; float y = -1e9f; };           // no raw: lawn all over when y is a height, otherwise nothing
     struct Patch { Cell t[kTiles * kTiles]; };

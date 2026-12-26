@@ -92,7 +92,7 @@ VSOut common(VSIn i)
     o.tint = i.tint;
     o.misc = float2(i.misc.x, slice);
     o.lpos = i.pos;
-    o.clip = mul(float4(o.wpos, 1.0), gViewProj);
+    o.clip = toClip(o.wpos);
     return o;
 }
 
@@ -264,7 +264,7 @@ WaterOut VSPool(WaterIn i)
     p.y += poolHeight(p.xz, fParams.x) * 0.8;
     float3 w = mul(float4(p, 1.0), fWorld).xyz;
     o.wpos = w; o.lpos = p; o.nrm = float3(0, 1, 0); o.uv = i.uv; o.kind = i.kind;
-    o.clip = mul(float4(w, 1.0), gViewProj);
+    o.clip = toClip(w);
     return o;
 }
 
@@ -372,7 +372,7 @@ WaterOut VSFall(WaterIn i)
     o.wpos = w; o.lpos = p;
     o.nrm = normalize(mul(float4(i.nrm, 0.0), fWorld).xyz);
     o.uv = i.uv; o.kind = i.kind;
-    o.clip = mul(float4(w, 1.0), gViewProj);
+    o.clip = toClip(w);
     return o;
 }
 
@@ -470,6 +470,6 @@ WaterOut VSDrops(uint vid : SV_VertexID, uint iid : SV_InstanceID)
     w += side * c.x * size + along * c.y * size * stretch;
     if (p.y < fParams.z - 0.02 || fParams.y < 0.05) w = float3(0, -1000, 0);
     o.wpos = w; o.lpos = p; o.nrm = view; o.uv = c * 0.5 + 0.5; o.kind = float2(2.0, h0);
-    o.clip = mul(float4(w, 1.0), gViewProj);
+    o.clip = toClip(w);
     return o;
 }

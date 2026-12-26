@@ -86,7 +86,7 @@ VSOut VSSkin(SkinIn i)
     o.uv = i.uv;
     o.slice = i.mat.w;
     o.strand = i.col;
-    o.clip = mul(float4(p, 1.0), gViewProj);
+    o.clip = toClip(p);
     return o;
 }
 
@@ -102,7 +102,7 @@ VSOut VSStatic(StaticIn i)
     o.uv = 0.0;
     o.slice = 0.0;
     o.strand = 0.0;
-    o.clip = mul(float4(wp, 1.0), gViewProj);
+    o.clip = toClip(wp);
     return o;
 }
 

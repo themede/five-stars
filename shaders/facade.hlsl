@@ -115,7 +115,7 @@ FacOut VSMain(FacIn v)
     uint b = facBuilding(v);
     float3 local = facLocal(v);
     precise float3 wpos = facWorld(v);
-    precise float4 clip = mul(float4(wpos, 1.0), gViewProj);
+    precise float4 clip = toClip(wpos);
     o.wpos = wpos;
     o.clip = clip;
     o.nrm = normalize(facRotate(v.nrm.xyz, v.i2));
@@ -165,7 +165,7 @@ PreOut VSPrepass(FacIn v)
 {
     PreOut o;
     precise float3 wpos = facWorld(v);
-    precise float4 clip = mul(float4(wpos, 1.0), gViewProj);
+    precise float4 clip = toClip(wpos);
     o.wpos = wpos;
     o.clip = clip;
     o.nrm = facRotate(v.nrm.xyz, v.i2);

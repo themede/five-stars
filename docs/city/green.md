@@ -1,4 +1,4 @@
-# The living ground of Hamilton Green (stream `green`)
+# Living ground: Hamilton Green and every lawn of the city (stream `green`)
 
 The park used to be a flat green rectangle with paths laid on it and boxes for hedges. Now the lawn is
 grown: soil and grass creep over the paving, the hedges have leaves, the blades move with the wind and
@@ -43,6 +43,37 @@ box stays inside as a thin core with stems, for collisions and for the far view.
 The clipped hedges in front of the landmarks (`Site::hedge`) are the same thing: a hedge needs only the
 wind and the noise that the park has loaded.
 
+## Lawns, shrubs and hedges everywhere else
+
+Nobody in the city's files has to ask for it. When the city is built, `NyGreenery::take` goes through the
+meshes in the `Grass` skin that stand outdoors and takes out what a plant can be made of:
+
+| what a file draws | what stands there |
+|---|---|
+| a `ball(`, a dome, a cone, two pyramids foot to foot, anything turned on an upright axis | a leafy shrub of that size (`HedgeField::addShrub`) |
+| a box longer than wide | a clipped hedge (`HedgeField`) |
+| a level or gently sloping sheet, a block's `NyBox` of lawn | soil, grass, a torn edge, tufts at the walls (`NyLawns`, `NyLawnField`) |
+
+A file that knows better puts it into `NyDetail::shrubs` (middle, half widths, turn, foot, colour) or
+`NyDetail::hedges` itself. Left alone: what stands in a room, stems, single leaves, vegetables
+smaller than a hand, drums and pots.
+
+| | File |
+|---|---|
+| finding the plants and the sheets | `src/world/NyGreenery.*` |
+| how the ground lies on a lawn, without a graphics card | `src/world/NyLawns.*` |
+| the window of 256 m that goes with the eye | `src/world/NyLawnField.*`, `shaders/lawn.hlsl` |
+
+- The flat sheet goes on being drawn, for the far view and until a block is painted. The ground lies 6 mm over it
+  **as far as the sheet goes** and comes down to the paving only past its edge; if it comes down sooner, the
+  sheet shows as a pale straight strip along every wall.
+- From 86 to 104 m the ground gives way to the sheet, grain by grain.
+- White lines of a pitch, laid on the grass, stay visible: thin pieces up to 3 cm over a lawn leave the grass under them.
+- Hills are laid before the flat lawn beneath them.
+- **Two kilometres from the middle of the world a corner times `gViewProj` is wrong by up to a centimetre of
+  depth**, more than the 6 mm. Every shader takes the corner from the eye first: `toClip` in `common.hlsli`.
+  A new shader has to use it, or its things shimmer against the others.
+
 ## The time of the year
 
 `NyGreen::setDay`: leaves come down in October and lie through the winter, thin out by the summer; the
@@ -73,7 +104,8 @@ tools\green\measure.ps1 -Views path,lawn
 ```
 
 `tests/ny_green.cpp` holds the promises of this page without a graphics card: no gap at any edge, clean paving
-half a metre in, hedges in soil, the same twice running.
+half a metre in, hedges in soil, the same twice running. `tests/ny_lawns.cpp` does it for the rest of the city: every
+lawn covered, nowhere the sheet above the ground, nothing up a kerb, no plant in a room; `ny_lawns where` lists where they are.
 
 `-oldground` turns all of it off (the flat lawn comes back), `-noveg` leaves the ground without plants.
 `-bench` writes the sizes and the counts of the green into `bench.txt`.

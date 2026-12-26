@@ -11,10 +11,11 @@
 namespace pm {
 namespace {
 
+constexpr float kRise = 0.45f;               // and on a hill, where a tile is no level place, than this
 constexpr float kLevel = 0.12f;              // sheets nearer in height than this are one lawn
 constexpr float kOver = 0.0015f, kTop = 0.30f, kUnder = 0.35f;      // what lies on a lawn, and what lies beside it
 constexpr float kLift = 0.006f;              // the ground is drawn so much over the sheet
-constexpr float kUnit = 1.0f / 400.0f;       // of Raw::up and out, from Raw::y
+constexpr float kUnit = 1.0f / 300.0f;       // of Raw::up and out, from Raw::y
 constexpr int8_t kNone = -128;
 constexpr float kNowhere = -1e9f;
 
@@ -137,12 +138,13 @@ void NyLawns::build(const NewYork& city, const NyDetail& d, const std::vector<Ny
         t[0] = { { a, b, c } }; t[1] = { { a, c, e } };
     };
 
-    // ---- the lawns, the largest first: what differs from it in height is another storey
-    std::vector<Tri> lawns;
+    // ---- the lawns, the largest first: what differs from it in height is another storey. But a hill
+    // comes before them all: the flat lawn it was heaped on goes on underneath it.
+    std::vector<Tri> lawns, hills;
     lawns.reserve(sheets.size() + 512);
     auto skip = [&](const Vec3& c) { return c.x > except.x0 && c.x < except.x1 && c.z > except.z0 && c.z < except.z1; };
     for (const NyGreenery::Sheet& s : sheets)
-        if (!skip((s.p[0] + s.p[1] + s.p[2]) * (1.0f / 3.0f))) lawns.push_back({ { s.p[0], s.p[1], s.p[2] } });
+        if (!skip((s.p[0] + s.p[1] + s.p[2]) * (1.0f / 3.0f))) (s.hill ? hills : lawns).push_back({ { s.p[0], s.p[1], s.p[2] } });
     const std::vector<const NyBlock*> blocks = city.allBlocks();
     for (const NyBlock* b : blocks)
         for (const NyBox& x : b->boxes) {
@@ -153,9 +155,12 @@ void NyLawns::build(const NewYork& city, const NyDetail& d, const std::vector<Ny
         }
     auto size2 = [](const Tri& t) { return lengthSq(cross(t.p[1] - t.p[0], t.p[2] - t.p[0])); };
     std::stable_sort(lawns.begin(), lawns.end(), [&](const Tri& a, const Tri& b) { return size2(a) > size2(b); });
+    lawns.insert(lawns.begin(), hills.begin(), hills.end());
     uint32_t row[32];
+    std::vector<uint8_t> tilted;                                         // of m_raw: a hill has been here
     for (const Tri& t : lawns) {
         const Slope plane(t);
+        const float lowest = std::min({ t.p[0].y, t.p[1].y, t.p[2].y }), highest = std::max({ t.p[0].y, t.p[1].y, t.p[2].y });
         const bool level = plane.over(1.0f) < 0.015f;                    // else its height is kept by the quarter metre
         int o[4];
         tilesOf(t.p, 3, o);
@@ -163,7 +168,7 @@ void NyLawns::build(const NewYork& city, const NyDetail& d, const std::vector<Ny
             bool full;
             if (!cover(t.p, (float)tx * kTile, (float)tz * kTile, row, full)) continue;
             Cell& c = cellMade(tx, tz);
-            const float y = plane.at(((float)tx + 0.5f) * kTile, ((float)tz + 0.5f) * kTile) + (level ? plane.over(0.5f * kTile) : 0.0f);
+            const float y = clampf(plane.at(((float)tx + 0.5f) * kTile, ((float)tz + 0.5f) * kTile), lowest, highest) + (level ? plane.over(0.5f * kTile) : 0.0f);
             if (c.raw < 0 && level) {
                 const bool whole = c.y > -1e8f;
                 if (full && !whole) { c.y = y; continue; }
@@ -172,7 +177,9 @@ void NyLawns::build(const NewYork& city, const NyDetail& d, const std::vector<Ny
             }
             Raw& r = rawAt(c);
             if (r.y < -1e8f) r.y = y;
-            if (std::fabs(r.y - y) > kLevel) continue;
+            tilted.resize(m_raw.size(), 0);
+            if (!level) tilted[(size_t)c.raw] = 1;
+            if (std::fabs(r.y - y) > (tilted[(size_t)c.raw] ? kRise : kLevel)) continue;
             for (int j = 0; j < kFine; ++j) {
                 r.lawn[j] |= row[j];
                 if (row[j]) for (int i = 0; i < kPer; ++i) if (row[j] >> (i * 4) & 15u) {
@@ -548,6 +555,16 @@ void NyLawns::bake(int bx, int bz, Block& o) const {
             o.c0[k * 4] = s16(-1.0f);
             continue;
         }
+        {   // One sheet over the rim of another: the ground is up on the higher before it comes to it. A slope is no such step.
+            const size_t c = (size_t)(j + kPer) * P + (size_t)(i + kPer);
+            float raise = 0.0f;
+            if (up[c] != kNowhere) for (int b = -1; b <= 1; ++b) for (int a = -1; a <= 1; ++a) {
+                const float to = up[(size_t)((int)c + b * P + a)], from = up[(size_t)((int)c - b * P - a)], step = to - up[c];
+                if (to == kNowhere || step < 0.002f || step > 0.04f) continue;
+                raise = std::max(raise, step - (from == kNowhere ? 0.0f : std::max(0.0f, up[c] - from)));
+            }
+            base += raise;
+        }
         float high = base + kLift;
         const float n3 = fbm(x * 1.15f, z * 1.15f, 3, 37);
         if (dp < 1.2f) {
@@ -558,7 +575,7 @@ void NyLawns::bake(int bx, int bz, Block& o) const {
                 const float slow = fbm(x * 0.55f, z * 0.55f, 2, 61), quick = fbm(x * 1.9f, z * 1.9f, 2, 67);
                 creep = 0.01f - 0.46f * slow - 0.17f * quick;
                 const float grown = clampf(0.075f + std::max(0.0f, -creep) + 0.10f * std::max(0.0f, quick + 0.25f), 0.075f, 0.36f);
-                high = base + kLift + (other - base) * smooth(0.60f, 0.12f, dp);
+                high = base + kLift + (other - base) * smooth(-0.12f, -0.32f, dp);   // level as far as the sheet goes, or that shows
                 dp = std::min(dp + grown, kPathRange);
                 creep = std::max(creep + grown, 0.02f);
             } else {
@@ -606,7 +623,24 @@ void NyLawns::bake(int bx, int bz, Block& o) const {
             grass = grass || o.c1[k * 4] > 5;
         }
         if (most < -0.12f) continue;
-        o.kind[t] = least > 0.75f && hi - lo < 0.035f ? Kind::Whole : Kind::Edge;
+        // On a slope as even as a board one square will do as well, only not level.
+        // It must not go under anywhere, nor float.
+        float under = 0.0f, over = 0.0f;
+        if (least > 0.75f) {
+            const int x0 = (t % kTiles) * kPer, z0 = (t / kTiles) * kPer;
+            auto corner = [&](int x, int z) {                          // as the card will read it: the mean of the four about it
+                float s = 0.0f, n = 0.0f;
+                for (int j = -1; j <= 0; ++j) for (int i = -1; i <= 0; ++i)
+                    if (x + i >= 0 && z + j >= 0 && x + i < N && z + j < N) { s += land[(size_t)(z + j) * N + (size_t)(x + i)]; ++n; }
+                return s / n;
+            };
+            const float a = corner(x0, z0), b = corner(x0 + kPer, z0), c = corner(x0, z0 + kPer), d = corner(x0 + kPer, z0 + kPer);
+            for (int j = 0; j < kPer; ++j) for (int i = 0; i < kPer; ++i) {
+                const float u = ((float)i + 0.5f) / kPer, v = ((float)j + 0.5f) / kPer, off = land[(size_t)(z0 + j) * N + (size_t)(x0 + i)] - lerpf(lerpf(a, b, u), lerpf(c, d, u), v);
+                under = std::max(under, off); over = std::max(over, -off);
+            }
+        }
+        o.kind[t] = least > 0.75f && under < 0.0035f && over < 0.03f ? Kind::Whole : Kind::Edge;
         o.y[t] = lo; o.grass[t] = grass;
     }
 
