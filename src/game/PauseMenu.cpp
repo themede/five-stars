@@ -1,5 +1,6 @@
 // PauseMenu.cpp - what the menu holds and what pressing things does. See PauseMenu.h.
 #include "PauseMenu.h"
+#include "Look.h"
 #include <algorithm>
 #include <cmath>
 #include <cwchar>
@@ -44,9 +45,10 @@ bool matters(const Settings& s, Opt o) {
     }
 }
 PauseBox controlBox(const PauseBox& row, float s) {
-    const float w = std::min(0.46f * row.w, 290.0f * s);
+    const float w = std::min(0.46f * row.w, 300.0f * s);
     return { row.x + row.w - 14.0f * s - w, row.y, w, row.h };
 }
+std::wstring of(const std::wstring& a, const std::wstring& b) { return look::say(a) + L" " + look::say(L"of") + L" " + look::say(b); }
 PauseRow entry(RowKind k, int ref, const std::wstring& title, const std::wstring& value = {}, const std::wstring& line = {}) {
     PauseRow r;
     r.kind = k; r.ref = ref; r.title = title; r.value = value; r.line = line;
@@ -102,7 +104,7 @@ void PauseMenu::tell(const std::wstring& text, bool bad) {
 void PauseMenu::keepSettings() {
     std::string error;
     if (m_dirty && !settingsPath.empty() && !settings->save(settingsPath.c_str(), error))
-        tell(L"The settings were not kept: " + printable(error), true);
+        tell(look::say(L"The settings were not kept:") + L" " + printable(error), true);
     m_dirty = false;
 }
 
@@ -150,8 +152,8 @@ void PauseMenu::rowsOf(PauseLayout& L, const DevUI& ui) const {
             R.push_back(entry(RowKind::Fact, 0, L"Played", playedText(journal->stat(Stat::Played))));
             R.push_back(entry(RowKind::Fact, 0, L"Travelled", set.distanceText(journal->travelled())));
             if (!journal->places().empty())
-                R.push_back(entry(RowKind::Fact, 0, L"Places found here", number(journal->foundHere()) + L" of " + number((double)journal->places().size())));
-            R.push_back(entry(RowKind::Fact, 0, L"Achievements", number(journal->goalsDone()) + L" of " + number(goalCount())));
+                R.push_back(entry(RowKind::Fact, 0, L"Places found here", of(number(journal->foundHere()), number((double)journal->places().size()))));
+            R.push_back(entry(RowKind::Fact, 0, L"Achievements", of(number(journal->goalsDone()), number(goalCount()))));
         }
         const int last = slots ? slots->newest() : -1;
         R.push_back(entry(RowKind::Fact, 0, L"Last saved", last < 0 ? L"Never" : dateText(slots->slot(last).extra.when)));
@@ -194,13 +196,13 @@ void PauseMenu::rowsOf(PauseLayout& L, const DevUI& ui) const {
                 for (int i = 0; i < (int)J.places().size(); ++i) {
                     if (J.found(i) != (pass == 0)) continue;
                     const JournalPlace& p = J.places()[(size_t)i];
-                    const std::wstring kind = sort[std::min(std::max(p.rank, 0), 2)];
+                    const std::wstring kind = look::say(sort[std::min(std::max(p.rank, 0), 2)]);
                     if (J.found(i)) {
-                        R.push_back(entry(RowKind::Place, i, printable(p.name), L"Mark on the map", kind + L", found after " + playedText(J.foundAt(i))));
+                        R.push_back(entry(RowKind::Place, i, printable(p.name), L"Mark on the map", kind + L", " + look::say(L"found after") + L" " + look::say(playedText(J.foundAt(i)))));
                         continue;
                     }
                     const double away = 50.0 * std::max(1.0, std::round(lengthXZ(p.pos - moment.pos) / 50.0));
-                    R.push_back(entry(RowKind::Place, i, L"Not found yet", {}, kind + L", about " + set.distanceText(away) + L" to the " + compassName(moment.pos, p.pos)));
+                    R.push_back(entry(RowKind::Place, i, L"Not found yet", {}, kind + L", " + look::say(L"about") + L" " + look::say(set.distanceText(away)) + L" " + look::say(std::wstring(L"to the ") + compassName(moment.pos, p.pos))));
                     R.back().able = false;
                 }
             std::string district;
@@ -217,12 +219,12 @@ void PauseMenu::rowsOf(PauseLayout& L, const DevUI& ui) const {
                     if (J.done(i) != (pass == 0)) continue;
                     const StatUnit unit = statDef(g.stat).unit;
                     R.push_back(entry(RowKind::Goal, i, g.title, J.done(i) ? std::wstring(L"Done")
-                        : statText(set, unit, J.stat(g.stat)) + L" of " + statText(set, unit, g.enough), g.text));
+                        : of(statText(set, unit, J.stat(g.stat)), statText(set, unit, g.enough)), g.text));
                     R.back().able = J.done(i);
                 }
         } else {
             for (int i = 0; i < noteCount(); ++i)
-                if (J.knows(i)) R.push_back(entry(RowKind::Note, i, noteDef(i).title, {}, set.withKeys(noteDef(i).text, true)));
+                if (J.knows(i)) R.push_back(entry(RowKind::Note, i, noteDef(i).title, {}, set.withKeys(look::say(noteDef(i).text).c_str(), true)));
             const int left = noteCount() - J.notesKnown();
             if (left > 0) R.push_back(entry(RowKind::Words, 0, number(left) + L" more will be written once you have tried the things they are about."));
         }
@@ -237,13 +239,13 @@ void PauseMenu::rowsOf(PauseLayout& L, const DevUI& ui) const {
         if (list.empty()) R.push_back(entry(RowKind::Words, 0, L"Nothing is saved yet."));
         for (int i : list) {
             const SlotInfo& s = slots->slot(i);
-            PauseRow r = entry(RowKind::Slot, i, slotTitle(s));
+            PauseRow r = entry(RowKind::Slot, i, look::say(slotTitle(s)));
             if (!s.used) r.line = L"Empty";
-            else if (!s.sound) r.line = L"Cannot be read: " + printable(s.trouble);
+            else if (!s.sound) r.line = look::say(L"Cannot be read:") + L" " + printable(s.trouble);
             else {
-                if (!s.extra.place.empty()) r.title += L"   " + printable(s.extra.place);
-                r.line = std::wstring(saveDistrict(s.world)) + L", " + hourText(s.world.clockHours);
-                if (s.extra.played > 0.0) r.line += L"   " + money(s.extra.money) + L"   " + playedText(s.extra.played) + L" played";
+                if (!s.extra.place.empty()) r.title += L"   " + look::say(printable(s.extra.place));
+                r.line = look::say(std::wstring(saveDistrict(s.world))) + L", " + hourText(s.world.clockHours);
+                if (s.extra.played > 0.0) r.line += L"   " + money(s.extra.money) + L"   " + look::say(playedText(s.extra.played)) + L" " + look::say(L"played");
             }
             if (s.used) r.value = dateText(s.extra.when);
             r.able = saving ? !moment.noSave : s.sound;
@@ -251,67 +253,76 @@ void PauseMenu::rowsOf(PauseLayout& L, const DevUI& ui) const {
         }
     }
 
+    const look::Pen P(const_cast<DevUI&>(ui));
+    for (PauseRow& r : R) { r.title = look::say(r.title); r.value = look::say(r.value); r.line = look::say(r.line); }
     const float inner = L.list.w - 36.0f * L.s;
     for (PauseRow& r : R) {
         const bool tall = r.kind == RowKind::Slot || r.kind == RowKind::Place || r.kind == RowKind::Goal;
-        r.h = L.line + 10.0f * L.s;
-        if (tall) r.h = 2.0f * L.line + 14.0f * L.s;
+        r.h = L.line + 12.0f * L.s;
+        if (tall) r.h = 2.0f * L.line + 17.0f * L.s;
         if (r.kind == RowKind::Heading) r.h = L.line + 16.0f * L.s;
-        if (r.kind == RowKind::Words) r.h = (float)flowText(ui, r.title, inner, 9) * L.line + 12.0f * L.s;
-        if (r.kind == RowKind::Note) r.h = (float)(1 + flowText(ui, r.line, inner, 12)) * L.line + 18.0f * L.s;
+        if (r.kind == RowKind::Words) r.h = P.flow(UiFont::Text, r.title, inner, 9).high() + 12.0f * L.s;
+        if (r.kind == RowKind::Note) r.h = L.line + P.flow(UiFont::Text, r.line, inner, 12).high() + 20.0f * L.s;
     }
 }
 
 // ---- where everything is ------------------------------------------------------------
 PauseLayout PauseMenu::layout(const DevUI& ui, float w, float h) const {
     PauseLayout L;
-    const float s = L.s = std::max(ui.scale(), 0.6f), line = L.line = ui.lineHeight();
-    const float mx = w * 0.05f, top = h * 0.055f, bottom = h - 2.3f * line;
+    const look::Pen P(const_cast<DevUI&>(ui));           // only to measure with
+    auto wide = [&](UiFont f, const wchar_t* t) { return P.width(f, look::say(t)); };
+    const float s = L.s = P.s, line = L.line = P.line(UiFont::Text);
+    const float mx = std::max(w * 0.05f, 18.0f * s), top = h * 0.07f, bottom = h - P.capHeight() - 34.0f * s;
 
     // ---- the column ----
+    const float head = P.line(UiFont::Head), sign = P.markSize();
     float widest = 0.0f;
-    for (int i = 0; i < (int)PauseItem::Count; ++i) widest = std::max(widest, ui.measureText(pauseItemName((PauseItem)i)));
-    L.column = { mx, top, widest + ui.measureText(L"  99 new") + 34.0f * s, bottom - top };
-    const float ih = line + 14.0f * s, gap = 6.0f * s;
-    float y = top + 24.0f * s + 2.3f * line;
+    for (int i = 0; i < (int)PauseItem::Count; ++i) widest = std::max(widest, wide(UiFont::Head, pauseItemName((PauseItem)i)));
+    L.column = { mx, top, widest + sign + wide(UiFont::Caption, L"99") + 58.0f * s, bottom - top };
+    // The largest letters on the smallest screen: the items close up rather than run off it.
+    float y = top + P.line(UiFont::Caption) + 20.0f * s;
+    const float all = bottom - y - 10.0f * s, gap = 3.0f * s;
+    const float ih = std::min(head + 13.0f * s, all / (float)PauseItem::Count - gap);
     const bool asked = m_ask != PauseAsk::None;
     for (int i = 0; i < (int)PauseItem::Count; ++i, y += ih + gap) {
+        if (i == (int)PauseItem::Start) y += 10.0f * s;  // what leaves the game stands apart
         L.items[i] = { mx, y, L.column.w, ih };
         L.hits.push_back({ HitKind::Item, i, L.items[i] });
     }
 
     // ---- the page ----
-    const float px = mx + L.column.w + 18.0f * s, pad = 16.0f * s;
-    L.panel = { px, top, std::min(w - mx - px, 940.0f * s), bottom - top };
-    y = top + 14.0f * s + line + 10.0f * s;
+    const float px = mx + L.column.w + 26.0f * s, pad = 22.0f * s;
+    L.panel = { px, top, std::min(w - mx - px, 900.0f * s), bottom - top };
+    y = top + 16.0f * s + head + 10.0f * s;
     if (const int n = tabCount()) {
         float all = 0.0f;
-        for (int t = 0; t < n; ++t) all += ui.measureText(tabName(t));
-        const float room = L.panel.w - 2.0f * pad - all, between = 4.0f * s;
-        const float side = std::min(12.0f * s, (room / (float)n - between) * 0.5f);
+        for (int t = 0; t < n; ++t) all += wide(UiFont::TextStrong, tabName(t));
+        const float room = L.panel.w - 2.0f * pad - all, between = 2.0f * s;
+        const float side = std::max(std::min(12.0f * s, (room / (float)n - between) * 0.5f), 1.0f);
         float x = px + pad;
         for (int t = 0; t < n; ++t) {
-            const float tw = ui.measureText(tabName(t)) + 2.0f * side;
-            L.hits.push_back({ HitKind::Tab, t, { x, y, tw, line + 10.0f * s } });
+            const float tw = wide(UiFont::TextStrong, tabName(t)) + 2.0f * side;
+            L.hits.push_back({ HitKind::Tab, t, { x, y, tw, line + 13.0f * s } });
             x += tw + between;
         }
-        y += line + 18.0f * s;
+        y += line + 21.0f * s;
     }
-    L.foot = { px + pad, bottom - 2.0f * line - 10.0f * s, L.panel.w - 2.0f * pad, 2.0f * line + 4.0f * s };
-    L.list = { px + pad, y, L.panel.w - 2.0f * pad, L.foot.y - 10.0f * s - y };
+    const float footH = 2.0f * P.flow(UiFont::Text, L"x", 100.0f * s).pitch + 14.0f * s;
+    L.foot = { px + pad, bottom - footH - 8.0f * s, L.panel.w - 2.0f * pad, footH };
+    L.list = { px + pad, y, L.panel.w - 2.0f * pad, L.foot.y - 6.0f * s - y };
 
     // ---- a question stands in the page's place ----
     if (asked) {
         L.hits.clear();
         const Question q = question();
-        const float cw = std::min(L.list.w, 620.0f * s), in = 20.0f * s;
-        const int lines = flowText(ui, q.text, cw - 2.0f * in, 6);
-        L.card = { L.list.x, L.list.y, cw, (float)(2 + lines) * line + line + 60.0f * s };
+        const float cw = std::min(L.panel.w, 560.0f * s), in = 24.0f * s, bh = P.line(UiFont::TextStrong) + 16.0f * s;
+        L.card = { L.panel.x, L.panel.y, cw, 2.0f * in + head + 8.0f * s + P.flow(UiFont::Text, q.text, cw - 2.0f * in, 8).high() + 20.0f * s + bh };
+        L.panel = L.card;
         float x = L.card.x + in;
         for (int i = 0; i < 2; ++i) {
             if (q.answers[i].empty()) continue;
-            const float aw = ui.measureText(q.answers[i].c_str()) + 32.0f * s;
-            L.hits.push_back({ HitKind::Answer, i, { x, L.card.y + L.card.h - in - line - 12.0f * s, aw, line + 12.0f * s } });
+            const float aw = P.width(UiFont::TextStrong, q.answers[i]) + 34.0f * s;
+            L.hits.push_back({ HitKind::Answer, i, { x, L.card.y + L.card.h - in - bh, aw, bh } });
             x += aw + 10.0f * s;
         }
         return L;
@@ -319,8 +330,28 @@ PauseLayout PauseMenu::layout(const DevUI& ui, float w, float h) const {
 
     // ---- the list ----
     rowsOf(L, ui);
-    const float step = 4.0f * s, bar = 10.0f * s;
     const int n = (int)L.rows.size();
+    if (m_page == PausePage::Root) {
+        // Where he stands in large letters, the rest as tiles under it, and no more plate
+        // than that takes. The first three rows are the place, the district and the hour.
+        const int across = L.list.w > 540.0f * s ? 3 : 2;
+        const float step = 8.0f * s, tw = (L.list.w - step * (float)(across - 1)) / (float)across, th = P.line(UiFont::Caption) + head + 22.0f * s;
+        L.shown = { 0 };
+        L.boxes = { { L.list.x, top + 18.0f * s, L.list.w, P.line(UiFont::Display) + line + 4.0f * s } };
+        y = L.boxes[0].y + L.boxes[0].h + 18.0f * s;
+        int at = 0;
+        for (int i = 3; i < n; ++i) {
+            const PauseRow& r = L.rows[(size_t)i];
+            const bool words = r.kind == RowKind::Words;
+            if (at == across || (words && at)) { at = 0; y += th + step; }
+            L.shown.push_back(i);
+            L.boxes.push_back({ L.list.x + (tw + step) * (float)at, y, words ? L.list.w : tw, words ? r.h : th });
+            if (words) y += r.h; else ++at;
+        }
+        L.panel.h = std::min(y + (at ? th : 0.0f) + pad - top, L.panel.h);
+        return L;
+    }
+    const float step = 2.0f * s, bar = 12.0f * s;
     float used = 0.0f;
     L.last = n;
     while (L.last > 0 && used + L.rows[(size_t)L.last - 1].h <= L.list.h) used += L.rows[(size_t)--L.last].h + step;
@@ -332,7 +363,7 @@ PauseLayout PauseMenu::layout(const DevUI& ui, float w, float h) const {
         L.shown.push_back(i);
         L.boxes.push_back(b);
         y += r.h + step;
-        if (!r.live() || m_page == PausePage::Root) continue;
+        if (!r.live()) continue;
         L.hits.push_back({ HitKind::Row, i, b });
         const PauseBox c = controlBox(b, s);
         const bool slides = r.kind == RowKind::Option && optDef((Opt)r.ref).kind == OptKind::Slider;
@@ -340,11 +371,11 @@ PauseLayout PauseMenu::layout(const DevUI& ui, float w, float h) const {
             L.hits.push_back({ HitKind::Less, i, { c.x, c.y, r.h, r.h } });
             L.hits.push_back({ HitKind::More, i, { c.x + c.w - r.h, c.y, r.h, r.h } });
         } else if (slides) {
-            const float words = ui.measureText(L"-0.00 min") + 8.0f * s;
+            const float words = wide(UiFont::TextStrong, L"-0.00 min") + 8.0f * s;
             L.hits.push_back({ HitKind::Slide, i, { c.x, c.y, c.w - words, r.h } });
         } else if (r.kind == RowKind::Slot && slots->slot(r.ref).used) {
-            const float ew = ui.measureText(L"Delete") + 16.0f * s;
-            L.hits.push_back({ HitKind::Erase, i, { b.x + b.w - 8.0f * s - ew, b.y + 9.0f * s + line, ew, line + 3.0f * s } });
+            const float ew = wide(UiFont::Text, L"Delete") + 20.0f * s;
+            L.hits.push_back({ HitKind::Erase, i, { b.x + b.w - 8.0f * s - ew, b.y + 9.0f * s + line, ew, line + 5.0f * s } });
         }
     }
     return L;
@@ -371,7 +402,7 @@ void PauseMenu::showRow(const DevUI& ui, float w, float h) {
     if (from < m_top) m_top = from;
     float need = 0.0f;
     int first = to + 1;
-    while (first > 0 && need + L.rows[(size_t)first - 1].h <= L.list.h) need += L.rows[(size_t)--first].h + 4.0f * L.s;
+    while (first > 0 && need + L.rows[(size_t)first - 1].h <= L.list.h) need += L.rows[(size_t)--first].h + 2.0f * L.s;
     m_top = std::min(std::max(m_top, std::min(first, m_row)), L.last);
 }
 
@@ -382,8 +413,8 @@ void PauseMenu::saveTo(int slot) {
     snapshot(w, x);
     if (x.when == 0) x.when = (int64_t)std::time(nullptr);
     std::string error;
-    if (slots->write(slot, w, x, error)) tell(L"Saved: " + slotTitle(slots->slot(slot)) + L".");
-    else tell(L"It was not saved: " + printable(error), true);
+    if (slots->write(slot, w, x, error)) tell(look::say(L"Saved:") + L" " + look::say(slotTitle(slots->slot(slot))) + L".");
+    else tell(look::say(L"It was not saved:") + L" " + printable(error), true);
 }
 
 void PauseMenu::use(const PauseRow& r) {
@@ -397,7 +428,7 @@ void PauseMenu::use(const PauseRow& r) {
     case RowKind::Place:
         if (!journal->found(r.ref)) break;
         say(PauseDo::Marker, -1, journal->places()[(size_t)r.ref].pos);
-        tell(r.title + L" is marked on the map.");
+        tell(r.title + L" " + look::say(L"is marked on the map."));
         break;
     case RowKind::Slot:
         if (!r.able) {
@@ -418,27 +449,31 @@ void PauseMenu::ask(PauseAsk a, int about, int first) {
 }
 
 PauseMenu::Question PauseMenu::question() const {
-    const wchar_t* lost = L"What has happened since you last saved will be gone.";
+    const std::wstring lost = look::say(L"What has happened since you last saved will be gone.");
+    auto put = [](const wchar_t* title, const std::wstring& text, const wchar_t* yes, const wchar_t* no) {
+        return Question{ look::say(title), text, { look::say(yes), look::say(no) } };
+    };
     auto slotLine = [&]() {
         const SlotInfo& s = slots->slot(m_about);
-        std::wstring t = slotTitle(s);
-        if (!s.extra.place.empty()) t += L", " + printable(s.extra.place);
-        return s.extra.when ? t + L", " + dateText(s.extra.when) : t;
+        std::wstring t = look::say(slotTitle(s));
+        if (!s.extra.place.empty()) t += L", " + look::say(printable(s.extra.place));
+        return (s.extra.when ? t + L", " + look::say(dateText(s.extra.when)) : t) + L". ";
     };
     switch (m_ask) {
-    case PauseAsk::Overwrite: return { L"Write over it?", slotLine() + L". The day kept there will be gone.", { L"Write over it", L"Leave it" } };
-    case PauseAsk::Load:      return { L"Load this one?", slotLine() + L". " + lost, { L"Load", L"Stay here" } };
-    case PauseAsk::Erase:     return { L"Delete it?", slotLine() + L". It cannot be brought back.", { L"Delete", L"Keep it" } };
-    case PauseAsk::Start:     return { L"Back to the start screen?", lost, { L"Go back", L"Stay here" } };
-    case PauseAsk::Quit:      return { L"Quit the game?", lost, { L"Quit", L"Stay here" } };
-    case PauseAsk::ResetPage: return { L"Put this page back?", std::wstring(L"Everything under ") + settingsPageName((SettingsPage)m_about) + L" goes back to how it was made.",
-                                       { L"Put it back", L"Leave it" } };
-    case PauseAsk::KeyWait:   return { keyDef(m_about).title, m_refused ? m_refused : L"Press the key you want for this.", { L"Leave it as it is", L"" } };
+    case PauseAsk::Overwrite: return put(L"Write over it?", slotLine() + look::say(L"The day kept there will be gone."), L"Write over it", L"Leave it");
+    case PauseAsk::Load:      return put(L"Load this one?", slotLine() + lost, L"Load", L"Stay here");
+    case PauseAsk::Erase:     return put(L"Delete it?", slotLine() + look::say(L"It cannot be brought back."), L"Delete", L"Keep it");
+    case PauseAsk::Start:     return put(L"Back to the start screen?", lost, L"Go back", L"Stay here");
+    case PauseAsk::Quit:      return put(L"Quit the game?", lost, L"Quit", L"Stay here");
+    case PauseAsk::ResetPage: return put(L"Put this page back?", look::say(L"Everything on this page goes back to how it was made."), L"Put it back", L"Leave it");
+    case PauseAsk::KeyWait:   return put(keyDef(m_about).title, look::say(m_refused ? m_refused : L"Press the key you want for this."), L"Leave it as it is", L"");
     case PauseAsk::KeyClash: {
         int other = -1;
         settings->canBind(m_about, m_key, &other);
-        const std::wstring who = other >= 0 ? keyDef(other).title : L"";
-        return { std::wstring(keyName(m_key)) + L" is taken", L"It stands for: " + who + L". Exchange the two?", { L"Exchange", L"Leave it" } };
+        const std::wstring who = other >= 0 ? look::say(keyDef(other).title) : L"";
+        Question q = put(L"", look::say(L"It stands for:") + L" " + who + L". " + look::say(L"Exchange the two?"), L"Exchange", L"Leave it");
+        q.title = look::say(keyName(m_key)) + L" " + look::say(L"is taken");
+        return q;
     }
     default: return {};
     }

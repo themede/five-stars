@@ -10,6 +10,7 @@
 //    src\render\DevUI.cpp src\render\ShaderUtil.cpp src\gpu\Gfx.cpp src\gpu\Vk.cpp user32.lib gdi32.lib
 // =============================================================================
 #include "ui_raster.h"
+#include "ui_words.h"
 #include "../src/game/PhotoMode.h"
 #include "../src/game/JobBoardPen.h"
 
@@ -37,17 +38,6 @@ using namespace pm;
 
 static int g_failed = 0;
 static void check(bool ok, const char* what, double got) { std::printf("  %s  %-70s %.3f\n", ok ? "ok  " : "FAIL", what, got); g_failed += !ok; }
-// JobPen puts a shadow under every letter: the same letter, black, a pixel off. Not trouble.
-static uitest::Look clearLook(DevUI& ui, float w, float h) {
-    const auto all = ui.m_verts;
-    auto& v = ui.m_verts;
-    v.clear();
-    for (size_t i = 0; i + 6 <= all.size(); i += 6)
-        if (all[i].u == all[i + 1].u || all[i].r + all[i].g + all[i].b > 0.0f) v.insert(v.end(), all.begin() + (std::ptrdiff_t)i, all.begin() + (std::ptrdiff_t)i + 6);
-    const uitest::Look l = uitest::look(ui, w, h);
-    v = all;
-    return l;
-}
 
 struct Box { Vec3 lo, hi; };
 static std::vector<Box> g_boxes;
@@ -232,13 +222,15 @@ static void screens(const char* dir) {
     g_boxes.clear();
     for (const auto& z : size) for (float k : { 0.6f, 0.85f, 1.0f, 1.25f, 1.5f, 9.0f }) {
         const float scale = std::min({ k * std::max(1.0f, (float)z.h / 1080.0f), (float)z.w / (92 * 7.7f), (float)z.h / (27 * 16.4f) });
-        DevUI ui; uitest::prepare(ui, scale);
+        DevUI ui; ui.initMeasured(scale);
+        std::vector<JobMark> marks;
         PhotoMode m; m.save = [](const std::string&) { return false; };
         m.open(f);
         auto see = [&](const char* what, PhotoInput n) {
+            marks.clear(); m.trace = &marks;
             ui.begin(z.w, z.h, {});
             m.frame(ui, f, n, (float)z.w, (float)z.h, 1 / 60.0f);
-            const uitest::Look l = clearLook(ui, (float)z.w, (float)z.h);
+            const uiwords::Seen l = uiwords::read(marks, (float)z.w, (float)z.h);
             ++looks;
             if (!l.fine()) { ++bad; if (first.empty()) { first = std::string(what) + " " + std::to_string(z.w) + " at " + std::to_string(scale) + ": "; for (wchar_t c : l.where) first += (char)c; } }
             if (dir && k == 1.0f && (z.w == 1920 || (z.w == 1280 && !std::strcmp(what, "quest")))) uitest::writeBmp(ui, z.w, z.h, (std::string(dir) + "/photo_" + what + "_" + std::to_string(z.w) + ".bmp").c_str());

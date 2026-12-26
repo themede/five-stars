@@ -34,13 +34,13 @@ enum class Opt : int {
     // game
     Difficulty, Traffic, People, Units, ClockRuns, DayLength, Autosave, Hints, Notices, StreetTalk,
     // on the screen
-    HudPlace, HudClock, HudDirections, HudReticle, Minimap, MinimapSize, MinimapRotate, MinimapReach,
+    HudCalm, HudPlace, HudClock, HudDirections, HudReticle, Minimap, MinimapSize, MinimapRotate, MinimapReach,
     // sound
     Volume, VolumeSteps, VolumeGuns, VolumeWeather, SoundBehind,
     // controls
     MouseSpeed, AimSpeed, InvertY,
     // accessibility
-    TextSize, Palette, HighContrast, CameraSway, ReadTime, StillMenus,
+    Language, TextSize, Palette, HighContrast, CameraSway, ReadTime, StillMenus,
     Count
 };
 constexpr int kOpts = (int)Opt::Count;
@@ -192,6 +192,8 @@ public:
         if (!on(Opt::HudDirections)) f.navOn = false;
         if (!on(Opt::HudReticle)) f.hideReticle = true;
         f.speedKmh = speedShown(f.speedKmh);
+        f.miles = pick(Opt::Units) == 1;
+        f.calm = on(Opt::HudCalm);
     }
 
 private:

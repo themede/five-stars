@@ -42,7 +42,8 @@ struct HudFeed {
     bool  boarding = false;
     bool  nearDoor = false;
     float doorDist = 99.0f;
-    float speedKmh = 0.0f;
+    float speedKmh = 0.0f;        // or miles, once the settings have been over it
+    bool  miles = false;
     int   gear     = 0;
     float rpm      = 0.0f;
     float rpmMax   = 7000.0f;
@@ -65,6 +66,13 @@ struct HudFeed {
     bool  wantedSearching = false;
     bool  wantedBusted    = false;
     bool  wantedWasted    = false;
+
+    // What he has. Shown by the HUD, so that it is gone with the rest of it under a menu.
+    bool  moneyOn = false;
+    int   money   = 0;
+
+    // Quiet screen: what has not changed for a while steps back.
+    bool  calm = false;
 
     const char* placeName = "";
     const char* district  = "";      // the line under it
@@ -108,9 +116,6 @@ struct HudLayout {
     float health01    = 1.0f;
     float speedo01    = 0.0f;
     float rpm01       = 0.0f;
-    float speedNeedle = 0.0f;     // radians, 0 = straight up, + clockwise
-    float rpmNeedle   = 0.0f;
-    float speedoCx    = 0.0f, speedoCy = 0.0f, speedoR = 0.0f;
     bool  absOn = false, tcsOn = false, escOn = false;
     bool  showCrosshair = false;
     bool  showAmmo      = false;
@@ -127,11 +132,14 @@ struct HudLayout {
     wchar_t promptText[48] = {};
     wchar_t speedo[48]     = {};
     wchar_t gear[8]        = {};
-    wchar_t rpm[24]        = {};
-    wchar_t health[24]     = {};
     wchar_t wanted[40]     = {};
     wchar_t place[48]      = {};
     wchar_t online[56]     = {};
+    float placeShow  = 1.0f;     // 0..1 each: how much of it is there, see HudFeed::calm
+    float healthShow = 1.0f;
+    float moneyShow  = 1.0f;
+    float deltaShow  = 0.0f;
+    int   money = 0, moneyDelta = 0;     // on its way to what he has; the last change
 };
 
 class Hud {
@@ -149,9 +157,6 @@ public:
     // This is the whole of the crosshair: the ticks sit on that circle.
     static float spreadPixels(float spreadRad, float fovY, float screenH);
 
-    // Cluster needle: 0 sits at the left of a 240° sweep, 1 at the right,
-    // 0.5 is straight up. The angle IS the reading.
-    static float needleAngle(float t01);
     static constexpr float kSpeedoMaxKmh = 240.0f;
 
 private:
@@ -166,6 +171,10 @@ private:
     float m_healthPrev = 100.0f;
     int   m_starsPrev = 0;
     float m_starFlash = 0.0f;
+    float m_placeAge = 0.0f, m_healthAge = 0.0f, m_moneyAge = 0.0f, m_moneyNow = 0.0f, m_time = 0.0f;
+    int   m_moneyHad = 0, m_moneyDelta = 0;
+    bool  m_moneyKnown = false;
+    wchar_t m_placeWas[48] = {};
 };
 
 } // namespace pm

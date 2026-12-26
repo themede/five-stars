@@ -44,8 +44,6 @@ bool clipSegDisc(Vec3 a, Vec3 b, const Vec3& c, float r, Vec3& oa, Vec3& ob) {
 void Minimap::setView(const Vec3& origin, float yaw) {
     const Vec3 o(origin.x, 0.0f, origin.z);
     const float y = wrapPi(yaw);
-    if (lengthXZ(o - m_origin) > 0.05f || std::fabs(wrapPi(y - m_yaw)) > 0.02f)
-        m_cacheKey = 0;
     m_origin = o;
     m_yaw = y;
 }
@@ -153,17 +151,27 @@ bool Minimap::clipToDisc(Vec3 a, Vec3 b, Vec3& oa, Vec3& ob) const {
     return true;
 }
 
+// Kept until he has gone twenty metres: the drawing cuts to the frame itself.
 void Minimap::rebuildCache() const {
-    const uint32_t key =
-        (uint32_t)(m_origin.x * 4.0f) ^ ((uint32_t)(m_origin.z * 4.0f) << 10) ^
-        ((uint32_t)((m_yaw + 4.0f) * 64.0f) << 20) ^
-        (m_roads ? (uint32_t)m_roads->linkCount() : 0u);
-    if (key == m_cacheKey && !m_cachedRoads.empty()) return;
-    m_cacheKey = key;
-    gatherRoads(m_cachedRoads);
+    const float slack = 20.0f;
+    if (lengthXZ(m_origin - m_nearAt) < slack && std::fabs(settings.range - m_nearRange) < 0.5f * slack && m_roads) return;
+    m_nearAt = m_origin;
+    m_nearRange = settings.range;
+    const float reach = settings.range * 1.42f + 2.0f * slack;
+    gather(m_cachedRoads, reach);
+    m_near.clear();
+    if (m_ground)
+        for (const MapArea& a : *m_ground)
+            if (a.x1 > m_origin.x - reach && a.x0 < m_origin.x + reach && a.z1 > m_origin.z - reach && a.z0 < m_origin.z + reach) m_near.push_back(&a);
 }
 
-int Minimap::gatherRoads(std::vector<RoadSeg>& out) const {
+int Minimap::gatherRoads(std::vector<RoadSeg>& out) const { return gather(out, 0.0f); }
+
+// `past`: 0 cuts to the map itself, anything else to that many metres around him.
+int Minimap::gather(std::vector<RoadSeg>& out, float past) const {
+    auto clip = [&](const Vec3& a, const Vec3& b, Vec3& oa, Vec3& ob) {
+        return past > 0.0f ? clipSegDisc(a, b, m_origin, past, oa, ob) : clipToDisc(a, b, oa, ob);
+    };
     out.clear();
     if (!m_roads) return 0;
     const int n = m_roads->linkCount();
@@ -177,14 +185,14 @@ int Minimap::gatherRoads(std::vector<RoadSeg>& out) const {
             for (size_t k = 0; k + 1 < S.p.size(); k += 2) {
                 RoadSeg s;
                 s.cls = (int)L.cls; s.half = L.halfWidth();
-                if (clipToDisc(S.p[k], S.p[std::min(k + 2, S.p.size() - 1)], s.a, s.b)) out.push_back(s);
+                if (clip(S.p[k], S.p[std::min(k + 2, S.p.size() - 1)], s.a, s.b)) out.push_back(s);
             }
             continue;
         }
         const Vec3 a = m_roads->node(L.a).pos;
         const Vec3 b = m_roads->node(L.b).pos;
         Vec3 ca, cb;
-        if (!clipToDisc(a, b, ca, cb)) continue;
+        if (!clip(a, b, ca, cb)) continue;
         RoadSeg s;
         s.a = ca; s.b = cb;
         s.cls = (int)L.cls; s.half = L.halfWidth();

@@ -13,6 +13,7 @@
 //      src\game\JobBoard*.cpp src\render\DevUI.cpp src\render\ShaderUtil.cpp src\gpu\Gfx.cpp src\gpu\Vk.cpp
 //      user32.lib gdi32.lib
 // =============================================================================
+#include "../src/core/Lang.h"
 #include "../src/game/CityFleet.h"
 #include "../src/game/CityMap.h"
 #include "../src/game/StoryProps.h"
@@ -465,6 +466,7 @@ static void things() {
 }
 
 int main(int argc, char** argv) {
+    pm::language() = pm::Lang::English;             // the texts are looked for as they are written
     const auto t0 = std::chrono::steady_clock::now();
     for (int i = 1; i + 1 < argc; ++i) if (!std::strcmp(argv[i], "-pictures")) g_pictures = argv[i + 1];
     NewYork::layRoads(g_net);
