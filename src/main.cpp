@@ -2799,9 +2799,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // `-people <dir>` wears another export of the four people, to compare two.
     std::string peopleDir = flagText(L"-people");
     if (peopleDir.empty()) peopleDir = assetRoot + "\\character";
+    // `-oldpeople` wears the portrait people on their body of ovals instead of the anatomical ones (docs/anatomy/game.md).
+    const bool newPeople = !hasFlag(L"-oldpeople");
+    std::string residentDir[2];
     Soldier residents[2];
     for (int i = 0; i < 2; ++i) {
-        const std::string dir = peopleDir + (i ? "\\woman" : "\\man");
+        residentDir[i] = peopleDir + (newPeople ? i ? "\\new_woman" : "\\new_man" : i ? "\\woman" : "\\man");
+        const std::string& dir = residentDir[i];
         std::string err;
         ForgeLook look;
         look.mesh = "resident.mesh";
@@ -2816,11 +2820,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Wardrobe wardrobes[2];
     Outfit outfits[2] = { defaultOutfit(false), defaultOutfit(true) };
     std::string wardrobeDir = flagText(L"-wardrobe");
-    if (wardrobeDir.empty()) wardrobeDir = assetRoot + "\\character\\wardrobe";
+    if (wardrobeDir.empty()) wardrobeDir = assetRoot + (newPeople ? "\\character\\wardrobe_new" : "\\character\\wardrobe");
     for (int i = 0; i < 2 && !hasFlag(L"-nowardrobe"); ++i) {
         const char* who = i ? "woman" : "man";
         std::string err;
-        if (residents[i].valid() && !wardrobes[i].load(gfx, wardrobeDir, who, peopleDir + "\\" + who, err))
+        if (residents[i].valid() && !wardrobes[i].load(gfx, wardrobeDir, who, residentDir[i], err))
             OutputDebugStringA((err + "\n").c_str());
     }
     auto dress = [&](int i) {
@@ -2836,21 +2840,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const std::string dir = peopleDir + (i ? "\\ped_woman" : "\\ped_man");
         std::string err;
         if (!pedestrians[i].load(gfx, dir, err, look))
-            OutputDebugStringA((err + "\n").c_str());
-    }
-
-    // What the street's people are made of (docs/forge/STREET_PEOPLE.md): the anatomical bodies and the clothes cut for them.
-    Soldier streetHeads[2];
-    Wardrobe streetShelf[2];
-    StreetPeople::Lent streetLent;
-    streetLent.wardrobeDir = assetRoot + "\\character\\wardrobe_new";
-    for (int i = 0; i < 2 && !hasFlag(L"-oldfolk") && !hasFlag(L"-plainfolk"); ++i) {
-        streetLent.resident[i] = peopleDir + (i ? "\\new_woman" : "\\new_man");
-        std::string err;
-        if (streetHeads[i].load(gfx, streetLent.resident[i], err) && streetShelf[i].load(gfx, streetLent.wardrobeDir, i ? "woman" : "man", streetLent.resident[i], err)) {
-            streetLent.head[i] = &streetHeads[i];
-            streetLent.wardrobe[i] = &streetShelf[i];
-        } else
             OutputDebugStringA((err + "\n").c_str());
     }
 
@@ -3253,9 +3242,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             town.build(rig);
             if (town.init(gfx)) folk.town = street.town = standIns.town = eventsDraw.town = scenesDraw.town = seasonsDraw.town = policeDraw.town = wagonRiders.town = &town;
             // `-oldfolk`: the tailor's figures, as they were before there were people (docs/forge/STREET_PEOPLE.md).
-            if (!hasFlag(L"-oldfolk")) {
-                std::string err;
-                if (!town.dress(gfx, rig, streetLent, err)) OutputDebugStringA((err + "\n").c_str());
+            if (!hasFlag(L"-oldfolk") && newPeople) {
+                StreetPeople::Lent lent; lent.wardrobeDir = wardrobeDir; std::string err;
+                for (int i = 0; i < 2; ++i) { lent.wardrobe[i] = &wardrobes[i]; lent.head[i] = &residents[i]; lent.resident[i] = residentDir[i]; }
+                if (!town.dress(gfx, rig, lent, err)) OutputDebugStringA((err + "\n").c_str());
             }
         }
         standIns.init(rig);
@@ -10333,8 +10323,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     trees.release();
     boxMesh.release();
     for (Soldier& person : pedestrians) person.release();
-    for (Wardrobe& w : streetShelf) w.release();
-    for (Soldier& h : streetHeads) h.release();
     for (Wardrobe& w : wardrobes) w.release();
     for (Soldier& resident : residents) resident.release();
     gunBodyMesh.release();

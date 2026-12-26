@@ -63,7 +63,7 @@ inline float neckY(const UpperCut& q, float x, float z) {
 
 inline void shell(Upper& u) {
     UpperCut& q = u.q; Cloth& c = u.c; useStand(0); const float hemLow = q.hem - .06f;
-    u.pol.read([](const Vec3& p) { Vec3 a(std::fabs(p.x), p.y, p.z); return p.y < 1.05f ? smin(torsoField(a), legField(a), .061f*sst(.70f,.904f,p.y)) : torsoField(a); }, std::min(.60f, hemLow - .02f), 1.46f, 0, -.004f, .30f);
+    u.pol.read([](const Vec3& p) { return p.y < 1.05f ? hipField(p, .70f) : torsoField(Vec3(std::fabs(p.x), p.y, p.z)); }, std::min(.60f, hemLow - .02f), 1.46f, 0, -.004f, .30f);
     if (hemLow < .80f) for (int j = 0; j < u.pol.NY; ++j) { float y = lerpf(u.pol.y0, u.pol.y1, (float)j/(u.pol.NY-1)); if (y < .86f) for (int i = 0; i < u.pol.NT; ++i) u.pol.R(j,i) = std::max(u.pol.R(j,i), 0.f); }
     u.pol.span(q.spanK);
     u.pol.ease([&](float y, float th) { float e = lerpf(q.waist, q.chest, sst(1.08f, 1.28f, y)); e = lerpf(q.seat, e, sst(.93f, 1.05f, y)); (void)th; return e; });

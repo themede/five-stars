@@ -120,6 +120,7 @@ int main(int argc, char** argv) {
     const Vec3 e = b.at("eye"), t = b.at("pronasale"), m = b.at("stomion"), a = b.at("tragion");
     std::vector<Shot> shots; auto put = [&](const char* set_, std::vector<Shot> s) { if (want == set_ || want == "all") for (auto& q : s) shots.push_back(q); };
     put("head", { {"front",0,0,{0,1.690f,0},.27f}, {"three quarters",.75f,.05f,{0,1.690f,0},.27f}, {"side",1.5708f,0,{0,1.690f,0},.27f} });
+    put("socket", { {"socket front",0,0,Vec3(.02f,1.672f,.08f),.13f}, {"socket 3/4",.75f,.0f,Vec3(.025f,1.672f,.07f),.13f}, {"low front",0,-.05f,Vec3(0,1.610f,.05f),.15f}, {"low side",1.5708f,0,Vec3(0,1.600f,.03f),.17f} });
     put("eye", { {"eye front",0,0,e,.058f}, {"eye 3/4",.7f,.05f,e,.058f}, {"eye side",1.45f,0,e,.058f} });
     put("nose", { {"nose front",0,0,t,.07f}, {"nose 3/4",.75f,0,t,.07f}, {"nose side",1.5708f,0,t,.07f}, {"nose below",.0f,-.75f,t,.07f} });
     put("mouth", { {"mouth front",0,0,m,.075f}, {"mouth 3/4",.75f,0,m,.075f}, {"mouth side",1.5708f,0,m,.075f} });

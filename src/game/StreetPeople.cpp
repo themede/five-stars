@@ -2,6 +2,7 @@
 #include "Soldier.h"
 #include "../anim/FaceMotion.h"
 #include "../anim/Hands.h"
+#include "../anim/HelperBones.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -203,6 +204,11 @@ std::unique_ptr<StreetPeople::Cooked> StreetPeople::cook(const Job& j) {
             v.mat[1] = 0;
         } add(hd, L.headIdx);
         c->coarse[0] = coarser(all, .031f, .023f); c->coarse[1] = coarser(all, .085f, .060f);
+    }
+    // Joints that keep their thickness, up close. All of the above counts in the plain bones.
+    if (body.bends()) {
+        for (WardVertex& v : L.cloth) withHelpers(Vec3(v.pos[0], v.pos[1], v.pos[2]), v.bone, v.weight);
+        for (SkinVertex& v : L.skin) withHelpers(v.pos, v.bone, v.weight);
     }
     c->ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
     return c;

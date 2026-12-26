@@ -59,7 +59,7 @@ VSOut VSMain(VSIn i)
     m += gBones[i.bones.w] * i.weight.w;
     float3 t = normalize(mul(float4(bindTan, 0.0), m).xyz);
 
-    float4 b = (float4)i.bones;
+    float4 b = (float4)plainBones(i.bones);
     o.rest = float4(i.pos, dot(i.weight, step(9,b)*step(b,12) + step(14,b)*step(b,17) + step(32,b)));
     o.wpos = p;
     o.nrm  = n;
@@ -525,7 +525,7 @@ float4 PSMain(VSOut i) : SV_Target
         float ax = abs(headPoint.x), front = smoothstep(20,60,headPoint.z);
         float lips = exp(-pow((headPoint.y+62)/8.5,2)-pow(ax/22,2)*1.2)*front;
         float zone = max(exp(-pow(ax/13,2)-pow((headPoint.y+22)/22,2)), .75*exp(-pow(ax/34,2)-pow((headPoint.y-42)/20,2)))*front;
-        shadeRough = saturate(shadeRough - .10*zone - .13*lips);
+        shadeRough = saturate(shadeRough - (anat ? .03*zone : .10*zone + .13*lips));     // the maps of the anatomical head have the oil in them
         float mm = length(fwidth(headPoint)), near = 1-smoothstep(.10,.34,mm);
         if (near > 0) {
             float eyes = exp(-pow((ax-32)/17,2)-pow(headPoint.y/9,2))*front;

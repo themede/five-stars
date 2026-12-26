@@ -33,6 +33,7 @@ struct WardBody {
     WardPart skin[kFitLods], head[kFitLods];
     // `dir`: assets/character/wardrobe/man; `resident`: the folder of a resident.mesh, for the head.
     bool load(const std::string& dir, const std::string& resident, std::string& error);
+    bool bends() const { return !skin[0].v.empty() && skin[0].v[0].mat[3] == 115; }      // the anatomical one: helper bones in its joints
 };
 
 struct WornPiece { int item; const ClothData* data; };

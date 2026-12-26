@@ -1,3 +1,4 @@
+#include "../anim/HelperBones.h"
 #include "Wardrobe.h"
 #include "../anim/Hands.h"
 #include "../anim/Skeleton.h"
@@ -148,6 +149,9 @@ void Wardrobe::fit(Renderer& gfx) {
     std::sort(m_on.begin(), m_on.end(), [](const std::unique_ptr<Garment>& a, const std::unique_ptr<Garment>& b) { return wearItem(a->item).rank < wearItem(b->item).rank; });
     std::vector<WornPiece> on; for (const auto& g : m_on) on.push_back({ g->item, &g->data });
     WardFit r; fitOutfit(m_bare, on, r);
+    // Cloth over the anatomical body (tag 115) bends with it; all of the fitting counts in the plain bones.
+    const bool bends = m_bare.bends();
+    if (bends) bc::parallel((int)r.verts.size(), [&](int j) { for (WardVertex& q : r.verts[j]) withHelpers(Vec3(q.pos[0], q.pos[1], q.pos[2]), q.bone, q.weight); });
     const size_t G = m_on.size(); m_bytes = m_fabBytes; for (uint32_t& t : m_tris) t = 0;
     for (size_t k = 0; k < G; ++k) for (int l = 0; l < kLods; ++l) {
         Garment& g = *m_on[k]; drop(g.vb[l]); drop(g.ib[l]); const auto& v = r.verts[k * kLods + l]; const auto& ix = r.idx[k * kLods + l]; g.count[l] = (uint32_t)ix.size(); if (ix.empty()) continue;
@@ -165,7 +169,7 @@ void Wardrobe::fit(Renderer& gfx) {
 
     for (int l = 0; l < kLods; ++l) {                    // the skin that still shows
         const WardPart& b = m_bare.skin[l]; const std::vector<uint32_t>& ix = r.skin[l];
-        m_skin[l].release(); m_skin[l] = GpuMesh(); if (!ix.empty()) m_skin[l] = gfx.createSkinMesh(b.v, ix); m_tris[l] += (uint32_t)ix.size() / 3; m_bytes += b.v.size() * sizeof(SkinVertex) + ix.size() * 4;
+        m_skin[l].release(); m_skin[l] = GpuMesh(); if (!ix.empty()) { std::vector<SkinVertex> v = b.v; if (bends) for (SkinVertex& q : v) withHelpers(q.pos, q.bone, q.weight); m_skin[l] = gfx.createSkinMesh(v, ix); } m_tris[l] += (uint32_t)ix.size() / 3; m_bytes += b.v.size() * sizeof(SkinVertex) + ix.size() * 4;
     }
     m_hat = r.hat; for (GpuMesh& m : m_head) { m.release(); m = GpuMesh(); }
     if (m_hat) for (int l = 0; l < kLods; ++l) { m_head[l] = gfx.createSkinMesh(r.head[l], m_bare.head[l].i); m_head[l].twoSided = true; m_bytes += r.head[l].size() * sizeof(SkinVertex); }

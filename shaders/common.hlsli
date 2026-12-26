@@ -1184,12 +1184,21 @@ float3 applyFog(float3 c, float3 worldPos)
 // shader would compress the range before bloom and metering ever saw it.
 
 // --------------------------------------------------------------- skinning ---
+// The bone of the rig a helper (anim/HelperBones.h, slots 92 to 111) counts as.
+uint4 plainBones(uint4 b)
+{
+    const uint4 h = b - 92u, side = (h / 5u) & 1u, part = h % 5u;
+    const uint4 arm = 9u + side * 5u + select(part >= 3u, 2u, min(part, 1u)), leg = 18u + side * 4u + part;
+    return select(or(b < 92u, b >= 112u), b, select(h < 10u, arm, leg));
+}
+
 void skin(float4 weights, uint4 bones, float3 posIn, float3 nrmIn, out float3 posOut, out float3 nrmOut)
 {
     float4x4 m = gBones[bones.x] * weights.x;
     m += gBones[bones.y] * weights.y;
     m += gBones[bones.z] * weights.z;
     m += gBones[bones.w] * weights.w;
+    bones = plainBones(bones);
     muscleBulge(posIn, nrmIn, weights, bones);
     softFlesh(posIn, nrmIn, weights, bones);
     posOut = mul(float4(posIn, 1.0), m).xyz;
