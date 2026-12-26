@@ -241,7 +241,7 @@ void tower(Site& s, float w) {
     const Face front = p.front(u0, u1, v0), right = p.right(u1, v0, v1), left = p.left(u0, v0, v1), back = p.back(u0, u1, v1);
     const float c = .5f * front.len, open = 10.6f;
     Grid g = brickGrid();
-    g.bay = 3.9f; g.pierSkin = NySkin::Stone; g.pierCol = kMarble; g.pierOut = .25f; g.sash = 6; g.ribs = 3; g.panes = 2; g.mullion = .1f; g.mullionOut = -.15f; g.spanSkin = NySkin::Metal; g.spanCol = Vec3(.14f, .14f, .15f);
+    g.bay = 3.9f; g.pierSkin = NySkin::Marble; g.pierCol = kMarble; g.pierOut = .25f; g.sash = 6; g.ribs = 3; g.panes = 2; g.mullion = .1f; g.mullionOut = -.15f; g.spanSkin = NySkin::Metal; g.spanCol = Vec3(.14f, .14f, .15f);
     windowWall(s, front, 0, c - open, shop + .8f, 26, 5, g, 1, 0);
     windowWall(s, front, c + open, front.len, shop + .8f, 26, 5, g, 0, 1);
     windowWall(s, front, c - open, c + open, 17.0f, 26, 2, g, 0, 0);
@@ -384,7 +384,7 @@ void rest(Site& s, float w, float v0, float v1) {
             tri(q.of(NySkin::Metal), -up, f->at(c, 4.12f, 0), edge(i, .08f) + up * 4.12f, edge(i + 1, .08f) + up * 4.12f, kShine * .8f);
             for (float g0 : { -.5f, -1.4f }) ball(q.glow, edge(i, g0) + (edge(i + 1, g0) - edge(i, g0)) * .5f + up * 4.08f, Vec3(.07f, .05f, .07f), kWarm * .7f, 3, 6);
         }
-        letters(q.of(NySkin::Metal), *f, c, 4.52f, .56f, f == &right ? "THE LONG WAY UPTOWN" : "MIDNIGHT FERRY", 2.36f, kBlack);
+        letters(q.of(NySkin::Enamel), *f, c, 4.52f, .56f, f == &right ? "THE LONG WAY UPTOWN" : "MIDNIGHT FERRY", 2.36f, kBlack);
         s.lamp(f->at(c - 3.4f, 4.0f, 1.0f), 260, 16);
         s.lamp(f->at(c + 3.4f, 4.0f, 1.0f), 260, 16);
         // The upright: letters one over the other on a fin.

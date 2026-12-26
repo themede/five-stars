@@ -166,14 +166,14 @@ struct ParkRide : Ride {
         }
         const Vec3 coats[3] = { { .66f, .64f, .58f }, { .15f, .09f, .06f }, { .42f, .27f, .15f } }, tack[3] = { kRed, kGilt, kBlue };
         for (int i = 0; i < 3; ++i) { NyPart h = nypark::horse(coats[i], i ? Vec3(.05f, .04f, .04f) : kGilt, tack[i], true);
-            rod(h.of(S::Metal), Vec3(0, -.4f, .02f), Vec3(0, 3.5f, .02f), .025f, .025f, kGilt, 6); coat[i] = add(all, std::move(h), 90); }
+            rod(h.of(S::GoldLeaf), Vec3(0, -.4f, .02f), Vec3(0, 3.5f, .02f), .025f, .025f, kGilt, 6); coat[i] = add(all, std::move(h), 90); }
         const Vec3 sail[5] = { kRed, kYellow, kBlue, Vec3(.12f, .46f, .30f), Vec3(.60f, .28f, .50f) };
         for (int i = 0; i < 4; ++i) kites[i] = add(all, kite(sail[i], sail[i + 1]), 260);
-        { NyPart p; beam(p.of(S::Plaster), Vec3(), Vec3(0, 0, 1), .009f, kWhite); string = add(all, std::move(p), 110); }
+        { NyPart p; beam(p.of(S::Moulded), Vec3(), Vec3(0, 0, 1), .009f, kWhite); string = add(all, std::move(p), 110); }
         aero = add(all, plane(), 220);
         {
             NyPart p;                                                           // hung from the bar, a child on it
-            for (float x : { -.24f, .24f }) beam(p.of(S::Metal), Vec3(x, 0, 0), Vec3(x, -1.92f, 0), .012f, kIron * 2);
+            for (float x : { -.24f, .24f }) beam(p.of(S::Ironwork), Vec3(x, 0, 0), Vec3(x, -1.92f, 0), .012f, kIron * 2);
             box(p.of(S::Wood), Vec3(0, -1.94f, 0), Vec3(.27f, .025f, .11f), Vec3(.10f, .10f, .11f));
             append(p, anybody(Pose::Sit, 321), nykit::pose(Vec3(0, -1.92f, -.02f), 0, 0, 0, .66f));
             swing = add(all, std::move(p), 90);
@@ -182,21 +182,21 @@ struct ParkRide : Ride {
         for (int i = 0; i < 3; ++i) shirt[i] = add(all, torso(strip[i], i ? kWhite : kIron * 2, i & 1 ? Vec3(.55f, .37f, .28f) : skin,
             Vec3(.06f, .04f, .03f)), 130);
         for (int i = 0; i < 2; ++i) shin[i] = add(all, leg(i ? Vec3(.55f, .37f, .28f) : skin, i ? kWhite : kRed), 100);
-        { NyPart p; ball(p.of(S::Plaster), Vec3(), Vec3(.11f, .11f, .11f), kWhite, 6, 8); for (int i = 0; i < 6;
+        { NyPart p; ball(p.of(S::Moulded), Vec3(), Vec3(.11f, .11f, .11f), kWhite, 6, 8); for (int i = 0; i < 6;
             ++i) { const Vec3 u = i < 4 ? heading(1.57f * (float)i) : Vec3(0, i == 4 ? 1.0f : -1.0f, 0);
             ball(p.of(S::Plaster), u * .07f, Vec3(.055f, .055f, .055f), kIron, 4, 5); } ball_ = add(all, std::move(p), 90); }
         for (int i = 0; i < 2; ++i) {
             NyPart p;                                                           // across the board, knees to the side
             append(p, anybody(Pose::Hold, 5000u + (uint32_t)i * 37u), nykit::pose(kUp * .10f, HALF_PI));
-            block(p.of(S::Wood), kUp * .085f, Vec3(.10f, 0, 0), kUp * .008f, Vec3(0, 0, .40f), i ? kRed : kOak);
-            for (float z : { -.26f, .26f }) for (float x : { -.07f, .07f }) ball(p.of(S::Metal), Vec3(x, .035f, z), Vec3(.02f, .035f, .035f), kWhite,
+            block(p.of(S::SignBoard), kUp * .085f, Vec3(.10f, 0, 0), kUp * .008f, Vec3(0, 0, .40f), i ? kRed : kOak);
+            for (float z : { -.26f, .26f }) for (float x : { -.07f, .07f }) ball(p.of(S::Enamel), Vec3(x, .035f, z), Vec3(.02f, .035f, .035f), kWhite,
                 4, 6);
             skater[i] = add(all, std::move(p), 110);
         }
         const Vec3 can[3] = { kYellow, Vec3(.58f, .22f, .06f), kBlue * 1.6f };
         for (int i = 0; i < 3; ++i) canoe[i] = add(all, kayak(can[i], 730u + (uint32_t)i * 17u), 150);
-        { NyPart p; rod(p.of(S::Metal), Vec3(-1.05f, 0, 0), Vec3(1.05f, 0, 0), .016f, .016f, kIron, 6);
-            for (float s : { -1.0f, 1.0f }) block(p.of(S::Plaster), Vec3(s * 1.2f, 0, 0), Vec3(.2f, 0, 0), kUp * .075f, Vec3(0, 0, .01f), kWhite);
+        { NyPart p; rod(p.of(S::Ironwork), Vec3(-1.05f, 0, 0), Vec3(1.05f, 0, 0), .016f, .016f, kIron, 6);
+            for (float s : { -1.0f, 1.0f }) block(p.of(S::Moulded), Vec3(s * 1.2f, 0, 0), Vec3(.2f, 0, 0), kUp * .075f, Vec3(0, 0, .01f), kWhite);
             paddle = add(all, std::move(p), 90); }
         { NyPart p; Mesh& m = p.of(S::Plaster); ball(m, Vec3(), Vec3(.07f, .065f, .22f), kWhite, 4, 7);
             ball(m, Vec3(0, .03f, .22f), Vec3(.045f, .045f, .06f), kWhite, 4, 6); rod(m, Vec3(0, .02f, .26f), Vec3(0, .01f, .34f), .015f, .005f,

@@ -1,137 +1,152 @@
+// MinimapDraw.cpp - the small map, painted. The ground, the streets by what they carry,
+// the way to the marker in the one blue of the screen, and on top only what matters to
+// him: himself, his car, the police, the others who play. Walkers are not drawn at all
+// and passing cars are faint, or the map is a swarm.
 #include "Minimap.h"
 #include "../world/Roads.h"
+#include "Look.h"
 #include <algorithm>
 #include <cmath>
 
 namespace pm {
 namespace {
+const UiColor kSea(0.065f, 0.140f, 0.205f), kLand(0.120f, 0.132f, 0.156f), kYard(0.150f, 0.163f, 0.190f);
+const UiColor kHouse(0.225f, 0.241f, 0.275f), kTower(0.285f, 0.304f, 0.343f), kPark(0.125f, 0.275f, 0.180f), kRock(0.210f, 0.230f, 0.210f);
+const UiColor kStreet(0.470f, 0.492f, 0.532f), kAvenue(0.640f, 0.660f, 0.700f), kFast(0.780f, 0.700f, 0.560f);
 
-bool alwaysShown(MapMarkKind k) {
-    return k == MapMarkKind::You || k == MapMarkKind::Car || k == MapMarkKind::Cop;
-}
-
-UiColor markColor(MapMarkKind k) {
+UiColor ground(MapAreaKind k) {
     switch (k) {
-    case MapMarkKind::You:     return UiColor(0.45f, 0.92f, 1.00f, 1.0f);
-    case MapMarkKind::Car:     return UiColor(1.00f, 0.72f, 0.28f, 1.0f);
-    case MapMarkKind::Traffic: return UiColor(0.92f, 0.92f, 0.78f, 0.95f);
-    case MapMarkKind::Wreck:   return UiColor(0.95f, 0.28f, 0.22f, 1.0f);
-    case MapMarkKind::Cop:     return UiColor(0.28f, 0.48f, 1.00f, 1.0f);
-    default:                   return UiColor(0.70f, 0.78f, 0.62f, 0.90f);
+    case MapAreaKind::Water: return kSea;
+    case MapAreaKind::Yard:  return kYard;
+    case MapAreaKind::Block: return kHouse;
+    case MapAreaKind::Tall:  return kTower;
+    case MapAreaKind::Park: case MapAreaKind::Path: return kPark;
+    case MapAreaKind::Rock:  return kRock;
+    default:                 return kLand;
     }
 }
-
 } // namespace
 
 void Minimap::draw(DevUI& ui, float x, float y, float size) const {
     if (size < 24.0f) return;
-    const float r = size * 0.5f;
-    const float cx = x + r, cy = y + r;
-
-    // Square well, then concentric fills so the rim reads as a compass rose
-    // rather than a window onto the rest of the HUD.
-    ui.fillRect(x, y, size, size, settings.classes ? UiColor(0.075f, 0.085f, 0.105f, 0.86f) : UiColor(0.03f, 0.04f, 0.05f, 0.55f));
-    const int rings = 14;
-    for (int i = settings.classes ? -1 : rings; i >= 0; --i) {
-        const float t = (float)i / (float)rings;
-        const float s = size * t;
-        const float a = lerpf(0.78f, 0.22f, t);
-        ui.fillRect(cx - s * 0.5f, cy - s * 0.5f, s, s,
-                    UiColor(0.05f, 0.07f, 0.09f, a * 0.35f));
-    }
-    ui.strokeRect(x, y, size, size, UiColor(0.38f, 0.46f, 0.55f, 0.85f), 1.5f);
+    const look::Pen p(ui);
+    const float s = p.s, r = size * 0.5f, cx = x + r, cy = y + r, round = 12.0f * s;
+    const float ppm = r / std::max(settings.range, 1.0f);
+    // World to pixels, also for what lies past the frame.
+    const float ca = settings.rotate ? std::cos(m_yaw) : 1.0f, sa = settings.rotate ? std::sin(m_yaw) : 0.0f;
+    auto put = [&](float wx, float wz, float& mx, float& my) {
+        const float dx = wx - m_origin.x, dz = wz - m_origin.z;
+        mx = cx + (dx * ca - dz * sa) * ppm;
+        my = cy - (dx * sa + dz * ca) * ppm;
+    };
+    auto line = [&](const Vec3& a, const Vec3& b, float w, const UiColor& c) {
+        float ax, ay, bx, by;
+        put(a.x, a.z, ax, ay);
+        put(b.x, b.z, bx, by);
+        ui.line2(ax, ay, bx, by, c, w);
+    };
 
     rebuildCache();
-    const UiColor roadCol(0.42f, 0.48f, 0.40f, 0.85f);
     const bool fogOn = settings.fog && revealedCells() > 0;
-    if (settings.classes) {
-        const float ppm = size * 0.5f / std::max(settings.range, 1.0f);
-        const int order[4] = { (int)RoadClass::Street, (int)RoadClass::Avenue, (int)RoadClass::Ramp, (int)RoadClass::Highway };
-        const UiColor col[4] = { UiColor(0.42f, 0.45f, 0.49f, 0.95f), UiColor(0.60f, 0.63f, 0.68f, 0.95f),
-                                 UiColor(0.76f, 0.54f, 0.24f, 1.0f), UiColor(0.96f, 0.68f, 0.26f, 1.0f) };
-        for (int k = 0; k < 4; ++k)
-            for (int pass = k < 2 ? 1 : 0; pass < 2; ++pass)
-                for (const RoadSeg& s : m_cachedRoads) {
-                    if (s.cls != order[k]) continue;
-                    float ax, ay, bx, by;
-                    if (!worldToMap(s.a, x, y, size, ax, ay) || !worldToMap(s.b, x, y, size, bx, by)) continue;
-                    const float w = std::max(2.0f * s.half * ppm, 1.6f);
-                    ui.line2(ax, ay, bx, by, pass ? col[k] : UiColor(0.04f, 0.05f, 0.06f, 1.0f), pass ? w : w + 2.5f);
-                }
+    p.soft({ x, y + 2.0f * s, size, size }, round, 16.0f * s, UiColor(0, 0, 0, 0.42f));
+    p.fill({ x, y, size, size }, m_ground && !m_ground->empty() ? kSea : kLand, round);
+    ui.frameTo(x, y, size, size, round);
+
+    for (const MapArea* a : m_near) {
+        // A box at any angle is a line as thick as the box is deep.
+        const float mz = 0.5f * (a->z0 + a->z1);
+        if (fogOn && a->kind != MapAreaKind::Land) continue;
+        line(Vec3(a->x0, 0, mz), Vec3(a->x1, 0, mz), (a->z1 - a->z0) * ppm, ground(a->kind));
     }
+    const int order[4] = { (int)RoadClass::Street, (int)RoadClass::Avenue, (int)RoadClass::Ramp, (int)RoadClass::Highway };
+    const UiColor col[4] = { kStreet, kAvenue, kFast, kFast };
+    for (int k = 0; k < 4; ++k)
+        for (const RoadSeg& q : m_cachedRoads) {
+            if (settings.classes ? q.cls != order[k] : k > 0) continue;
+            if (fogOn && !revealed((q.a + q.b) * 0.5f)) continue;
+            const float w = std::max(2.0f * q.half * ppm, 2.2f * s);
+            if (k >= 2) line(q.a, q.b, w + 2.0f * s, kLand);
+            line(q.a, q.b, w, col[k]);
+        }
+
     if (m_route)
-        for (size_t i = 0; i + 1 < m_route->size(); ++i) {
-            const Vec3 &p = (*m_route)[i], &q = (*m_route)[i + 1];
-            Vec3 a, b;
-            if (!clipToDisc(p, q, a, b)) {
-                if (lengthXZ(p - m_origin) > settings.range * 3.0f && i > 4) break;
-                continue;
+        for (int pass = 0; pass < 2; ++pass)
+            for (size_t i = 0; i + 1 < m_route->size(); ++i) {
+                const Vec3 &a = (*m_route)[i], &b = (*m_route)[i + 1];
+                if (i > 4 && lengthXZ(a - m_origin) > settings.range * 3.0f) break;
+                line(a, b, (pass ? 4.2f : 7.4f) * s, pass ? look::kWay : UiColor(0.03f, 0.06f, 0.10f, 1.0f));
             }
-            float ax, ay, bx, by;
-            if (worldToMap(a, x, y, size, ax, ay) && worldToMap(b, x, y, size, bx, by))
-                ui.line2(ax, ay, bx, by, UiColor(0.30f, 0.72f, 1.0f, 0.95f), 4.0f);
+
+    // What moves. An arrowhead points where its owner does.
+    auto arrow = [&](float mx, float my, float yaw, float R, const UiColor& c) {
+        const float face = settings.rotate ? wrapPi(yaw - m_yaw) : yaw, fx = std::sin(face), fy = -std::cos(face);
+        const float nx = mx + fx * R, ny = my + fy * R, bx = mx - fx * 0.38f * R, by = my - fy * 0.38f * R;
+        const float lx = mx - fx * 0.78f * R - fy * 0.74f * R, ly = my - fy * 0.78f * R + fx * 0.74f * R;
+        const float rx = mx - fx * 0.78f * R + fy * 0.74f * R, ry = my - fy * 0.78f * R - fx * 0.74f * R;
+        for (int pass = 0; pass < 2; ++pass) {
+            const UiColor k = pass ? c : UiColor(0.02f, 0.025f, 0.035f, 1.0f);
+            const float t = (pass ? 1.4f : 5.0f) * s;
+            ui.line2(nx, ny, lx, ly, k, t); ui.line2(lx, ly, bx, by, k, t); ui.line2(bx, by, rx, ry, k, t); ui.line2(rx, ry, nx, ny, k, t);
+            ui.tri(nx, ny, lx, ly, bx, by, k);
+            ui.tri(nx, ny, bx, by, rx, ry, k);
         }
-    if (m_marker) {
-        float dx, dy;
-        worldToDisc(*m_marker, dx, dy);
-        const float d = std::sqrt(dx * dx + dy * dy), k = d > 0.94f ? 0.94f / d : 1.0f;
-        const float mx = cx + dx * k * r, my = cy - dy * k * r;
-        ui.fillRect(mx - 6, my - 6, 12, 12, UiColor(0, 0, 0, 0.8f));
-        ui.fillRect(mx - 4.5f, my - 4.5f, 9, 9, UiColor(0.98f, 0.30f, 0.42f, 1.0f));
-    }
-    for (size_t i = 0; !settings.classes && i < m_cachedRoads.size(); ++i) {
-        const Vec3 mid = (m_cachedRoads[i].a + m_cachedRoads[i].b) * 0.5f;
-        if (fogOn && !revealed(mid)) continue;
-        float ax, ay, bx, by;
-        if (!worldToMap(m_cachedRoads[i].a, x, y, size, ax, ay)) continue;
-        if (!worldToMap(m_cachedRoads[i].b, x, y, size, bx, by)) continue;
-        ui.line2(ax, ay, bx, by, roadCol, 1.6f);
-    }
-
-    if (!settings.classes) {
-        ui.line2(cx - 5.0f, cy, cx + 5.0f, cy, UiColor(0.55f, 0.60f, 0.55f, 0.35f), 1.0f);
-        ui.line2(cx, cy - 5.0f, cx, cy + 5.0f, UiColor(0.55f, 0.60f, 0.55f, 0.35f), 1.0f);
-    }
-
-    for (size_t i = 0; i < m_marks.size(); ++i) {
-        const MapMark& m = m_marks[i];
-        if (settings.fog && !alwaysShown(m.kind) && !revealed(m.pos) && revealedCells() > 0)
-            continue;
+    };
+    auto dot = [&](float mx, float my, float d, const UiColor& c) {
+        const float o = d + 3.0f * s;
+        p.fill({ mx - 0.5f * o, my - 0.5f * o, o, o }, UiColor(0.02f, 0.025f, 0.035f, 0.9f), 0.5f * o);
+        p.fill({ mx - 0.5f * d, my - 0.5f * d, d, d }, c, 0.5f * d);
+    };
+    // Kept a little inside the frame: what is further away is shown on the rim, in its direction.
+    auto onRim = [&](float& mx, float& my) {
+        const float lim = r - 9.0f * s, dx = mx - cx, dy = my - cy, far_ = std::max(std::fabs(dx), std::fabs(dy));
+        if (far_ > lim) { mx = cx + dx * lim / far_; my = cy + dy * lim / far_; }
+        return far_ > lim;
+    };
+    const MapMark* you = nullptr;
+    for (const MapMark& m : m_marks) {
+        if (m.kind == MapMarkKind::You) { you = &m; continue; }
+        if (m.kind == MapMarkKind::Person) continue;
+        if (fogOn && m.kind != MapMarkKind::Car && m.kind != MapMarkKind::Cop && !revealed(m.pos)) continue;
         float mx, my;
-        if (!worldToMap(m.pos, x, y, size, mx, my)) continue;
-        const UiColor col = markColor(m.kind);
-        const float s = (m.kind == MapMarkKind::You) ? 5.0f
-                      : (m.kind == MapMarkKind::Cop) ? 4.0f
-                      : (m.kind == MapMarkKind::Car || m.kind == MapMarkKind::Wreck) ? 3.5f
-                      : 2.2f;
-        if (settings.classes && m.kind == MapMarkKind::You) {
-            // The same arrow as on the big map.
-            const float face = settings.rotate ? wrapPi(m.yaw - m_yaw) : m.yaw, R = 9.0f;
-            auto at = [&](float a, float d, float& px, float& py) { px = mx + std::sin(face + a) * d; py = my - std::cos(face + a) * d; };
-            float fx, fy, lx, ly, rx, ry;
-            at(0, R, fx, fy); at(2.45f, R, rx, ry); at(-2.45f, R, lx, ly);
-            for (int p = 0; p < 2; ++p) {
-                const UiColor c = p ? UiColor(1, 1, 1, 1) : UiColor(0, 0, 0, 0.9f);
-                const float t = p ? 2.6f : 5.5f;
-                ui.line2(fx, fy, lx, ly, c, t); ui.line2(fx, fy, rx, ry, c, t); ui.line2(mx, my, fx, fy, c, t);
-            }
+        put(m.pos.x, m.pos.z, mx, my);
+        if (m.kind == MapMarkKind::Traffic || m.kind == MapMarkKind::Wreck) {
+            // To scale, as a car lies in the street.
+            const Vec3 f(std::sin(m.yaw) * 2.2f, 0, std::cos(m.yaw) * 2.2f);
+            line(m.pos - f, m.pos + f, std::max(2.0f * ppm, 2.0f * s), m.kind == MapMarkKind::Wreck ? look::faded(look::kBad, 0.85f) : UiColor(0.80f, 0.82f, 0.86f, 0.55f));
             continue;
         }
-        ui.fillRect(mx - s * 0.5f, my - s * 0.5f, s, s, col);
-
-        if (m.kind == MapMarkKind::You || m.kind == MapMarkKind::Car ||
-            m.kind == MapMarkKind::Cop) {
-            float face = m.yaw;
-            if (settings.rotate) face = wrapPi(m.yaw - m_yaw);
-            const float fx = std::sin(face);
-            const float fy = -std::cos(face);
-            ui.line2(mx, my, mx + fx * 8.0f, my + fy * 8.0f, col, 1.8f);
+        const bool away = onRim(mx, my);
+        if (m.kind == MapMarkKind::Cop) {
+            if (!away) dot(mx, my, 7.0f * s, UiColor(0.36f, 0.52f, 1.0f));
+        } else if (m.kind == MapMarkKind::Player) {
+            if (!away) arrow(mx, my, m.yaw, 6.0f * s, look::kGood);
+        } else if (lengthXZ(m.pos - m_origin) > 4.0f) {      // his own car, unless he sits in it
+            dot(mx, my, away ? 5.0f * s : 8.0f * s, look::kLamp);
         }
     }
+    if (m_marker) {
+        float mx, my;
+        put(m_marker->x, m_marker->z, mx, my);
+        onRim(mx, my);
+        dot(mx, my, 10.0f * s, look::kWay);
+        p.fill({ mx - 2.0f * s, my - 2.0f * s, 4.0f * s, 4.0f * s }, UiColor(1, 1, 1, 1), 2.0f * s);
+    }
+    if (you) {
+        float mx, my;
+        put(you->pos.x, you->pos.z, mx, my);
+        arrow(mx, my, you->yaw, 8.5f * s, UiColor(1, 1, 1, 1));
+    }
+    ui.noFrame();
+    p.outline({ x, y, size, size }, UiColor(1, 1, 1, 0.16f), round, p.hair());
 
-    const wchar_t* tip = settings.rotate ? L"^" : L"N";
-    ui.textAt(cx - ui.charWidth() * 0.5f, y + 3.0f, tip,
-              UiColor(0.85f, 0.88f, 0.70f, 0.9f));
+    // North, on the edge it lies on.
+    if (settings.rotate) {
+        float nx, ny;
+        put(m_origin.x, m_origin.z + 4.0f * settings.range, nx, ny);
+        onRim(nx, ny);
+        const wchar_t* n = language() == Lang::Russian ? L"\u0421" : L"N";
+        p.text(UiFont::Caption, nx - 0.5f * p.width(UiFont::Caption, n), ny - 0.5f * p.line(UiFont::Caption), n, look::kSoft, look::kOnStreet);
+    }
 }
 
 } // namespace pm

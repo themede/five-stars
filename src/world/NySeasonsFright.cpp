@@ -39,7 +39,7 @@ void pumpkinPile(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     k.pipe(k[S::Wood], Vec3(h - .15f, .6f, -.4f), Vec3(h - .15f, 1.72f, -.4f), .02f, kWood, 4);
     k.box(k[S::Wood], h - .55f, 1.52f, -.38f, .52f, .22f, .015f, kDark, nystreet::Whole);
     words(k, k[S::Plaster], "PUMPKINS", Vec3(h - .55f, 1.61f, -.362f), .14f, Vec3(.76f, .30f, .04f), .95f);
-    words(k, k[S::Plaster], p.seed & 1 ? "5 EACH  3 FOR 12" : "BY THE POUND", Vec3(h - .55f, 1.41f, -.362f), .09f, kWhite, .95f);
+    words(k, k[S::Moulded], p.seed & 1 ? "5 EACH  3 FOR 12" : "BY THE POUND", Vec3(h - .55f, 1.41f, -.362f), .09f, kWhite, .95f);
     k.solid(0, .33f, .05f, h, .33f, .58f, Surface::Wood);
 }
 void webOf(Kit& k, const Vec3& c, float r, int rays, uint32_t& rng, float from = 0, float to = TWO_PI) {
@@ -154,8 +154,8 @@ void bones(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         break;
     case 1:
         skeleton(k, Vec3(0, .02f, 0), 1.70f, 2);
-        k.pipe(k[S::Metal], Vec3(0, 0, -.12f), Vec3(0, 1.3f, -.06f), .012f, kIron, 4);
-        k.lathe(k[S::Plaster], 0, 1.60f, .01f, { { .17f, 0 }, { .10f, .02f }, { .105f, .20f }, { 0, .205f } }, kDark, 11);
+        k.pipe(k[S::Ironwork], Vec3(0, 0, -.12f), Vec3(0, 1.3f, -.06f), .012f, kIron, 4);
+        k.lathe(k[S::Moulded], 0, 1.60f, .01f, { { .17f, 0 }, { .10f, .02f }, { .105f, .20f }, { 0, .205f } }, kDark, 11);
         break;
     default: {
         skeleton(k, Vec3(-.25f, .02f, 0), 1.66f, 0);
@@ -206,7 +206,7 @@ void treeGhosts(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         const float y = p.size.y * .58f + .25f * (float)(i % 2);
         Kit g = k.in(q.x, y, q.z, 2.2f * (float)i + .4f);
         ghost(g, Vec3(0, 0, 0), pick(rng, .15f, .21f), pick(rng, .62f, .85f), rng);
-        k.pipe(k[S::Metal], Vec3(q.x, y, q.z), Vec3(q.x * .9f, y + .7f, q.z * .9f), .004f, kWhite, 3);
+        k.pipe(k[S::Enamel], Vec3(q.x, y, q.z), Vec3(q.x * .9f, y + .7f, q.z * .9f), .004f, kWhite, 3);
     }
 }
 void wallBats(Kit& k, const SeasonPlace& p, uint32_t& rng) {

@@ -11,6 +11,7 @@
 //      src\game\TalesScreen.cpp TalesNotebook.cpp TalesPapers.cpp TalesProps.cpp TalesThings.cpp StoryPen.cpp JobBoard*.cpp
 //      src\render\DevUI.cpp src\render\ShaderUtil.cpp src\gpu\Gfx.cpp src\gpu\Vk.cpp user32.lib gdi32.lib
 // =============================================================================
+#include "../src/core/Lang.h"
 #include "../src/game/TalesFeed.h"
 #include "../src/game/TalesProps.h"
 #include "../src/game/TalesScreen.h"
@@ -104,7 +105,7 @@ static void inspect(Faults& f, const std::string& name, float w, float h, bool p
             if (f.off++ < 6) std::printf("      off: %s %.0f,%.0f..%.0f,%.0f '%s'\n", name.c_str(), x0, y0, x1, y1, narrow(m.s).c_str());
         if (m.what == JobMark::Text) {
             texts.push_back(&m);
-            for (wchar_t c : m.s) if (c < 32 || c > 126) ++f.odd;
+            for (wchar_t c : m.s) if ((c < 32 || c > 126) && c != L'\u00B7' && c != L'\u2190' && c != L'\u2192') if (f.odd++ < 6) std::printf("      letter %04x in '%s' %s\n", (unsigned)c, narrow(m.s).c_str(), name.c_str());
             if (m.s.size() > 2 && m.s.compare(m.s.size() - 2, 2, L"..") == 0 && m.s[m.s.size() - 3] != L'.')
                 if (f.cut++ < 10) std::printf("      cut short: %s '%s'\n", name.c_str(), narrow(m.s).c_str());
         }
@@ -496,6 +497,7 @@ static void things() {
 }
 
 int main(int argc, char** argv) {
+    pm::language() = pm::Lang::English;             // the texts are looked for as they are written
     const auto t0 = std::chrono::steady_clock::now();
     std::set<std::string> want;
     for (int i = 1; i < argc; ++i) { if (!std::strcmp(argv[i], "-pictures") && i + 1 < argc) g_pictures = argv[++i]; else want.insert(argv[i]); }

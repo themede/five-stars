@@ -59,13 +59,13 @@ void teapot(Pen& p, float x, float y, float z, float r, const Vec3& col) {
 }
 void suitcase(Pen& p, float x, float y, float z, float w, float h, const Vec3& col) {
     p.slab(S::Plaster, x - .5f * w, x + .5f * w, y, y + h, z - .11f, z + .11f, col, OnWall);
-    for (float s : { -.28f, .28f }) p.slab(S::Metal, x + s * w - .02f, x + s * w + .02f, y, y + h + .008f, z + .11f, z + .118f, ink::brass,
+    for (float s : { -.28f, .28f }) p.slab(S::Bronze, x + s * w - .02f, x + s * w + .02f, y, y + h + .008f, z + .11f, z + .118f, ink::brass,
         nyshop::Front);
-    p.slab(S::Plaster, x - .07f, x + .07f, y + h, y + h + .05f, z - .02f, z + .02f, ink::black, Standing);
+    p.slab(S::Moulded, x - .07f, x + .07f, y + h, y + h + .05f, z - .02f, z + .02f, ink::black, Standing);
 }
 void drumOf(Pen& p, float x, float y, float z, float r, float h, const Vec3& shell) {
     front(p, p.of(S::Wood), x, y, z, { { .8f * r, 0 }, { r, .45f * h }, { .9f * r, h } }, shell, 4);
-    front(p, p.of(S::Plaster), x, y + h, z, { { .92f * r, 0 }, { 0, .012f } }, ink::cream, 4);
+    front(p, p.of(S::Moulded), x, y + h, z, { { .92f * r, 0 }, { 0, .012f } }, ink::cream, 4);
 }
 void saint(Pen& p, float x, float y, float z, float h, const Vec3& robe, const Vec3& skin) {
     front(p, p.of(S::Plaster), x, y, z, { { .21f * h, 0 }, { .16f * h, .35f * h }, { .15f * h, .66f * h }, { .06f * h, .76f * h } }, robe, 3);
@@ -74,7 +74,7 @@ void saint(Pen& p, float x, float y, float z, float h, const Vec3& robe, const V
 }
 void candle(Pen& p, float x, float y, float z, float h, const Vec3& wax) {
     p.pipe(S::Plaster, Vec3(x, y, z), Vec3(x, y + h, z), .032f, wax, 5);
-    dome(p, p.of(S::Metal), x, y + h, z, .030f, .01f, .030f, ink::cream, 2, 3);
+    dome(p, p.of(S::Enamel), x, y + h, z, .030f, .01f, .030f, ink::cream, 2, 3);
     nymesh::ball(p.glow(), p.f.at(x, y + h + .04f, z), Vec3(.012f, .035f, .012f), ink::warm, 2, 4);
 }
 }
@@ -116,21 +116,21 @@ void display(Shop& s, float x0, float x1) {
     case Goods::Travel: {
         along(x0, x1, .95f, [&](float x, int i) { if (i || w < 2) nyshop::poster(p.in(0, 0, .05f), g, x, 1.80f, .72f, 1.0f, ink::steel); });
         const float gx = x0 + .42f;                    // a globe with an aeroplane going round it
-        p.pipe(S::Metal, Vec3(gx, y, .18f), Vec3(gx, y + .16f, .18f), .03f, ink::brass, 5);
-        dome(p, p.of(S::Plaster), gx, y + .34f, .18f, .20f, .20f, .11f, ink::blue * 1.4f, 4, 4);
+        p.pipe(S::Bronze, Vec3(gx, y, .18f), Vec3(gx, y + .16f, .18f), .03f, ink::brass, 5);
+        dome(p, p.of(S::Moulded), gx, y + .34f, .18f, .20f, .20f, .11f, ink::blue * 1.4f, 4, 4);
         for (int i = 0; i < 4; ++i) dome(p, p.of(S::Plaster), gx - .1f + .07f * (float)i, y + .27f + .06f * (float)(i % 3), .245f, .055f, .04f, .05f,
             ink::leaf * 1.4f, 2, 3);
-        p.pipe(p.of(S::Plaster), Vec3(gx + .26f, y + .62f, .18f), Vec3(gx + .70f, y + .74f, .18f), .045f, .045f, ink::white, 6);
+        p.pipe(p.of(S::Moulded), Vec3(gx + .26f, y + .62f, .18f), Vec3(gx + .70f, y + .74f, .18f), .045f, .045f, ink::white, 6);
         p.sheet(m, kUp, Vec3(gx + .44f, y + .67f, .02f), Vec3(gx + .54f, y + .70f, .02f), Vec3(gx + .54f, y + .70f, .32f), Vec3(gx + .44f, y + .67f,
             .32f), ink::white, true);
         p.sheet(m, Vec3(0, 0, 1), Vec3(gx + .28f, y + .64f, .18f), Vec3(gx + .38f, y + .67f, .18f), Vec3(gx + .28f, y + .86f, .18f),
             Vec3(gx + .24f, y + .86f, .18f), kLoud[0], true);
-        p.face(p.of(S::Metal), x1 - .72f, x1 - .04f, .78f, 1.22f, .15f, ink::black);     // the day's rates
+        p.face(p.of(S::Enamel), x1 - .72f, x1 - .04f, .78f, 1.22f, .15f, ink::black);     // the day's rates
         for (int i = 0; i < 4; ++i) { p.face(m, x1 - .30f, x1 - .10f, .84f + .09f * (float)i, .89f + .09f * (float)i, .154f, kLoud[(i * 3) % 12]);
             p.face(p.glow(), x1 - .62f, x1 - .38f, .84f + .09f * (float)i, .89f + .09f * (float)i, .154f, ink::neonRed); }
         break; }
     case Goods::Butcher:
-        p.pipe(S::Metal, Vec3(x0, 2.56f, .15f), Vec3(x1, 2.56f, .15f), .018f, ink::chrome, 5);
+        p.pipe(S::Chrome, Vec3(x0, 2.56f, .15f), Vec3(x1, 2.56f, .15f), .018f, ink::chrome, 5);
         along(x0, x1, .42f, [&](float x, int i) {
             const Vec3 meat = i & 1 ? Vec3(.52f, .17f, .13f) : Vec3(.60f, .40f, .32f);
             p.pipe(p.of(S::Plaster), Vec3(x, 2.50f, .15f), Vec3(x + .02f, 2.22f, .15f), .025f, .07f, meat, 6);
@@ -139,7 +139,7 @@ void display(Shop& s, float x0, float x1) {
                 nyshop::Front);
         });
         along(x0, x1, .52f, [&](float x, int i) {
-            p.slab(S::Metal, x - .19f, x + .19f, y, y + .03f, .05f, .29f, ink::chrome, nyshop::Front | nyshop::Top);
+            p.slab(S::Chrome, x - .19f, x + .19f, y, y + .03f, .05f, .29f, ink::chrome, nyshop::Front | nyshop::Top);
             for (int k = 0; k < 4; ++k) p.slab(m, x - .16f + .08f * (float)k, x - .09f + .08f * (float)k, y + .03f, y + .08f, .08f, .26f,
                 (i % 3 == 1 ? Vec3(.62f, .42f, .34f) : Vec3(.50f, .08f, .06f)) * g.in(.8f, 1.2f), nyshop::Front | nyshop::Top);
         });
@@ -166,7 +166,7 @@ void display(Shop& s, float x0, float x1) {
         }
         break;
     case Goods::Noodles: {
-        p.slab(S::Metal, x0, x1, y, y + .10f, .05f, .29f, ink::steel, OnWall);
+        p.slab(S::Brushed, x0, x1, y, y + .10f, .05f, .29f, ink::steel, OnWall);
         along(x0, x1, .62f, [&](float x, int i) { if (i & 1) steamers(p, x, y + .10f, .17f, .115f, 3, true); else pot(p, x, y + .10f, .17f, .115f,
             .28f, ink::steel, true); });
         ducks(p, x0 + .05f, lerpf(x0, x1, .55f), 2.60f, .15f, std::max(2, (int)(w / .42f)));
@@ -207,14 +207,14 @@ void display(Shop& s, float x0, float x1) {
         p.sheet(m, Vec3(0, 1, .5f), Vec3(x0, y + .42f, .05f), Vec3(x1, y + .42f, .05f), Vec3(x1, y + .04f, .29f), Vec3(x0, y + .04f, .29f),
             Vec3(.60f, .68f, .72f));
         p.slab(S::Metal, x0, x1, 1.42f, 2.05f, .04f, .29f, Vec3(.06f, .20f, .24f), OnWall);       // a tank, and who waits in it
-        for (float x : { x0 + .02f, mid, x1 - .02f }) p.slab(S::Metal, x - .02f, x + .02f, 1.40f, 2.08f, .29f, .30f, ink::chrome, nyshop::Front);
+        for (float x : { x0 + .02f, mid, x1 - .02f }) p.slab(S::Chrome, x - .02f, x + .02f, 1.40f, 2.08f, .29f, .30f, ink::chrome, nyshop::Front);
         along(x0, x1, .34f, [&](float x, int i) { dome(p, p.of(S::Plaster), x, 1.58f + .09f * (float)(i * 3 % 4), .295f, .11f, .035f, .012f,
             i & 1 ? kLoud[6] : Vec3(.30f, .34f, .30f), 3, 3); });
         break;
     case Goods::Barber:
         p.face(p.of(S::Metal), x0 + .1f, x1 - .1f, 1.35f, 2.45f, .05f, ink::mirror);
         along(x0, x1, .95f, [&](float x, int) {
-            front(p, p.of(S::Metal), x, y, .19f, { { .16f, 0 }, { .14f, .03f }, { .04f, .06f }, { .04f, .26f } }, ink::chrome, 4);
+            front(p, p.of(S::Chrome), x, y, .19f, { { .16f, 0 }, { .14f, .03f }, { .04f, .06f }, { .04f, .26f } }, ink::chrome, 4);
             p.slab(S::Plaster, x - .24f, x + .24f, y + .26f, y + .38f, .05f, .31f, ink::wine * 1.6f, Whole);
             p.slab(S::Plaster, x - .22f, x + .22f, y + .38f, y + .92f, .06f, .15f, ink::wine * 1.6f, Whole);
             p.slab(S::Plaster, x - .11f, x + .11f, y + .98f, y + 1.12f, .07f, .14f, ink::wine * 1.6f, Whole);
@@ -257,8 +257,8 @@ void display(Shop& s, float x0, float x1) {
         along(x0, x1, .40f, [&](float x, int i) { p.slab(m, x - .17f, x + .17f, 2.02f, 2.36f, .05f, .07f, g.of(kLoud), OnWall);
             p.disc(m, Vec3(x, 2.19f, .076f), Vec3(0, 0, 1), .11f, i & 1 ? ink::black : g.of(kLoud), 9); });
         along(x0, x1, .55f, [&](float x, int i) { if (i % 3 == 0) nyshop::guitar(p, x, 1.92f, .06f, i & 1 ? ink::wine * 1.5f : ink::orange * .7f);
-            else if (i % 3 == 1) drumOf(p, x, y, .17f, .13f, .30f, kLoud[(i * 3) % 12]); else { p.slab(S::Plaster, x - .18f, x + .18f, y, y + .56f,
-            .06f, .26f, ink::black * 1.6f, OnWall); for (float e : { .16f, .40f }) p.disc(p.of(S::Metal), Vec3(x, y + e, .264f), Vec3(0, 0, 1),
+            else if (i % 3 == 1) drumOf(p, x, y, .17f, .13f, .30f, kLoud[(i * 3) % 12]); else { p.slab(S::Moulded, x - .18f, x + .18f, y, y + .56f,
+            .06f, .26f, ink::black * 1.6f, OnWall); for (float e : { .16f, .40f }) p.disc(p.of(S::Enamel), Vec3(x, y + e, .264f), Vec3(0, 0, 1),
             e < .3f ? .13f : .07f, ink::steel * .6f, 10); } });
         break;
     default: break;
@@ -286,15 +286,15 @@ void pavement(Shop& s) {
                 p.slab(S::Wood, u0, u1, 0, y, z - .14f, z + .14f, kLoud[2] * 1.2f, OnWall);
                 along(u0, u1, .74f, [&](float x, int i) { heap(p, g, x, y, z, .35f, .14f, kFruit[(i * 3 + r * 2 + k + s.house.look) % 8]); });
             }
-            along(u0, u1, 1.1f, [&](float x, int i) { p.pipe(S::Wood, Vec3(x, .5f, 1.0f), Vec3(x, .98f, 1.0f), .009f, ink::pine, 3);
+            along(u0, u1, 1.1f, [&](float x, int i) { p.pipe(S::Softwood, Vec3(x, .5f, 1.0f), Vec3(x, .98f, 1.0f), .009f, ink::pine, 3);
                 p.face(m, x - .13f, x + .13f, .84f, 1.02f, 1.012f, ink::white); const char* price[3] = { "2.99", "5/2", "99C" };
                 p.text(m, price[i % 3], x, .93f, 1.017f, .10f, kLoud[0]); });
             p.solid(u0, u1, 0, .66f, .38f, 1.24f, Surface::Wood);
         }
         break;
     case Goods::Fish:
-        for (float x : { x0 + .1f, x1 - .1f }) p.slab(S::Metal, x - .03f, x + .03f, 0, .62f, .45f, 1.10f, ink::steel, Standing);
-        p.slab(S::Metal, x0, x1, .56f, .66f, .40f, 1.18f, ink::chrome, OnWall | nyshop::Under);
+        for (float x : { x0 + .1f, x1 - .1f }) p.slab(S::Brushed, x - .03f, x + .03f, 0, .62f, .45f, 1.10f, ink::steel, Standing);
+        p.slab(S::Chrome, x0, x1, .56f, .66f, .40f, 1.18f, ink::chrome, OnWall | nyshop::Under);
         p.sheet(m, Vec3(0, 1, .4f), Vec3(x0 + .02f, .90f, .42f), Vec3(x1 - .02f, .90f, .42f), Vec3(x1 - .02f, .68f, 1.16f),
             Vec3(x0 + .02f, .68f, 1.16f), Vec3(.62f, .69f, .73f));
         for (int r = 0; r < 3; ++r) along(x0 + .1f, x1 - .1f, r == 1 ? .30f : .46f, [&](float x, int i) {
@@ -304,9 +304,9 @@ void pavement(Shop& s) {
         stand(1.18f, .8f);
         break;
     case Goods::Saris: case Goods::Hair: {             // a rail of scarves
-        for (float x : { x0 + .15f, x1 - .15f }) { p.pipe(S::Metal, Vec3(x, .05f, .80f), Vec3(x, 1.55f, .80f), .02f, ink::chrome, 5);
-            p.slab(S::Metal, x - .02f, x + .02f, 0, .05f, .52f, 1.08f, ink::chrome, Standing); }
-        p.pipe(S::Metal, Vec3(x0 + .1f, 1.55f, .80f), Vec3(x1 - .1f, 1.55f, .80f), .02f, ink::chrome, 5);
+        for (float x : { x0 + .15f, x1 - .15f }) { p.pipe(S::Chrome, Vec3(x, .05f, .80f), Vec3(x, 1.55f, .80f), .02f, ink::chrome, 5);
+            p.slab(S::Chrome, x - .02f, x + .02f, 0, .05f, .52f, 1.08f, ink::chrome, Standing); }
+        p.pipe(S::Chrome, Vec3(x0 + .1f, 1.55f, .80f), Vec3(x1 - .1f, 1.55f, .80f), .02f, ink::chrome, 5);
         along(x0 + .2f, x1 - .2f, .135f, [&](float x, int) { const Vec3 c = g.of(kLoud) * g.in(.8f, 1.15f); const float d = g.in(.62f, 1.0f);
             p.sheet(m, Vec3(1, 0, .5f), Vec3(x, 1.54f, .60f), Vec3(x + .06f, 1.54f, .99f), Vec3(x + .05f, 1.54f - d, 1.0f), Vec3(x + .01f, 1.54f - d,
             .62f), c, true); });
@@ -325,7 +325,7 @@ void pavement(Shop& s) {
         break; }
     case Goods::Luggage:
         along(x0, x1, .60f, [&](float x, int i) { suitcase(p, x, .03f, .74f, .46f, i & 1 ? .72f : .56f, g.of(kLoud));
-            p.slab(S::Metal, x - .13f, x - .11f, .5f, 1.02f, .73f, .75f, ink::steel, Standing); p.slab(S::Metal, x + .11f, x + .13f, .5f, 1.02f,
+            p.slab(S::Brushed, x - .13f, x - .11f, .5f, 1.02f, .73f, .75f, ink::steel, Standing); p.slab(S::Brushed, x + .11f, x + .13f, .5f, 1.02f,
             .73f, .75f, ink::steel, Standing); p.slab(m, x - .13f, x + .13f, 1.0f, 1.03f, .72f, .76f, ink::black, Whole); });
         stand(.88f, .8f);
         break;
@@ -333,7 +333,7 @@ void pavement(Shop& s) {
         p.slab(m, x0 + .1f, x1 - .1f, .30f, .74f, .60f, 1.18f, kLoud[(s.house.look / 9) % 12], OnWall);
         along(x0 + .2f, x1 - .2f, .32f, [&](float x, int i) { for (int r = 0; r < 2; ++r) p.slab(m, x - .12f, x + .12f, .74f, .765f + .03f * g.f(),
             .66f + .26f * (float)r, .84f + .26f * (float)r, kLoud[(i * 5 + r * 3) % 12], nyshop::Front | nyshop::Top); });
-        p.pipe(S::Metal, Vec3(x1 - .2f, .74f, .64f), Vec3(x1 - .2f, 1.32f, .64f), .012f, ink::steel, 4);
+        p.pipe(S::Brushed, Vec3(x1 - .2f, .74f, .64f), Vec3(x1 - .2f, 1.32f, .64f), .012f, ink::steel, 4);
         p.face(m, x1 - .56f, x1 - .10f, 1.10f, 1.40f, .655f, ink::yellow);
         p.face(m, x1 - .56f, x1 - .10f, 1.10f, 1.40f, .645f, ink::yellow * .6f, -1.0f);
         line(p, m, s.goods == Goods::Music ? "3 FOR 10" : "SIM 5", x1 - .33f, 1.25f, .660f, .13f, .40f, kLoud[0]);
@@ -361,7 +361,7 @@ void pavement(Shop& s) {
         }
         for (float y : { 1.34f, 2.44f }) p.turnedOn(S::Metal, x, y, .56f, { { .06f, 0 }, { .11f, .03f }, { .11f, .06f }, { .04f, .11f },
             { 0, .12f } }, ink::chrome, 8);
-        for (float y : { 1.40f, 2.48f }) p.pipe(S::Metal, Vec3(x, y, .36f), Vec3(x, y, .52f), .02f, ink::chrome, 4);
+        for (float y : { 1.40f, 2.48f }) p.pipe(S::Chrome, Vec3(x, y, .36f), Vec3(x, y, .52f), .02f, ink::chrome, 4);
         break; }
     case Goods::Gold: case Goods::Brows: case Goods::Butcher: {   // a board on the pavement, a machine for sweets
         const float x = x0 + .45f;
@@ -373,8 +373,8 @@ void pavement(Shop& s) {
             Vec3(0, .98f, -.21f), .09f, inkOn(s.paint));
         for (int i = 0; i < 2; ++i) {
             const float u = x1 - .25f - .36f * (float)i;
-            p.pipe(S::Metal, Vec3(u, 0, .56f), Vec3(u, .72f, .56f), .035f, ink::iron, 5);
-            p.slab(S::Metal, u - .11f, u + .11f, .72f, .92f, .45f, .67f, i ? ink::red : ink::yellow, Whole);
+            p.pipe(S::Ironwork, Vec3(u, 0, .56f), Vec3(u, .72f, .56f), .035f, ink::iron, 5);
+            p.slab(S::Enamel, u - .11f, u + .11f, .72f, .92f, .45f, .67f, i ? ink::red : ink::yellow, Whole);
             p.ball(S::Plaster, u, 1.06f, .56f, .13f, .15f, .13f, i ? Vec3(.60f, .30f, .40f) : Vec3(.30f, .50f, .56f), 4, 7);
         }
         break; }

@@ -127,7 +127,7 @@ struct Site {
     void done();                             // hands everything over
 
     // Ground: a sheet over the block's paving, a lawn in a kerb.
-    void paving(float a0, float a1, float w0, float w1, const Vec3& col, float y = 0.035f);
+    void paving(float a0, float a1, float w0, float w1, const Vec3& col, float y = 0.035f, NySkin skin = NySkin::Pavement);
     void joints(float a0, float a1, float w0, float w1, float pitch, const Vec3& col);
     // The dark floor and far walls of a building with open doors, for eyes too far off to see
     // its rooms. They lie just behind the real ones; none may cross a room or stand in a door.

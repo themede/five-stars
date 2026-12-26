@@ -37,8 +37,8 @@ void lanternPair(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     const float h = p.size.x;
     SimpleMeshData& m = k[S::Plaster];
     for (float e : { -1.0f, 1.0f }) {
-        k.pipe(k[S::Metal], Vec3(e * h, .12f, 0), Vec3(e * h, .12f, .42f), .013f, kGold, 5);
-        k.pipe(k[S::Metal], Vec3(e * h, -.10f, 0), Vec3(e * h, .11f, .30f), .009f, kGold, 4);
+        k.pipe(k[S::GoldLeaf], Vec3(e * h, .12f, 0), Vec3(e * h, .12f, .42f), .013f, kGold, 5);
+        k.pipe(k[S::GoldLeaf], Vec3(e * h, -.10f, 0), Vec3(e * h, .11f, .30f), .009f, kGold, 4);
         lantern(k, Vec3(e * h, .08f, .40f), .19f, .36f, kRedPaper, kLanternLight);
         const float x = e * (h - .02f);
         k.box(m, x, -.95f, .025f, .13f, .62f, .006f, kRedPaper, nystreet::Whole);
@@ -76,8 +76,8 @@ void knotBanner(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         }
         for (size_t j = 0; j < l.size(); ++j) k.pipe(m, l[j], l[(j + 1) % l.size()], .030f * s + .006f, kRedPaper, 3);
     }
-    k.disc(k[S::Metal], Vec3(0, 0, .15f), Vec3(0, 0, 1), .16f * s, kGold, 12);
-    k.ball(k[S::Metal], 0, -1.08f * s, .09f, .09f * s, .08f * s, .08f * s, kGold, 4, 8);
+    k.disc(k[S::GoldLeaf], Vec3(0, 0, .15f), Vec3(0, 0, 1), .16f * s, kGold, 12);
+    k.ball(k[S::GoldLeaf], 0, -1.08f * s, .09f, .09f * s, .08f * s, .08f * s, kGold, 4, 8);
     for (int i = 0; i < 9; ++i)
         k.pipe(m, Vec3(.012f * s * (float)(i - 4), -1.14f * s, .09f), Vec3(.034f * s * (float)(i - 4), -1.95f * s + .02f * s * (float)(i & 1), .09f),
                .014f * s + .003f, kRedPaper * (i & 1 ? 1.1f : .85f), 4);
@@ -183,7 +183,7 @@ void drumStand(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     for (float y : { .66f, 1.16f })
         for (int i = 0; i < 16; ++i) {
             const Vec3 q = circle(TWO_PI * (float)i / 16.0f, .415f + (y < 1 ? .02f : 0.0f));
-            k.ball(k[S::Metal], q.x, y, q.z, .015f, .015f, .015f, kGold, 3, 5);
+            k.ball(k[S::GoldLeaf], q.x, y, q.z, .015f, .015f, .015f, kGold, 3, 5);
         }
     for (int i = 0; i < 4; ++i) {
         const Vec3 d = circle(HALF_PI * ((float)i + .5f), .52f);
@@ -192,7 +192,7 @@ void drumStand(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     }
     k.pipe(k[S::Wood], Vec3(-.25f, 1.25f, -.1f), Vec3(.22f, 1.25f, .14f), .013f, kWood, 5);
     k.pipe(k[S::Wood], Vec3(-.18f, 1.25f, .18f), Vec3(.28f, 1.27f, -.06f), .013f, kWood, 5);
-    k.disc(k[S::Metal], Vec3(.95f, .72f, 0), Vec3(0, 1, .2f), .20f, kGold, 14);           // cymbals on a box
+    k.disc(k[S::GoldLeaf], Vec3(.95f, .72f, 0), Vec3(0, 1, .2f), .20f, kGold, 14);           // cymbals on a box
     k.box(k[S::Wood], .95f, .34f, 0, .24f, .34f, .20f, kRedPaper * .8f);
     k.solid(0, .62f, 0, .5f, .62f, .5f, Surface::Wood);
     k.solid(.95f, .34f, 0, .24f, .34f, .2f, Surface::Wood);
@@ -239,12 +239,12 @@ void yearFigures(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     char s[8];
     std::snprintf(s, sizeof s, "%d", 301 + seasonYear(buildDay()) + (seasonYearDay(buildDay()) > 180 ? 1 : 0));
     const float high = p.size.y;
-    k.box(k[S::Metal], 0, high * .5f + .25f, -.06f, p.size.x, high * .5f + .22f, .05f, kIron, nystreet::Whole);
+    k.box(k[S::Ironwork], 0, high * .5f + .25f, -.06f, p.size.x, high * .5f + .22f, .05f, kIron, nystreet::Whole);
     words(k, k.glow(), s, Vec3(0, high * .5f + .25f, .01f), high, kGoldLight, p.size.x * 1.85f, false, .13f);
     const int n = (int)(p.size.x * 2 / .28f);
     for (int i = 0; i <= n; ++i)
         for (float y : { .05f, high + .45f }) bulb(k, Vec3(-p.size.x + 2 * p.size.x * (float)i / (float)n, y, .02f), .045f, i & 1 ? kWarm : kCool);
-    for (float e : { -.7f, .7f }) k.pipe(k[S::Metal], Vec3(e * p.size.x, 0, -.8f), Vec3(e * p.size.x, high, -.1f), .03f, kIron, 4);
+    for (float e : { -.7f, .7f }) k.pipe(k[S::Ironwork], Vec3(e * p.size.x, 0, -.8f), Vec3(e * p.size.x, high, -.1f), .03f, kIron, 4);
     k.lamp(0, high * .5f, 1.5f, Vec3(1, .72f, .35f), 4, 14);
     (void)rng;
 }
@@ -266,7 +266,7 @@ void nightPens(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         k.solid(x, .53f, 0, a, .53f, .06f);
         if (i % 2 == 0) {
             k.box(k[S::Plaster], x, .70f, .028f, .42f, .16f, .004f, kThree[2], nystreet::Front | nystreet::Back);
-            words(k, k[S::Plaster], "KEEP THIS WAY CLEAR", Vec3(x, .70f, .033f), .06f, kWhite, .78f);
+            words(k, k[S::Moulded], "KEEP THIS WAY CLEAR", Vec3(x, .70f, .033f), .06f, kWhite, .78f);
         }
     }
     (void)rng;
@@ -282,8 +282,8 @@ void partyStall(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         k.ball(m, x, 1.06f, .20f - .16f * (float)(i % 2), .018f, .018f, .018f, kGoldPaper, 3, 5);
     }
     for (int i = 0; i < 9; ++i) k.lathe(m, -.7f + .17f * (float)i, .862f, -.22f, { { .012f, 0 }, { .030f, .22f } }, i & 1 ? kSilver : kGoldPaper, 6);
-    for (float e : { -.9f, .9f }) k.pipe(k[S::Metal], Vec3(e, 0, -.36f), Vec3(e, 2.15f, -.36f), .018f, kIron, 5);
-    k.pipe(k[S::Metal], Vec3(-.9f, 2.13f, -.36f), Vec3(.9f, 2.13f, -.36f), .014f, kIron, 5);
+    for (float e : { -.9f, .9f }) k.pipe(k[S::Ironwork], Vec3(e, 0, -.36f), Vec3(e, 2.15f, -.36f), .018f, kIron, 5);
+    k.pipe(k[S::Ironwork], Vec3(-.9f, 2.13f, -.36f), Vec3(.9f, 2.13f, -.36f), .014f, kIron, 5);
     for (int i = 0; i < 8; ++i) {
         const float x = -.78f + .22f * (float)i;
         star(k, k.glow(), Vec3(x, 1.90f, -.33f), .085f, .45f, 5, .012f, partyBulb(i));

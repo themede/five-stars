@@ -58,6 +58,11 @@ void hips(SimpleMeshData& m, const Vec3& c, float hx, float hz, float y0, float 
         beam(m, Vec3(c.x + a * hx, y0, c.z + b * hz), Vec3(c.x + a * tx, y1, c.z + b * tz), half, col);
 }
 
+// Green copper, grey sheets, or gilding, which stays plain metal.
+SimpleMeshData& clad(Pen& p, const Vec3& col) {
+    return col.y > col.x * 1.15f ? p.of(NySkin::Patina) : col.x > col.z * 1.5f ? p.of(NySkin::Metal) : p.of(NySkin::ZincSheet);
+}
+
 void spire(Pen& p, const Vec3& at, float r, float high, const Vec3& col) {
     lathe(p.metal(), at, { { r, 0 }, { r * .8f, high * .10f }, { r * .95f, high * .12f }, { r * .45f, high * .34f }, { r * .60f, high * .36f }, { r * .22f, high * .70f }, { 0, high } }, col, 6);
     redLight(p, at + Vec3(0, high, 0), .20f);
@@ -143,7 +148,7 @@ void crown(Pen& p, const CrownSite& s, Crown look, Dice& g) {
     case Crown::Pyramid: {
         const float at = base(true), high = r * g.in(1.5f, 2.2f), k = .16f;
         const Vec3 roof = g.chance(.5f) ? kCopper : g.chance(.4f) ? kGilt : kLead;
-        SimpleMeshData& m = p.metal();
+        SimpleMeshData& m = clad(p, roof);
         slopes(m, c, hx, hz, at, hx * k, hz * k, at + high, roof);
         hips(m, c, hx, hz, at, hx * k, hz * k, at + high, .13f, roof * 1.3f);
         for (const Vec3& n : kDirs) {                           // dormers, two rows, lit from inside
@@ -240,9 +245,10 @@ void crown(Pen& p, const CrownSite& s, Crown look, Dice& g) {
     }
     case Crown::Mansard: {
         const float at = base(true), high = std::min(6.5f, r * .9f), k = .72f;
-        const Vec3 roof = g.chance(.5f) ? kLead : kCopper;
-        SimpleMeshData& m = p.metal();
-        slopes(m, c, hx, hz, at, hx * k, hz * k, at + high, roof);
+        const bool slates = g.chance(.5f);
+        const Vec3 roof = slates ? kLead : kCopper;
+        SimpleMeshData& m = clad(p, roof);
+        slopes(slates ? p.of(NySkin::SlateRoof) : m, c, hx, hz, at, hx * k, hz * k, at + high, roof);
         hips(m, c, hx, hz, at, hx * k, hz * k, at + high, .12f, roof * 1.4f);
         mat(m, Frame(Vec3(c.x, at + high, c.z), kDirs[0]), 0, 0, 0, hx * k, hz * k, kLead * .7f);
         for (const Vec3& n : kDirs) {

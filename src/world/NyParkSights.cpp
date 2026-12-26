@@ -254,8 +254,8 @@ void buildCarousel(Lawn& l) {
     for (int i = 0; i < n; ++i) {
         if (i == 5 || i == 6) continue;                               // the gate, to the east
         const Vec3 a = c + heading(TWO_PI * (float)i / n) * 9.4f, b = c + heading(TWO_PI * (float)(i + 1) / n) * 9.4f;
-        railing(l.small(a, NySkin::Metal), a, b, 1.05f, .42f, kIron, 2, .016f);
-        ball(l.small(a, NySkin::Metal), a + kUp * 1.14f, Vec3(.07f, .08f, .07f), kGilt, 4, 7);
+        railing(l.small(a, NySkin::Ironwork), a, b, 1.05f, .42f, kIron, 2, .016f);
+        ball(l.small(a, NySkin::GoldLeaf), a + kUp * 1.14f, Vec3(.07f, .08f, .07f), kGilt, 4, 7);
         const Vec3 m = (a + b) * .5f;
         l.d.solid(m + kUp * .55f, Vec3(.5f * std::fabs(b.x - a.x) + .06f, .55f, .5f * std::fabs(b.z - a.z) + .06f), Surface::Metal);
     }
@@ -263,9 +263,9 @@ void buildCarousel(Lawn& l) {
     SimpleMeshData& w = l.small(t, NySkin::Wood);
     lathe(w, t, { { .85f, 0 }, { .85f, 1.05f }, { .95f, 1.08f }, { .95f, 1.14f }, { .5f, 1.14f } }, Vec3(.36f, .08f, .06f), 8);
     for (int i = 0; i < 8; ++i) beam(w, corner(t, .82f, i, 8, 1.1f), corner(t, .82f, i, 8, 2.25f), .04f, kWhite);
-    skirt(l.small(t, NySkin::Metal), t, 1.2f, 2.25f, 0, 3.1f, 8, Vec3(.36f, .08f, .06f), kWhite);
-    ball(l.small(t, NySkin::Metal), t + kUp * 3.15f, Vec3(.11f, .14f, .11f), kGilt, 5, 8);
-    text(l.small(t, NySkin::Metal), t + Vec3(.97f, .55f, 0), Vec3(1, 0, 0), .20f, "RIDES", kGilt);
+    skirt(l.small(t, NySkin::Enamel), t, 1.2f, 2.25f, 0, 3.1f, 8, Vec3(.36f, .08f, .06f), kWhite);
+    ball(l.small(t, NySkin::GoldLeaf), t + kUp * 3.15f, Vec3(.11f, .14f, .11f), kGilt, 5, 8);
+    text(l.small(t, NySkin::GoldLeaf), t + Vec3(.97f, .55f, 0), Vec3(1, 0, 0), .20f, "RIDES", kGilt);
     l.d.solid(t + kUp * 1.3f, Vec3(.8f, 1.3f, .8f), Surface::Wood);
     l.d.lamps.push_back({ c + kUp * 4.0f, Vec3(1, .76f, .46f), 380, 18, 80, 22 });
     for (float z : { -5.6f, 5.6f }) bench(l.d, l.fine.at(c), c + Vec3(11.2f, 0, z * 1.15f), -HALF_PI, kOak, kIron);
@@ -316,11 +316,11 @@ void buildBandstand(Lawn& l) {
     // Music stands and chairs left out, benches facing the stage.
     for (int i = -2; i <= 2; ++i) {
         const Vec3 o = c + heading(.5f * (float)i) * 2.4f + kUp * deck, q = c + heading(.5f * (float)i) * 1.7f + kUp * deck;
-        rod(l.small(c, NySkin::Metal), q, q + kUp * 1.0f, .015f, .015f, kIron, 5);
-        block(l.small(c, NySkin::Metal), q + kUp * 1.12f, cross(kUp, heading(.5f * (float)i)) * .24f, Vec3(0, .15f, 0) + heading(.5f * (float)i) * -.06f, heading(.5f * (float)i) * .01f, kIron);
+        rod(l.small(c, NySkin::Ironwork), q, q + kUp * 1.0f, .015f, .015f, kIron, 5);
+        block(l.small(c, NySkin::Ironwork), q + kUp * 1.12f, cross(kUp, heading(.5f * (float)i)) * .24f, Vec3(0, .15f, 0) + heading(.5f * (float)i) * -.06f, heading(.5f * (float)i) * .01f, kIron);
         box(l.small(c, NySkin::Wood), o + kUp * .45f, Vec3(.2f, .02f, .2f), kOak);
         box(l.small(c, NySkin::Wood), o + heading(.5f * (float)i) * .2f + kUp * .72f, Vec3(.2f, .16f, .02f), kOak);
-        for (float x : { -.17f, .17f }) for (float z : { -.17f, .17f }) beam(l.small(c, NySkin::Metal), o + Vec3(x, 0, z), o + Vec3(x, .44f, z), .012f, kIron);
+        for (float x : { -.17f, .17f }) for (float z : { -.17f, .17f }) beam(l.small(c, NySkin::Ironwork), o + Vec3(x, 0, z), o + Vec3(x, .44f, z), .012f, kIron);
     }
     for (int row = 0; row < 2; ++row) for (float a : { -.62f, .62f })
         bench(l.d, l.fine.at(c), c + Vec3((row ? 4.2f : 3.2f) * (a < 0 ? -1.0f : 1.0f), 0, -7.1f - 1.3f * (float)row), 0, kOak, kIron);

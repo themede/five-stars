@@ -48,7 +48,7 @@ struct VSIn
     float4 i1  : TEXCOORD5;    // sin yaw, cos yaw, width scale, height in metres
     float4 i2  : TEXCOORD6;    // bend x, bend z (radians), wind 0..1, seed
     float4 i3  : TEXCOORD7;    // tint, fade (>0 keep below, <0 keep above)
-    float4 i4  : TEXCOORD8;    // leaf colour, snow/wet exposure
+    float4 i4  : TEXCOORD8;    // leaf colour, the share of the leaves that has fallen
 };
 
 struct VSOut
@@ -139,6 +139,17 @@ VSOut VSMain(VSIn v)
     return o;
 }
 
+// Autumn takes the leaves card by card, each at its own time: a card that is down
+// is folded into the foot of the tree.
+bool fallen(VSIn v) { return v.i4.w > 0.004 && v.b.x <= v.i4.w; }
+
+VSOut VSLeaf(VSIn v)
+{
+    VSOut o = VSMain(v);
+    if (fallen(v)) { o.wpos = v.i0.xyz; o.clip = mul(float4(v.i0.xyz, 1.0), gViewProj); }
+    return o;
+}
+
 struct ShadowOut
 {
     float4 clip : SV_POSITION;
@@ -152,6 +163,13 @@ ShadowOut VSShadow(VSIn v)
     placeVertex(v, wp, n, t);
     o.uv   = float3(v.uv, v.a.x * 255.0 + 0.1);
     o.clip = mul(float4(wp, 1.0), gShadowViewProj);
+    return o;
+}
+
+ShadowOut VSShadowLeaf(VSIn v)
+{
+    ShadowOut o = VSShadow(v);
+    if (fallen(v)) o.clip = mul(float4(v.i0.xyz, 1.0), gShadowViewProj);
     return o;
 }
 
@@ -431,7 +449,7 @@ struct ImpOut
     nointerpolation float3 right : TEXCOORD3;
     nointerpolation float3 toEye : TEXCOORD4;
     nointerpolation float4 mixf  : TEXCOORD5;   // x weight of the second view, y fade, z seed
-    nointerpolation float3 leaf  : TEXCOORD6;
+    nointerpolation float4 leaf  : TEXCOORD6;   // w: fallen
 };
 
 struct ImpIn
@@ -473,7 +491,7 @@ ImpOut VSImpostor(ImpIn v)
     o.right = right;
     o.toEye = float3(e.x, 0.0, e.y);
     o.mixf = float4(smoothstep(0.15, 0.85, f), v.i3.w, v.i2.w, size * v.i0.w);
-    o.leaf = v.i4.rgb;
+    o.leaf = v.i4;
     o.clip = mul(float4(p, 1.0), gViewProj);
     return o;
 }
@@ -489,7 +507,14 @@ float impAlpha(ImpOut i)
     float a0 = gImpC.Sample(gTreeClamp, i.uv0).a, a1 = gImpC.Sample(gTreeClamp, i.uv1).a;
     float n = ditherNoise(i.clip.yx + 17.0);
     float a = n < i.mixf.x ? a1 : a0;
-    return (a - 0.5) / max(max(fwidth(a0), fwidth(a1)), 1e-3) + 0.5;
+    a = (a - 0.5) / max(max(fwidth(a0), fwidth(a1)), 1e-3) + 0.5;
+    if (i.leaf.w > 0.004)
+    {
+        // Holes the size of a twig where the leaves are down; the wood stays.
+        float3 uv = n < i.mixf.x ? i.uv1 : i.uv0;
+        if (gImpD.SampleLevel(gTreeClamp, uv, 0).a > 0.5 && weatherHash(floor(uv.xy * float2(4.0, 2.0) * 72.0) + i.mixf.z * 91.0) <= i.leaf.w) a = 0.0;
+    }
+    return a;
 }
 
 float3 impNormal(ImpOut i, float3 uv)
@@ -519,7 +544,7 @@ float4 PSImpostor(ImpOut i, out uint cov : SV_Coverage) : SV_Target
     Leaf l;
     l.N = impNormal(i, uv);
     l.Nf = normalize(l.N + i.toEye);
-    l.albedo = c * lerp(1.0, i.leaf, d.a);
+    l.albedo = c * lerp(1.0, i.leaf.rgb, d.a);
     l.rough = d.r;
     l.trans = d.g * d.a * 0.8;
     l.ao = d.b;

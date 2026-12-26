@@ -71,13 +71,16 @@ static const std::map<std::string, Shot> kShots = {
     { "legs",    { Vec3( .80f,.900f, 1.90f), Vec3(0,.560f,0), 28 } },
     { "torso",   { Vec3( .60f,1.350f, 1.55f), Vec3(0,1.220f,0), 28 } },
     { "play",    { Vec3(-.55f,1.900f,-2.60f), Vec3(.15f,1.35f,1.0f), 50, true } },
+    { "seat",    { Vec3( -.45f,1.05f, -1.30f), Vec3(0,.96f,0), 24 } },
+    { "flank",   { Vec3( 1.45f,1.250f, -.25f), Vec3(.15f,1.200f,0), 20 } },
     { "street",  { Vec3( .90f,1.650f, 3.00f), Vec3(0,1.450f,0), 22 } },
 };
 
-static Vec3 pose(const HumanRig& rig, bool walk, std::vector<Mat4>& bones, int arm = 0) {
+// move (any view, `+m`): 2 a running stride, 3 sitting on a chair; 0 and 1 are standing and walking.
+static Vec3 pose(const HumanRig& rig, bool walk, std::vector<Mat4>& bones, int arm = 0, int move = 0) {
     Pose p; const Skeleton& sk = rig.skel;
     p.init(sk); p.resetToBind(sk); p.computeWorld(sk);
-    p.localPos[rig.pelvis] = sk.bones[rig.pelvis].bindLocalPos + Vec3(0, walk ? -.030f : -.008f, 0);
+    p.localPos[rig.pelvis] = sk.bones[rig.pelvis].bindLocalPos + Vec3(0, move == 3 ? -.42f : move == 2 ? -.045f : walk ? -.030f : -.008f, 0);
     p.computeWorld(sk);
     auto leg = [&](int i, Vec3 ankle, float pitch, float yaw, float toe) {
         solveTwoBoneIK(p, sk, rig.thigh[i], rig.calf[i], ankle, Vec3(i ? .12f : -.12f, 0, 1), rig.thighLen, rig.calfLen, 1);
@@ -86,10 +89,17 @@ static Vec3 pose(const HumanRig& rig, bool walk, std::vector<Mat4>& bones, int a
         p.localRot[rig.toe[i]] = Quat::rotX(toe);
         p.computeWorld(sk);
     };
-    if (walk) { leg(0, Vec3(-.090f,.100f,.300f), -.22f, -.06f, 0); leg(1, Vec3(.095f,.180f,-.300f), .62f, .08f, -.45f); }
+    if (move == 3)      { leg(0, Vec3(-.130f,.088f,.440f), 0, -.10f, 0); leg(1, Vec3(.140f,.088f,.400f), 0, .14f, 0); }
+    else if (move == 2) { leg(0, Vec3(-.080f,.330f,.330f), -.30f, 0, 0); leg(1, Vec3(.085f,.360f,-.520f), 1.15f, 0, -.30f); }
+    else if (walk) { leg(0, Vec3(-.090f,.100f,.300f), -.22f, -.06f, 0); leg(1, Vec3(.095f,.180f,-.300f), .62f, .08f, -.45f); }
     else      { leg(0, Vec3(-.120f,.088f,.050f), 0, -.14f, 0);     leg(1, Vec3(.125f,.088f,-.040f), 0, .18f, 0); }
     for (int i = 0; i < 2; ++i) {
         const float s = i ? 1.f : -1.f, sw = walk ? (i ? .30f : -.26f) : .02f;
+        if (move) {
+            const float f = move == 3 ? .45f : i ? .55f : -.75f;
+            p.setWorldRot(sk, rig.upperarm[i], boneLook(normalize(Vec3(s * .20f, -1, f)), Vec3(0,0,1))); p.computeWorld(sk);
+            p.setWorldRot(sk, rig.lowerarm[i], boneLook(normalize(Vec3(s * -.10f, move == 3 ? -.35f : i ? .45f : -.30f, 1)), Vec3(0,1,0))); p.computeWorld(sk); continue;
+        }
         p.setWorldRot(sk, rig.upperarm[i], boneLook(normalize(Vec3(s * .16f, -1, sw)), Vec3(0,0,1))); p.computeWorld(sk);
         p.setWorldRot(sk, rig.lowerarm[i], boneLook(normalize(Vec3(s * .07f, -1, sw + (walk ? .30f : .16f))), Vec3(0,0,1))); p.computeWorld(sk);
     }
@@ -128,7 +138,7 @@ int main(int argc, char** argv) {
     if (!gfx.init(win.hwnd(), win.width(), win.height())) { std::printf("renderer: %s\n", gfx.lastError().c_str()); return 1; }
     PostSettings& ps = gfx.post(); ps.motionBlur = false; ps.dof = false; ps.grain = 0;
     HumanRig rig; rig.build();
-    std::vector<Mat4> stand, walk; std::vector<Mat4> raised[2]; Vec3 held[2]; pose(rig, false, stand); pose(rig, true, walk);
+    std::vector<Mat4> stand, walk, run, sit; pose(rig, true, run, 0, 2); pose(rig, false, sit, 0, 3); std::vector<Mat4> raised[2]; Vec3 held[2]; pose(rig, false, stand); pose(rig, true, walk);
     for (int i = 0; i < 2; ++i) held[i] = pose(rig, false, raised[i], i + 1);
     SimpleMeshData md; MeshBuilder::buildBox(Vec3(.5f), Vec3(1,1,1), md); GpuMesh box = gfx.createSimpleMesh(md.verts, md.idx);
     ULONG_PTR tok; Gdiplus::GdiplusStartupInput in; Gdiplus::GdiplusStartup(&tok, &in, nullptr);
@@ -143,7 +153,7 @@ int main(int argc, char** argv) {
             Wardrobe wear; std::vector<std::string> outfits; const std::string wearing = envOr("WEAR", "");
             if (!wearing.empty()) {
                 size_t a = 0; while (a <= wearing.size()) { const size_t b = std::min(wearing.find('|', a), wearing.size()); outfits.push_back(wearing.substr(a, b - a)); a = b + 1; }
-                if (!wear.load(gfx, envOr("WARDROBE", "assets/character/wardrobe"), who[w], dir + "\\" + who[w], err)) { std::printf("%s\n", err.c_str()); ++bad; continue; }
+                if (!wear.load(gfx, envOr("WARDROBE", "assets/character/wardrobe"), who[w].compare(0, 4, "new_") ? who[w] : who[w].substr(4), dir + "\\" + who[w], err)) { std::printf("%s\n", err.c_str()); ++bad; continue; }
             }
             for (size_t v = 0; v < views.size(); ++v) {
                 if (!outfits.empty()) { if (!wear.wear(gfx, outfit(outfits[v % outfits.size()]), err)) { std::printf("%s\n", err.c_str()); ++bad; } std::printf("%s: %u/%u/%u triangles, %.1f MB, fitted in %.0f ms\n", who[w].c_str(), wear.triangles(0), wear.triangles(1), wear.triangles(2), wear.gpuBytes()/1048576.f, wear.fitMs()); }
@@ -168,7 +178,7 @@ int main(int argc, char** argv) {
                 Vec3 eye = s.eye; if (range > 0) eye = s.at + normalize(s.eye - s.at) * range;
                 if (s.arm) { eye = eye + held[s.arm - 1]; s.at = s.at + held[s.arm - 1]; }
                 const HandPose& hp = handPose((HandShape)(int)num("+h", s.walk ? 1.f : 0.f)); static HandPalette hands; handPalette(hp, hp, hands);
-                const std::vector<Mat4>& now = s.arm ? raised[s.arm - 1] : s.walk ? walk : stand;
+                const int move = (int)num("+m", 0); const std::vector<Mat4>& now = move == 3 ? sit : move == 2 ? run : move == 1 ? walk : s.arm ? raised[s.arm - 1] : s.walk ? walk : stand;
                 const float far_ = length(eye - Vec3(0, 1.1f, 0));
                 gfx.setBones(now.data(), (int)now.size(), nullptr, &hands, &face);
                 std::vector<uint8_t> px;
@@ -191,7 +201,7 @@ int main(int argc, char** argv) {
                     cv.lightDir = Vec3(fc.lightDir[0], fc.lightDir[1], fc.lightDir[2]); gfx.fitShadowCascades(cv);
                     auto body = [&](bool depth) { gfx.setBones(now.data(), (int)now.size(), nullptr, &hands, &face);
                         if (wear.valid()) { wear.draw(gfx, far_, depth); const GpuMesh* h[3] = { wear.hair(0), wear.hair(1), wear.hair(2) }; person.drawHead(gfx, far_, depth, h); }
-                        else if (ped) person.drawPedestrian(gfx, far_, depth, (int)num("+o", 1), (int)num("+c", 0), 0); else person.drawBody(gfx, far_, depth); };
+                        else if (ped) person.drawPedestrian(gfx, far_, depth, (int)num("+o", 1), (int)num("+c", 0)); else person.drawBody(gfx, far_, depth); };
                     auto set = [&](bool depth) {
                         Material m; m.roughness = .85f; m.detailStrength = 0; gfx.setMaterial(m);
                         gfx.drawStatic(box, matScale(Vec3(24,.1f,24)) * matTranslate(Vec3(0,-.05f,0)), Vec3(.30f,.30f,.31f), depth);

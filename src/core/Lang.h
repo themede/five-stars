@@ -256,16 +256,8 @@ inline constexpr LangPair kToRussian[] = {
     { L"skip", L"пропустить" },
     { L"treatment $#", L"лечение $#" },
     { L"need $#", L"нужно $#" },
-    { L"CITY HOSPITAL", L"ГОРОДСКАЯ БОЛЬНИЦА" },
     { L"bill", L"счёт" },
-    { L"WASTED", L"ПОГИБ" },
-    { L"BUSTED", L"ЗАДЕРЖАН" },
-    { L"WANTED", L"РОЗЫСК" },
-    { L"LOSING THEM", L"ОТРЫВАЕТЕСЬ" },
-    { L"SEARCHING", L"ВАС ИЩУТ" },
     { L"RELOAD", L"ПЕРЕЗАРЯДКА" },
-    { L"ONLINE #", L"В СЕТИ #" },
-    { L"HOST", L"ХОСТ" },
     { L"hosting", L"город открыт" },
     { L"joining", L"подключение" },
     { L"browsing", L"поиск города" },
@@ -313,18 +305,12 @@ inline constexpr LangPair kToRussian[] = {
     { L"Times Square", L"Таймс-сквер" },
     { L"New York", L"Нью-Йорк" },
     { L"Washington Square", L"Вашингтон-сквер" },
-    { L"Choose where to start", L"Выберите, где начать" },
     { L"Your server on the local network", L"Ваш сервер в локальной сети" },
     { L"Joining a server", L"Вход на сервер" },
     { L"The big district: avenues, highways, the river and the bridge", L"Большой район: авеню, шоссе, река и мост" },
-    { L"M opens the map", L"M открывает карту" },
     { L"Eight bright blocks around the square", L"Восемь ярких кварталов вокруг площади" },
     { L"The park, brownstones and the beach", L"Парк, старые дома и пляж" },
     { L"Continue", L"Продолжить" },
-    { L"No saved game yet", L"Сохранений пока нет" },
-    { L"New York, #:#", L"Нью-Йорк, #:#" },
-    { L"Times Square, #:#", L"Таймс-сквер, #:#" },
-    { L"Washington Square, #:#", L"Вашингтон-сквер, #:#" },
     { L"Character", L"Персонаж" },
     { L"Man", L"Мужчина" },
     { L"Woman", L"Женщина" },
@@ -343,7 +329,6 @@ inline constexpr LangPair kToRussian[] = {
     { L"Storm", L"Гроза" },
     { L"Snow", L"Снег" },
     { L"Blizzard", L"Метель" },
-    { L"Arrows or mouse: choose      Enter: start      Esc: quit", L"Стрелки или мышь: выбор      Enter: начать      Esc: выход" },
     { L"the city is full", L"на сервере нет мест" },
     { L"join timed out", L"сервер не ответил" },
     { L"host left", L"хозяин закрыл сервер" },
@@ -390,6 +375,8 @@ inline constexpr LangPair kToRussian[] = {
     { L"I'll walk.", L"Пройдусь." },
     { L"Where is the car?", L"Где машина?" },
     { L"The parked car is beside you. F gets in, V swaps the kind.", L"Машина стоит рядом с вами. Подойдите к двери и садитесь." },
+#include "LangMenu.h"
+#include "LangGoods.h"
 };
 
 namespace langdetail {
@@ -415,7 +402,8 @@ inline bool part(std::wstring_view s, std::wstring& out) {
     for (size_t i = 0; i < s.size();) {
         if (!digit(s[i])) { shape += s[i++]; continue; }
         size_t j = i;
-        while (j < s.size() && (digit(s[j]) || (s[j] == L'.' && j + 1 < s.size() && digit(s[j + 1])))) ++j;
+        while (j < s.size() && (digit(s[j]) || (s[j] == L'.' && j + 1 < s.size() && digit(s[j + 1])) ||
+               (s[j] == L',' && j + 3 < s.size() && digit(s[j + 1]) && digit(s[j + 2]) && digit(s[j + 3])))) ++j;       // 1,250 is one number
         if (n == 4) return false;
         number[n++] = s.substr(i, j - i);
         shape += L'#';

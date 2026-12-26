@@ -100,6 +100,11 @@ struct SaveOpt { size_t tris[3] = {11500, 4200, 1300}; float err[3] = {.0005f, .
 // The nearest cell that is not an arm: what goes round the body has nothing to do with the arm beside it.
 inline int trunkCell(const Vec3& p) { int best = 0; float bd = 1e9f; for (size_t i = 0; i < CELLS.stand.size(); ++i) { if ((CELLS.part[i] == 1 || CELLS.part[i] == 2) && CELLS.stand[i].y < 1.40f) continue; const float d = lengthSq(CELLS.stand[i] - p); if (d < bd) { bd = d; best = (int)i; } } return best; }
 
+// Between a sleeve and the side of a coat the nearest cell may be that of the other one; it faces the other way, and cloth lifted along
+// it goes in instead of out. `arm`: which of the two the cloth belongs to.
+inline int cellOf(const Vec3& p, bool arm) { const int c = CELLS.nearest(p); auto isArm = [](int i) { return CELLS.part[i] == 1 || CELLS.part[i] == 2; }; if (!STAND.on || c < 0 || p.y > 1.36f || isArm(c) == arm) return c;
+    int best = c; float bd = sq(.11f); for (size_t i = 0; i < CELLS.stand.size(); ++i) { if (isArm((int)i) != arm) continue; const float d = lengthSq(CELLS.stand[i] - p); if (d < bd) { bd = d; best = (int)i; } } return best; }
+
 inline bool save(const std::string& path, Out o, const SaveOpt& so, std::string& report) {
     using namespace pm; const bool head = o.headBone >= 0;
     if (!head) CELLS.pose();
@@ -124,7 +129,7 @@ inline bool save(const std::string& path, Out o, const SaveOpt& so, std::string&
     struct Skin { BW w; uint16_t cell; int16_t h; }; std::vector<Skin> sk(o.v.size()); const std::vector<OV> stood = o.v;      // a turned edge moves with the cloth it is turned from
     forge::parallelFor((int)(o.v.size()+255)/256, [&](int job) { for (size_t i = job*256; i < std::min(o.v.size(), (size_t)job*256+256); ++i) { OV& q = o.v[i]; Skin& s = sk[i];
         const OV& bq = q.base >= 0 ? stood[q.base] : q; if (head) { s.w.b[0] = o.headBone; s.w.w[0] = 1; for (int k = 1; k < 4; ++k) { s.w.b[k] = 0; s.w.w[k] = 0; } s.cell = 0xffff; s.h = 0; q.wr = clampf(q.wr,0,1); continue; }
-        s.w = weightAt(q.s, o.skirt, q.boot); s.cell = (uint16_t)(so.trunk ? trunkCell(q.held ? q.s : bq.p) : CELLS.nearest(q.held ? q.s : bq.p)); s.h = (int16_t)(q.held ? 60 : clampf(BODY.at(bq.p)*1e4f, -3000, 30000));      // a bag moves in one piece
+        s.w = weightAt(q.s, o.skirt, q.boot); s.cell = (uint16_t)(so.trunk ? trunkCell(q.held ? q.s : bq.p) : cellOf(q.held ? q.s : bq.p, carryOf(q.s).arm > .5f)); s.h = (int16_t)(q.held ? 60 : clampf(BODY.at(bq.p)*1e4f, -3000, 30000));      // a bag moves in one piece
         const Carry c = carryOf(q.s); q.p = lower(q.p, c, q.s.x); q.n = normalizeSafe(lower(q.n, c, q.s.x, true), q.n); q.t = normalizeSafe(lower(q.t, c, q.s.x, true), q.t); } });
     // With the arm down the cloth of the armpit lies in a fold, and the side of it that was turned over has to know.
     for (int go = 0; go < 4 && !head; ++go) {
@@ -148,7 +153,7 @@ inline bool save(const std::string& path, Out o, const SaveOpt& so, std::string&
             int sum = 0; for (int k = 0; k < 4; ++k) { c.bone[k] = (uint8_t)s.w.b[k]; c.weight[k] = u8(s.w.w[k]); sum += c.weight[k]; } int big = 0; for (int k = 1; k < 4; ++k) if (c.weight[k] > c.weight[big]) big = k; c.weight[big] = (uint8_t)(c.weight[big] + 255 - sum);
             c.sa = u8(q.sa/.0625f); c.sb = u8(q.sb/.0625f); c.kind = (uint8_t)(q.slot | q.stitch << 3); c.wrinkle = u8(q.wr); c.cell = s.cell; c.height = s.h; V[l].push_back(c); }
         // Thinned far enough a sleeve can grow onto the side it hangs against: such a triangle would stretch across the first swing of the arm.
-        auto tied = [&](uint32_t a, uint32_t b) { const ClothVertex &p = V[l][a], &q = V[l][b]; int alone = 0, far_ = 0; for (int x = 0; x < 4; ++x) { int w = p.weight[x]; for (int y = 0; y < 4; ++y) if (q.weight[y] && q.bone[y] == p.bone[x]) w -= q.weight[y]; alone += std::max(w, 0); if ((p.bone[x] >= 10 && p.bone[x] <= 12) || (p.bone[x] >= 15 && p.bone[x] <= 17)) far_ += p.weight[x]; if ((q.bone[x] >= 10 && q.bone[x] <= 12) || (q.bone[x] >= 15 && q.bone[x] <= 17)) far_ -= q.weight[x]; } return alone <= 215 || std::abs(far_) < 40; };
+        auto tied = [&](uint32_t a, uint32_t b) { const ClothVertex &p = V[l][a], &q = V[l][b]; int alone = 0, far_ = 0, arm = 0; for (int x = 0; x < 4; ++x) { int w = p.weight[x]; for (int y = 0; y < 4; ++y) if (q.weight[y] && q.bone[y] == p.bone[x]) w -= q.weight[y]; alone += std::max(w, 0); if ((p.bone[x] >= 10 && p.bone[x] <= 12) || (p.bone[x] >= 15 && p.bone[x] <= 17)) far_ += p.weight[x]; if ((q.bone[x] >= 10 && q.bone[x] <= 12) || (q.bone[x] >= 15 && q.bone[x] <= 17)) far_ -= q.weight[x]; arm += (p.bone[x] >= 9 && p.bone[x] <= 12) || (p.bone[x] >= 14 && p.bone[x] <= 17) ? p.weight[x] : 0; arm -= (q.bone[x] >= 9 && q.bone[x] <= 12) || (q.bone[x] >= 14 && q.bone[x] <= 17) ? q.weight[x] : 0; } return alone <= 215 || std::abs(far_) < 40 || std::abs(arm) < 40; };      // from the forearm to its own upper arm is the elbow, not the side
         for (size_t t = 0; t + 2 < ix.size(); t += 3) if (tied(ix[t], ix[t+1]) && tied(ix[t+1], ix[t+2]) && tied(ix[t+2], ix[t])) for (int j = 0; j < 3; ++j) I[l].push_back((uint16_t)ix[t+j]);
     }
     ClothHeader h; memset(&h, 0, sizeof h); h.magic = kClothMagic; h.version = kClothVersion; h.flags = so.flags; h.cells = (uint32_t)span.size(); h.hat = (uint32_t)so.hat.size(); for (int l = 0; l < 3; ++l) { h.level[l].vertices = (uint32_t)V[l].size(); h.level[l].indices = (uint32_t)I[l].size(); }

@@ -26,13 +26,16 @@ cbuffer CBTerrain : register(b11)
     float4 gTerRange;        // metres the signed masks span: path, hard, prop; w 1 / grass draw distance
     float4 gTerLayer[16];    // xy tiles per metre, z relief in metres
     float4 gTerMean[16];     // linear mean colour of the set
+    float4 gTerArea;         // xy middle of the square, z 1 when laid over somebody else's paving, w lawn height
+    float4 gTerSeason;       // x how much of the leaf litter lies, y how far the grass is straw, z metres the height spans, w leaves down
 };
 
 Texture2DArray gTerAlbedo : register(t10);   // rgb colour, a height
 Texture2DArray gTerSurf   : register(t11);   // rg normal xy, b roughness, a occlusion
-Texture2D      gTerC0     : register(t12);   // path, hard, prop distances, gravel
+Texture2D      gTerC0     : register(t12);   // path, hard, prop distances, gravel (of an overlay: height)
 Texture2D      gTerC1     : register(t13);   // turf, wear, litter, wild
 Texture2D      gTerNoise  : register(t14);   // three tiling noises and a white one
+Texture2D      gTerLeaf   : register(t17);   // of an overlay: root of the colour of fallen leaves, how thick they lie
 SamplerState   gTerWrap   : register(s4);
 SamplerState   gTerClamp  : register(s5);
 
@@ -46,9 +49,13 @@ SamplerState   gTerClamp  : register(s5);
 #define L_SANDDRY 7
 #define L_SANDWET 8
 
-float2 terUV(float2 p) { return p * gTerMap.x + 0.5; }
+bool   terLaid()       { return gTerArea.z > 0.5; }
+float2 terUV(float2 p) { return (p - gTerArea.xy) * gTerMap.x + 0.5; }
 float4 terFields(float2 p) { return gTerC0.SampleLevel(gTerClamp, terUV(p), 0) * float4(gTerRange.xyz, 1.0); }
 float4 terCover(float2 p)  { return gTerC1.SampleLevel(gTerClamp, terUV(p), 0); }
+
+// How high an overlay is drawn, from the fields at the place.
+float  terLand(float4 fields) { return fields.w * gTerSeason.z; }
 
 float  terHash(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
 float2 terHash2(float2 p) { return frac(sin(float2(dot(p, float2(127.1, 311.7)), dot(p, float2(269.5, 183.3)))) * 43758.5453); }
@@ -61,9 +68,15 @@ float3 turfTint(float2 p, float lod, float wear, float wild)
     float3 a = gTerNoise.SampleLevel(gTerWrap, p * 0.0197, lod - 2.0).rgb;       // ~13 m
     float3 b = gTerNoise.SampleLevel(gTerWrap, p * 0.0830, lod).rgb;             // ~3 m
     float3 c = gTerNoise.SampleLevel(gTerWrap, p * 0.3700, lod + 2.0).rgb;       // ~70 cm
-    float dry  = saturate((a.r - 0.50) * 3.4 + (b.g - 0.5) * 1.7 + (c.r - 0.5) * 0.8 + wear * 0.85);
+    float dry  = saturate((a.r - 0.50) * 3.4 + (b.g - 0.5) * 1.7 + (c.r - 0.5) * 0.8 + wear * 0.85 + gTerSeason.y * 0.55);
     float lush = saturate((0.52 - a.g) * 3.6 + (b.r - 0.5) * 1.5 + 0.35);
     float3 col = float3(0.074, 0.122, 0.021);
+    if (terLaid())                              // a park's lawn is wide enough for weather of its own
+    {
+        float3 e = gTerNoise.SampleLevel(gTerWrap, p * 0.0071 + 0.37, lod - 3.0).rgb;     // ~35 m
+        dry = saturate(dry + (e.b - 0.52) * 2.1); lush = saturate(lush + (0.48 - e.r) * 1.8 - 0.15);
+        col *= 1.12;
+    }
     col = lerp(col, float3(0.037, 0.092, 0.015), lush);
     col = lerp(col, float3(0.150, 0.142, 0.042), dry * 0.80);
     col = lerp(col, float3(0.110, 0.134, 0.036), saturate(wild) * 0.35);
@@ -181,6 +194,58 @@ void hexCell(float2 p, out float2 centre, out float2 id, out float edge)
     edge = min(W * 0.5 - a.x, W * 0.5 - (a.x * 0.5 + a.y * 0.8660254));
 }
 
+// Where an overlay ends and the paving it lies on shows: below zero is paving. The
+// distance is ragged already (Terrain.cpp); this is the last hand's breadth of it,
+// tongues of soil, then crumbs, then single grains. Both passes have to agree to the pixel.
+float terHold(float2 p, float path, float2 dx, float2 dy)
+{
+    // Each turned against the others: the noise repeats, and along an edge that shows.
+    const float2x2 B = float2x2(0.80, 0.60, -0.60, 0.80) * 1.37, C = float2x2(0.28, -0.96, 0.96, 0.28) * 2.90;
+    float a = gTerNoise.SampleGrad(gTerWrap, p * 0.43, dx * 0.43, dy * 0.43).g;
+    float b = gTerNoise.SampleGrad(gTerWrap, mul(B, p), mul(B, dx), mul(B, dy)).r;
+    float c = gTerNoise.SampleGrad(gTerWrap, mul(C, p), mul(C, dx), mul(C, dy)).b;
+    float g = gTerNoise.SampleGrad(gTerWrap, p * 0.51, dx * 0.51, dy * 0.51).a;      // grains of four millimetres
+    float hold = path + (a - 0.5) * 0.12 + (b - 0.5) * 0.13 + (c - 0.5) * 0.09 - 0.035;
+    hold = max(hold, path - 0.07);          // past 0.075 there is no paving underneath to show
+    return hold + 0.075 * g * g * g;
+}
+
+// Fallen leaves, painted: colour, and how much of the pixel is one. Seen from further
+// than a leaf is wide it is their share of the ground.
+float4 terLeaves(float2 p, float2 dx, float2 dy, out float2 tilt)
+{
+    tilt = 0.0;
+    float4 lf = gTerLeaf.SampleLevel(gTerClamp, terUV(p), 0);
+    float amount = lf.a * gTerSeason.w;
+    amount *= saturate(gTerNoise.SampleLevel(gTerWrap, p * 0.17, 0).g * 3.2 - 0.85) * 1.15;      // the wind sweeps them together
+    if (amount < 0.01) return 0.0;
+    float3 colour = lf.rgb * lf.rgb, sum = 0.0;
+    float cover = 0.0;
+    float foot = max(length(dx), length(dy)) * 9.0;
+    float blur = smoothstep(0.30, 0.90, foot);
+    [unroll] for (int k = 0; k < 3; ++k)
+    {
+        float2 q = p * (8.0 + 1.7 * (float)k) + (float)k * 17.31;
+        q += (float)k * 0.37 * q.yx * float2(1, -1);
+        float2 cell = floor(q), f = frac(q) - 0.5;
+        float2 h = terHash2(cell + (float)k * 7.7), h2 = terHash2(cell + 41.0 + (float)k);
+        float there = step(h2.x, amount * 0.85);
+        f -= (h - 0.5) * 0.42;
+        float a = h2.y * 6.2831853, s = sin(a), c = cos(a);
+        f = float2(f.x * c - f.y * s, f.x * s + f.y * c);
+        float r = length(f * float2(1.0, 1.55)) * (1.0 + 0.16 * sin(atan2(f.y, f.x) * 5.0 + h.x * 6.0));
+        float big = lerp(0.36, 0.20, frac(h2.x * 91.7));
+        float m = there * smoothstep(big + foot * 0.35, big - foot * 0.35 - 0.02, r);
+        // Fresh ones wear the crown's colour, some have gone to straw, most are browning.
+        float3 one = lerp(colour, float3(0.250, 0.165, 0.052), step(0.70, h.x) * 0.75);
+        one = lerp(one, float3(0.098, 0.056, 0.027), saturate(h.y * 1.7 - 0.35) * 0.9) * lerp(0.60, 1.20, frac(h.x * 7.3)) * (1.0 - 0.35 * exp(-f.y * f.y * 900.0));
+        sum = lerp(sum, one, m); cover = max(cover, m);
+        tilt = lerp(tilt, (h - 0.5) * 0.7, m);
+    }
+    float mean = 1.0 - pow(1.0 - amount * 0.85 * 0.17, 3.0);
+    return float4(lerp(sum / max(cover, 1e-3), lerp(colour, float3(0.110, 0.066, 0.030), 0.45) * 0.85, blur), lerp(cover, mean, blur));
+}
+
 struct Ground
 {
     float3 c; float h; float2 n; float r; float ao;
@@ -200,14 +265,14 @@ Ground evalGround(float3 wpos, float dist, float2 dx, float2 dy)
     float nLod = max(log2(max(dist, 1.0) * 0.012), 0.0);
 
     // ---- cover -------------------------------------------------------------
-    float shore = waterExists() ? waterShoreDist(p) + (nA.r - 0.5) * 6.0 + (nB.g - 0.5) * 2.6 : -100.0;
+    float shore = waterExists() && !terLaid() ? waterShoreDist(p) + (nA.r - 0.5) * 6.0 + (nB.g - 0.5) * 2.6 : -100.0;
     float sand  = smoothstep(gTerPlaza.z, gTerPlaza.w, shore);
-    float wetLine = waterExists() ? smoothstep(0.34, 0.02, wpos.y - gWaterParams.x + (nB.r - 0.5) * 0.16) * sand : 0.0;
+    float wetLine = waterExists() && !terLaid() ? smoothstep(0.34, 0.02, wpos.y - gWaterParams.x + (nB.r - 0.5) * 0.16) * sand : 0.0;
 
     float turf  = saturate(c1.r * 1.12 + (nC.g - 0.5) * 0.55 * smoothstep(0.02, 0.2, c1.r) * smoothstep(1.0, 0.7, c1.r));
     float wear  = saturate(c1.g + (nC.r - 0.5) * 0.35 * c1.g);
-    float litter = saturate(c1.b * 1.45 - 0.15 + (nB.b - 0.5) * 0.8 * c1.b + (nC.b - 0.5) * 0.35 * c1.b);
-    float gravel = saturate(f0.w);
+    float litter = saturate(c1.b * 1.45 - 0.15 + (nB.b - 0.5) * 0.8 * c1.b + (nC.b - 0.5) * 0.35 * c1.b) * gTerSeason.x;
+    float gravel = terLaid() ? 0.0 : saturate(f0.w);
     // the strip where a lawn meets stone or a wall is never quite grass
     float rim = saturate(1.0 - min(abs(f0.x + 0.04) / 0.14, max(f0.y, 0.0) / 0.14)) * saturate(nB.g * 2.2 - 0.5);
 
@@ -266,6 +331,17 @@ Ground evalGround(float3 wpos, float dist, float2 dx, float2 dy)
     g.porous = 1.0;
     if (sum < 2e-5) { g.c = gTerMean[L_SOIL].rgb; g.r = 0.95; g.ao = 1.0; }
 
+    // ---- leaves ----
+    [branch] if (terLaid())
+    {
+        float2 tilt;
+        float4 lf = terLeaves(p, dx, dy, tilt);
+        g.c = lerp(g.c, lf.rgb, lf.a); g.n = lerp(g.n, tilt, lf.a); g.r = lerp(g.r, 0.75, lf.a); g.ao = lerp(g.ao, 1.0, lf.a * 0.8); g.h = lerp(g.h, 0.9, lf.a);
+        g.turf *= 1.0 - lf.a;
+        // Where it runs out over the paving it is only dust.
+        g.c = lerp(g.c, gTerMean[L_DIRT].rgb * lerp(0.70, 1.0, nC.g), (1.0 - lf.a) * (1.0 - g.turf) * smoothstep(0.09, 0.0, f0.x) * 0.75);
+    }
+
     // ---- the beach ---------------------------------------------------------
     [branch] if (sand > 0.004)
     {
@@ -286,7 +362,7 @@ Ground evalGround(float3 wpos, float dist, float2 dx, float2 dy)
     }
 
     // ---- paving, one block at a time ---------------------------------------
-    [branch] if (f0.x < 0.30)
+    [branch] if (f0.x < 0.30 && !terLaid())
     {
         float2 rel = p - gTerMap.zw;
         float rr = length(rel);
@@ -410,6 +486,8 @@ float4 PSMain(VSOut i) : SV_Target
     const float2 p = i.wpos.xz;
     const float2 dx = ddx(p), dy = ddy(p);
     const float dist = distance(gCamPos.xyz, i.wpos);
+    [branch] if (terLaid())
+        clip(terHold(p, terFields(p).x, dx, dy));
     float3 Ng = normalize(i.nrm);
     float3 V = normalize(gCamPos.xyz - i.wpos);
 
@@ -483,6 +561,9 @@ float4 PSMain(VSOut i) : SV_Target
 float4 PSPrepass(VSOut i) : SV_Target
 {
     const float2 p = i.wpos.xz;
+    const float2 dx = ddx(p), dy = ddy(p);
+    [branch] if (terLaid())
+        clip(terHold(p, terFields(p).x, dx, dy));
     float3 N = normalize(i.nrm);
     float rough = 0.90;
     float wet = saturate(gWet.x);
@@ -490,11 +571,11 @@ float4 PSPrepass(VSOut i) : SV_Target
     {
         float4 f0 = terFields(p);
         float turf = terCover(p).r;
-        float paved = saturate(-f0.x * 12.0);
+        float paved = terLaid() ? 0.0 : saturate(-f0.x * 12.0);
         rough = lerp(rough, lerp(0.58, 0.30, paved), wet * 0.9);
         rough = lerp(rough, 0.035, poolMask(i.wpos, 0.5, paved, turf * (1.0 - paved), N.y));
     }
-    if (waterExists())
+    if (waterExists() && !terLaid())
     {
         float sand = smoothstep(gTerPlaza.z, gTerPlaza.w, waterShoreDist(p));
         rough = lerp(rough, 0.30, sand * smoothstep(0.20, 0.0, i.wpos.y - gWaterParams.x));

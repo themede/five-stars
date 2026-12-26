@@ -30,9 +30,10 @@ const Vec3 kPaintYellow(0.72f, 0.60f, 0.22f);
 
 // The road's own colour comes from its texture, so the vertex colour is free to
 // say where on the road a point is: metres from the centre line, lane width,
-// and 100 to mark it. Paint is its colour plus 200. See roadWear in pbr.hlsli.
-Vec3 roadData(float across, float lane) { return Vec3(across, lane, 100.0f); }
-Vec3 roadPaint(const Vec3& c) { return c + Vec3(200.0f, 200.0f, 200.0f); }
+// and 100 to mark it. Paint is its colour plus 200. Five more in the third where the
+// road runs along x rather than along z. See roadWear in pbr.hlsli.
+float turned(const RoadLink& L) { return std::fabs(L.dir.x) > std::fabs(L.dir.z) ? 5.0f : 0.0f; }
+Vec3 roadData(float across, float lane, float turn) { return Vec3(across, lane, 100.0f + turn); }
 
 // A flat quad, wound the way the ground mesh is wound: the ring runs along the
 // surface right vector first, then along its forward.
@@ -117,15 +118,15 @@ bool RoadNet::createMeshes(Renderer& r) {
         addQuad(road, a0 - side, a0 + side, b0 + side, b0 - side, kAsphalt);
         const size_t v0 = road.verts.size() - 4;
         const float w = L.halfWidth();
-        road.verts[v0 + 0].col = road.verts[v0 + 3].col = roadData(-w, L.laneWidth);
-        road.verts[v0 + 1].col = road.verts[v0 + 2].col = roadData( w, L.laneWidth);
+        road.verts[v0 + 0].col = road.verts[v0 + 3].col = roadData(-w, L.laneWidth, turned(L));
+        road.verts[v0 + 1].col = road.verts[v0 + 2].col = roadData( w, L.laneWidth, turned(L));
         // Two strips with world UVs. Keep them below the asphalt so the
         // adjoining street naturally cuts through them at intersections.
         for (float sign : {-1.f, 1.f}) {
             Vec3 inner = side * sign - Vec3(0,.010f,0);
             Vec3 outer = inner + L.right * (sign * 2.8f);
             if (sign < 0) std::swap(inner, outer);
-            addQuad(sidewalk, a0+inner, a0+outer, b0+outer, b0+inner, Vec3(.34f,.33f,.30f));
+            addQuad(sidewalk, a0+inner, a0+outer, b0+outer, b0+inner, Vec3(.25f,.245f,.222f));
         }
     }
     // A patch over every junction, so the corners of a crossing are filled in and
@@ -136,13 +137,14 @@ bool RoadNet::createMeshes(Renderer& r) {
         for (int i = 0; i < N.legs; ++i) half = std::max(half, m_links[N.leg[i]].halfWidth());
         const Vec3 c(N.pos.x, kRoadY, N.pos.z);
         addQuad(road, c + Vec3(-half, 0, -half), c + Vec3(half, 0, -half),
-                      c + Vec3(half, 0, half),   c + Vec3(-half, 0, half), roadData(0.0f, 0.0f));
+                      c + Vec3(half, 0, half),   c + Vec3(-half, 0, half), roadData(0.0f, 0.0f, 0.0f));
     }
 
     // ---- the paint ----------------------------------------------------------
     for (int li = 0; li < (int)m_links.size(); ++li) {
         const RoadLink& L = m_links[li];
         if (L.fast()) continue;
+        const size_t first = paint.verts.size();
         const Vec3 from = m_nodes[L.a].pos + L.dir * L.trim[0];
         const Vec3 to   = m_nodes[L.b].pos - L.dir * L.trim[1];
 
@@ -191,9 +193,9 @@ bool RoadNet::createMeshes(Renderer& r) {
             addStripe(paint, at + side * (L.laneWidth * 0.5f), inner, 0.18f,
                       kPaintWhite, kPaintY);
         }
+        for (size_t i = first; i < paint.verts.size(); ++i) paint.verts[i].col += Vec3(200.0f, 200.0f, 200.0f + turned(L));
     }
 
-    for (SimpleVertex& v : paint.verts) v.col = roadPaint(v.col);
     m_asphalt = r.createSimpleMesh(road.verts, road.idx);
     m_sidewalk = r.createSimpleMesh(sidewalk.verts, sidewalk.idx);
     m_markings = r.createSimpleMesh(paint.verts, paint.idx);
@@ -211,7 +213,17 @@ bool RoadNet::createMeshes(Renderer& r) {
         for (int s : {-1,1})
             signalBox(box,{s*.15f,y+.085f,.23f},{.009f,.063f,.065f},black);
     }
-    m_poleMesh = r.createSimpleMesh(box.verts, box.idx);
+    // The post first, then what sits on it: the two come apart (game/StreetHit.h).
+    std::vector<uint32_t> order;
+    for (int part : { 0, 1 }) {
+        for (size_t i = 0; i + 2 < box.idx.size(); i += 3) {
+            float low = 1e9f;
+            for (int k = 0; k < 3; ++k) low = std::min(low, box.verts[box.idx[i + (size_t)k]].pos.y);
+            if ((low > 2.9f) == (part == 1)) order.insert(order.end(), box.idx.begin() + (std::ptrdiff_t)i, box.idx.begin() + (std::ptrdiff_t)i + 3);
+        }
+        if (!part) m_poleSplit = (uint32_t)order.size();
+    }
+    m_poleMesh = r.createSimpleMesh(box.verts, order);
     signalDisc(lens,{0,0,.181f},.132f,Vec3(1));
     m_headMesh = r.createSimpleMesh(lens.verts, lens.idx);
 
@@ -267,17 +279,14 @@ void RoadNet::drawSignals(Renderer& r, bool shadowPass) const {
     if (!shadowPass) r.setSurface(nullptr);
 
     for (const SignalHead& h : m_heads) {
-        if (m_viewR > 0.0f && lengthXZ(h.pos - m_viewP) > m_viewR) continue;
+        if (h.down || (m_viewR > 0.0f && lengthXZ(h.pos - m_viewP) > m_viewR)) continue;
         if (!shadowPass) {
             Material m;
             m.roughness = 0.55f;
             m.metallic = 0.7f;
             r.setMaterial(m);
         }
-        const RoadLink& link=m_links[h.link];
-        const LaneRef in{h.link, link.a==h.node ? 1 : 0, 0};
-        const Vec3 facing=-laneDirAt(in, laneLength(in));
-        const Quat rotation=Quat::rotY(std::atan2(facing.x,facing.z));
+        const Quat rotation=Quat::rotY(headYaw((int)(&h - m_heads.data())));
         r.drawStatic(m_poleMesh,matFromQuatPos(rotation,h.pos),Vec3(1),shadowPass);
 
         const Light l = light(h.node, h.link);
@@ -296,6 +305,17 @@ void RoadNet::drawSignals(Renderer& r, bool shadowPass) const {
         const float y=l==Light::Green ? 3.18f : l==Light::Yellow ? 3.55f : 3.92f;
         r.drawStatic(m_headMesh,matFromQuatPos(rotation,h.pos+Vec3(0,y,0)),colour,shadowPass);
     }
+}
+
+void RoadNet::drawLooseSignal(Renderer& r, int part, const Mat4& at, bool shadowPass) const {
+    if (!shadowPass) {
+        Material m;
+        m.roughness = 0.55f;
+        m.metallic = 0.7f;
+        r.setMaterial(m);
+        r.setSurface(nullptr);
+    }
+    r.drawStatic(part ? m_poleMesh.part(m_poleSplit, m_poleMesh.indexCount - m_poleSplit) : m_poleMesh.part(0, m_poleSplit), at, Vec3(1), shadowPass);
 }
 
 void RoadNet::debugDraw(Renderer& r) const {

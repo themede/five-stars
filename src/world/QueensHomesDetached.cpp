@@ -81,7 +81,7 @@ void porchRail(const Plot& p, Kit& b, Kit& k, float x0, float x1, float z, const
 }
 void porchFloor(const Plot& p, Kit& b, float x0, float x1, float d, float sx, const Vec3& boards) {
     slab(b, b[S::Wood], x0, x1, kPorch - .10f, kPorch, 0, d, boards, Standing);
-    face(b, b[S::Wood], x0 + .04f, x1 - .04f, .01f, kPorch - .10f, d - .05f, kWhite * .5f);
+    face(b, b[S::SignBoard], x0 + .04f, x1 - .04f, .01f, kPorch - .10f, d - .05f, kWhite * .5f);
     for (float x : { x0, x1 }) b.sheet(b[S::Wood], Vec3(x > .5f * (x0 + x1) ? 1.0f : -1.0f, 0, 0), Vec3(x, .01f, 0), Vec3(x, .01f, d),
         Vec3(x, kPorch - .1f, d), Vec3(x, kPorch - .1f, 0), kWhite * .5f);
     slab(b, b[S::Wood], sx - .85f, sx + .85f, 0, .5f * kPorch, d, d + .34f, boards * .95f);
@@ -113,9 +113,9 @@ void porchLife(const Plot& p, Kit& k, float x0, float x1, float d) {
     if (x1 - x0 < 1.6f) return;
     switch (p.h.look % 5) {
     case 0:                                                             // a swing seat on chains
-        for (float s : { -.62f, .62f }) k.pipe(k[S::Metal], Vec3(x + s, kPorch + .45f, .95f), Vec3(x + s, kEave - .2f, .95f), .009f, kIron, 3);
-        slab(k, k[S::Wood], x - .68f, x + .68f, kPorch + .42f, kPorch + .47f, .72f, 1.18f, kWhite, Whole);
-        slab(k, k[S::Wood], x - .68f, x + .68f, kPorch + .52f, kPorch + .98f, .66f, .71f, kWhite, Whole);
+        for (float s : { -.62f, .62f }) k.pipe(k[S::Ironwork], Vec3(x + s, kPorch + .45f, .95f), Vec3(x + s, kEave - .2f, .95f), .009f, kIron, 3);
+        slab(k, k[S::SignBoard], x - .68f, x + .68f, kPorch + .42f, kPorch + .47f, .72f, 1.18f, kWhite, Whole);
+        slab(k, k[S::SignBoard], x - .68f, x + .68f, kPorch + .52f, kPorch + .98f, .66f, .71f, kWhite, Whole);
         break;
     case 1: gardenChair(q, x + .5f, .75f, -.2f, kCloth[0] * 1.3f); break;
     // a pumpkin that nobody carved
@@ -133,10 +133,10 @@ void bayBox(const Plot& p, Kit& r, Kit& k, float x, const Vec3& tiles) {
     slab(r, r[p.wall], x - hw, x + hw, y0, y1, 0, d, p.h.tint * 1.04f, Whole & ~Back);
     r.sheet(r[S::Metal], Vec3(0, 1, .6f), Vec3(x - hw - .1f, y1 + .36f, .02f), Vec3(x + hw + .1f, y1 + .36f, .02f), Vec3(x + hw + .1f, y1, d + .12f),
         Vec3(x - hw - .1f, y1, d + .12f), tiles);
-    face(r, r[S::Wood], x - hw - .1f, x + hw + .1f, y1 - .12f, y1, d + .12f, kWhite * .9f);
+    face(r, r[S::SignBoard], x - hw - .1f, x + hw + .1f, y1 - .12f, y1, d + .12f, kWhite * .9f);
     const float hh = .46f * (y1 - .95f), cy = .75f + hh;
     for (int i = -1; i <= 1; ++i) sash(k, x + (float)i * hw * .64f, cy, d + .02f, hw * .24f, hh, kWhite * .95f, 1);
-    if (y0 > 0) for (float s : { -.7f, .7f }) k.box(k[S::Wood], x + s * hw, .14f, .25f, .06f, .14f, .22f, kWhite * .8f, kOnWall);
+    if (y0 > 0) for (float s : { -.7f, .7f }) k.box(k[S::SignBoard], x + s * hw, .14f, .25f, .06f, .14f, .22f, kWhite * .8f, kOnWall);
 }
 } // namespace
 
@@ -174,7 +174,7 @@ void frontYard(const Plot& p, float pathX, float pathZ) {
     case 1: for (int i = 0; i < 3; ++i) gnome(k, lerpf(a, c, ((float)i + p.f01()) / 3), z + p.in(-.5f, .5f), kBloom[i]); break;
     case 2: {                                                           // a sprinkler left on, the grass dark round it
         k.lathe(k[S::Grass], m, .036f, z, { { 1.25f, 0 }, { 0, .002f } }, Vec3(.40f, .55f, .30f), 10);
-        k.box(k[S::Metal], m, .08f, z, .16f, .03f, .05f, kGilt);
+        k.box(k[S::GoldLeaf], m, .08f, z, .16f, .03f, .05f, kGilt);
         for (int i = 0; i < 5; ++i) { const float s = -.9f + .45f * (float)i; Vec3 q(m, .10f, z); for (int j = 1; j < 4;
             ++j) { const float t = (float)j / 3; const Vec3 n(m + s * t, .10f + 1.9f * t * (1.05f - t), z + .25f * t);
             k.sheet(k[S::Plaster], Vec3(0, .3f, 1), q - kUp * .008f, n - kUp * .008f, n + kUp * .008f, q + kUp * .008f, kVinyl, true); q = n; } }
@@ -183,7 +183,7 @@ void frontYard(const Plot& p, float pathX, float pathZ) {
     }
     case 3:                                                             // a flag pole in a ring of whitewashed stones
         k.pipe(b[S::Metal], Vec3(m, 0, z), Vec3(m, 6.2f, z), .035f, kVinyl, 5);
-        b.ball(b[S::Metal], m, 6.25f, z, .07f, .07f, .07f, kGilt, 2, 5);
+        b.ball(b[S::GoldLeaf], m, 6.25f, z, .07f, .07f, .07f, kGilt, 2, 5);
         for (int i = 0; i < 3; ++i) b.sheet(b[S::Plaster], Vec3(0, 0, 1), Vec3(m + .04f, 6.05f - .3f * (float)i, z),
             Vec3(m + 1.35f, 5.92f - .3f * (float)i, z + .12f), Vec3(m + 1.35f, 5.62f - .3f * (float)i, z + .12f),
             Vec3(m + .04f, 5.75f - .3f * (float)i, z), i == 1 ? kVinyl : kCloth[h.look % 8] * 1.3f, true);
@@ -196,12 +196,12 @@ void frontYard(const Plot& p, float pathX, float pathZ) {
     case 6: { Kit q = k.in(m, .05f, z, p.in(-2, 2)); nystreet::bicycle(q, kBloom[p.n(7)]); k.ball(k[S::Plaster], m + 1.0f, .12f, z + .4f, .12f, .12f,
         .12f, kBloom[5], 3, 6); break; }
     case 7:                                                             // for sale, and has been
-        for (float s : { 0.0f, .75f }) slab(k, k[S::Wood], m + s - .035f, m + s + .035f, 0, s > 0 ? 1.05f : 1.45f, z - .035f, z + .035f, kWhite,
+        for (float s : { 0.0f, .75f }) slab(k, k[S::SignBoard], m + s - .035f, m + s + .035f, 0, s > 0 ? 1.05f : 1.45f, z - .035f, z + .035f, kWhite,
             Sides);
-        slab(k, k[S::Wood], m, m + .78f, 1.32f, 1.38f, z - .03f, z + .03f, kWhite, Whole);
+        slab(k, k[S::SignBoard], m, m + .78f, 1.32f, 1.38f, z - .03f, z + .03f, kWhite, Whole);
         slab(k, k[S::Plaster], m + .10f, m + .72f, .72f, 1.22f, z - .02f, z + .02f, kCloth[2], Whole);
-        k.text(k[S::Metal], "FOR SALE", Vec3(m + .41f, 1.05f, z + .026f), Vec3(-1, 0, 0), kUp, .10f, kWhite);
-        k.text(k[S::Metal], "DUNMORE", Vec3(m + .41f, .85f, z + .026f), Vec3(-1, 0, 0), kUp, .075f, kGilt);
+        k.text(k[S::Enamel], "FOR SALE", Vec3(m + .41f, 1.05f, z + .026f), Vec3(-1, 0, 0), kUp, .10f, kWhite);
+        k.text(k[S::GoldLeaf], "DUNMORE", Vec3(m + .41f, .85f, z + .026f), Vec3(-1, 0, 0), kUp, .075f, kGilt);
         break;
     case 8: flowers(k, a, c, z - .5f, z + .6f, 7, g); break;
     default: bush(k, m, 0, z, .55f, kHedge);
@@ -210,7 +210,7 @@ void frontYard(const Plot& p, float pathX, float pathZ) {
         const float tx = pathX > 0 ? x0 + 1.3f : x1 - 1.4f;
         p.out.trees.push_back({ b.f.at(tx, 0, 3.1f), p.in(6.0f, 9.5f), p.in(1.9f, 2.8f), p.n(1000) });
         p.out.solid(b.f.at(tx, 1.5f, 3.1f), Vec3(.17f, 1.5f, .17f), Surface::Wood);
-        k.lathe(k[S::Plaster], tx, .036f, 3.1f, { { .75f, 0 }, { .7f, .05f }, { 0, .07f } }, kEarth, 8);
+        k.lathe(k[S::Soil], tx, .036f, 3.1f, { { .75f, 0 }, { .7f, .05f }, { 0, .07f } }, kEarth, 8);
     }
     if (h.look % 3 == 0) letterBox(k, -p.half + .22f, line - .45f, h.look & 1 ? kIron : kVinyl);
 }
@@ -230,7 +230,7 @@ void driveway(const Plot& p, bool van) {
     p.out.solid(c, h.out.x != 0 ? Vec3(half.z, half.y, half.x) : half);
     if (h.look % 7 == 1) hoop(b, x, door + .05f, 2.95f, false);
     // The way round the other side is shut with a gate.
-    slab(b, b[S::Wood], p.half, p.half + .76f, .06f, 1.75f, door + .02f, door + .08f, kWhite * .85f, Front | Back | Top);
+    slab(b, b[S::SignBoard], p.half, p.half + .76f, .06f, 1.75f, door + .02f, door + .08f, kWhite * .85f, Front | Back | Top);
     p.fenceSolid(p.half, door + .05f, p.half + .80f, door + .05f, 1.8f);
     if (van) {                                                          // he lives here, and so does the cone on his roof
         Kit q = p.cars().in(x, 0, 2.3f);
@@ -276,16 +276,16 @@ void backGarden(const Plot& p) {
     const int kind = h.look % 4;
     const bool shown = p.real || p.nth == 0 || p.nth + 1 == p.count || h.look % 3 == 0;       // the rest have only their fences and trees to show
     sideFence(k, x0, .3f, end, kind == 3 || kind == 1 ? 0 : kind, kPine * p.in(.7f, 1.2f), kind == 1 ? 1.25f : 1.75f);
-    if (h.out.z < 0 || h.out.x != 0) slab(k, k[S::Wood], x0, x1, .05f, 1.7f, end - .03f, end + .03f, kPine * p.in(.75f, 1.15f), Front | Back | Top);
+    if (h.out.z < 0 || h.out.x != 0) slab(k, k[S::Softwood], x0, x1, .05f, 1.7f, end - .03f, end + .03f, kPine * p.in(.75f, 1.15f), Front | Back | Top);
     // A deck or a patio at the kitchen door.
     const nyhouse::Bays& w = p.pane[1];
     const float dx = w.x(w.cols / 2);
     if (!p.real && shown) {
-        slab(k, k[S::Plaster], dx - .72f, dx + .72f, 0, 2.62f, 0, .24f, kWhite * .85f, kFace3 | Top);
+        slab(k, k[S::Moulded], dx - .72f, dx + .72f, 0, 2.62f, 0, .24f, kWhite * .85f, kFace3 | Top);
         face(k, k[S::Wood], dx - .45f, dx + .45f, .36f, 2.42f, .255f, kDoors[(h.look / 11) % 9]);
     }
     const bool deck = h.look & 32;
-    if (deck) slab(k, k[S::Wood], dx - 2.0f, dx + 2.0f, .10f, .34f, p.real ? 0 : .24f, 3.3f, kPlank * p.in(.8f, 1.1f));
+    if (deck) slab(k, k[S::Planks], dx - 2.0f, dx + 2.0f, .10f, .34f, p.real ? 0 : .24f, 3.3f, kPlank * p.in(.8f, 1.1f));
     else k.flat(k[S::Stone], dx - 2.0f, .02f, dx + 2.0f, 3.2f, .036f, kFlag * p.in(.8f, 1.1f));
     if (p.real || h.look % 4 == 0) { Kit q = k.in(0, deck ? .34f : 0, 0); barbecue(q, dx - 1.5f, 1.3f, h.look / 3);
         table(q, dx + .9f, 2.1f, .7f, .45f, .74f, kVinyl); gardenChair(q, dx + .9f, 1.3f, 0, kVinyl); }
@@ -302,7 +302,7 @@ void backGarden(const Plot& p) {
         case 4: pool(k, x, z + 1.0f, 2.0f); break;
         case 5: shed(k, x, end - 1.5f, 1.4f, 1.1f, lerp(h.tint, kVinyl, .4f)); break;
         case 6: {                                                       // washing on a tree of its own
-            k.pipe(k[S::Metal], Vec3(x, 0, z), Vec3(x, 2.1f, z), .03f, kZinc, 4);
+            k.pipe(k[S::ZincSheet], Vec3(x, 0, z), Vec3(x, 2.1f, z), .03f, kZinc, 4);
             for (int i = 0; i < 4; ++i) { const float t = HALF_PI * (float)i + .4f; k.pipe(k[S::Metal], Vec3(x, 1.5f, z),
                 Vec3(x + 1.35f * std::sin(t), 2.05f, z + 1.35f * std::cos(t)), .013f, kZinc, 3); }
             for (int i = 0; i < 2; ++i) { const float t = HALF_PI * (float)i + .4f;
@@ -387,7 +387,7 @@ void detached(const Plot& p) {
                 trim);
         }
         doorway(b, k, dx, .18f, D, .06f, leaf, trim, h.look / 7, 2.02f, .30f);
-        slab(b, b[S::Stone], dx - .8f, dx + .8f, 0, .18f, D, D + .55f, kGranite);
+        slab(b, b[S::Granite], dx - .8f, dx + .8f, 0, .18f, D, D + .55f, kGranite);
         p.out.solid(b.f.at(dx, .09f, D + .3f), h.out.x != 0 ? Vec3(.3f, .09f, .8f) : Vec3(.8f, .09f, .3f));
         covered0 = -H; covered1 = H;
         pathZ = D + .5f;
@@ -424,13 +424,13 @@ void detached(const Plot& p) {
                 .055f, shut, h.high < 4.5f ? kFace3 : (int)Front | (s < 0 ? Right : Left));
         }
     // Boards at the corners, a downpipe, the number, the meter box by the drive.
-    if (p.wall == S::Wood) for (float s : { -1.0f, 1.0f }) b.pipe(b[S::Metal], Vec3(s * (H + .06f), .1f, .06f), Vec3(s * (H + .06f), h.high - .15f,
+    if (nyBase(p.wall) == S::Wood) for (float s : { -1.0f, 1.0f }) b.pipe(b[S::Metal], Vec3(s * (H + .06f), .1f, .06f), Vec3(s * (H + .06f), h.high - .15f,
         .06f), .045f, trim, 4);
     // The number: on the board under the porch's roof, or over the door.
     const float nz = entry == Veranda ? 2.23f : entry == HalfPorch ? 2.11f : entry == Glazed ? 2.09f : entry == Portico ? 1.40f : .97f;
     number(k, dx, entry == Portico ? 2.98f : entry == Tower ? 2.90f : kEave - .11f, nz, .14f, 100 + (int)(h.at.x0 - 2400) / 85, 1 + 2 * (p.nth % 49),
         kIron);
-    slab(k, k[S::Metal], -H - .16f, -H, .9f, 1.35f, -1.6f, -1.3f, kZinc * .8f, Whole & ~Right);
+    slab(k, k[S::ZincSheet], -H - .16f, -H, .9f, 1.35f, -1.6f, -1.3f, kZinc * .8f, Whole & ~Right);
     frontYard(p, dx, pathZ);
     driveway(p, h.look % 131 == 5);
     backGarden(p);

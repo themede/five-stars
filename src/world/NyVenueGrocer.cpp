@@ -21,7 +21,7 @@ void greens(VenueHouse& w, const Face& f, float len, int rows, uint32_t seed) {
         for (int i = 0; i < (int)(len / .72f); ++i) {
             const float x = -h + .36f + .72f * (float)i;
             shop::crate(p, g, x, y, z, .33f, .23f, .16f, fruit[(i * 2 + r * 3 + (int)(seed % 5)) % 9]);
-            if ((i + r) % 2 == 0) priceCard(p.of(K::Plaster), { p.f.at(x, y + .20f, z - .16f), p.f.x, p.f.z, 0 }, 0, 0, 0, .17f, kPaper);
+            if ((i + r) % 2 == 0) priceCard(p.of(K::Paper), { p.f.at(x, y + .20f, z - .16f), p.f.x, p.f.z, 0 }, 0, 0, 0, .17f, kPaper);
         }
     }
     p.solid(-h, h, 0, .72f + .2f * (float)(rows - 1), 0, .53f + .5f * (float)(rows - 1));
@@ -84,13 +84,13 @@ void cart(VenueHouse& w, const Face& f, int nested) {
         for (float x : { -.26f, .26f }) {
             beam(m, c.at(x, .12f, .40f), c.at(x, .12f, -.40f), .014f, kChrome);
             beam(m, c.at(x, .12f, -.36f), c.at(x, 1.0f, -.46f), .014f, kChrome);
-            for (float d : { -.36f, .36f }) ball(q.of(K::Plaster), c.at(x, .06f, d), Vec3(.03f, .06f, .06f), kRubber, 3, 6);
+            for (float d : { -.36f, .36f }) ball(q.of(K::Moulded), c.at(x, .06f, d), Vec3(.03f, .06f, .06f), kRubber, 3, 6);
             for (int i = 0; i < 5; ++i)
                 beam(m, c.at(x, .50f + .10f * (float)i, -.42f), c.at(.86f * x, .52f + .085f * (float)i, .42f), .006f, kChrome);
         }
         for (int i = 0; i < 5; ++i) beam(m, c.at(-.22f + .11f * (float)i, .50f, -.40f), c.at(-.19f + .095f * (float)i, .52f, .42f), .006f, kChrome);
         for (int i = 0; i < 5; ++i) beam(m, c.at(-.22f, .52f + .085f * (float)i, .42f), c.at(.22f, .52f + .085f * (float)i, .42f), .006f, kChrome);
-        rod(q.of(K::Plaster), c.at(-.27f, 1.0f, -.46f), c.at(.27f, 1.0f, -.46f), .018f, .018f, kRed, 6);
+        rod(q.of(K::Moulded), c.at(-.27f, 1.0f, -.46f), c.at(.27f, 1.0f, -.46f), .018f, .018f, kRed, 6);
     }
     solidOn(w.s, f, -.28f, .28f, 0, 1.0f, -.46f - .24f * (float)(nested - 1), .44f, Surface::ThinMetal);
 }
@@ -143,7 +143,7 @@ void freshRun(VenueHouse& w, int hall) {
         kChrome, 7);
     for (int i = 0; i < 9; ++i) {                                  // hams and strings of sausage
         const Vec3 o = b.at(w.x(hall, 2, 17.8f - .75f * (float)i), 2.08f, .3f);
-        rod(w.of3(o, K::Metal), o, o - kUp * .08f, .006f, .006f, kChrome, 5);
+        rod(w.of3(o, K::Chrome), o, o - kUp * .08f, .006f, .006f, kChrome, 5);
         if (i % 3 < 2) blob(t, o - kUp * .34f, b.r * .11f, kUp * .27f, b.n * .10f, i & 1 ? Vec3(.46f, .16f, .09f) : Vec3(.40f, .11f, .07f), 6, 8);
         else
             for (int k = 0; k < 6; ++k)
@@ -181,9 +181,9 @@ void bakery(VenueHouse& w, int hall) {
     // The spit: an iron box with a fire behind the birds. The birds turn (moves).
     const Vec3 s = w.h.at(kSpit.x, kFoot, kSpit.z);
     const Face o = { s, l.r, l.n, 0 };
-    crate(q.of(K::Metal), o, -.62f, .62f, 0, .72f, -.42f, .32f, kSteel, kNoFoot);
-    crate(q.of(K::Metal), o, -.62f, .62f, 1.62f, 1.84f, -.42f, .32f, kSteel, 0);
-    for (float x : { -.62f, .56f }) crate(q.of(K::Metal), o, x, x + .06f, .72f, 1.62f, -.42f, .32f, kSteel, 0);
+    crate(q.of(K::Brushed), o, -.62f, .62f, 0, .72f, -.42f, .32f, kSteel, kNoFoot);
+    crate(q.of(K::Brushed), o, -.62f, .62f, 1.62f, 1.84f, -.42f, .32f, kSteel, 0);
+    for (float x : { -.62f, .56f }) crate(q.of(K::Brushed), o, x, x + .06f, .72f, 1.62f, -.42f, .32f, kSteel, 0);
     panel(q.glow, o, -.56f, .56f, .72f, 1.62f, -.38f, Vec3(.95f, .34f, .07f) * .8f);
     solidOn(w.s, o, -.62f, .62f, 0, 1.84f, -.42f, .32f, Surface::Metal);
     w.h.lamp(o.at(0, 1.5f, 1.0f), 40, 5, Vec3(1.0f, .5f, .2f));
@@ -228,7 +228,7 @@ void grocer(const Plan& plan, NyDetail& out) {
     for (int i = 0; i < 5; ++i) {                                  // prices painted on the glass
         const float u = 9.3f + 2.35f * (float)i + (i > 1 ? .9f : 0);
         static const char* const offer[5] = { "PLUMS 9", "MILK 12", "HAM 45", "TEA 30", "EGGS 25" };
-        written(w.s.fine.at(o.at(u, 0, 0)).of(K::Plaster), o, u, 2.6f + .4f * (float)(i % 2), .34f, 1.8f, offer[i], -.10f, i % 2 ? kPaper : kButter);
+        written(w.s.fine.at(o.at(u, 0, 0)).of(K::Paper), o, u, 2.6f + .4f * (float)(i % 2), .34f, 1.8f, offer[i], -.10f, i % 2 ? kPaper : kButter);
     }
     {
         for (float u : { 2.6f, 10.6f, 16.9f }) greens(w, shifted(o, u, .02f, -.02f), u < 5 ? 2.4f : 4.4f, 2, 90u + (uint32_t)u);
@@ -252,12 +252,12 @@ void grocer(const Plan& plan, NyDetail& out) {
     greens(w, w.stand(4.6f, kFoot, 10.6f, kToBack), 2.8f, 2, 15);
     {
         const Vec3 c = w.h.at(4.6f, kHall, 8.4f);                 // a scale on its chain; its pan swings a little (moves)
-        rod(w.of3(c, K::Metal), c, c - kUp * 2.9f, .008f, .008f, kChrome, 4);
+        rod(w.of3(c, K::Chrome), c, c - kUp * 2.9f, .008f, .008f, kChrome, 4);
         for (float e : { 1.0f, -1.0f }) {
             const Face s = w.stand(4.6f, 0, 8.4f + .08f * e, e < 0 ? kToFront : kToBack);
             rod(w.of3(c, K::Metal), s.at(0, 2.35f, -.07f), s.at(0, 2.35f, 0), .19f, .19f, kEnamel, 14);
-            rod(w.of3(c, K::Plaster), s.at(0, 2.35f, 0), s.at(0, 2.35f, .008f), .165f, .165f, kPaper, 14);
-            beam(w.of3(c, K::Plaster), s.at(0, 2.35f, .014f), s.at(.07f, 2.46f, .014f), .008f, kRed);
+            rod(w.of3(c, K::Paper), s.at(0, 2.35f, 0), s.at(0, 2.35f, .008f), .165f, .165f, kPaper, 14);
+            beam(w.of3(c, K::Moulded), s.at(0, 2.35f, .014f), s.at(.07f, 2.46f, .014f), .008f, kRed);
         }
         serve(w, w.stand(4.6f, kFoot, 5.1f, kToFront), .6f, .55f, NyUse::Shop, (int)ShopKind::Deli, "Fruit and greens");
         w.person(w.stand(4.6f, kFoot, 8.4f, kToFront), -.7f, 0, Act::Work, "weighing beans");
@@ -274,8 +274,8 @@ void grocer(const Plan& plan, NyDetail& out) {
     {   // the horse one rides for a dime: its stand; the horse itself rocks (moves)
         const Face f = w.stand(2.6f, kFoot, 1.9f, kToRight);
         NyPart& q = w.thing(f);
-        crate(q.of(K::Metal), f, -.34f, .34f, 0, .26f, -.62f, .62f, kRed, kNoFoot);
-        rod(q.of(K::Metal), f.at(0, .26f, 0), f.at(0, .62f, 0), .06f, .05f, kChrome, 9);
+        crate(q.of(K::Enamel), f, -.34f, .34f, 0, .26f, -.62f, .62f, kRed, kNoFoot);
+        rod(q.of(K::Chrome), f.at(0, .26f, 0), f.at(0, .62f, 0), .06f, .05f, kChrome, 9);
         solidOn(w.s, f, -.36f, .36f, 0, 1.0f, -.64f, .64f, Surface::ThinMetal);
         w.person(f, .85f, -.3f, Act::Look, "feeding dimes to the horse", true);
     }
@@ -297,9 +297,9 @@ void grocer(const Plan& plan, NyDetail& out) {
         const Face f = w.stand(kAisle[i] + 1.75f, 0, 9.6f, kToFront);
         NyPart& q = w.h.form(kAisle[i] + 1.75f, 9.6f);
         crate(q.of(K::Metal), f, -1.1f, 1.1f, 3.1f, 3.62f, -.04f, .04f, kEnamel, 0);
-        for (float x : { -.9f, .9f }) beam(q.of(K::Metal), f.at(x, 3.62f, 0), f.at(x, kHall - .6f, 0), .008f, kChrome);
-        written(q.of(K::Plaster), f, 0, 3.27f, .18f, 2.0f, name[i], .046f, kPaper);
-        written(q.of(K::Plaster), turnedBack(f), 0, 3.27f, .18f, 2.0f, name[i], .046f, kPaper);
+        for (float x : { -.9f, .9f }) beam(q.of(K::Chrome), f.at(x, 3.62f, 0), f.at(x, kHall - .6f, 0), .008f, kChrome);
+        written(q.of(K::Paper), f, 0, 3.27f, .18f, 2.0f, name[i], .046f, kPaper);
+        written(q.of(K::Paper), turnedBack(f), 0, 3.27f, .18f, 2.0f, name[i], .046f, kPaper);
         w.person(w.stand(kAisle[i] + 1.7f, kFoot, 12.2f + 2.3f * (float)i, i & 1 ? kToLeft : kToRight), 0, 0, Act::Look, "reading a label");
         pyramid(w, kAisle[i], 23.9f, 7, i & 1 ? kRed : kNavy * 2.5f, i & 1 ? kPaper : kButter);
     }
@@ -363,8 +363,8 @@ void grocer(const Plan& plan, NyDetail& out) {
         w.person(w.stand(6.4f, kFoot, 34.6f, kToBack), 0, 0, Act::Work, "opening cartons");
         for (int i = 0; i < 6; ++i) {                              // sides of beef on a rail
             const Vec3 h = w.h.at(16.0f + 1.0f * (float)i, 2.85f, 35.6f);
-            if (i == 0) rod(w.of3(h, K::Metal), h - plan.r * .6f, h + plan.r * 5.6f, .03f, .03f, kChrome, 7);
-            rod(w.of3(h, K::Metal), h, h - kUp * .16f, .01f, .01f, kChrome, 5);
+            if (i == 0) rod(w.of3(h, K::Chrome), h - plan.r * .6f, h + plan.r * 5.6f, .03f, .03f, kChrome, 7);
+            rod(w.of3(h, K::Chrome), h, h - kUp * .16f, .01f, .01f, kChrome, 5);
             blob(w.of3(h, K::Plaster), h - kUp * .72f, plan.r * .22f, kUp * .56f, plan.in * .15f, Vec3(.48f, .13f, .10f), 6, 8);
             for (int k2 = 0; k2 < 4; ++k2)
                 bar(w.of3(h, K::Plaster), w.stand(16.0f + 1.0f * (float)i, 0, 35.6f, kToFront), -.13f, .13f, 1.85f + .13f * (float)k2,
@@ -377,7 +377,7 @@ void grocer(const Plan& plan, NyDetail& out) {
         for (int i = 0; i < 3; ++i) {                              // churns, tubs of butter, eggs in trays
             for (int k2 = 0; k2 < 2; ++k2) {
                 const Vec3 o2 = w.h.at(15.0f + .5f * (float)i, kFoot, 30.4f + .5f * (float)k2);
-                lathe(w.of3(o2, K::Metal), o2, { { .19f, 0 }, { .19f, .52f }, { .10f, .66f }, { .13f, .74f }, { 0, .76f } }, kChrome, 10);
+                lathe(w.of3(o2, K::Chrome), o2, { { .19f, 0 }, { .19f, .52f }, { .10f, .66f }, { .13f, .74f }, { 0, .76f } }, kChrome, 10);
             }
             crates(w, w.stand(18.8f, kFoot, 32.4f, i & 1 ? kToFront : kToBack), -1.6f + 1.1f * (float)i, 0, 2, 3 + i, i & 1 ? kPaper : kOak * 1.4f,
                    60u + (uint32_t)i);
@@ -407,7 +407,7 @@ void grocerMoves(VenueMoves& m) {
     }
     {
         NyPart q;                                                  // three birds on one spit along x
-        rod(q.of(K::Metal), Vec3(-.56f, 0, 0), Vec3(.56f, 0, 0), .01f, .01f, kChrome, 5);
+        rod(q.of(K::Chrome), Vec3(-.56f, 0, 0), Vec3(.56f, 0, 0), .01f, .01f, kChrome, 5);
         for (int i = 0; i < 3; ++i) {
             const Vec3 o(-.35f + .35f * (float)i, 0, 0), skin(.52f, .24f, .06f);
             blob(q.of(K::Plaster), o, Vec3(.13f, 0, 0), Vec3(0, .09f, 0), Vec3(0, 0, .10f), skin, 6, 8);
@@ -437,19 +437,19 @@ void grocerMoves(VenueMoves& m) {
         for (int i = 0; i < 5; ++i) ball(c, Vec3(0, .92f - .11f * (float)i, .46f - .055f * (float)i), Vec3(.03f, .07f, .06f), kRed, 3, 6);
         for (float x : { -.12f, .12f })
             for (float z : { -.30f, .30f }) rod(c, Vec3(x, .22f, z), Vec3(x, -.05f, z + (z > 0 ? .24f : -.24f)), .06f, .035f, hide, 6);
-        crate(q.of(K::Wood), f, -.16f, .16f, .47f, .53f, -.2f, .12f, kRed, 0);
+        crate(q.of(K::SignBoard), f, -.16f, .16f, .47f, .53f, -.2f, .12f, kRed, 0);
         rod(c, Vec3(0, .36f, -.40f), Vec3(0, .10f, -.60f), .05f, .02f, kRed, 6);
-        rod(q.of(K::Metal), Vec3(-.2f, .72f, .36f), Vec3(.2f, .72f, .36f), .014f, .014f, kChrome, 6);
+        rod(q.of(K::Chrome), Vec3(-.2f, .72f, .36f), Vec3(.2f, .72f, .36f), .014f, .014f, kChrome, 6);
         horse = m.add(std::move(q), 24);
     }
     {
         NyPart q;                                                  // the pan of the scale under its chains
         for (int i = 0; i < 3; ++i)
-            beam(q.of(K::Metal), Vec3(0, 0, 0), Vec3(.2f * std::sin(2.09f * (float)i), -.42f, .2f * std::cos(2.09f * (float)i)), .004f, kChrome);
-        lathe(q.of(K::Metal), Vec3(0, -.48f, 0), { { 0, 0 }, { .14f, .01f }, { .22f, .06f } }, kChrome, 12);
-        lathe(q.of(K::Metal), Vec3(0, -.48f, 0), { { .22f, .06f }, { .14f, .015f }, { 0, .005f } }, kChrome * .8f, 12);
+            beam(q.of(K::Chrome), Vec3(0, 0, 0), Vec3(.2f * std::sin(2.09f * (float)i), -.42f, .2f * std::cos(2.09f * (float)i)), .004f, kChrome);
+        lathe(q.of(K::Chrome), Vec3(0, -.48f, 0), { { 0, 0 }, { .14f, .01f }, { .22f, .06f } }, kChrome, 12);
+        lathe(q.of(K::Chrome), Vec3(0, -.48f, 0), { { .22f, .06f }, { .14f, .015f }, { 0, .005f } }, kChrome * .8f, 12);
         for (int i = 0; i < 6; ++i)
-            ball(q.of(K::Plaster), Vec3(.08f * std::sin((float)i), -.42f, .08f * std::cos((float)i)), Vec3(.045f, .045f, .045f), kRed * 1.2f, 3, 6);
+            ball(q.of(K::Moulded), Vec3(.08f * std::sin((float)i), -.42f, .08f * std::cos((float)i)), Vec3(.045f, .045f, .045f), kRed * 1.2f, 3, 6);
         pan = m.add(std::move(q), 16);
     }
     {

@@ -207,12 +207,10 @@ void TowerRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye) {
         for (const Up* u : seen) if (u->mesh[slot].vb) { gfx.drawStatic(u->mesh[slot], Mat4::identity(), Vec3(1), depthOnly); tris += u->mesh[slot].indexCount / 3; ++draws; }
         for (const One& o : ones) if (o.slot == slot) { gfx.drawStatic(*o.mesh, o.at, Vec3(1), depthOnly); tris += o.mesh->indexCount / 3; ++draws; }
     };
-    static const Material kinds[(int)NySkin::Count] = { Materials::stone(), Materials::stone(), Materials::stone(), Materials::gunmetal(), Materials::wood(), Materials::concrete(), Materials::concrete(), Materials::dirt() };
-    if (!depthOnly) gfx.setClean(true);                         // no rain has run down these walls
     for (int s = 0; s < (int)NySkin::Count; ++s) {
         if (!depthOnly) {
-            Material m = kinds[s];
-            if (s == (int)NySkin::Metal) { m.metallic = .35f; m.roughness = .46f; }
+            Material m = nyMaterial((NySkin)s);
+            if (s == (int)NySkin::Metal) m.roughness = .46f;
             // The photograph of iron has rust on it: right for a building site, not for a desk or a door.
             const bool enamel = s == (int)NySkin::Metal && !m_show.rough;
             if (s == (int)NySkin::Stone) m.roughness = .55f;       // polished floors, not a pavement
@@ -240,7 +238,7 @@ void TowerRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye) {
         stuff(.35f, m_show.lit ? 5.5f : .10f);
         each(kGlow);
     }
-    if (!depthOnly) { m_stats.draws = draws; m_stats.tris = tris; gfx.setSurface(nullptr); gfx.setClean(false); }
+    if (!depthOnly) { m_stats.draws = draws; m_stats.tris = tris; gfx.setSurface(nullptr); }
 }
 
 } // namespace pm

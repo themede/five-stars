@@ -93,13 +93,9 @@ void NySeasonsRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float
             ++draws;
         }
     };
-    static const Material kinds[(int)NySkin::Count] = { Materials::stone(), Materials::stone(),    Materials::stone(),    Materials::gunmetal(),
-                                                        Materials::wood(),  Materials::concrete(), Materials::concrete(), Materials::dirt() };
     for (int s = 0; s < (int)NySkin::Count; ++s) {
         if (!depthOnly) {
-            Material m = kinds[s];
-            if (s == (int)NySkin::Metal) { m.metallic = .35f; m.roughness = .55f; }
-            gfx.setMaterial(m);
+            gfx.setMaterial(nyMaterial((NySkin)s));
             gfx.setSurface(m_tiles.skin[s]);
         }
         each(s);

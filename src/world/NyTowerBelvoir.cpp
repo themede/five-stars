@@ -239,8 +239,8 @@ void dress(Storey& k, int front) {
     const float x = k.x(front, 0, k.cu - 2.4f);
     const Face c = shifted(f, x);
     NyPart& q = k.part(c);
-    crate(q.of(K::Wood), c, -.55f, .55f, .74f, .79f, 0, .34f, kWalnut * 1.5f, 0);
-    for (float e : { -.48f, .48f }) beam(q.of(K::Wood), c.at(e, 0, .28f), c.at(e, .74f, .28f), .028f, kWalnut * 1.5f);
+    crate(q.of(K::Varnished), c, -.55f, .55f, .74f, .79f, 0, .34f, kWalnut * 1.5f, 0);
+    for (float e : { -.48f, .48f }) beam(q.of(K::Varnished), c.at(e, 0, .28f), c.at(e, .74f, .28f), .028f, kWalnut * 1.5f);
     shrub(k.w, c.at(0, .79f, .17f), .55f, .10f, kNavy * 1.6f, Vec3(.80f, .45f, .45f));
     k.solid(c, -.55f, .55f, 0, .8f, 0, .34f);
     k.act(c, .3f, .75f, TowerAct::Water, "Give the flowers some water", 900 + k.n, .8f);

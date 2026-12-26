@@ -116,6 +116,10 @@ public:
     Journal*   journal = nullptr;
     std::function<void(WorldSave&, SlotExtra&)> snapshot;
     std::string settingsPath = "settings.txt";
+    // For the start screen, which has a column of its own that wide: the settings and the
+    // saves, no city behind them, and leaving a page closes the menu.
+    bool  pagesOnly = false;
+    float columnWidth = 0.0f;
     PauseMoment moment;                                  // refresh while it is open
 
     void open(PauseItem at = PauseItem::Resume);         // any other: with that page open
@@ -174,21 +178,10 @@ private:
     std::vector<PauseEvent> m_events;
 };
 
-// The colours of the start screen, the map and the HUD, as the settings want them.
-struct UiTheme {
-    explicit UiTheme(const Settings* s = nullptr);
-    UiColor ink, dim, gold, plate, plateOn, panel, shade, slot, good, bad, blue;
-};
-
 // The notice and the hint of the moment, over the game: right under the money, and
 // right above the weapon. The rest of the edge belongs to the HUD.
-// `lower`: something else has the top right corner, the task in hand.
-void drawNotices(DevUI& ui, float w, float h, const Settings& set, const Journal& journal, const Hints& hints, bool lower = false);
+void drawNotices(DevUI& ui, float w, float h, const Settings& set, const Journal& journal, const Hints& hints);
 
 // Words broken into lines no wider than `w`: how many there are. With `ui` they are
 // drawn as well, at most `most` of them; keys marked by withKeys() in `key`.
-int flowText(const DevUI& metrics, const std::wstring& text, float w, int most, DevUI* ui = nullptr,
-             float x = 0, float y = 0, const UiColor& ink = UiColor(), const UiColor& key = UiColor());
-std::wstring fitText(const DevUI& metrics, const std::wstring& text, float w);
-
 } // namespace pm

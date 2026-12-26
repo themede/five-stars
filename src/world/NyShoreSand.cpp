@@ -11,7 +11,7 @@ const float kJetty[3] = { 2886.0f, 3010.0f, 3128.0f };
 
 void parasol(Hand& h, float x, float z, float yaw, const Vec3& a, const Vec3& b, float r) {
     Hand q = h.in(x, 0, z, yaw);
-    q.bar(S::Wood, Vec3(0, 0, 0), Vec3(.14f, 2.15f, .08f), .02f, hue::white);
+    q.bar(S::SignBoard, Vec3(0, 0, 0), Vec3(.14f, 2.15f, .08f), .02f, hue::white);
     q.tent(.13f, 1.85f, .07f, r, .12f, .42f, 10, a, b);
 }
 void camp(Hand& h, uint32_t& rng, int i) {
@@ -36,10 +36,10 @@ void camp(Hand& h, uint32_t& rng, int i) {
         break;    // a cool box
     case 1:
         h.orb(S::Plaster, side, .22f, -.6f, .22f, .22f, .22f, paintOf(dice(rng, 10)), 7, 10);
-        h.orb(S::Plaster, side, .22f, -.6f, .225f, .225f, .07f, hue::white, 7, 10);
+        h.orb(S::Moulded, side, .22f, -.6f, .225f, .225f, .07f, hue::white, 7, 10);
         break;    // a ball
     case 2:
-        for (float t : { -.24f, .24f }) h.bar(S::Wood, Vec3(side + t, .0f, .45f), Vec3(side + t, .95f, -.35f), .018f, hue::plank * 1.4f);
+        for (float t : { -.24f, .24f }) h.bar(S::Planks, Vec3(side + t, .0f, .45f), Vec3(side + t, .95f, -.35f), .018f, hue::plank * 1.4f);
         h.cloth(S::Plaster, Vec3(side - .24f, .30f, .42f), Vec3(side + .24f, .30f, .42f), Vec3(side + .24f, .24f, .05f),
             Vec3(side - .24f, .24f, .05f), a);
         h.cloth(S::Plaster, Vec3(side - .24f, .24f, .05f), Vec3(side + .24f, .24f, .05f), Vec3(side + .24f, .93f, -.36f),
@@ -52,8 +52,8 @@ void camp(Hand& h, uint32_t& rng, int i) {
             for (float v : { -.36f, .36f })
                 h.turned(
                     S::Plaster, x + u, 0, -.5f + v, { { .15f, 0 }, { .12f, .36f }, { .15f, .38f }, { .13f, .44f }, { 0, .45f } }, hue::sand * .7f, 8);
-        h.turned(S::Plaster, x + .85f, 0, -.2f, { { .09f, 0 }, { .13f, .24f }, { .12f, .24f }, { .08f, .04f }, { 0, .04f } }, hue::red, 9);
-        h.bar(S::Wood, Vec3(x - .7f, .0f, -.9f), Vec3(x - .62f, .5f, -.8f), .014f, hue::plank);
+        h.turned(S::Moulded, x + .85f, 0, -.2f, { { .09f, 0 }, { .13f, .24f }, { .12f, .24f }, { .08f, .04f }, { 0, .04f } }, hue::red, 9);
+        h.bar(S::Planks, Vec3(x - .7f, .0f, -.9f), Vec3(x - .62f, .5f, -.8f), .014f, hue::plank);
         break;
     }
     case 4:
@@ -71,8 +71,8 @@ void guardHut(Sheets& s, float x, int number) {
     Hand h(s, s.mid, Frame(Vec3(x, 0, -880), PI));
     const Vec3 a = paintOf(number * 3), b = paintOf(number * 3 + 3);
     for (float u : { -1.4f, 1.4f })
-        for (float v : { -1.3f, 1.3f }) h.bar(S::Wood, Vec3(u * 1.1f, -.1f, v * 1.1f), Vec3(u, 1.4f, v), .08f, hue::white);
-    h.wall(S::Wood, 0, 1.45f, .3f, 1.9f, .06f, 2.1f, hue::plank);
+        for (float v : { -1.3f, 1.3f }) h.bar(S::SignBoard, Vec3(u * 1.1f, -.1f, v * 1.1f), Vec3(u, 1.4f, v), .08f, hue::white);
+    h.wall(S::Planks, 0, 1.45f, .3f, 1.9f, .06f, 2.1f, hue::plank);
     for (int i = 0; i < 7; ++i) {
         const float y = 1.65f + .3f * (float)i;
         h.box(S::Wood, 0, y, -1.5f, 1.45f, .148f, .05f, i & 1 ? a : b);
@@ -85,13 +85,13 @@ void guardHut(Sheets& s, float x, int number) {
     h.words(no, .9f, 3.0f, .46f, .5f, hue::white, .01f);
     for (int i = 0; i < 9; ++i) {
         const float t = (float)i / 9;
-        h.box(S::Wood, 0, 1.42f * (1 - t) - .02f, 2.5f + 3.4f * t, .5f, .05f, .21f, hue::plank * (i & 1 ? 1.1f : .95f));
+        h.box(S::Planks, 0, 1.42f * (1 - t) - .02f, 2.5f + 3.4f * t, .5f, .05f, .21f, hue::plank * (i & 1 ? 1.1f : .95f));
     }
     for (int i = 0; i < 7; ++i) h.solid(0, .5f * (1.4f - .2f * (float)i), 2.62f + .48f * (float)i, .5f, .5f * (1.4f - .2f * (float)i), .26f);
-    for (float d : { -1.85f, 1.85f }) h.bar(S::Wood, Vec3(d, 2.35f, -1.7f), Vec3(d, 2.35f, 2.35f), .035f, hue::white);
+    for (float d : { -1.85f, 1.85f }) h.bar(S::SignBoard, Vec3(d, 2.35f, -1.7f), Vec3(d, 2.35f, 2.35f), .035f, hue::white);
     for (float z : { -1.7f, .3f, 2.35f })
-        for (float d : { -1.85f, 1.85f }) h.bar(S::Wood, Vec3(d, 1.5f, z), Vec3(d, 2.35f, z), .035f, hue::white);
-    h.box(S::Plaster, 1.86f, 2.0f, 1.3f, .05f, .16f, .5f, hue::red);    // the can on a line
+        for (float d : { -1.85f, 1.85f }) h.bar(S::SignBoard, Vec3(d, 1.5f, z), Vec3(d, 2.35f, z), .035f, hue::white);
+    h.box(S::Moulded, 1.86f, 2.0f, 1.3f, .05f, .16f, .5f, hue::red);    // the can on a line
     h.flag(-1.7f, 1.5f, 2.2f, 3.3f, number % 2 ? hue::green : hue::yellow);
     h.solid(-1.85f, 1.95f, .3f, .05f, .42f, 2.0f);
     h.solid(1.85f, 1.95f, .3f, .05f, .42f, 2.0f);
@@ -120,11 +120,11 @@ void beachThings(Sheets& s) {
     for (const Vec3& c : kCourt) {
         Hand h(s, s.fine, Frame(c + kUp * .02f, 0));
         for (float d : { -4.8f, 4.8f }) {
-            h.pole(S::Wood, Vec3(0, -.1f, d), Vec3(0, 2.55f, d), .06f, hue::plank, 7);
+            h.pole(S::Planks, Vec3(0, -.1f, d), Vec3(0, 2.55f, d), .06f, hue::plank, 7);
             h.solid(0, 1.25f, d, .08f, 1.25f, .08f);
             h.bar(S::Metal, Vec3(0, 2.4f, d), Vec3(0, 0, d * 1.35f), .008f, hue::white);
         }
-        for (float y : { 1.45f, 2.42f }) h.bar(S::Plaster, Vec3(0, y, -4.8f), Vec3(0, y, 4.8f), .025f, hue::yellow);
+        for (float y : { 1.45f, 2.42f }) h.bar(S::Moulded, Vec3(0, y, -4.8f), Vec3(0, y, 4.8f), .025f, hue::yellow);
         for (float z = -4.6f; z < 4.7f; z += .24f) h.bar(S::Plaster, Vec3(0, 1.45f, z), Vec3(0, 2.4f, z), .005f, hue::iron * 3);
         for (float y = 1.6f; y < 2.4f; y += .2f) h.bar(S::Plaster, Vec3(0, y, -4.8f), Vec3(0, y, 4.8f), .005f, hue::iron * 3);
         for (float d : { -1.0f, 1.0f }) {
@@ -145,7 +145,7 @@ void beachThings(Sheets& s) {
     Hand h(s, s.mid, Frame(Vec3(2962, .02f, -834), PI));
     for (float x : { -3.0f, 3.0f })
         for (float z : { -1.6f, 1.6f }) {
-            h.pole(S::Wood, Vec3(x, 0, z), Vec3(x, 2.6f + (z < 0 ? .4f : 0), z), .05f, hue::white, 6);
+            h.pole(S::SignBoard, Vec3(x, 0, z), Vec3(x, 2.6f + (z < 0 ? .4f : 0), z), .05f, hue::white, 6);
             h.solid(x, 1.3f, z, .06f, 1.3f, .06f);
         }
     for (int i = 0; i < 7; ++i)
@@ -155,18 +155,18 @@ void beachThings(Sheets& s) {
     h.words("CHAIRS 8 - SHADE 12", -1, .5f, 1.35f, .22f, hue::white);
     for (int i = 0; i < 9; ++i) {
         const float x = 1.0f + .2f * (float)i;
-        h.box(S::Plaster, x, .7f, -1.3f + .02f * (float)i, .05f, .68f, .32f, i & 1 ? hue::blue : hue::white);
+        h.box(S::Moulded, x, .7f, -1.3f + .02f * (float)i, .05f, .68f, .32f, i & 1 ? hue::blue : hue::white);
     }
     for (int i = 0; i < 6; ++i) {
         Hand b = h.in(4.6f + .55f * (float)i, 0, -.6f, .1f);
         b.orb(S::Plaster, 0, 1.05f, 0, .24f, 1.05f, .035f, paintOf(i * 3 + 1), 8, 8);
-        b.box(S::Plaster, 0, 1.05f, .035f, .015f, .8f, .006f, hue::white);
+        b.box(S::Moulded, 0, 1.05f, .035f, .015f, .8f, .006f, hue::white);
     }
     h.solid(6.0f, 1.0f, -.6f, 1.7f, 1.0f, .12f);
     h.place(NyUse::Look, -1, 0, 1.9f, 1.3f, PI, "Chairs and umbrellas by the day");
     for (float x : { 2905.0f, 2975.0f, 3025.0f, 3095.0f }) {
         Hand b(s, s.fine, Frame(Vec3(x, 0, -829.5f), 0));
-        b.pole(S::Wood, Vec3(0, 0, 0), Vec3(0, 2.4f, 0), .05f, hue::plank, 6);
+        b.pole(S::Planks, Vec3(0, 0, 0), Vec3(0, 2.4f, 0), .05f, hue::plank, 6);
         b.solid(0, 1.2f, 0, .07f, 1.2f, .07f);
         b.box(S::Metal, 0, 1.95f, .07f, .55f, .38f, .02f, hue::white);
         b.words("NO DOGS", 0, 2.08f, .095f, .15f, hue::red);
@@ -194,8 +194,8 @@ void beachMoves(Moves& m) {
     {
         NyPart p;
         for (float f : { 1.0f, -1.0f }) {
-            tri(p.of(S::Plaster), Vec3(0, 0, f), Vec3(-.18f, .1f, 0), Vec3(-.18f, -.1f, 0), Vec3(0, 0, 0), hue::red);
-            tri(p.of(S::Plaster), Vec3(0, 0, f), Vec3(.18f, .1f, 0), Vec3(.18f, -.1f, 0), Vec3(0, 0, 0), hue::white);
+            tri(p.of(S::Moulded), Vec3(0, 0, f), Vec3(-.18f, .1f, 0), Vec3(-.18f, -.1f, 0), Vec3(0, 0, 0), hue::red);
+            tri(p.of(S::Moulded), Vec3(0, 0, f), Vec3(.18f, .1f, 0), Vec3(.18f, -.1f, 0), Vec3(0, 0, 0), hue::white);
         }
         tail = m.add(std::move(p), 150);
     }
@@ -217,8 +217,8 @@ void beachMoves(Moves& m) {
         }
     });
     NyPart ballp;
-    ball(ballp.of(S::Plaster), Vec3(), Vec3(.11f, .11f, .11f), hue::white, 6, 9);
-    ball(ballp.of(S::Plaster), Vec3(), Vec3(.113f, .04f, .113f), hue::blue, 5, 9);
+    ball(ballp.of(S::Moulded), Vec3(), Vec3(.11f, .11f, .11f), hue::white, 6, 9);
+    ball(ballp.of(S::Moulded), Vec3(), Vec3(.113f, .04f, .113f), hue::blue, 5, 9);
     const int volley = m.add(std::move(ballp), 90);
     m.piece((kCourt[0] + kCourt[1]) * .5f, 170, [=](const Now& n) {
         if (n.night()) return;

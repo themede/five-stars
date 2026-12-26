@@ -369,9 +369,9 @@ void pavilion(Grounds& g) {
                 .026f + .001f * (float)(k & 1), Vec3(.34f, .27f, .19f));
         }
         const Side f((a + b) * .5f + u * 6 + cross(kUp, u) * .06f, cross(kUp, u));
-        f.box(g.fine(f.at, S::Metal), 0, 1.6f, 0, .9f, .45f, .012f, kWhite);
-        text(g.fine(f.at, S::Metal), f.p(0, 1.68f, .02f), f.out, .22f, "NO ENTRY", kRed);
-        text(g.fine(f.at, S::Metal), f.p(0, 1.34f, .02f), f.out, .13f, "FALLING CONCRETE", kIron);
+        f.box(g.fine(f.at, S::Enamel), 0, 1.6f, 0, .9f, .45f, .012f, kWhite);
+        text(g.fine(f.at, S::Enamel), f.p(0, 1.68f, .02f), f.out, .22f, "NO ENTRY", kRed);
+        text(g.fine(f.at, S::Ironwork), f.p(0, 1.34f, .02f), f.out, .13f, "FALLING CONCRETE", kIron);
     }
     place(g.d, NyUse::Look, c + Vec3(-3, 0, 2), "The map of the state, in terrazzo", 0);
     g.d.labels.push_back({ "The old pavilion", c, 2 });

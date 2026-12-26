@@ -45,7 +45,7 @@ void coffeePot(Storey& k, const Face& f, float x, float high, float d) {
     bar(m, f, x - .13f, x + .13f, high + .05f, high + .36f, d - .13f, d - .03f, kBlack * 1.4f, 0);
     bar(m, f, x - .13f, x + .13f, high + .28f, high + .36f, d - .03f, d + .12f, kBlack * 1.4f, 0);
     lathe(m, f.at(x, high + .06f, d + .05f), { { .06f, 0 }, { .075f, .05f }, { .05f, .13f }, { .055f, .15f }, { 0, .15f } }, Vec3(.09f, .045f, .02f), 9);
-    for (int i = 0; i < 4; ++i) mugAt(q.of(K::Plaster), f.at(x + .24f + .10f * (float)(i % 2), high, d - .06f + .11f * (float)(i / 2)), i % 3 ? kPaper : kNavy * 2.0f);
+    for (int i = 0; i < 4; ++i) mugAt(q.of(K::Paper), f.at(x + .24f + .10f * (float)(i % 2), high, d - .06f + .11f * (float)(i / 2)), i % 3 ? kPaper : kNavy * 2.0f);
 }
 void copier(Storey& k, const Face& f, float x) {
     NyPart& q = k.part(shifted(f, x));
@@ -253,14 +253,14 @@ void meetingRoom(Storey& k, int room, int way, const Vec3& wood, const Vec3& clo
     const int per = std::max(1, (int)(2 * hx / .78f));
     spotsAround(k, f, hx, hz, per, len > 2 * hx + 2.6f, Seat::Club, cloth, FolkAct::SitTalk, TowerUse::Meet, "at the meeting");
     for (int i = 0; i < per; i += 2) papers(q.of(K::Plaster), f, hx * (2 * ((float)i + .5f) / (float)per - 1), .756f, (i & 2 ? .5f : -.5f) * hz, 3, (uint32_t)(i * 7 + k.n));
-    lathe(q.of(K::Metal), f.at(0, .755f, 0), { { .07f, 0 }, { .09f, .12f }, { .05f, .20f }, { .06f, .23f }, { 0, .23f } }, kSteel, 10);
+    lathe(q.of(K::Brushed), f.at(0, .755f, 0), { { .07f, 0 }, { .09f, .12f }, { .05f, .20f }, { .06f, .23f }, { 0, .23f } }, kSteel, 10);
     // Something to look at on the far short wall from the door.
     int w = longU ? 1 : 2;
     if (w == way || onGlass(k, room, w)) w = across(w);
     if (w == way || onGlass(k, room, w)) for (int i = 0; i < 4; ++i) if (i != way && !onGlass(k, room, i)) w = i;
     const Face s = k.wall(room, w);
     if (screen) {
-        bar(k.part(s).of(K::Metal), s, .5f * s.len - .95f, .5f * s.len + .95f, 1.0f, 2.1f, 0, .04f, kSteel, 0);
+        bar(k.part(s).of(K::Brushed), s, .5f * s.len - .95f, .5f * s.len + .95f, 1.0f, 2.1f, 0, .04f, kSteel, 0);
         panel(k.part(s).of(K::Plaster), s, .5f * s.len - .91f, .5f * s.len + .91f, 1.04f, 2.06f, .045f, Vec3(.74f, .75f, .74f));
         Dice g((uint32_t)(k.n * 31 + room));
         Mesh& m = k.part(s).of(K::Plaster);
@@ -378,7 +378,7 @@ void storeRoom(Storey& k, int room, int way, int kind) {
         const Face s = k.wall(room, left(way));
         NyPart& q = k.part(s);
         const float x = std::max(1.3f, s.len - 1.0f);
-        lathe(q.of(K::Metal), s.at(x, 0, .35f), { { .14f, 0 }, { .17f, .30f }, { .15f, .30f }, { 0, .06f } }, kSteel, 10);
+        lathe(q.of(K::Brushed), s.at(x, 0, .35f), { { .14f, 0 }, { .17f, .30f }, { .15f, .30f }, { 0, .06f } }, kSteel, 10);
         rod(q.of(K::Wood), s.at(x, .1f, .33f), s.at(x + .12f, 1.45f, .06f), .013f, .013f, kOak, 6);
         k.spot(s, x - .5f, .7f, FolkAct::Sweep, TowerUse::Clean, "cleaner");
     }

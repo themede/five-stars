@@ -167,8 +167,10 @@ inline Face faceAt(const Head& h, const Vec3& p) { return { std::fabs(p.x)/h.acr
 
 inline Style brows(const Head& h) {
     Style s; s.name = "brows"; s.kind = HairKind::Brow; s.guides = 420; s.hairs = 1300; s.points = 9; s.width = h.woman ? .62f : .72f; const bool w = h.woman;
+    // No brow is painted under these: they need more hair, and sit lower over an eye that is not painted narrow.
+    const float low = !h.anatomical ? 0.f : w ? -.4f : 2.f, arch = w ? h.anatomical ? 4.0f : 6.2f : 4.6f; if (h.anatomical) { s.guides = 560; s.hairs = w ? 1900 : 2900; s.width = w ? .72f : .92f; }
     // Where the middle of the brow runs, and half its height. The two are not quite alike.
-    auto line = [w](const Face& f, float& half) { const float t = saturate((f.x - 10)/(w ? 52.f : 46.f)), up = f.side > 0 ? .5f : -.4f; half = w ? lerpf(3.8f, 1.2f, t*t) : lerpf(5.4f, 1.9f, t*t); const float peak = f.side > 0 ? .66f : .62f; return (w ? 8.6f : 6.4f) + up + (w ? 6.2f : 4.6f)*std::sin(std::min(1.f, t/peak)*1.57f) - (w ? 4.5f : 6.5f)*sq(std::max(0.f, (t - peak)/(1 - peak))); };
+    auto line = [w, low, arch](const Face& f, float& half) { const float t = saturate((f.x - 10)/(w ? 52.f : 46.f)), up = f.side > 0 ? .5f : -.4f; half = w ? lerpf(3.8f, 1.2f, t*t) : lerpf(5.4f, 1.9f, t*t); const float peak = f.side > 0 ? .66f : .62f; return (w ? 8.6f : 6.4f) - low + up + arch*std::sin(std::min(1.f, t/peak)*1.57f) - (w ? 4.5f : 6.5f)*sq(std::max(0.f, (t - peak)/(1 - peak))); };
     s.grows = [&h, line](const Root& r) { const Face f = faceAt(h, r.p); if (f.z < 20 || f.x < 8.5f || f.x > (h.woman ? 63.f : 57.f) || f.y < -2 || f.y > 27) return 0.f; float half; const float mid = line(f, half), d = std::fabs(f.y - mid)/half;
         return saturate((1.15f - d)/.45f)*ramp(8.5f, 15, f.x)*ramp(h.woman ? 63.f : 57.f, h.woman ? 53.f : 48.f, f.x)*(.55f + .65f*n01(r.p*420.f)); };
     s.length = [&h](const Root& r) { const Face f = faceAt(h, r.p); return lerpf(.0066f, .0092f, ramp(10, 26, f.x))*lerpf(1, .62f, ramp(40, 54, f.x))*(.75f + .5f*n01(r.p*900.f)); };
@@ -194,7 +196,7 @@ inline Style beardBase(const Head& h, const char* name, bool lip, float len) {
     s.flow = [&h](const Vec3&, const Root& r, float) { const Face f = faceAt(h, r.p); const float my = (h.m.mouth.y - h.m.eye.y)/h.mm; if (f.y > my + 3 && f.x < 32) return Vec3(f.side*(.35f + .035f*f.x), -1, 0) + stir(r.p, 300.f, .25f); return Vec3(-f.side*.10f, -1, .20f*ramp(80, 20, f.x)) + stir(r.p, 200.f, .35f); };
     s.height = [](const Root&, float s_, float) { return .0002f + s_*.42f; }; s.stand = .8f; s.turn = .6f; s.lockSize = .0040f; s.wave = 0; s.keep0 = 0; s.keep1 = .4f; s.wild = .08f; return s;
 }
-inline Style stubble(const Head& h) { Style s = beardBase(h, "stubble", false, .0019f); s.guides = 900; s.hairs = 13000; s.points = 5; s.width = .55f; s.lock = 0; return s; }
+inline Style stubble(const Head& h) { Style s = beardBase(h, "stubble", false, h.anatomical ? .0026f : .0019f); s.guides = 900; s.hairs = h.anatomical ? 24000 : 13000; s.points = 5; s.width = h.anatomical ? .72f : .55f; s.lock = 0; return s; }
 inline Style beard(const Head& h) { Style s = beardBase(h, "beard", false, .0125f); s.guides = 1300; s.hairs = 20000; s.points = 9; s.width = .72f; s.lock = .35f; s.uneven = .2f; return s; }
 inline Style moustache(const Head& h) { Style s = beardBase(h, "moustache", true, .0115f); s.guides = 260; s.hairs = 2600; s.points = 9; s.width = .75f; s.lock = .3f; s.uneven = .15f; return s; }
 

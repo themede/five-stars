@@ -219,11 +219,38 @@ void pebble(Mesh& m, uint32_t seed, float flat) {
     m.facet();
 }
 
+// A sett: a block that was split, not sawn. Its top is at y 0.
+void sett(Mesh& m, uint32_t seed) {
+    Rand g(seed);
+    const int nu = 12, nv = 6;
+    const Vec3 half(0.104f, 0.055f, 0.050f);
+    float ph[4], am[4];
+    for (int k = 0; k < 4; ++k) { ph[k] = g.r(0, TWO_PI); am[k] = g.r(0.012f, 0.045f); }
+    auto boxy = [](float v) { return v < 0 ? -std::pow(-v, 0.30f) : std::pow(v, 0.30f); };
+    std::vector<uint32_t> id;
+    for (int j = 0; j <= nv; ++j)
+        for (int i = 0; i <= nu; ++i) {
+            const float a = TWO_PI * ((float)(i % nu) + 0.5f) / (float)nu, b = PI * 0.5f * (1.0f - 1.55f * (float)j / (float)nv);
+            const Vec3 d(std::cos(a) * std::cos(b), std::sin(b), std::sin(a) * std::cos(b));
+            float r = 1.0f;
+            for (int k = 0; k < 4; ++k) r += am[k] * std::sin(a * (float)(k + 1) + ph[k] + b * (float)(k * 2 - 3));
+            const Vec3 p(boxy(d.x) * half.x * r, boxy(d.y) * half.y * lerpf(1.0f, r, 0.6f) - half.y, boxy(d.z) * half.z * r);
+            id.push_back(m.add(p, d, Vec3(1, 1, 1) * (0.92f + 0.08f * d.y), 0, 0.5f, 0.5f, 0.86f, saturate(1.0f + (p.y + 0.01f) * 14.0f)));
+        }
+    for (int j = 0; j < nv; ++j)
+        for (int i = 0; i < nu; ++i) {
+            const uint32_t a = id[(size_t)j * (nu + 1) + i], c = id[(size_t)(j + 1) * (nu + 1) + i];
+            m.quad(a, a + 1, c + 1, c);
+        }
+    m.facet();
+}
+
 // What a species is, beyond its mesh.
 struct SpeciesDef { float range; float kind; bool shadow; };
 enum {
     SpClover = 0, SpDandelion, SpPuff, SpPlantain, SpTuft, SpStalk, SpTuftLow, SpDaisy,
-    SpLeaf0, SpLeaf1, SpLeaf2, SpLeaf3, SpPebble0, SpPebble1, SpTwig0, SpTwig1, SpButt, SpScrap
+    SpLeaf0, SpLeaf1, SpLeaf2, SpLeaf3, SpPebble0, SpPebble1, SpTwig0, SpTwig1, SpButt, SpScrap,
+    SpSett0, SpSett1
 };
 const SpeciesDef kSpec[GrassField::kSpecies] = {
     { 20.0f, 0, false }, { 30.0f, 0, false }, { 24.0f, 0, false }, { 20.0f, 0, false },
@@ -231,6 +258,7 @@ const SpeciesDef kSpec[GrassField::kSpecies] = {
     { 26.0f, 1, false }, { 26.0f, 1, false }, { 26.0f, 1, false }, { 26.0f, 1, false },
     { 16.0f, 2, false }, { 16.0f, 2, false }, { 24.0f, 3, false }, { 24.0f, 3, false },
     { 12.0f, 4, false }, { 16.0f, 4, false },
+    { 44.0f, 2, false }, { 44.0f, 2, false },
 };
 
 void trefoil(Mesh& m, Rand& g, const Vec3& at, float size, float yaw, const Vec3& col, float flex) {
@@ -400,6 +428,8 @@ void buildSpecies(int s, Mesh& m) {
         m.facet();
         break;
     }
+    case SpSett0:
+    case SpSett1: sett(m, 77u + (uint32_t)s); break;
     default: break;
     }
 }
@@ -444,13 +474,13 @@ void GrassField::release() {
 
 // ================================== growing ==================================
 void GrassField::buildTiles() {
-    const float H = m_terrain->cfg().halfSize;
+    const float H = m_terrain->cfg().halfSize, X0 = m_terrain->cfg().originX - H, Z0 = m_terrain->cfg().originZ - H;
     m_tileN = (int)std::ceil(2.0f * H / m_tileSize);
     m_tileAt.assign((size_t)m_tileN * (size_t)m_tileN, -1);
     std::vector<float> cover(m_tileAt.size(), 0.0f);
     parallel(m_tileN, [&](int j) {
         for (int i = 0; i < m_tileN; ++i) {
-            const float x0 = -H + (float)i * m_tileSize, z0 = -H + (float)j * m_tileSize;
+            const float x0 = X0 + (float)i * m_tileSize, z0 = Z0 + (float)j * m_tileSize;
             float mx = 0.0f;
             for (int b = 0; b < 7; ++b) for (int a = 0; a < 7; ++a)
                 mx = std::max(mx, m_terrain->sample(x0 + ((float)a + 0.5f) * m_tileSize / 7.0f, z0 + ((float)b + 0.5f) * m_tileSize / 7.0f).turf);
@@ -463,12 +493,19 @@ void GrassField::buildTiles() {
             const float c = cover[(size_t)j * m_tileN + i];
             if (c < 0.02f) continue;
             m_tileAt[(size_t)j * m_tileN + i] = (int)m_tiles.size();
-            m_tiles.push_back(Tile{ -H + (float)i * m_tileSize, -H + (float)j * m_tileSize, c });
+            m_tiles.push_back(Tile{ X0 + (float)i * m_tileSize, Z0 + (float)j * m_tileSize, c });
         }
 }
 
+void GrassField::addStone(const Vec3& top, float yaw, float scale, const Vec3& tint, float tilt, uint32_t seed) {
+    Instance q;
+    q.pos = top; q.yaw = yaw; q.scale = scale; q.tint = packTint(tint, hashf((int)seed, 3, 11));
+    q.tiltX = tilt * (hashf((int)seed, 1, 11) * 2.0f - 1.0f); q.tiltZ = tilt * 1.6f * (hashf((int)seed, 2, 11) * 2.0f - 1.0f);
+    m_stones.push_back(q);
+}
+
 void GrassField::buildScatter() {
-    const float H = m_terrain->cfg().halfSize;
+    const float H = m_terrain->cfg().halfSize, X0 = m_terrain->cfg().originX - H, Z0 = m_terrain->cfg().originZ - H;
     m_chunkN = (int)std::ceil(2.0f * H / m_chunkSize);
     const size_t C = (size_t)m_chunkN * (size_t)m_chunkN;
     std::vector<std::vector<Instance>> bins(C * kSpecies);
@@ -477,7 +514,7 @@ void GrassField::buildScatter() {
                               Vec3(0.60f, 0.49f, 0.25f), Vec3(0.47f, 0.29f, 0.19f), Vec3(0.50f, 0.44f, 0.35f) };
     parallel(m_chunkN, [&](int cj) {
         for (int ci = 0; ci < m_chunkN; ++ci) {
-            const float x0 = -H + (float)ci * m_chunkSize, z0 = -H + (float)cj * m_chunkSize;
+            const float x0 = X0 + (float)ci * m_chunkSize, z0 = Z0 + (float)cj * m_chunkSize;
             std::vector<Instance>* out = &bins[((size_t)cj * m_chunkN + ci) * kSpecies];
             Rand g(hash2(ci, cj, 77));
             auto put = [&](int sp, float x, float z, float scale, const Vec3& tint, float tilt) {
@@ -493,7 +530,7 @@ void GrassField::buildScatter() {
                 for (int b = 0; b < n; ++b) for (int a = 0; a < n; ++a) {
                     const float x = x0 + ((float)a + g.f()) * m_chunkSize / (float)n, z = z0 + ((float)b + g.f()) * m_chunkSize / (float)n;
                     const float roll = g.f();
-                    if (std::fabs(x) > H - 1.0f || std::fabs(z) > H - 1.0f) continue;
+                    if (std::fabs(x - X0 - H) > H - 1.0f || std::fabs(z - Z0 - H) > H - 1.0f) continue;
                     const TerrainSample s = m_terrain->sample(x, z);
                     if (s.hard < 0.03f || s.prop < 0.015f || s.shore > 4.0f) continue;
                     fn(x, z, roll, s);
@@ -536,9 +573,11 @@ void GrassField::buildScatter() {
                 p += 0.10f * smooth(0.20f, 0.02f, std::fabs(s.path)) * smooth(0.45f, 0.7f, drift) * smooth(0.0f, 0.25f, s.litter + 0.06f);
                 p += 0.22f * smooth(0.35f, 0.05f, s.hard) * smooth(0.5f, 0.75f, drift);
                 p += 0.006f * saturate(s.turf + (s.path < 0.0f ? 0.6f : 0.0f));
+                p = std::max(p, 0.62f * m_terrain->leavesAt(x, z) * smooth(0.12f, 0.5f, drift));
                 if (roll >= p) return;
                 const int kind = (int)(valueNoise(x * 0.045f, z * 0.045f, 33) * 3.2f + g.r(0.0f, 0.9f)) & 3;
-                const Vec3 c = leafPal[(int)(g.f() * g.f() * 5.99f)] * g.r(0.78f, 1.12f);
+                Vec3 c = leafPal[(int)(g.f() * g.f() * 5.99f)] * g.r(0.78f, 1.12f);
+                if (leafColour) c = leafColour(x, z, g.f());
                 put(SpLeaf0 + kind, x, z, g.r(0.65f, 1.15f), c, s.turf > 0.4f ? 0.45f : 0.16f);
                 if (s.turf > 0.4f) out[SpLeaf0 + kind].back().pos.y += g.r(0.008f, 0.030f);
             });
@@ -560,6 +599,19 @@ void GrassField::buildScatter() {
             });
         }
     });
+    for (size_t k = 0; k < m_stones.size(); ++k) {
+        const int ci = (int)std::floor((m_stones[k].pos.x - X0) / m_chunkSize), cj = (int)std::floor((m_stones[k].pos.z - Z0) / m_chunkSize);
+        if (ci < 0 || cj < 0 || ci >= m_chunkN || cj >= m_chunkN) continue;
+        bins[((size_t)cj * m_chunkN + ci) * kSpecies + (size_t)(k & 1 ? SpSett1 : SpSett0)].push_back(m_stones[k]);
+    }
+    // Leaves in no order, so that the first so many of a chunk are a thinner carpet
+    // and not the northern half of one (setLeaves).
+    for (size_t c = 0; c < C; ++c)
+        for (int s = SpLeaf0; s <= SpLeaf3; ++s) {
+            std::vector<Instance>& b = bins[c * kSpecies + (size_t)s];
+            Rand g((uint32_t)(c * 4) + (uint32_t)s + 1u);
+            for (size_t k = b.size(); k > 1; --k) std::swap(b[k - 1], b[(size_t)(g.next() % (uint32_t)k)]);
+        }
     m_inst.clear();
     m_ranges.assign(C * kSpecies, Range{ 0, 0 });
     for (size_t k = 0; k < bins.size(); ++k) {
@@ -727,7 +779,8 @@ void GrassField::cull(const Vec3& cam, const Vec3& fwd, float fovY, float aspect
         for (const Vec3& n : pl) if (dot(d, n) < -rad) return false;
         return true;
     };
-    const float H = m_terrain->cfg().halfSize;
+    // The corner of the square the tiles and the chunks are counted from.
+    const float X0 = m_terrain->cfg().originX - m_terrain->cfg().halfSize, Z0 = m_terrain->cfg().originZ - m_terrain->cfg().halfSize;
     const float reach = settings.drawDistance / std::max(m_zoom, 0.05f);
 
     // ---- blades
@@ -739,8 +792,8 @@ void GrassField::cull(const Vec3& cam, const Vec3& fwd, float fovY, float aspect
         std::vector<Vis> vis;
         vis.reserve(1200);
         const float maxR = std::min(reach, 190.0f);
-        const int i0 = std::max(0, (int)((cam.x - maxR + H) / m_tileSize)), i1 = std::min(m_tileN - 1, (int)((cam.x + maxR + H) / m_tileSize));
-        const int j0 = std::max(0, (int)((cam.z - maxR + H) / m_tileSize)), j1 = std::min(m_tileN - 1, (int)((cam.z + maxR + H) / m_tileSize));
+        const int i0 = std::max(0, (int)((cam.x - maxR - X0) / m_tileSize)), i1 = std::min(m_tileN - 1, (int)((cam.x + maxR - X0) / m_tileSize));
+        const int j0 = std::max(0, (int)((cam.z - maxR - Z0) / m_tileSize)), j1 = std::min(m_tileN - 1, (int)((cam.z + maxR - Z0) / m_tileSize));
         const float half = m_tileSize * 0.5f, rad = half * 1.45f + 0.25f;
         for (int j = j0; j <= j1; ++j)
             for (int i = i0; i <= i1; ++i) {
@@ -782,14 +835,14 @@ void GrassField::cull(const Vec3& cam, const Vec3& fwd, float fovY, float aspect
         float reachMax = 0.0f;
         for (const SpeciesDef& s : kSpec) reachMax = std::max(reachMax, s.range * settings.scatterScale);
         const float maxR = std::min(reachMax / std::max(m_zoom, 0.05f), 150.0f);
-        const int i0 = std::max(0, (int)((cam.x - maxR + H) / m_chunkSize)), i1 = std::min(m_chunkN - 1, (int)((cam.x + maxR + H) / m_chunkSize));
-        const int j0 = std::max(0, (int)((cam.z - maxR + H) / m_chunkSize)), j1 = std::min(m_chunkN - 1, (int)((cam.z + maxR + H) / m_chunkSize));
+        const int i0 = std::max(0, (int)((cam.x - maxR - X0) / m_chunkSize)), i1 = std::min(m_chunkN - 1, (int)((cam.x + maxR - X0) / m_chunkSize));
+        const int j0 = std::max(0, (int)((cam.z - maxR - Z0) / m_chunkSize)), j1 = std::min(m_chunkN - 1, (int)((cam.z + maxR - Z0) / m_chunkSize));
         struct Ch { int idx; float d; };
         std::vector<Ch> ch;
         const float rad = m_chunkSize * 0.72f;
         for (int j = j0; j <= j1; ++j)
             for (int i = i0; i <= i1; ++i) {
-                const Vec3 c(-H + ((float)i + 0.5f) * m_chunkSize, 0.2f, -H + ((float)j + 0.5f) * m_chunkSize);
+                const Vec3 c(X0 + ((float)i + 0.5f) * m_chunkSize, 0.2f, Z0 + ((float)j + 0.5f) * m_chunkSize);
                 if (!sees(c, rad)) continue;
                 ch.push_back(Ch{ j * m_chunkN + i, std::max(0.0f, length(c - cam) - rad) * m_zoom });
             }
@@ -799,8 +852,9 @@ void GrassField::cull(const Vec3& cam, const Vec3& fwd, float fovY, float aspect
             for (const Ch& c : ch) {
                 if (c.d > range) continue;
                 const Range& r = m_ranges[(size_t)c.idx * kSpecies + (size_t)s];
-                if (!r.count) continue;
-                m_visible.insert(m_visible.end(), m_inst.begin() + r.first, m_inst.begin() + r.first + r.count);
+                const uint32_t n = s >= SpLeaf0 && s <= SpLeaf3 ? (uint32_t)std::ceil((float)r.count * saturate(m_leaves)) : r.count;
+                if (!n) continue;
+                m_visible.insert(m_visible.end(), m_inst.begin() + r.first, m_inst.begin() + r.first + n);
             }
             m_species[s].count = (uint32_t)m_visible.size() - m_species[s].first;
         }
@@ -858,6 +912,17 @@ void GrassField::drawScatter(Renderer& r, bool shadowsOnly) {
         m_gpu->cb->update(&m_gpu->data, sizeof(CBGrass));
         dev->drawIndexedInstanced(m_gpu->part[s].count, m_species[s].count, m_gpu->part[s].firstIndex, m_gpu->part[s].baseVertex, m_species[s].first);
     }
+}
+
+void GrassField::bindShared(Renderer& r) {
+    if (!m_gpu) return;
+    gpu::Device* dev = r.device();
+    m_terrain->bind(r);
+    dev->setTexture(15, m_gpu->wind->srv());
+    dev->setTexture(16, m_gpu->trample->srv());
+    m_gpu->data.d[2] = m_gpu->data.d[3] = 0.0f;
+    m_gpu->cb->update(&m_gpu->data, sizeof(CBGrass));
+    dev->setCB(9, m_gpu->cb);
 }
 
 void GrassField::draw(Renderer& r) {

@@ -30,10 +30,10 @@ const char* const kOwners[] = { "ROJAS", "KOWAL", "SINGH", "PAPPAS", "HUANG", "O
 void exhausts(Pen& p, float x0, float x1, float y, float z, uint32_t& seed) {
     for (float x = x0; x < x1; x += .34f) {
         const float r = pick(seed, .07f, .13f), l = pick(seed, .5f, .9f);
-        p.pipe(K::Metal, Vec3(x, y - l, z), Vec3(x, y, z), r, rnd(seed) < .3f ? kRust : ink::steel, 7);
-        p.disc(p.of(K::Metal), Vec3(x, y - l, z), Vec3(0, -1, 0), r, ink::iron, 7);
-        p.pipe(K::Metal, Vec3(x, y - l - .45f, z), Vec3(x, y - l, z), .025f, ink::steel, 4);
-        p.pipe(K::Metal, Vec3(x, y, z), Vec3(x, y + .25f, z), .025f, ink::steel, 4);
+        p.pipe(K::Brushed, Vec3(x, y - l, z), Vec3(x, y, z), r, rnd(seed) < .3f ? kRust : ink::steel, 7);
+        p.disc(p.of(K::Ironwork), Vec3(x, y - l, z), Vec3(0, -1, 0), r, ink::iron, 7);
+        p.pipe(K::Brushed, Vec3(x, y - l - .45f, z), Vec3(x, y - l, z), .025f, ink::steel, 4);
+        p.pipe(K::Brushed, Vec3(x, y, z), Vec3(x, y + .25f, z), .025f, ink::steel, 4);
     }
 }
 // What one sees standing in the door: the trade's stock along the back and sides of the bay.
@@ -43,7 +43,7 @@ void bay(Hand& h, Trade t, float x0, float x1, float back, float front, uint32_t
     switch (t) {
     case Trade::Tyres: tyreWall(k, x0 + .1f, x1 - .1f, .05f, 4, back + .02f);
     for (float z = back + .8f; z < front - 1.2f; z += .75f) tyreStack(k, x0 + .4f, z, 3 + dice(seed, 5));
-    k.slab(K::Metal, mid - .4f, mid + .4f, .04f, .95f, back + 1.6f, back + 2.4f, ink::red);
+    k.slab(K::Enamel, mid - .4f, mid + .4f, .04f, .95f, back + 1.6f, back + 2.4f, ink::red);
     tyre(k, Vec3(mid, 1.3f, back + 2.0f), Vec3(1, 0, 0), .34f, .22f, true); break;
     case Trade::Mufflers: exhausts(k, x0 + .4f, x1 - .3f, 3.4f, back + .25f, seed);
     k.slab(K::Metal, x1 - 1.0f, x1 - .3f, .04f, 1.0f, back + .8f, back + 1.6f, ink::blue);
@@ -52,27 +52,27 @@ void bay(Hand& h, Trade t, float x0, float x1, float back, float front, uint32_t
     case Trade::Gears: for (int i = 0; i < 6; ++i) { const float x = lerpf(x0 + .5f, x1 - .5f, (float)(i % 3) * .5f), y = i < 3 ? .1f : 1.2f;
         k.turnedOn(K::Metal, x, y, back + .5f, { { .34f, 0 }, { .32f, .22f }, { .20f, .5f }, { .12f, .85f }, { 0, .85f } },
             i & 1 ? ink::steel : Vec3(.24f, .22f, .20f), 9);
-    } k.slab(K::Metal, x0 + .1f, x1 - .1f, 1.08f, 1.16f, back + .05f, back + .95f, ink::iron, fAll); break;
+    } k.slab(K::Ironwork, x0 + .1f, x1 - .1f, 1.08f, 1.16f, back + .05f, back + .95f, ink::iron, fAll); break;
     case Trade::Glass: for (int i = 0; i < 9; ++i) { const float x = lerpf(x0 + .4f, x1 - 1.0f, (float)i / 8.0f);
         k.sheet(k.of(K::Metal), Vec3(.9f, .2f, .3f), Vec3(x, .15f, back + .2f), Vec3(x + .12f, .15f, back + 1.5f),
             Vec3(x + .3f, 1.15f, back + 1.35f), Vec3(x + .18f, 1.15f, back + .3f), Vec3(.20f, .30f, .32f), true);
-    } k.slab(K::Wood, x0 + .2f, x1 - .3f, .04f, .16f, back + .1f, back + 1.6f, kPlank);
+    } k.slab(K::Planks, x0 + .2f, x1 - .3f, .04f, .16f, back + .1f, back + 1.6f, kPlank);
     k.face(k.of(K::Metal), x0 + .6f, x1 - .6f, 1.7f, 2.9f, back + .03f, ink::mirror); break;
     case Trade::Coolers: for (int i = 0; i < 10; ++i) { const float x = lerpf(x0 + .5f, x1 - .5f, (float)(i % 5) / 4.0f), y = i < 5 ? .1f : 1.35f;
-        k.slab(K::Metal, x - .34f, x + .34f, y, y + .8f, back + .1f, back + .2f, i % 3 ? Vec3(.46f, .27f, .10f) : ink::iron, fAll);
-        k.slab(K::Metal, x - .36f, x + .36f, y + .8f, y + .92f, back + .08f, back + .24f, ink::steel, fAll);
+        k.slab(K::Ironwork, x - .34f, x + .34f, y, y + .8f, back + .1f, back + .2f, i % 3 ? Vec3(.46f, .27f, .10f) : ink::iron, fAll);
+        k.slab(K::Brushed, x - .36f, x + .36f, y + .8f, y + .92f, back + .08f, back + .24f, ink::steel, fAll);
         for (int q = 1; q < 5; ++q) k.face(k.of(K::Metal), x - .32f, x + .32f, y + .16f * (float)q, y + .16f * (float)q + .02f, back + .205f,
             ink::black); } break;
     case Trade::Brakes: for (int i = 0; i < 12; ++i) { const float x = lerpf(x0 + .4f, x1 - .4f, (float)(i % 6) / 5.0f), y = i < 6 ? 1.5f : 2.3f;
-        k.disc(k.of(K::Metal), Vec3(x, y, back + .08f), Vec3(0, 0, 1), .19f, ink::steel, 12);
-        k.disc(k.of(K::Metal), Vec3(x, y, back + .10f), Vec3(0, 0, 1), .09f, ink::iron, 8);
-    } nyshop::shelves(k.in(mid, 0, back), g, x1 - x0 - .8f, { 1.2f, .4f, 3, ink::red, K::Metal, .1f, true, false }, nyshop::Stock::Packs,
+        k.disc(k.of(K::Brushed), Vec3(x, y, back + .08f), Vec3(0, 0, 1), .19f, ink::steel, 12);
+        k.disc(k.of(K::Ironwork), Vec3(x, y, back + .10f), Vec3(0, 0, 1), .09f, ink::iron, 8);
+    } nyshop::shelves(k.in(mid, 0, back), g, x1 - x0 - .8f, { 1.2f, .4f, 3, ink::red, K::Enamel, .1f, true, false }, nyshop::Stock::Packs,
         nyshop::Stock::Cans); break;
     case Trade::Radios: for (int i = 0; i < 10; ++i) {
         const float x = lerpf(x0 + .5f, x1 - .5f, (float)(i % 5) / 4.0f), y = i < 5 ? .7f : 1.6f, r = i & 1 ? .32f : .24f;
-        k.slab(K::Plaster, x - .38f, x + .38f, y - .4f, y + .4f, back, back + .35f, ink::black * 2);
+        k.slab(K::Moulded, x - .38f, x + .38f, y - .4f, y + .4f, back, back + .35f, ink::black * 2);
         k.disc(k.of(K::Plaster), Vec3(x, y, back + .36f), Vec3(0, 0, 1), r, ink::steel * .5f, 12);
-        k.disc(k.of(K::Metal), Vec3(x, y, back + .37f), Vec3(0, 0, 1), .4f * r, i % 3 ? ink::chrome : ink::brass, 10);
+        k.disc(k.of(K::Chrome), Vec3(x, y, back + .37f), Vec3(0, 0, 1), .4f * r, i % 3 ? ink::chrome : ink::brass, 10);
     } k.slab(k.glow(), x0 + .3f, x1 - .3f, 2.75f, 2.80f, back + .02f, back + .06f, ink::neonPink, fAll & ~fB); break;
     case Trade::Seats: for (int i = 0; i < 4; ++i) { const float x = lerpf(x0 + .6f, x1 - .6f, (float)i / 3.0f);
         const Vec3 c = i == 0 ? ink::wine : i == 1 ? ink::cream : i == 2 ? ink::black * 2 : ink::green;
@@ -88,8 +88,8 @@ void bay(Hand& h, Trade t, float x0, float x1, float back, float front, uint32_t
         nyshop::Stock::Cans); break;
     default: for (int i = 0; i < 5; ++i) { const float x = lerpf(x0 + .5f, x1 - .5f, (float)i / 4.0f);
         k.ball(K::Metal, x, 2.2f, back + .1f, .32f, .5f, .09f, i % 3 == 0 ? ink::red : i % 3 == 1 ? ink::steel : ink::sky, 4, 8);
-    } k.slab(K::Wood, x0 + .3f, x1 - .3f, .84f, .92f, back + .02f, back + .7f, kPlank, fAll);
-    for (float x : { x0 + .4f, x1 - .5f }) k.slab(K::Wood, x, x + .1f, .04f, .84f, back + .1f, back + .6f, kPlank * .7f);
+    } k.slab(K::Planks, x0 + .3f, x1 - .3f, .84f, .92f, back + .02f, back + .7f, kPlank, fAll);
+    for (float x : { x0 + .4f, x1 - .5f }) k.slab(K::Planks, x, x + .1f, .04f, .84f, back + .1f, back + .6f, kPlank * .7f);
     barrelDrum(k, x1 - .5f, .03f, back + 1.2f, ink::blue); break;
     }
 }
@@ -137,7 +137,7 @@ void shop(Hand h, float wide, Trade t, const char* owner, uint32_t seed) {
         .04f, ink::iron, 4);
     board(t2, name, 0, over ? high + .75f : high - .52f, front + (over ? 0 : .03f), bw, over ? 1.4f : .98f, q.board, q.paint, q.under);
     const float pier = side > 0 ? w - .5f : -w + .5f;
-    k.slab(K::Wood, pier - .38f, pier + .38f, 1.3f, 2.5f, front + .05f, front + .08f, rnd(seed) < .5f ? ink::white : ink::yellow, fAll & ~fB);
+    k.slab(K::SignBoard, pier - .38f, pier + .38f, 1.3f, 2.5f, front + .05f, front + .08f, rnd(seed) < .5f ? ink::white : ink::yellow, fAll & ~fB);
     letters(k, kingspart::word({ "FLAT 10", "CASH", "24 HRS", "NO CREDIT", "ASK JOE", "OPEN" }, dice(seed, 6)), pier, 2.22f, front + .09f, .16f,
         .66f, ink::red);
     for (int i = 0; i < 5; ++i) k.face(k.of(K::Plaster), pier - .30f, pier + pick(seed, .0f, .30f), 1.4f + .13f * (float)i,
@@ -157,7 +157,7 @@ void shop(Hand h, float wide, Trade t, const char* owner, uint32_t seed) {
     const float heap = side * (w - .55f);
     if (t == Trade::Tyres) { for (int i = 0; i < 3; ++i) tyreStack(k, heap - side * .72f * (float)i, -3.9f, 7 - 2 * i);
         h.solid(std::min(heap, heap - side * 1.44f) - .33f, std::max(heap, heap - side * 1.44f) + .33f, 0, 1.2f, -4.23f, -3.57f, Surface::Wood); }
-    else if (t == Trade::Mufflers) { Pen r = k.in(heap, 0, -3.4f); r.pipe(K::Metal, Vec3(0, 0, 0), Vec3(0, 2.6f, 0), .04f, ink::iron, 5);
+    else if (t == Trade::Mufflers) { Pen r = k.in(heap, 0, -3.4f); r.pipe(K::Ironwork, Vec3(0, 0, 0), Vec3(0, 2.6f, 0), .04f, ink::iron, 5);
         for (float y : { .5f, 1.1f, 1.7f, 2.3f }) r.pipe(K::Metal, Vec3(-.5f, y, .05f), Vec3(.5f, y, .05f), y < 1 ? .16f : .11f,
             y > 2 ? ink::yellow : ink::steel, 8); r.solid(-.4f, .4f, 0, 2.3f, -.1f, .2f, Surface::Metal); }
     else if (rnd(seed) < .6f) { barrelDrum(k, heap, 0, -3.8f, rnd(seed) < .5f ? ink::red : ink::blue);
@@ -165,15 +165,15 @@ void shop(Hand h, float wide, Trade t, const char* owner, uint32_t seed) {
         h.solid(heap - .3f, heap + .3f, 0, .9f, -4.1f, -3.5f, Surface::Metal); }
     if (rnd(seed) < .5f) bunting(k, Vec3(-w + .2f, high - .3f, front + .1f), Vec3(w - .2f, high - .1f + pick(seed, 0, .4f), front + .1f),
         pick(seed, .3f, .7f), seed + 3);
-    if (rnd(seed) < .4f) { const float x = -side * (w - .4f); k.pipe(K::Metal, Vec3(x, 0, -.4f), Vec3(x, 5.0f, -.4f), .035f, ink::white, 5);
+    if (rnd(seed) < .4f) { const float x = -side * (w - .4f); k.pipe(K::Enamel, Vec3(x, 0, -.4f), Vec3(x, 5.0f, -.4f), .035f, ink::white, 5);
         h.solid(x - .05f, x + .05f, 0, 5, -.45f, -.35f, Surface::Metal);
         k.sheet(k.of(K::Plaster), Vec3(1, 0, 0), Vec3(x, 1.7f, -.42f), Vec3(x, 1.7f, -1.05f), Vec3(x + .06f, 4.8f, -1.2f), Vec3(x, 4.9f, -.42f),
             q.board, true); }
     // Behind, to the lane: a door, bins, a way for the dog.
     Pen r = t2.in(0, 0, back, 2);
     r.slab(K::Metal, side * .3f * w - .5f, side * .3f * w + .5f, 0, 2.15f, 0, .06f, kRust * .9f);
-    r.slab(K::Metal, -side * .4f * w - .7f, -side * .4f * w + .7f, 1.5f, 2.3f, 0, .05f, ink::iron, fAll & ~fB);
-    r.slab(K::Metal, -side * .6f * w - .3f, -side * .6f * w + .3f, 2.6f, 3.2f, 0, .45f, ink::steel, fAll);
+    r.slab(K::Ironwork, -side * .4f * w - .7f, -side * .4f * w + .7f, 1.5f, 2.3f, 0, .05f, ink::iron, fAll & ~fB);
+    r.slab(K::Brushed, -side * .6f * w - .3f, -side * .6f * w + .3f, 2.6f, 3.2f, 0, .45f, ink::steel, fAll);
     if (rnd(seed) < .5f) letters(r, owner, 0, 3.4f, .02f, .5f, w, ink::cream * .7f);
 }
 
@@ -183,13 +183,13 @@ void container(Hand h, const Vec3& col, const char* name, uint32_t seed) {
         corrugated(q.trim, -w, w, .15f, 2.7f, d - .04f, col, seed + (uint32_t)k, 1, .08f, .5f); }
     h.trim.slab(K::Metal, -3.04f, 3.04f, 2.7f, 2.78f, -1.26f, 1.26f, col * .7f, fAll);
     h.solid(-3.0f, 3.0f, 0, 2.78f, -1.22f, 1.22f, Surface::Metal);
-    h.kit.slab(K::Wood, .9f, 1.8f, .3f, 2.35f, 1.2f, 1.26f, ink::white * .8f, fAll & ~fB);
+    h.kit.slab(K::SignBoard, .9f, 1.8f, .3f, 2.35f, 1.2f, 1.26f, ink::white * .8f, fAll & ~fB);
     h.kit.slab(K::Metal, -1.9f, -.1f, 1.2f, 2.1f, 1.2f, 1.25f, ink::pane, fAll & ~fB);
-    for (int i = 0; i < 5; ++i) h.kit.slab(K::Metal, -1.8f + .4f * (float)i, -1.77f + .4f * (float)i, 1.2f, 2.1f, 1.25f, 1.28f, ink::iron,
+    for (int i = 0; i < 5; ++i) h.kit.slab(K::Ironwork, -1.8f + .4f * (float)i, -1.77f + .4f * (float)i, 1.2f, 2.1f, 1.25f, 1.28f, ink::iron,
         fAll & ~fB);
-    for (int i = 0; i < 2; ++i) h.kit.slab(K::Wood, .8f, 1.9f, 0, .30f - .15f * (float)i, 1.26f + .3f * (float)i, 1.56f + .3f * (float)i, kPlank);
+    for (int i = 0; i < 2; ++i) h.kit.slab(K::Planks, .8f, 1.9f, 0, .30f - .15f * (float)i, 1.26f + .3f * (float)i, 1.56f + .3f * (float)i, kPlank);
     letters(h.kit, name, -1.0f, 2.38f, 1.27f, .24f, 2.2f, ink::cream);
-    h.kit.pipe(K::Metal, Vec3(-2.7f, 2.7f, -.9f), Vec3(-2.7f, 5.2f, -.9f), .02f, ink::steel, 4);
+    h.kit.pipe(K::Brushed, Vec3(-2.7f, 2.7f, -.9f), Vec3(-2.7f, 5.2f, -.9f), .02f, ink::steel, 4);
 }
 void kennel(Hand h, const char* dog, bool home) {
     Pen& k = h.kit; const Vec3 c(.34f, .10f, .07f);
@@ -198,7 +198,7 @@ void kennel(Hand h, const char* dog, bool home) {
     slope(k, .62f, .70f, 0, 1.15f, -.75f, .70f, .05f, { K::Wood, ink::iron }, { K::Wood, c });
     nymesh::tri(k.of(K::Wood), h.f.z, h.at(-.5f, .75f, .55f), h.at(.5f, .75f, .55f), h.at(0, 1.12f, .55f), c);
     letters(k, dog, 0, .83f, .565f, .13f, .7f, ink::cream); h.solid(-.5f, .5f, 0, .95f, -.65f, .55f, Surface::Wood);
-    k.turnedOn(K::Metal, .8f, 0, .8f, { { .12f, 0 }, { .16f, .09f }, { .12f, .05f }, { 0, .05f } }, ink::steel, 8);
+    k.turnedOn(K::Brushed, .8f, 0, .8f, { { .12f, 0 }, { .16f, .09f }, { .12f, .05f }, { 0, .05f } }, ink::steel, 8);
     if (!home) return;                                            // asleep with his chin on his paws
     const Vec3 fur(.17f, .11f, .065f), tan_(.38f, .23f, .11f);
     k.ball(K::Plaster, .1f, .17f, 1.15f, .20f, .17f, .42f, fur, 6, 9); k.ball(K::Plaster, .1f, .17f, 1.66f, .12f, .12f, .15f, fur, 5, 8);
@@ -301,7 +301,7 @@ void repairs(const Here&, NyDetail& out) {
     uint32_t seed = 66;
     { nystreet::Kit k(s.at(Sheets::Things, c.f.o), out, nystreet::Frame::turned(c.at(0, 0, 0), HALF_PI)); nystreet::foodTruck(k, seed); }
     for (int i = 0; i < 3; ++i) { Hand t = c.in(-3.0f + 2.6f * (float)i, 0, 3.9f);
-        t.kit.turnedOn(K::Wood, 0, 0, 0, { { .42f, 0 }, { .10f, .02f }, { .10f, .7f }, { .55f, .72f }, { .55f, .76f }, { 0, .76f } }, kPlank, 10);
+        t.kit.turnedOn(K::Planks, 0, 0, 0, { { .42f, 0 }, { .10f, .02f }, { .10f, .7f }, { .55f, .72f }, { .55f, .76f }, { 0, .76f } }, kPlank, 10);
         t.solid(-.4f, .4f, 0, .76f, -.4f, .4f, Surface::Wood);
         for (float q : { -.9f, .9f }) barrelDrum(t.kit, q, -.4f, .1f, i & 1 ? ink::green : ink::red);
         if (i == 1) t.seat(.9f, 0, .1f, -1, 0, "Sit on a drum with the welders"); }

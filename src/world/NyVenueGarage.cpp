@@ -61,7 +61,7 @@ void toolBoard(VenueHouse& w, const Face& f, float x0, float x1) {
             block(m, h + f.n * .01f, f.r * .055f, kUp * .02f, f.n * .02f, kSteelDark);
         } else if (i % 3 == 1) {
             beam(m, h, h - kUp * .2f, .006f, kChrome);
-            beam(q.of(K::Plaster), h - kUp * .2f, h - kUp * .32f, .016f, i % 2 ? kToolRed : kSafety);
+            beam(q.of(K::Moulded), h - kUp * .2f, h - kUp * .32f, .016f, i % 2 ? kToolRed : kSafety);
         } else
             for (float e : { -1.0f, 1.0f }) beam(m, h - f.r * (.012f * e), h - kUp * .28f + f.r * (.03f * e), .009f, kBlueSteel * 2);
     }
@@ -145,10 +145,10 @@ void bays(VenueHouse& w, int room) {
         toolBoard(w, shifted(f, 0, .03f), -2.5f, 2.5f);
         for (float x : { -1.6f, 1.3f }) {
             crate(q.of(K::Metal), f, x - .07f, x + .07f, .90f, 1.06f, .48f, .82f, kBlueSteel * 1.6f, 0);
-            crate(q.of(K::Metal), f, x - .10f, x + .10f, 1.00f, 1.14f, .84f, .90f, kSteel, 0);
-            beam(q.of(K::Metal), f.at(x - .14f, 1.02f, .95f), f.at(x + .14f, 1.02f, .95f), .010f, kChrome);
+            crate(q.of(K::Brushed), f, x - .10f, x + .10f, 1.00f, 1.14f, .84f, .90f, kSteel, 0);
+            beam(q.of(K::Chrome), f.at(x - .14f, 1.02f, .95f), f.at(x + .14f, 1.02f, .95f), .010f, kChrome);
         }
-        for (float e : { -.17f, .17f }) rod(q.of(K::Stone), f.at(.2f + e, 1.08f, .40f), f.at(.2f + e * 1.25f, 1.08f, .40f), .11f, .11f, kGranite, 14);
+        for (float e : { -.17f, .17f }) rod(q.of(K::Granite), f.at(.2f + e, 1.08f, .40f), f.at(.2f + e * 1.25f, 1.08f, .40f), .11f, .11f, kGranite, 14);
         crate(q.of(K::Metal), f, .06f, .34f, .98f, 1.18f, .32f, .48f, kSteelDark, 0);
         for (int i = 0; i < 7; ++i)
             lathe(q.of(K::Metal), f.at(-.7f + .16f * (float)(i % 4), .26f, .2f + .22f * (float)(i / 4)),
@@ -158,7 +158,7 @@ void bays(VenueHouse& w, int room) {
         w.person(f, 1.3f, 1.35f, Act::Work, "filing something held in the vice", true);
         serve(w, f, -.4f, 1.2f, NyUse::Work, kFinds, "Find the rattle in the taxi");
         tubes(w, 21.0f, 3.6f, 12.6f, 2.6f, false, 95);
-        for (float x : { 11.6f, 13.6f }) beam(q.of(K::Metal), w.h.at(21.0f, 3.6f, x), w.h.at(21.0f, kRoof, x), .010f, kIron);
+        for (float x : { 11.6f, 13.6f }) beam(q.of(K::Ironwork), w.h.at(21.0f, 3.6f, x), w.h.at(21.0f, kRoof, x), .010f, kIron);
         toolChest(w, w.stand(19.9f, kFoot, 15.8f, kToLeft));
         toolChest(w, w.stand(12.2f, kFoot, 19.4f, kToRight));
     }
@@ -177,7 +177,7 @@ void bays(VenueHouse& w, int room) {
         for (float x : { -2.9f, 0.0f, 2.9f })
             for (float d : { .1f, .52f }) crate(q.of(K::Metal), f, x - .025f, x + .025f, 0, 2.05f, d - .025f, d + .025f, kSteelDark, kNoFoot);
         solidOn(w.s, f, -2.95f, 2.95f, 0, 2.1f, 0, .66f, Surface::Default);
-        named(w.h.form(9.6f, 30).of(K::Plaster), b, w.x(room, 2, 9.6f), 2.9f, .5f, 5.6f, "TYRES AND TRUTH", .03f, kSafety);
+        named(w.h.form(9.6f, 30).of(K::Moulded), b, w.x(room, 2, 9.6f), 2.9f, .5f, 5.6f, "TYRES AND TRUTH", .03f, kSafety);
         for (int i = 0; i < 3; ++i)
             for (int k = 0; k < 3 + i; ++k)
                 tyre(w.h.things.at(w.h.at(7.2f, 0, 26)),
@@ -187,7 +187,7 @@ void bays(VenueHouse& w, int room) {
         crate(w.thing(c).of(K::Metal), c, -.45f, .45f, 0, .85f, -.75f, -.10f, kBlueSteel * 1.8f, kNoFoot);
         crate(w.thing(c).of(K::Metal), c, -.40f, .40f, .95f, 1.35f, -.70f, -.62f, kSteelDark, 0);
         panel(w.thing(c).glow, c, -.33f, .33f, 1.02f, 1.28f, -.615f, Vec3(.10f, .42f, .22f));
-        rod(w.thing(c).of(K::Metal), c.at(0, .80f, -.1f), c.at(0, .80f, .24f), .035f, .035f, kChrome, 9);
+        rod(w.thing(c).of(K::Chrome), c.at(0, .80f, -.1f), c.at(0, .80f, .24f), .035f, .035f, kChrome, 9);
         solidOn(w.s, c, -.45f, .45f, 0, 1.0f, -.75f, .32f, Surface::Metal);
         w.person(c, -.75f, .3f, Act::Work, "sticking lead on a rim", true);
     }
@@ -200,8 +200,8 @@ void bays(VenueHouse& w, int room) {
         beam(q.of(K::Metal), f.at(-.5f, .94f, 0), f.at(.45f, .94f, .1f), .03f, Vec3(.30f, .13f, .06f));
         solidOn(w.s, f, -.75f, .75f, 0, .92f, -.45f, .45f, Surface::Metal);
         w.person(f, 0, .85f, Act::Work, "welding a frame", true);
-        curtain(q.of(K::Plaster), w.stand(18.7f, kFoot, 29.2f, kToRight), -1.9f, 1.9f, .2f, 2.2f, 0, .07f, .30f, kToolRed * 1.2f, true);
-        beam(q.of(K::Metal), w.h.at(18.7f, kFoot + 2.25f, 27.2f), w.h.at(18.7f, kFoot + 2.25f, 31.3f), .018f, kSteel);
+        curtain(q.of(K::Velvet), w.stand(18.7f, kFoot, 29.2f, kToRight), -1.9f, 1.9f, .2f, 2.2f, 0, .07f, .30f, kToolRed * 1.2f, true);
+        beam(q.of(K::Brushed), w.h.at(18.7f, kFoot + 2.25f, 27.2f), w.h.at(18.7f, kFoot + 2.25f, 31.3f), .018f, kSteel);
         w.s.solid(18.6f, 18.8f, kFoot, kFoot + 2.2f, 27.3f, 31.1f, Surface::Default);
         for (int i = 0; i < 2; ++i) {
             const Vec3 o = w.h.at(21.7f, kFoot, 30.4f - .36f * (float)i);
@@ -241,7 +241,7 @@ void bays(VenueHouse& w, int room) {
     for (int i = 0; i < 3; ++i) drumOf(w, 21.8f, 27.0f - .66f * (float)i, i == 1 ? kSafety * .8f : kBlueSteel * 1.5f, "");
     for (float v : { 5.2f, 11.4f, 17.6f, 23.8f, 29.0f }) joist(w, kSide + .35f, v, 22.5f, v, kRoof, .75f, kSteelDark * 1.4f);
     for (float v : { 8.0f, 14.6f, 21.0f, 27.4f }) for (float u : { 9.6f, 14.4f, 19.0f }) dish(w, u, kRoof, v, 80, kBlueSteel, 1.5f);
-    named(w.h.form(21, 20).of(K::Plaster), r, w.x(room, 1, 20.6f), 4.4f, .7f, 14.0f, "WE FIX WHAT YOU FIXED", .03f, kSafety);
+    named(w.h.form(21, 20).of(K::Moulded), r, w.x(room, 1, 20.6f), 4.4f, .7f, 14.0f, "WE FIX WHAT YOU FIXED", .03f, kSafety);
 }
 void office(VenueHouse& w, int room, int parts, int yard) {
     const Face l = w.wallOf(room, 3), b = w.wallOf(room, 2);
@@ -272,8 +272,8 @@ void office(VenueHouse& w, int room, int parts, int yard) {
             const float x = w.x(parts, 2, 5.4f - .7f * (float)i);
             const Vec3 a = q.at(x, 2.6f, .2f);
             beam(w.of3(a, K::Metal), a, a - kUp * 1.5f, .03f, Vec3(.30f, .13f, .06f));
-            rod(w.of3(a, K::Metal), a - kUp * .4f, a - kUp * 1.0f, .10f, .10f, kSteel, 11);
-            beam(w.of3(a, K::Metal), a, q.at(x, 2.65f, 0), .02f, kIron);
+            rod(w.of3(a, K::Brushed), a - kUp * .4f, a - kUp * 1.0f, .10f, .10f, kSteel, 11);
+            beam(w.of3(a, K::Ironwork), a, q.at(x, 2.65f, 0), .02f, kIron);
         }
         const Face c = w.stand(4.0f, kFoot, 12.4f, kToRight);
         buffet(w, c, -2.0f, 2.0f, 1.0f, .7f, K::Wood, kOak * .9f, kCard, 5);
@@ -314,7 +314,7 @@ void garage(const Plan& plan, NyDetail& out) {
     VenueHouse w(NyVenue::Garage, out, plan, 701, 25, 45);
     const float W = plan.w, D = plan.deep, R = W - .4f;
     const int house = w.volume({ 0, W, 0, 7.8f, .4f, D }, K::Brick, kBrick * .75f, .8f);
-    w.base(house, K::Plaster, kSafety * .9f, 1.2f);
+    w.base(house, K::Moulded, kSafety * .9f, 1.2f);
     Finish shopF = finish(kConcrete * 1.2f, 1.6f, kBlueSteel * 1.5f, Ground::Plain, kConcrete * .7f, kConcrete * .7f);
     shopF.dress.dadoSkin = K::Plaster; shopF.dress.crown = 0; shopF.dress.trim = kSafety; shopF.ceiling = kSteelDark * 1.4f;
     Finish desk_ = finish(kMint, 1.0f, kSage, Ground::Checks, kPaper * .8f, kSage);
@@ -340,15 +340,15 @@ void garage(const Plan& plan, NyDetail& out) {
     const Face o = w.outer(house, 0);
     NyPart& s = w.s.fine.at(o.at(12, 0, 0));
     for (float x : { 9.6f, 18.8f }) {
-        rod(s.of(K::Metal), o.at(x - 2.1f, 4.35f, .22f), o.at(x + 2.1f, 4.35f, .22f), .24f, .24f, kSteel, 14);
+        rod(s.of(K::Brushed), o.at(x - 2.1f, 4.35f, .22f), o.at(x + 2.1f, 4.35f, .22f), .24f, .24f, kSteel, 14);
         for (float e : { -2.18f, 2.18f }) { crate(s.of(K::Metal), o, x + e - .06f, x + e + .06f, 0, 4.6f, 0, .14f, kSafety, kNoFoot); }
         w.s.lamp(o.at(x, 3.9f, 1.0f), 75, 9);
     }
     bar(s.of(K::Plaster), o, .5f, 5.9f, 3.5f, 4.6f, 0, .12f, kBlueSteel, 0);
-    named(s.of(K::Plaster), o, 3.2f, 3.78f, .52f, 5.0f, "FOURTH GEAR", .13f, kSafety);
-    named(s.of(K::Plaster), o, 14.2f, 6.75f, .6f, 15.0f, "BRAKES CLUTCHES HONESTY", .03f, kPaper);
+    named(s.of(K::Moulded), o, 3.2f, 3.78f, .52f, 5.0f, "FOURTH GEAR", .13f, kSafety);
+    named(s.of(K::Paper), o, 14.2f, 6.75f, .6f, 15.0f, "BRAKES CLUTCHES HONESTY", .03f, kPaper);
     tyre(s, o.at(14.2f, 5.75f, .62f), o.r, .52f, .30f);
-    beam(s.of(K::Metal), o.at(14.2f, 6.25f, .62f), o.at(14.2f, 6.6f, .04f), .02f, kIron);
+    beam(s.of(K::Ironwork), o.at(14.2f, 6.25f, .62f), o.at(14.2f, 6.6f, .04f), .02f, kIron);
     course(w, o, 0, W, 7.25f, .4f, .3f, kLimeDark);
     for (int i = 0; i < 3; ++i) tyre(s, o.at(12.6f, .11f + .215f * (float)i, .55f), kUp, .35f, .21f);
     solidOn(w.s, o, 12.25f, 12.95f, 0, .66f, .2f, .9f, Surface::Default);
@@ -408,9 +408,9 @@ void garageMoves(VenueMoves& m) {
     {
         NyPart q;                                                  // hung from the hook: chain, sling, eight cylinders
         for (int i = 0; i < 12; ++i)
-            rod(q.of(K::Metal), Vec3(0, -.09f * (float)i, 0), Vec3(0, -.09f * (float)i - .08f, 0), .018f, .018f, i & 1 ? kSteel : kSteelDark * 1.5f,
+            rod(q.of(K::Brushed), Vec3(0, -.09f * (float)i, 0), Vec3(0, -.09f * (float)i - .08f, 0), .018f, .018f, i & 1 ? kSteel : kSteelDark * 1.5f,
                 5);
-        for (float e : { -1.0f, 1.0f }) beam(q.of(K::Metal), Vec3(0, -1.08f, 0), Vec3(0, -1.42f, .28f * e), .010f, kSteel);
+        for (float e : { -1.0f, 1.0f }) beam(q.of(K::Brushed), Vec3(0, -1.08f, 0), Vec3(0, -1.42f, .28f * e), .010f, kSteel);
         engine(q.of(K::Metal), Vec3(0, -1.72f, 0), Vec3(1, 0, 0), Vec3(0, 0, 1));
         power = m.add(std::move(q), 30);
     }
@@ -439,10 +439,10 @@ void garageMoves(VenueMoves& m) {
         NyPart q;                                                  // his head, turned to whoever comes
         ball(q.of(K::Plaster), Vec3(), Vec3(.085f, .08f, .10f), fur * 1.05f, 6, 10);
         ball(q.of(K::Plaster), Vec3(0, -.025f, .115f), Vec3(.045f, .04f, .07f), fur * 1.5f, 5, 8);
-        ball(q.of(K::Plaster), Vec3(0, -.01f, .185f), Vec3(.018f, .014f, .012f), kBlack, 3, 6);
+        ball(q.of(K::Moulded), Vec3(0, -.01f, .185f), Vec3(.018f, .014f, .012f), kBlack, 3, 6);
         for (float e : { -1.0f, 1.0f }) {
             blob(q.of(K::Plaster), Vec3(.085f * e, .02f, -.01f), Vec3(.018f, 0, 0), Vec3(.015f * e, .07f, 0), Vec3(0, 0, .035f), fur * .6f, 4, 7);
-            ball(q.of(K::Plaster), Vec3(.035f * e, .03f, .085f), Vec3(.011f, .012f, .010f), kBlack, 3, 5);
+            ball(q.of(K::Moulded), Vec3(.035f * e, .03f, .085f), Vec3(.011f, .012f, .010f), kBlack, 3, 5);
         }
         rod(q.of(K::Plaster), Vec3(0, -.05f, -.05f), Vec3(0, -.10f, -.13f), .065f, .08f, kToolRed, 9);
         head = m.add(std::move(q), 20);

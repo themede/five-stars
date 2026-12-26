@@ -25,7 +25,8 @@ struct Hash {
 };
 
 // Taken from the first borough before the second was laid (ce39a8b), the blocks again
-// after its brick was given more colours (ee44461) and again after twelve towers were opened. When the first
+// after its brick was given more colours (ee44461), after twelve towers were opened and after half the brick
+// turned pale and the brownstones got their stone (tints and skins only, no box moved). When the first
 // is changed on purpose, put the numbers this prints here.
 static void west(const NewYork& city, const RoadNet& net) {
     Hash h;
@@ -46,7 +47,7 @@ static void west(const NewYork& city, const RoadNet& net) {
     }
     for (int i = 0; i < net.nodeCount(); ++i) if (net.node(i).pos.x < 760) p.f(net.node(i).phase);
     std::printf("        first borough: blocks %016llx, roads %016llx, signals %016llx\n", (unsigned long long)h.h, (unsigned long long)r.h, (unsigned long long)p.h);
-    check(h.h == 0xec3a1fa4b26e409full, "the first borough's blocks are what they were");
+    check(h.h == 0xfb6ed108c1f2de37ull, "the first borough's blocks are what they were");
     check(r.h == 0x3a8d88461244a05aull && p.h == 0xd34c2c309ff43ff4ull, "... its roads and its signals too");
 }
 

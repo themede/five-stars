@@ -1,6 +1,7 @@
 // The one file of the seasons' people that knows there is a graphics card.
 #include "NySeasonsLifeDraw.h"
 #include "Folk.h"
+#include "FolkSpeech.h"
 #include "Soldier.h"
 #include "../render/Renderer.h"
 #include <algorithm>
@@ -72,6 +73,7 @@ void NySeasonsLifeDraw::update(const SeasonScene& s, double seconds, const FolkF
         b.town = town ? dressed(p) : -1;
         b.place = matFromQuatPos(Quat::rotY(p.body.yaw), p.body.pos);
         seasonPose(p, seconds, m_pose, m_heldEvents, m_held);
+        b.says = p.pose == SeasonPose::Sing ? .8f : p.pose == SeasonPose::None ? eventSays(p.body, seconds) : 0.0f;
         b.bones.resize((size_t)m_mesh.skel.skinCount());      // no sockets: with them the fingers are not placed
         folkBones(m_pose, m_mesh, b.place, b.bones.data());
         // A cup is nothing at forty-five metres; a dragon's pole, a flag and a cape are.
@@ -79,6 +81,10 @@ void NySeasonsLifeDraw::update(const SeasonScene& s, double seconds, const FolkF
             p.cloak != SeasonThing::Count)
             hold(b.place);
     }
+}
+
+void NySeasonsLifeDraw::faces(std::vector<FolkFace>& out) const {
+    for (size_t i = 0; i < m_count; ++i) if (const Shown& b = m_shown[i]; b.town >= 0 && b.away < 14.0f) out.push_back({ transformPoint(b.place, Vec3(0, 1.6f, 0)), b.town, b.says });
 }
 
 void NySeasonsLifeDraw::rider(const SeasonRide& r, double seconds, const HumanRig& rig, std::vector<Mat4>& bones) {

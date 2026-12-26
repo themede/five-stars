@@ -74,7 +74,7 @@ void tower(NyDetail& out) {
     // Desks round the glass, with their screens; a chair; a kettle.
     for (int i : { 0, 1, 6, 7, 5 }) {
         const Vec3 d = heading(TWO_PI * (float)(i + 1) / (float)n), s = cross(kUp, d), c = o + d * 2.78f + kUp * kCabY;
-        block(p.of(NySkin::Wood), c + kUp * .74f, s * 1.1f, kUp * .03f, d * .36f, kPlank * .8f); block(m, c + kUp * .36f + d * .2f, s * 1.0f,
+        block(p.of(NySkin::Planks), c + kUp * .74f, s * 1.1f, kUp * .03f, d * .36f, kPlank * .8f); block(m, c + kUp * .36f + d * .2f, s * 1.0f,
             kUp * .35f, d * .12f, kSheet * .7f);
         for (float e : { -.55f, .55f }) { const Vec3 q = c + s * e + kUp * 1.0f + d * .1f; block(m, q, s * .26f, kUp * .18f, d * .03f, kIron);
             facing(p.glow, -d, q - s * .23f - kUp * .15f - d * .035f, q + s * .23f - kUp * .15f - d * .035f, q + s * .23f + kUp * .15f - d * .035f,
@@ -261,7 +261,7 @@ void hangars(NyDetail& out) {
         box(q.of(NySkin::Plaster), Vec3(cx - 5, 2.1f, z0 + .2f), Vec3(6, .75f, .05f), kSea * 1.6f);
         uint32_t rng = 0x4A2u;
         for (int k = 0; k < 34; ++k) { const Vec3 a(cx - 10.6f + .33f * (float)k, pick(rng, 1.9f, 2.7f), z0 + .28f);
-            rod(q.of(NySkin::Metal), a, a - kUp * pick(rng, .2f, .45f), .018f, .035f, k % 3 ? kAlu : kRed, 5); }
+            rod(q.of(NySkin::Enamel), a, a - kUp * pick(rng, .2f, .45f), .018f, .035f, k % 3 ? kAlu : kRed, 5); }
         tools(out, q, Vec3(cx - 8.2f, .04f, 1797), 5); tools(out, q, Vec3(cx + 12.4f, .04f, 1791.5f), 9);
         staging(out, inside.at(jet), jet + Vec3(7.2f, 0, 7.6f), 1.3f, .7f, 1.4f, 0); staging(out, inside.at(jet), jet + Vec3(-3.4f, 0, -10.5f), .8f,
             1.4f, 3.2f, 0);
@@ -337,7 +337,7 @@ void sheds(NyDetail& out) {
         }
         for (int i = 0; i < 9; ++i) { const Vec3 c(x0 + 4 + 1.0f * (float)i, 0, z0 + .55f); NyPart& q = fine.at(c);
             block(q.of(NySkin::Plaster), c + kUp * 1.25f, Vec3(.24f, 0, 0), kUp * .5f, Vec3(0, 0, .10f), Vec3(.46f, .38f, .12f));
-            lathe(q.of(NySkin::Metal), c + kUp * 1.85f, { { .17f, 0 }, { .13f, .10f }, { 0, .17f } }, i % 4 ? kYellow : kWhite, 8);
+            lathe(q.of(NySkin::Enamel), c + kUp * 1.85f, { { .17f, 0 }, { .13f, .10f }, { 0, .17f } }, i % 4 ? kYellow : kWhite, 8);
             for (float e : { -.12f, .12f }) block(q.of(NySkin::Plaster), c + Vec3(e, .16f, .02f), Vec3(.06f, 0, 0), kUp * .16f, Vec3(0, 0, .10f),
             kIron); }
     }
@@ -367,7 +367,7 @@ void sheds(NyDetail& out) {
                 box(q.of(NySkin::Wood), c + Vec3(-.97f + .97f * (float)(k % 3), .17f + a, k < 3 ? -.57f : .57f), Vec3(hx, a, hz),
                 k % 4 ? Vec3(.46f, .34f, .20f) * pick(rng, .8f, 1.2f) : kSea * 1.5f); }
             for (float e : { -.8f, 0.0f, .8f }) { const float t = .22f + 2 * hh; beam(q.of(NySkin::Plaster), c + Vec3(e, .16f, 1.22f),
-                c + Vec3(e, t, 1.0f), .015f, kYellow); beam(q.of(NySkin::Plaster), c + Vec3(e, t, -1.0f), c + Vec3(e, t, 1.0f), .015f, kYellow); }
+                c + Vec3(e, t, 1.0f), .015f, kYellow); beam(q.of(NySkin::Moulded), c + Vec3(e, t, -1.0f), c + Vec3(e, t, 1.0f), .015f, kYellow); }
             out.solid(c + kUp * .8f, Vec3(1.5f, .8f, 1.2f), Surface::Wood);
         }
         place(out, NyUse::Work, Vec3(x1 - 4, 0, z1 + 3.2f), "Freight office: parcels for the city", PI, 2);
@@ -435,7 +435,7 @@ void sheds(NyDetail& out) {
         block(wd, c + Vec3(0, 1.3f, 4.05f), Vec3(.55f, 0, 0), kUp * 1.1f, Vec3(0, 0, .04f), kWhite); nykit::text(wd, c + Vec3(0, 2.75f, 7.02f),
             Vec3(0, 0, 1), .42f, "MARSH POINT FLYING CLUB", kWhite, .02f); nykit::text(wd, c + Vec3(0, 2.65f, -4.04f), Vec3(0, 0, -1), .42f,
             "MARSH POINT FLYING CLUB", kWhite, .02f);
-        rod(m, c + Vec3(11, 0, 5), c + Vec3(11, 8, 5), .07f, .03f, kWhite, 7); for (int k = 0; k < 4; ++k) cloth(p.of(NySkin::Plaster),
+        rod(m, c + Vec3(11, 0, 5), c + Vec3(11, 8, 5), .07f, .03f, kWhite, 7); for (int k = 0; k < 4; ++k) cloth(p.of(NySkin::Moulded),
             c + Vec3(11.05f + .5f * (float)k, 7.0f, 5 + .12f * std::sin(2.0f * (float)k)), c + Vec3(11.55f + .5f * (float)k, 7.0f,
             5 + .12f * std::sin(2.0f * (float)(k + 1))), c + Vec3(11.55f + .5f * (float)k, 7.9f, 5 + .12f * std::sin(2.0f * (float)(k + 1))),
             c + Vec3(11.05f + .5f * (float)k, 7.9f, 5 + .12f * std::sin(2.0f * (float)k)), k & 1 ? kWhite : kSea * 1.5f);

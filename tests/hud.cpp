@@ -77,23 +77,19 @@ int main() {
           "in the seat the speedo replaces the crosshair",
           hud.layout().showSpeedo ? 1.0 : 0.0);
 
-    std::printf("[cluster needles are the chassis]\n");
+    std::printf("[the speed readout is the chassis]\n");
     Hud cluster;
     f.driving = true; f.armed = false; f.nearDoor = false;
     f.speedKmh = 0.0f; f.rpm = 0.0f; f.rpmMax = 7000.0f;
     f.gear = 0; f.absLit = false; f.tcsLit = false; f.escLit = false;
     cluster.update(f);
-    check(std::fabs(cluster.layout().speedNeedle - Hud::needleAngle(0.0f)) < 0.01f,
-          "0 km/h sits at the left of the sweep", cluster.layout().speedNeedle);
+    check(cluster.layout().speedo01 == 0.0f, "0 km/h is an empty scale", cluster.layout().speedo01);
     check(wcsstr(cluster.layout().gear, L"N") != nullptr, "neutral is N", 1.0);
     f.speedKmh = Hud::kSpeedoMaxKmh * 0.5f;
     f.rpm = 3500.0f;
     f.gear = 3;
     cluster.update(f);
-    check(std::fabs(cluster.layout().speedNeedle) < 0.02f,
-          "half scale is straight up", cluster.layout().speedNeedle);
-    check(std::fabs(cluster.layout().rpmNeedle) < 0.02f,
-          "half redline is the same angle", cluster.layout().rpmNeedle);
+    check(std::fabs(cluster.layout().rpm01 - 0.5f) < 0.001f, "half redline is half the bar", cluster.layout().rpm01);
     check(std::fabs(cluster.layout().speedo01 - 0.5f) < 0.001f,
           "speedo01 is speed over the cluster scale", cluster.layout().speedo01);
     check(wcsstr(cluster.layout().gear, L"3") != nullptr, "third is 3", 1.0);
@@ -101,8 +97,7 @@ int main() {
     f.rpm = 9000.0f;
     f.absLit = true; f.tcsLit = true; f.escLit = false;
     cluster.update(f);
-    check(std::fabs(cluster.layout().speedNeedle - Hud::needleAngle(1.0f)) < 0.01f,
-          "past the scale pins the needle", cluster.layout().speedNeedle);
+    check(cluster.layout().speedo01 == 1.0f && cluster.layout().rpm01 == 1.0f, "past the scale is a full one", cluster.layout().speedo01);
     check(cluster.layout().absOn && cluster.layout().tcsOn && !cluster.layout().escOn,
           "the lamps are the aids, not decorations",
           cluster.layout().absOn && cluster.layout().tcsOn ? 1.0 : 0.0);
@@ -125,7 +120,7 @@ int main() {
     std::printf("[ammo string]\n");
     f.health = 40.0f; f.reloading = true; f.empty = false;
     hud.update(f);
-    check(wcsstr(hud.layout().ammo, L"RELOAD") != nullptr, "reload is written, not guessed",
+    check(wcsstr(hud.layout().ammo, L"Reload") != nullptr, "reload is written, not guessed",
           1.0);
 
     std::printf("[wanted stars are the heat]\n");
@@ -142,16 +137,16 @@ int main() {
           "three stars is three stars", (double)stars.layout().stars);
     check(stars.layout().starFlash > 0.9f, "a new star flashes",
           stars.layout().starFlash);
-    check(wcsstr(stars.layout().wanted, L"WANTED") != nullptr, "and the word is WANTED",
+    check(wcsstr(stars.layout().wanted, L"police see you") != nullptr, "and it says they see you",
           1.0);
     f.wantedSeen = false;
     f.wantedLose = 0.6f;
     stars.update(f);
-    check(wcsstr(stars.layout().wanted, L"LOSING") != nullptr,
-          "hiding writes LOSING THEM", 1.0);
+    check(wcsstr(stars.layout().wanted, L"losing") != nullptr,
+          "hiding says you are losing them", 1.0);
     f.wantedBusted = true;
     stars.update(f);
-    check(wcsstr(stars.layout().wanted, L"BUSTED") != nullptr, "a catch is BUSTED",
+    check(wcsstr(stars.layout().wanted, L"arrest") != nullptr, "a catch is an arrest",
           1.0);
 
     std::printf("[online line is the session]\n");
@@ -163,9 +158,9 @@ int main() {
     f.onlinePeers = 2;
     f.onlineStatus = "host 127.0.0.1:27015";
     net.update(f);
-    check(wcsstr(net.layout().online, L"ONLINE") != nullptr, "live session writes ONLINE",
+    check(wcsstr(net.layout().online, L"Online") != nullptr, "live session writes Online",
           1.0);
-    check(wcsstr(net.layout().online, L"HOST") != nullptr, "the host flag is HOST",
+    check(wcsstr(net.layout().online, L"host") != nullptr, "the host flag is host",
           1.0);
     f.onlineLive = false;
     f.onlineHost = false;
@@ -173,6 +168,26 @@ int main() {
     net.update(f);
     check(wcsstr(net.layout().online, L"joining") != nullptr,
           "a join in progress is the status string", 1.0);
+
+    std::printf("[quiet screen]\n");
+    Hud calm;
+    HudFeed q;
+    q.calm = true; q.moneyOn = true; q.money = 750; q.placeName = "Third Avenue"; q.dt = 1.0f / 60.0f;
+    calm.update(q);
+    check(calm.layout().moneyShow > 0.99f && calm.layout().placeShow > 0.99f, "all of it is there at first", calm.layout().moneyShow);
+    for (int i = 0; i < 700; ++i) calm.update(q);
+    check(calm.layout().moneyShow < 0.01f && calm.layout().healthShow < 0.01f, "and steps back when nothing changes", calm.layout().moneyShow);
+    q.money = 630;
+    calm.update(q);
+    check(calm.layout().moneyShow > 0.99f && calm.layout().moneyDelta == -120, "money that moves is shown, and by how much", calm.layout().moneyDelta);
+    for (int i = 0; i < 180; ++i) calm.update(q);
+    check(calm.layout().money == 630, "and ends at what he has", calm.layout().money);
+    q.health = 60.0f;
+    calm.update(q);
+    check(calm.layout().healthShow > 0.99f, "a wound brings the bar back", calm.layout().healthShow);
+    q.calm = false;
+    for (int i = 0; i < 700; ++i) calm.update(q);
+    check(calm.layout().moneyShow > 0.99f, "with the setting off nothing leaves", calm.layout().moneyShow);
 
     if (g_fail) {
         std::printf("\n%d check(s) failed\n", g_fail);

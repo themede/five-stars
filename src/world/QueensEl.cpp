@@ -17,7 +17,7 @@ bool inPlatform(float x, float margin) {
 // A column of four angle irons laced together, on a granite foot, with a bell of brackets at its head.
 void column(Layers& k, float x, float s) {
     const Vec3 at = P(x, 0, s * kColumn);
-    SimpleMeshData &b = k.base.at(at).of(NySkin::Metal), &f = k.fine.at(at).of(NySkin::Metal);
+    SimpleMeshData &b = k.base.at(at).of(NySkin::RivetPlate), &f = k.fine.at(at).of(NySkin::RivetPlate);
     const float h = .20f, y0 = .55f, y1 = kBentTop;
     for (float i : { -h, h }) for (float j : { -h, h }) bar(b, at + Vec3(i, y0, j), at + Vec3(i, y1, j), X * .042f, Z * .042f, kPaint);
     box(b, at + Y * (.5f * (y0 + y1)), Vec3(.035f, .5f * (y1 - y0), .16f), kPaintDark);          // what one sees through the lacing from afar
@@ -43,7 +43,7 @@ void column(Layers& k, float x, float s) {
 void portal(Layers& k, float x) {
     for (float s : { -1.0f, 1.0f }) column(k, x, s);
     const Vec3 mid = P(x, 0, 0);
-    SimpleMeshData &b = k.base.at(mid).of(NySkin::Metal), &f = k.fine.at(mid).of(NySkin::Metal);
+    SimpleMeshData &b = k.base.at(mid).of(NySkin::RivetPlate), &f = k.fine.at(mid).of(NySkin::RivetPlate);
     const float e = kColumn + .30f;
     bar(b, P(x, kBentTop - .07f, -e), P(x, kBentTop - .07f, e), X * .17f, Y * .07f, kPaint);
     bar(b, P(x, kBentLow + .07f, -e), P(x, kBentLow + .07f, e), X * .17f, Y * .07f, kPaint);
@@ -68,7 +68,7 @@ void portal(Layers& k, float x) {
 // lattice hangs down in an arch, because there it carries the length alone.
 void span(Layers& k, float x0, float x1, bool street, bool house) {
     const Vec3 mid = P(.5f * (x0 + x1), 0, 0);
-    SimpleMeshData& b = k.base.at(mid).of(NySkin::Metal);
+    SimpleMeshData& b = k.base.at(mid).of(NySkin::RivetPlate);
     for (float t : { -queensel::kTrack, queensel::kTrack })
         for (float g : { -kGauge, kGauge }) {
             bar(b, P(x0, 8.41f, t + g), P(x1, 8.41f, t + g), Z * .018f, Y * .25f, kPaintDark);
@@ -162,7 +162,7 @@ void track(Layers& k) {
             const float s = queensel::trackZ(x, way) > kElZ ? 1.0f : -1.0f;
             NyPart& c = k.fine.at(P(x, 0, s));
             slab(c.of(NySkin::Metal), P(x - .5f, 8.94f, s * 3.62f), P(x + .5f, 9.22f, s * 4.1f), Vec3(.30f, .31f, .30f));
-            bar(c.of(NySkin::Metal), P(x, 9.0f, s * 1.4f), P(x, 9.0f, s * 3.64f), X * .03f, Y * .02f, kSteel);
+            bar(c.of(NySkin::Brushed), P(x, 9.0f, s * 1.4f), P(x, 9.0f, s * 3.64f), X * .03f, Y * .02f, kSteel);
         }
     }
 }
@@ -187,7 +187,7 @@ void lineEnd(Layers& k, float x, float way) {
     NyPart& b = k.base.at(P(x, 0, 0));
     for (int i = 0; i < 9; ++i) slab(b.of(NySkin::Wood), P(e - .04f, 8.5f + .27f * (float)i, -4.7f), P(e + .04f, 8.75f + .27f * (float)i, 4.7f),
         i & 1 ? kCream : kCream * .9f);
-    for (float o : { -4.55f, -1.5f, 1.5f, 4.55f }) bar(b.of(NySkin::Metal), P(e, 8.1f, o), P(e, 11.4f, o), X * .09f, Z * .06f, kPaint);
+    for (float o : { -4.55f, -1.5f, 1.5f, 4.55f }) bar(b.of(NySkin::Enamel), P(e, 8.1f, o), P(e, 11.4f, o), X * .09f, Z * .06f, kPaint);
     for (int i = 0; i < 6; ++i) {                                      // a scalloped crown, as on the platforms
         const float o = -3.75f + 1.5f * (float)i;
         for (float d : { -1.0f, 1.0f }) for (int j = 0; j < 6; ++j) {

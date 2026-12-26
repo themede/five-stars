@@ -63,7 +63,7 @@ void greatTree(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     const float f = treeWide(h - foot, 0) * .80f;
     for (int i = 0; i < 4; ++i) {
         const Vec3 d = circle(PI * (.25f + .5f * (float)i), 1);
-        k.pipe(k[S::Metal], d * f + Vec3(0, .05f, 0), Vec3(0, foot + (h - foot) * .42f, 0), .012f, kSteel, 4);
+        k.pipe(k[S::Brushed], d * f + Vec3(0, .05f, 0), Vec3(0, foot + (h - foot) * .42f, 0), .012f, kSteel, 4);
         k.box(k[S::Stone], d.x * f, .15f, d.z * f, .22f, .15f, .22f, Vec3(.40f, .39f, .37f));
         k.solid(d.x * f, .15f, d.z * f, .22f, .15f, .22f, Surface::Stone);
     }
@@ -98,7 +98,7 @@ void greatLights(Kit& k, const SeasonPlace& p, uint32_t& rng) {
             q.tri(q.glow(), Vec3(0, 0, e), c - s * .17f, c + d * .98f, c + Vec3(0, 0, e * .20f), kWarm);
         }
     }
-    k.pipe(k[S::Metal], Vec3(0, h - .3f, 0), c, .05f, kGold, 6);
+    k.pipe(k[S::GoldLeaf], Vec3(0, h - .3f, 0), c, .05f, kGold, 6);
     const float f = treeWide(body, 0) + 1.0f;
     for (int i = 0; i < 4; ++i) { const Vec3 d = circle(PI * .5f * (float)i, f); k.lamp(d.x, 3.2f, d.z, Vec3(1, .74f, .40f), 5.5f, 17); }
     k.lamp(0, h * .75f, treeWide(body, .7f) + 1.0f, Vec3(1, .78f, .45f), 5, 22);
@@ -159,7 +159,7 @@ void rink(Kit& k, const SeasonPlace& p, uint32_t& rng) {
                         Vec3(.05f, .16f, .34f));
             }
             k.pipe(k[S::Wood], s + up + Vec3(0, .03f, 0), e + up + Vec3(0, .03f, 0), .06f, kWood, 6);
-            k.pipe(k[S::Metal], s, s + Vec3(0, 1.0f, 0), .045f, kSteel, 6);
+            k.pipe(k[S::Brushed], s, s + Vec3(0, 1.0f, 0), .045f, kSteel, 6);
             k.solid(c.x, .5f, c.z, std::max(.08f, .5f * std::fabs(e.x - s.x)), .5f, std::max(.08f, .5f * std::fabs(e.z - s.z)), Surface::Wood);
             if (((int)i + j) % 2 == 0) garland(k, hanging(s + up + out * 1.6f, e + up + out * 1.6f, .20f, 5), .06f, rng, 0, .5f);
         }
@@ -168,7 +168,7 @@ void rink(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     const Vec3 mast[4] = { { hx + .7f, 0, hz + .7f }, { -hx - .7f, 0, hz + .7f }, { -hx - .7f, 0, -hz - .7f }, { hx + .7f, 0, -hz - .7f } };
     const float top = 5.6f;
     for (int i = 0; i < 4; ++i) {
-        k.pipe(k[S::Metal], mast[i], mast[i] + Vec3(0, top, 0), .06f, kIron, 8);
+        k.pipe(k[S::Ironwork], mast[i], mast[i] + Vec3(0, top, 0), .06f, kIron, 8);
         k.box(k[S::Stone], mast[i].x, .18f, mast[i].z, .28f, .18f, .28f, Vec3(.4f, .39f, .37f));
         k.solid(mast[i].x, .6f, mast[i].z, .15f, .6f, .15f);
         k.ball(k.glow(), mast[i].x, top + .16f, mast[i].z, .15f, .15f, .15f, kWarm, 5, 8);
@@ -211,9 +211,9 @@ void skateHut(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     k.box(k[S::Plaster], 0, 2.68f, 1.80f, 1.25f, .24f, .04f, Vec3(.05f, .14f, .30f), nystreet::Whole);
     words(k, k.glow(), "SKATES", Vec3(0, 2.68f, 1.846f), .28f, kWarm, 2.2f);
     garland(k, hanging(Vec3(-2.4f, 2.42f, 1.80f), Vec3(2.4f, 2.42f, 1.80f), .18f, 9), .08f, rng, 2, .5f);
-    k.box(k[S::Plaster], 1.45f, 1.45f, 1.02f, .30f, .36f, .012f, kDark, nystreet::Whole);
-    words(k, k[S::Plaster], "PAIR 6", Vec3(1.45f, 1.58f, 1.036f), .09f, kWhite, .5f);
-    words(k, k[S::Plaster], "COCOA 3", Vec3(1.45f, 1.36f, 1.036f), .09f, kWhite, .5f);
+    k.box(k[S::Moulded], 1.45f, 1.45f, 1.02f, .30f, .36f, .012f, kDark, nystreet::Whole);
+    words(k, k[S::Moulded], "PAIR 6", Vec3(1.45f, 1.58f, 1.036f), .09f, kWhite, .5f);
+    words(k, k[S::Moulded], "COCOA 3", Vec3(1.45f, 1.36f, 1.036f), .09f, kWhite, .5f);
     k.ball(k.glow(), 0, 2.05f, .4f, .10f, .10f, .10f, kWarm, 4, 7); k.lamp(0, 2.1f, 1.7f, Vec3(1, .75f, .45f), 2.6f, 9);
     k.box(w, -1.2f, .43f, 2.3f, .95f, .03f, .18f, kWood, nystreet::Whole);
     for (float e : { -1.95f, -.45f }) k.box(w, e, .20f, 2.3f, .05f, .20f, .15f, kWood * .7f);
@@ -364,24 +364,24 @@ void firLot(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         fir(k, Vec3(x, 0, -.12f + pick(rng, -.06f, .06f)), f, rng);
         if (tied)
             for (float y = .5f; y < f.high - .3f; y += .35f)
-                k.lathe(k[S::Plaster], x, y, -.12f, { { .15f - .04f * y, 0 }, { .15f - .04f * y, .015f } }, kWhite, 8);
+                k.lathe(k[S::Moulded], x, y, -.12f, { { .15f - .04f * y, 0 }, { .15f - .04f * y, .015f } }, kWhite, 8);
     }
     // The netting tube, a cut stump, the board.
     const float x = h - 1.15f;
     k.lathe(k[S::Metal], x, .42f, .05f, { { .34f, 0 }, { .25f, .30f }, { .24f, .72f } }, Vec3(.60f, .10f, .05f), 14);
     for (int i = 0; i < 3; ++i) {
         const Vec3 q = circle(2.09f * (float)i, .30f);
-        k.pipe(k[S::Metal], Vec3(x + q.x, 0, .05f + q.z), Vec3(x + q.x * .9f, .48f, .05f + q.z * .9f), .018f, kIron, 4);
+        k.pipe(k[S::Ironwork], Vec3(x + q.x, 0, .05f + q.z), Vec3(x + q.x * .9f, .48f, .05f + q.z * .9f), .018f, kIron, 4);
     }
     k.lathe(w, x + .62f, 0, .12f, { { .17f, 0 }, { .16f, .36f }, { 0, .36f } }, kBark, 9);
     k.disc(w, Vec3(x + .62f, .365f, .12f), Vec3(0, 1, 0), .15f, Vec3(.55f, .40f, .24f), 9);
     k.box(w, x + .1f, 1.62f, -.50f, .72f, .40f, .025f, Vec3(.04f, .13f, .07f), nystreet::Whole);
     for (float e : { -.6f, .8f }) k.box(w, x + e, .61f, -.50f, .03f, .61f, .02f, kWood * .8f);
-    words(k, k[S::Plaster], "FRESH FIRS", Vec3(x + .1f, 1.85f, -.470f), .15f, kWhite, 1.25f);
+    words(k, k[S::Moulded], "FRESH FIRS", Vec3(x + .1f, 1.85f, -.470f), .15f, kWhite, 1.25f);
     words(k, k[S::Plaster], "SMALL 25  TALL 60", Vec3(x + .1f, 1.62f, -.470f), .10f, kGold, 1.25f);
-    words(k, k[S::Plaster], "NETTED FREE", Vec3(x + .1f, 1.42f, -.470f), .09f, kWhite, 1.2f);
+    words(k, k[S::Moulded], "NETTED FREE", Vec3(x + .1f, 1.42f, -.470f), .09f, kWhite, 1.2f);
     // Party lamps on two poles, wreaths on the rail, a few twigs trodden on the ground.
-    for (float e : { -h + .05f, h - .05f }) k.pipe(k[S::Metal], Vec3(e, 0, .36f), Vec3(e, 2.75f, .36f), .025f, kIron, 6);
+    for (float e : { -h + .05f, h - .05f }) k.pipe(k[S::Ironwork], Vec3(e, 0, .36f), Vec3(e, 2.75f, .36f), .025f, kIron, 6);
     const std::vector<Vec3> l = hanging(Vec3(-h + .05f, 2.72f, .36f), Vec3(h - .05f, 2.72f, .36f), .32f, 12);
     wire(k, l, .007f, kDark);
     bulbs(k, l, .32f, .042f, 2);
@@ -411,13 +411,13 @@ void singersSteps(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         garland(k, hanging(Vec3(-h, 2 * y - .06f, z + .30f), Vec3(h, 2 * y - .06f, z + .30f), .10f, 8), .045f, rng, 0, .6f);
     }
     for (float e : { -1.0f, 1.0f }) {
-        k.pipe(k[S::Metal], Vec3(e * (h + .18f), 0, -.3f), Vec3(e * (h + .18f), 2.15f, -.3f), .025f, kIron, 6);
+        k.pipe(k[S::Ironwork], Vec3(e * (h + .18f), 0, -.3f), Vec3(e * (h + .18f), 2.15f, -.3f), .025f, kIron, 6);
         lantern(k, Vec3(e * (h + .18f), 2.45f, -.3f), .13f, .30f, kGold, kFlame, false);
         k.lamp(e * (h + .1f), 2.3f, .2f, Vec3(1, .70f, .36f), 1.6f, 7);
     }
     k.box(k[S::Wood], h + .75f, .62f, .1f, .28f, .40f, .02f, kDark, nystreet::Whole);
     k.pipe(k[S::Wood], Vec3(h + .75f, 0, .02f), Vec3(h + .75f, .3f, .08f), .03f, kWood, 4);
-    words(k, k[S::Plaster], "CAROLS", Vec3(h + .75f, .78f, .124f), .10f, kWhite, .5f);
+    words(k, k[S::Moulded], "CAROLS", Vec3(h + .75f, .78f, .124f), .10f, kWhite, .5f);
     words(k, k[S::Plaster], "AT SIX", Vec3(h + .75f, .60f, .124f), .09f, kGold, .5f);
 }
 // Eight evenings from the 344th day of the year; a lamp more each evening, from the right.
@@ -436,8 +436,8 @@ void menorah(Kit& k, const SeasonPlace& p, uint32_t& rng) {
             }
             l.push_back(Vec3(x, top, 0)); for (size_t j = 0; j + 1 < l.size(); ++j) k.pipe(k[S::Metal], l[j], l[j + 1], .042f, kSilver, 6);
         } else k.box(k[S::Metal], 0, top - .13f, 0, .045f, .14f, .045f, kSilver, nystreet::Whole);
-        k.lathe(k[S::Metal], x, top, 0, { { .05f, 0 }, { .085f, .06f }, { .075f, .07f }, { 0, .065f } }, kGold, 9);
-        k.pipe(k[S::Plaster], Vec3(x, top + .06f, 0), Vec3(x, top + .24f, 0), .034f, kWhite, 7);
+        k.lathe(k[S::GoldLeaf], x, top, 0, { { .05f, 0 }, { .085f, .06f }, { .075f, .07f }, { 0, .065f } }, kGold, 9);
+        k.pipe(k[S::Moulded], Vec3(x, top + .06f, 0), Vec3(x, top + .24f, 0), .034f, kWhite, 7);
         const int night = i < 4 ? i + 1 : i;                    // 1..8 from one end
         const bool on = lit >= 1 && (lit > 8 ? false : i == 4 || night <= lit);
         if (on) { k.lathe(k.glow(), x, top + .24f, 0, { { .02f, 0 }, { .042f, .05f }, { .025f, .12f }, { 0, .18f } }, kFlame, 7); }

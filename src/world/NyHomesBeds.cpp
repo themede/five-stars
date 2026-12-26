@@ -42,7 +42,7 @@ void bedding(Pen& p, float w, float z0, float z1, float y, float thick, const Co
     pad(p, -h, h, y, top, z0, z1, .05f, kTicking);
     // The blanket hangs over three sides, a little rumpled at the foot.
     pad(p, -h - .025f, h + .025f, y + .03f, top + .035f, fold, z1 + .02f, .05f, c.a);
-    p.slab(NySkin::Plaster, -h - .028f, h + .028f, top - .03f, top + .048f, fold - .02f, fold + .22f, kSheet, Standing);
+    p.slab(NySkin::Linen, -h - .028f, h + .028f, top - .03f, top + .048f, fold - .02f, fold + .22f, kSheet, Standing);
     for (int k = 0; k < 3; ++k) p.slab(NySkin::Plaster, -h - .030f, h + .030f, y + .02f, top + .040f, z1 - .52f + .13f * (float)k, z1 - .46f + .13f * (float)k, c.b, Top | Left | Right);
     const float each = w / (float)pillows;
     for (int i = 0; i < pillows; ++i) {
@@ -79,18 +79,18 @@ void drawBed(Pen p, int n, const Coat& c) {
             for (float s : { -w, w }) { bar(p, Vec3(s, 0, z), Vec3(s, hi, z), .022f, ink::iron, K::Metal, 6); p.ball(K::Metal, s, hi + .045f, z, .042f, .05f, .042f, ink::brass, 4, 7); }
             bar(p, Vec3(-w, hi - .06f, z), Vec3(w, hi - .06f, z), .017f, ink::iron);
             bar(p, Vec3(-w, .40f, z), Vec3(w, .40f, z), .014f, ink::iron);
-            for (int i = 1; i < 8; ++i) { const float x = -w + 2 * w * (float)i / 8.0f, up = hi - .06f - (i % 2 ? 0 : .10f); bar(p, Vec3(x, .40f, z), Vec3(x, up, z), .009f, ink::iron, K::Metal, 4); }
-            hoop(p, 0, hi - .06f, z, .17f, .010f, ink::iron, K::Metal, 7, 0, PI);
+            for (int i = 1; i < 8; ++i) { const float x = -w + 2 * w * (float)i / 8.0f, up = hi - .06f - (i % 2 ? 0 : .10f); bar(p, Vec3(x, .40f, z), Vec3(x, up, z), .009f, ink::iron, K::Ironwork, 4); }
+            hoop(p, 0, hi - .06f, z, .17f, .010f, ink::iron, K::Ironwork, 7, 0, PI);
         }
-        for (float s : { -w, w }) p.slab(K::Metal, s - .012f, s + .012f, .30f, .36f, .05f, 2.07f, ink::iron, Whole);
+        for (float s : { -w, w }) p.slab(K::Ironwork, s - .012f, s + .012f, .30f, .36f, .05f, 2.07f, ink::iron, Whole);
         bedding(p, 1.38f, .09f, 2.03f, .34f, .22f, c, 2);
         p.solid(-.74f, .74f, 0, .60f, .02f, 2.10f);
         break;
     }
     case 3:                                                        // platform
-        p.slab(K::Wood, -.84f, .84f, .10f, .28f, .06f, 2.13f, ink::walnut, Whole);
-        p.slab(K::Wood, -.70f, .70f, 0, .10f, .25f, 1.95f, ink::black, Left | Right | Front);
-        p.slab(K::Wood, -.85f, .85f, .10f, .84f, 0, .055f, ink::walnut * 1.15f, Whole);
+        p.slab(K::Varnished, -.84f, .84f, .10f, .28f, .06f, 2.13f, ink::walnut, Whole);
+        p.slab(K::SignBoard, -.70f, .70f, 0, .10f, .25f, 1.95f, ink::black, Left | Right | Front);
+        p.slab(K::Varnished, -.85f, .85f, .10f, .84f, 0, .055f, ink::walnut * 1.15f, Whole);
         for (int i = 0; i < 2; ++i) padUp(p, i ? .03f : -.80f, i ? .80f : -.03f, .46f, .80f, .055f, .13f, .04f, c.b);
         bedding(p, 1.52f, .14f, 2.05f, .28f, .20f, c, 2);
         p.solid(-.85f, .85f, 0, .52f, 0, 2.14f);
@@ -117,21 +117,21 @@ void drawBed(Pen p, int n, const Coat& c) {
     case 5: {                                                      // four posts and a tester
         const float w = .80f, hi = 2.0f;
         for (float x : { -w, w }) for (float z : { .05f, 2.07f }) {
-            p.turnedOn(K::Wood, x, 0, z, { { .045f, 0 }, { .045f, .45f }, { .028f, .55f }, { .040f, .85f }, { .024f, 1.1f }, { .032f, 1.7f }, { .022f, hi } }, ink::walnut, 6);
+            p.turnedOn(K::Varnished, x, 0, z, { { .045f, 0 }, { .045f, .45f }, { .028f, .55f }, { .040f, .85f }, { .024f, 1.1f }, { .032f, 1.7f }, { .022f, hi } }, ink::walnut, 6);
             for (int k = 0; k < 3; ++k) {                          // a curtain gathered at the post
                 const float s = x > 0 ? -1.0f : 1.0f, a = x + s * (.045f + .075f * (float)k), b = a + s * .075f, d = z < 1 ? .04f : -.04f;
                 p.sheet(p.of(K::Plaster), Vec3(0, 0, 1), Vec3(a, .50f, z + (k % 2 ? d : 0)), Vec3(b, .50f, z + (k % 2 ? 0 : d)), Vec3(b, hi - .04f, z + (k % 2 ? 0 : d)), Vec3(a, hi - .04f, z + (k % 2 ? d : 0)), c.a * (k % 2 ? .82f : 1.0f), true);
             }
         }
-        for (float z : { .05f, 2.07f }) p.slab(K::Wood, -w - .04f, w + .04f, hi, hi + .06f, z - .04f, z + .04f, ink::walnut, Whole);
-        for (float x : { -w, w }) p.slab(K::Wood, x - .04f, x + .04f, hi, hi + .06f, .09f, 2.03f, ink::walnut, Whole);
+        for (float z : { .05f, 2.07f }) p.slab(K::Varnished, -w - .04f, w + .04f, hi, hi + .06f, z - .04f, z + .04f, ink::walnut, Whole);
+        for (float x : { -w, w }) p.slab(K::Varnished, x - .04f, x + .04f, hi, hi + .06f, .09f, 2.03f, ink::walnut, Whole);
         p.sheet(p.of(K::Plaster), Vec3(0, -1, 0), Vec3(-w, hi + .01f, .07f), Vec3(w, hi + .01f, .07f), Vec3(w, hi + .01f, 2.05f), Vec3(-w, hi + .01f, 2.05f), c.b, true);
         for (int i = 0; i < 10; ++i) {                             // the valance, in scallops
             const float a = -w + 2 * w * (float)i / 10.0f, b = a + 2 * w / 10.0f;
             p.sheet(p.of(K::Plaster), Vec3(0, 0, 1), Vec3(a, hi - .14f, 2.112f), Vec3(b, hi - .14f, 2.112f), Vec3(b, hi + .05f, 2.112f), Vec3(a, hi + .05f, 2.112f), i % 2 ? c.a : c.a * .8f, true);
         }
-        p.slab(K::Wood, -w, w, .50f, 1.30f, .03f, .07f, ink::walnut * 1.2f, Whole);
-        for (float x : { -w, w }) p.slab(K::Wood, x - .02f, x + .02f, .28f, .42f, .08f, 2.04f, ink::walnut, Whole);
+        p.slab(K::Varnished, -w, w, .50f, 1.30f, .03f, .07f, ink::walnut * 1.2f, Whole);
+        for (float x : { -w, w }) p.slab(K::Varnished, x - .02f, x + .02f, .28f, .42f, .08f, 2.04f, ink::walnut, Whole);
         bedding(p, 1.50f, .09f, 2.02f, .36f, .26f, c, 2);
         p.solid(-.84f, .84f, 0, .66f, .01f, 2.11f);
         break;
@@ -142,7 +142,7 @@ void drawBed(Pen p, int n, const Coat& c) {
         for (float y : { .30f, 1.22f }) {
             for (float x : { -w, w }) p.slab(K::Wood, x - .018f, x + .018f, y, y + .14f, .08f, 1.98f, c.a, Whole);
             for (float z : { .05f, 2.01f }) { p.slab(K::Wood, -w, w, y, y + .14f, z - .018f, z + .018f, c.a, Whole); p.slab(K::Wood, -w, w, y + .30f, y + .38f, z - .015f, z + .015f, c.a, Whole); }
-            p.sheet(p.of(K::Wood), Vec3(0, -1, 0), Vec3(-w, y, .08f), Vec3(w, y, .08f), Vec3(w, y, 1.98f), Vec3(-w, y, 1.98f), ink::pine * .7f);
+            p.sheet(p.of(K::Softwood), Vec3(0, -1, 0), Vec3(-w, y, .08f), Vec3(w, y, .08f), Vec3(w, y, 1.98f), Vec3(-w, y, 1.98f), ink::pine * .7f);
             bedding(p, .88f, .09f, 1.94f, y + .08f, .14f, { y < 1 ? c.b : c.b * .7f, c.a * .8f }, 1);
         }
         p.slab(K::Wood, -w + .02f, w - .02f, 1.60f, 1.66f, 2.0f, 2.03f, c.a, Whole);
@@ -205,7 +205,7 @@ void drawSeat(Pen p, int n, const Coat& c) {
         for (float x : { -.99f, .99f }) { p.pipe(p.of(K::Plaster), Vec3(x, .67f, .01f), Vec3(x, .67f, .90f), .085f, .085f, c.a * 1.1f, 9); p.disc(p.of(K::Plaster), Vec3(x, .67f, .901f), Vec3(0, 0, 1), .085f, c.b, 9); }
         p.pipe(p.of(K::Plaster), Vec3(-.99f, .69f, .10f), Vec3(.99f, .69f, .10f), .085f, .085f, c.a * 1.1f, 9);
         for (int j = 0; j < 2; ++j) for (int i = 0; i < 9 - j; ++i) p.ball(K::Metal, -.72f + .18f * (float)i + .09f * (float)j, .53f + .08f * (float)j, .203f, .013f, .013f, .010f, c.b, 3, 5);
-        for (int i = 0; i < 15; ++i) for (float x : { -.99f, .99f }) p.ball(K::Metal, x, .10f + .033f * (float)i, .876f, .009f, .009f, .006f, ink::brass, 2, 4);
+        for (int i = 0; i < 15; ++i) for (float x : { -.99f, .99f }) p.ball(K::Bronze, x, .10f + .033f * (float)i, .876f, .009f, .009f, .006f, ink::brass, 2, 4);
         break;
     }
     case 3:                                                        // a daybed against the wall, bolsters
@@ -219,15 +219,15 @@ void drawSeat(Pen p, int n, const Coat& c) {
     case 4:                                                        // pallets
         for (int l = 0; l < 2; ++l) {
             const float y = .15f * (float)l;
-            for (float z : { .06f, .44f, .82f }) p.slab(K::Wood, -.94f, .94f, y, y + .10f, z - .045f, z + .045f, ink::pine * .75f, Left | Right | Front | Back);
-            for (int i = 0; i < 9; ++i) p.slab(K::Wood, -.94f + .211f * (float)i, -.76f + .211f * (float)i, y + .10f, y + .13f, .01f, .87f, ink::pine * (i % 3 ? .9f : 1.05f), Whole);
+            for (float z : { .06f, .44f, .82f }) p.slab(K::Softwood, -.94f, .94f, y, y + .10f, z - .045f, z + .045f, ink::pine * .75f, Left | Right | Front | Back);
+            for (int i = 0; i < 9; ++i) p.slab(K::Softwood, -.94f + .211f * (float)i, -.76f + .211f * (float)i, y + .10f, y + .13f, .01f, .87f, ink::pine * (i % 3 ? .9f : 1.05f), Whole);
         }
         for (int i = 0; i < 2; ++i) { const float a = i ? .01f : -.92f; pad(p, a, a + .91f, .28f, .43f, .12f, .87f, .05f, c.a); Pen q = p; padUp(q, a, a + .91f, .43f, .72f, .0f, .16f, .06f, i ? c.a : c.b); }
         p.solid(-.95f, .95f, 0, .46f, 0, .88f);
         break;
     case 5: {                                                      // a chaise: one end high
-        p.slab(K::Wood, -.88f, .88f, .20f, .27f, .04f, .72f, ink::walnut, Whole);
-        for (float x : { -.80f, .80f }) for (float z : { .10f, .66f }) p.turnedOn(K::Wood, x, 0, z, { { .015f, 0 }, { .03f, .05f }, { .018f, .12f }, { .035f, .20f } }, ink::walnut, 6);
+        p.slab(K::Varnished, -.88f, .88f, .20f, .27f, .04f, .72f, ink::walnut, Whole);
+        for (float x : { -.80f, .80f }) for (float z : { .10f, .66f }) p.turnedOn(K::Varnished, x, 0, z, { { .015f, 0 }, { .03f, .05f }, { .018f, .12f }, { .035f, .20f } }, ink::walnut, 6);
         pad(p, -.62f, .88f, .27f, .44f, .04f, .72f, .06f, c.a);
         for (int i = 0; i < 4; ++i) {                              // the head, rising in a curve
             const float x0 = -.60f - .06f * (float)i, x1 = x0 - .06f, y0 = .40f + .115f * (float)i * (1 + .03f * (float)i), y1 = .40f + .115f * (float)(i + 1) * (1 + .03f * (float)(i + 1));
@@ -288,13 +288,13 @@ void drawSeat(Pen p, int n, const Coat& c) {
         break;
     case 10: {                                                     // shells of bent ply on a star
         for (int i = 0; i < 5; ++i) { const float a = TWO_PI * (float)i / 5.0f; bar(p, Vec3(0, .10f, 0), Vec3(.27f * std::sin(a), .02f, .27f * std::cos(a)), .016f, ink::black); }
-        bar(p, Vec3(0, .08f, 0), Vec3(0, .32f, -.02f), .028f, ink::steel, K::Metal, 7);
+        bar(p, Vec3(0, .08f, 0), Vec3(0, .32f, -.02f), .028f, ink::steel, K::Brushed, 7);
         const float ply = .025f;
         auto shell = [&](const Vec3& a, const Vec3& b, float w, float thick) {      // from its lower front edge to its upper back one
             const Vec3 d = normalize(b - a), out = Vec3(0, d.z, -d.y) * (d.y > .7f ? -1.0f : -1.0f);
             const Vec3 o = out.y < 0 && d.y < .7f ? -out : out;
             const Vec3 q[4] = { a - Vec3(w, 0, 0), a + Vec3(w, 0, 0), b + Vec3(w, 0, 0), b - Vec3(w, 0, 0) };
-            p.sheet(p.of(K::Wood), -o, q[0] - o * ply, q[1] - o * ply, q[2] - o * ply, q[3] - o * ply, ink::walnut * 1.5f);
+            p.sheet(p.of(K::Varnished), -o, q[0] - o * ply, q[1] - o * ply, q[2] - o * ply, q[3] - o * ply, ink::walnut * 1.5f);
             p.sheet(p.of(K::Plaster), o, q[0] + o * thick, q[1] + o * thick, q[2] + o * thick, q[3] + o * thick, c.a * 1.1f);
             for (float s : { -1.0f, 1.0f }) { const Vec3 m(s * w, 0, 0); p.sheet(p.of(K::Plaster), Vec3(s, 0, 0), a + m - o * ply, b + m - o * ply, b + m + o * thick, a + m + o * thick, c.b); }
             p.sheet(p.of(K::Plaster), -d, a - Vec3(w, 0, 0) - o * ply, a + Vec3(w, 0, 0) - o * ply, a + Vec3(w, 0, 0) + o * thick, a - Vec3(w, 0, 0) + o * thick, c.b);
@@ -314,7 +314,7 @@ void drawSeat(Pen p, int n, const Coat& c) {
         break;
     case 12:
         for (int i = 0; i < 4; ++i) { const float a = HALF_PI * ((float)i + .5f); bar(p, Vec3(.185f * std::sin(a), 0, .185f * std::cos(a)), Vec3(.09f * std::sin(a), .70f, .09f * std::cos(a)), .012f, ink::chrome); }
-        p.turnedOn(K::Metal, 0, 0, 0, { { .150f, .26f }, { .160f, .27f }, { .150f, .28f } }, ink::chrome, 10);
+        p.turnedOn(K::Chrome, 0, 0, 0, { { .150f, .26f }, { .160f, .27f }, { .150f, .28f } }, ink::chrome, 10);
         p.turnedOn(K::Plaster, 0, .69f, 0, { { .15f, 0 }, { .175f, .02f }, { .175f, .06f }, { .15f, .085f }, { 0, .085f } }, c.a, 12);
         p.solid(-.17f, .17f, 0, .77f, -.17f, .17f);
         break;

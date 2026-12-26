@@ -2,8 +2,9 @@
 import { ChevronRight, FolderOpen, Minus, Play, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { asFailure, loadApi, type Api, type Failure, type Progress, type GameSettings, type Release, type Server, type Settings, type Snapshot } from "@/lib/api";
-import { bytes, explain, left, stages } from "@/lib/text";
+import { bytes, day, explain, left, stages } from "@/lib/text";
 import { note, t, useLanguage } from "@/lib/lang";
+import { Backdrop } from "./backdrop";
 import { Choice, Row, Stars, Switch } from "./controls";
 import { Servers } from "./servers";
 
@@ -21,6 +22,7 @@ export default function Launcher() {
   const [checkFailed, setCheckFailed] = useState<Failure | null>(null);
   const [checking, setChecking] = useState(true);
   const [view, setView] = useState<View>("play");
+  const [developer, setDeveloper] = useState(false);
   const [job, setJob] = useState<Progress | null>(null);
   const [running, setRunning] = useState(false);
   const [game, setGame] = useState<GameSettings | null>(null);
@@ -150,8 +152,9 @@ export default function Launcher() {
     setNotice(null);
     setJob({ stage, done: 0, total: 1, perSecond: 0 });
     try { await flush(); await work(); } catch (e) { fail(e); }
-    setJob(null);
+    // First what there is now: otherwise "Install" is back for a moment after installing.
     await refresh(api).catch(fail);
+    setJob(null);
   };
   const install = () => run(async () => { setRelease(await api.install(setJob)); setNotice({ text: t("Игра установлена."), bad: false }); }, "download");
   const verify = () => run(async () => {
@@ -177,9 +180,12 @@ export default function Launcher() {
     setJoining("");
   };
   const near = (servers ?? []).filter((s) => !s.here);
+  // What came with the newest build; without a connection, with the one that is here.
+  const news = release ?? snap.installed;
 
   return (
     <main className="shell" data-view={view}>
+      <Backdrop still={view !== "play" || running} />
       <header data-tauri-drag-region>
         <div className="brand" data-tauri-drag-region>Five Stars</div>
         <nav aria-label={t("Разделы")}>
@@ -198,6 +204,9 @@ export default function Launcher() {
           <div className="start">
             <h1>{t("Город ждёт")}</h1>
             <p className="lead">{t("Район, персонажа и сохранение вы выберете в самой игре.")}</p>
+          </div>
+
+          <div className="cards">
             <button className="near" onClick={() => setView("servers")}>
               <span className={near.length ? "dot live" : "dot"} />
               <span>
@@ -206,6 +215,13 @@ export default function Launcher() {
               </span>
               <ChevronRight size={20} />
             </button>
+            {news && news.notes.length > 0 && (
+              <section className="fresh" aria-label={t("Что нового в {}", news.version)}>
+                <header><strong>{t("Что нового в {}", news.version)}</strong>{news.date && <time dateTime={news.date}>{day(news.date)}</time>}</header>
+                <ul>{news.notes.slice(0, 3).map((n) => <li key={n}>{note(n)}</li>)}</ul>
+                {news.notes.length > 3 && <button onClick={() => setView("files")}>{t("Все изменения")}</button>}
+              </section>
+            )}
           </div>
 
           <div className="action">
@@ -228,7 +244,7 @@ export default function Launcher() {
                 {outdated && <button className="quiet" disabled={running} onClick={install}>{t("Обновить до {}", release.version)}</button>}
                 <div className="status">
                   {own ? (
-                    <><strong>{t("Своя сборка")}</strong><span className="path">{snap.customOk ? settings.customExe : t("Файл не найден. Выберите его заново на вкладке «Файлы».")}</span></>
+                    <><strong>{t("Своя сборка")}</strong><span className="path">{snap.customOk ? settings.customExe : t("Файл не найден. Выберите его заново: «Файлы», «Для разработчика».")}</span></>
                   ) : snap.installed ? (
                     <><strong>{t("Версия {}", snap.installed.version)}</strong><span>{outdated ? t("Обновление весит {}", bytes(release.download)) : release ? t("Обновлений нет") : checkFailed && checkFailed.code !== "not_published" ? t("Не удалось проверить обновления") : ""}</span></>
                   ) : release ? (
@@ -237,7 +253,7 @@ export default function Launcher() {
                     <><strong>{t("Игра не установлена")}</strong><span>{checkFailed.code === "network" ? t("Нет связи с сервером. Проверьте интернет.") : explain(checkFailed)}</span></>
                   ) : null}
                 </div>
-                {!canPlay && !release && !checking && <button className="quiet" onClick={() => setView("files")}>{t("Указать сборку")}</button>}
+                {!canPlay && !release && !checking && <button className="quiet" onClick={() => { setDeveloper(true); setView("files"); }}>{t("Указать сборку")}</button>}
               </>
             )}
           </div>
@@ -281,7 +297,7 @@ export default function Launcher() {
       )}
 
       {view === "files" && (
-        <Files {...{ api, snap, settings, release, busy: job !== null || running, job, install, verify, relocate, fail }}
+        <Files {...{ api, snap, settings, release, busy: job !== null || running, job, install, verify, relocate, fail, developer, setDeveloper }}
           check={() => check(api)} checking={checking}
           uninstall={() => run(async () => { await api.uninstall(); setNotice({ text: t("Игра удалена. Сохранения и снимки остались."), bad: false }); }, "check")} />
       )}
@@ -296,13 +312,15 @@ export default function Launcher() {
   );
 }
 
-function Files({ api, snap, settings, release, busy, job, install, verify, uninstall, relocate, check, checking, fail }: {
+function Files({ api, snap, settings, release, busy, job, install, verify, uninstall, relocate, check, checking, fail, developer, setDeveloper }: {
   api: Api; snap: Snapshot; settings: Settings; release: Release | null; busy: boolean; job: Progress | null;
   install: () => void; verify: () => void; uninstall: () => void; relocate: (p: Partial<Settings>) => Promise<void>;
   check: () => void; checking: boolean; fail: (e: unknown) => void;
+  developer: boolean; setDeveloper: (open: boolean) => void;
 }) {
   const [asking, setAsking] = useState(false);
   const [source, setSource] = useState(settings.source);
+  const news = release ?? snap.installed;
   useEffect(() => setSource(settings.source), [settings.source]);
   const pick = async (from: () => Promise<string | null>, to: (path: string) => Partial<Settings>) => {
     try { const p = await from(); if (p) await relocate(to(p)); } catch (e) { fail(e); }
@@ -326,11 +344,13 @@ function Files({ api, snap, settings, release, busy, job, install, verify, unins
       </Row>
       <Row label={t("Сохранения и снимки экрана")} hint={snap.userDir}><button className="quiet" onClick={() => void api.openFolder("player").catch(fail)}><FolderOpen size={16} />{t("Открыть")}</button></Row>
 
-      {release && release.notes.length > 0 && <>
-        <h2>{t("Что нового в {}", release.version)}</h2>
-        <ul className="news">{release.notes.map((n) => <li key={n}>{note(n)}</li>)}</ul>
+      {news && news.notes.length > 0 && <>
+        <h2>{t("Что нового в {}", news.version)}</h2>
+        <ul className="news">{news.notes.map((n) => <li key={n}>{note(n)}</li>)}</ul>
       </>}
 
+      <details className="developer" open={developer || settings.customExe !== ""} onToggle={(e) => setDeveloper(e.currentTarget.open)}>
+      <summary><ChevronRight size={18} />{t("Для разработчика")}</summary>
       <h2>{t("Своя сборка")}</h2>
       <Row label={settings.customExe ? t("Запускается своя сборка") : t("Запускается установленная игра")} hint={settings.customExe || t("Для разработки: укажите person.exe, и «Играть» запустит его")}>
         <button className="quiet" disabled={busy} onClick={() => pick(api.pickProgram, (customExe) => ({ customExe }))}>{t("Выбрать файл")}</button>
@@ -346,6 +366,7 @@ function Files({ api, snap, settings, release, busy, job, install, verify, unins
           : <button type="button" className="quiet" disabled={busy || checking} onClick={check}>{checking ? t("Проверяем") : t("Проверить")}</button>}
       </form>
       <p className="hint">{release ? t("Доступна версия {}. ", release.version) : checking ? "" : t("По этому адресу сборка не найдена. ")}{t("Лаунчер {}", snap.launcher)}</p>
+      </details>
     </section>
   );
 }

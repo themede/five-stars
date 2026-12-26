@@ -30,17 +30,17 @@ const wchar_t* settingsPageName(SettingsPage p);
 enum class Opt : int {
     // display
     WindowSize = 0, VSync, Exposure, Fov, AntiAliasing, Msaa, ShadowDistance, LampShadows, AmbientOcclusion,
-    Reflections, DepthOfField, MotionBlur, Bloom, Grain,
+    Reflections, Rays, LampHaze, DepthOfField, MotionBlur, Bloom, Grain,
     // game
     Difficulty, Traffic, People, Units, ClockRuns, DayLength, Autosave, Hints, Notices, StreetTalk,
     // on the screen
-    HudPlace, HudClock, HudDirections, HudReticle, Minimap, MinimapSize, MinimapRotate, MinimapReach,
+    HudCalm, HudPlace, HudClock, HudDirections, HudReticle, Minimap, MinimapSize, MinimapRotate, MinimapReach,
     // sound
     Volume, VolumeSteps, VolumeGuns, VolumeWeather, SoundBehind,
     // controls
     MouseSpeed, AimSpeed, InvertY, SteerHelp, Rumble,
     // accessibility
-    TextSize, Palette, HighContrast, CameraSway, ReadTime, StillMenus,
+    Language, TextSize, Palette, HighContrast, CameraSway, ReadTime, StillMenus,
     Count
 };
 constexpr int kOpts = (int)Opt::Count;
@@ -192,6 +192,8 @@ public:
         if (!on(Opt::HudDirections)) f.navOn = false;
         if (!on(Opt::HudReticle)) f.hideReticle = true;
         f.speedKmh = speedShown(f.speedKmh);
+        f.miles = pick(Opt::Units) == 1;
+        f.calm = on(Opt::HudCalm);
     }
 
 private:

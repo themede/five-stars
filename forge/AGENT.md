@@ -113,7 +113,7 @@ Then `forge look x --set length=2.4` and `forge vary x length=1.2..2.4 x5`.
 ## Textures
 
 `forge textures` bakes the tileable materials of `forge/lib/materials/*.h` and
-draws them. Three families: `walls`, `ground`, `organic`.
+draws them. Four families: `walls`, `ground`, `organic`, `floors`.
 
 ```
 forge textures                        all materials on one sheet, 2x2 repeats

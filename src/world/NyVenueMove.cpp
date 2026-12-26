@@ -92,7 +92,7 @@ struct VenueMover final : NyMover {
                 const float a = HALF_PI * (float)i;
                 const Vec3 d(std::cos(a), 0, std::sin(a)), s(-std::sin(a), 0, std::cos(a)), c(0, -.62f, 0);
                 block(q.of(K::Metal), c + d * .20f, d * .10f, kUp * .008f, s * .025f, brass);
-                block(q.of(K::Wood), c + d * .60f, d * .34f, normalize(kUp - s * .22f) * .007f, normalize(s + kUp * .22f) * .075f, kWalnut * 1.8f);
+                block(q.of(K::Varnished), c + d * .60f, d * .34f, normalize(kUp - s * .22f) * .007f, normalize(s + kUp * .22f) * .075f, kWalnut * 1.8f);
             }
             m.fanBlades = m.add(std::move(q), 35);
         }

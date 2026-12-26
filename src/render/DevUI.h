@@ -43,9 +43,13 @@ struct UiColor {
     UiColor(float rr, float gg, float bb, float aa = 1.0f) : r(rr), g(gg), b(bb), a(aa) {}
 };
 
-// The five faces in the atlas. Icons are a font too: the Windows symbol set,
-// so there is no picture to ship and they are sharp at every DPI.
-enum class UiFont : int { Body = 0, Strong, Title, Small, Icon, Count };
+// The faces in the atlas. The first five are the studio panel's; its icons are a
+// font too, the Windows symbol set. The rest belong to the game's own screens and
+// are used through game/Look.h: they can be drawn with a soft dark edge, which is
+// what lets a word stand on a bright street with no plate under it. Mark and
+// MarkLarge are the game's own icons (UiMarks.h).
+enum class UiFont : int { Body = 0, Strong, Title, Small, Icon,
+                          Text, TextStrong, Caption, Head, Display, Figure, Mark, MarkLarge, Count };
 
 namespace uiicon {
 constexpr wchar_t None = 0,          Weather = 0xE753, Clock = 0xE823,  Globe = 0xE774,
@@ -116,6 +120,9 @@ public:
     // No device, no GPU resources: metrics only, for tests that drive the
     // widgets and inspect what they wrote.
     void initHeadless(float cellW = 9.0f, float cellH = 18.0f);
+    // No device either, but the real letters at the real sizes, with the atlas kept
+    // for whoever wants to look at the picture (tests/ui_picture.h).
+    bool initMeasured(float scale);
     void shutdown();
     bool reloadShaders();               // F5, alongside the rest of the shaders
 
@@ -212,7 +219,45 @@ public:
     float measureText(const wchar_t* s) const;
     void  textAt(UiFont f, float x, float y, const wchar_t* s, const UiColor& c);
     float measureText(UiFont f, const wchar_t* s) const;
-    float lineHeight(UiFont f) const { return m_face[(int)f].height; }
+    float lineHeight(UiFont f) const { return m_face[(int)f].height * m_shrink; }
+
+    // ---- the parts the game's screens are made of ----
+    // Letters as they are given, in the language they are given in: whoever breaks
+    // a text into lines translates it first. `edge` 0..1: how dark a soft edge
+    // lies around them; only the faces from Text on have one.
+    void  put(UiFont f, float x, float y, const wchar_t* s, const UiColor& c, float edge = 0.0f);
+    float wide(UiFont f, const wchar_t* s) const;
+    // Letters and icons of put() this much smaller than they were made, for a page that would
+    // not fit with the letters the player asked for. 1 again when the page is drawn.
+    void  shrink(float by) { m_shrink = by; m_fine = m_fine || by != 1.0f; }
+    float shrunk() const { return m_shrink; }
+    // From one colour to another, across or down.
+    void  fillFade(float x, float y, float w, float h, const UiColor& a, const UiColor& b, bool down = false, float radius = 0.0f);
+    // An edge `soft` pixels wide: a shadow, a glow.
+    void  fillSoft(float x, float y, float w, float h, float radius, float soft, const UiColor& c);
+    // A plate one sees the blurred picture through, by `tint.a` less of it. `show`
+    // fades the whole plate. The blur is made only in frames that have such a plate.
+    void  glass(float x, float y, float w, float h, float radius, const UiColor& tint, float show = 1.0f);
+    // A picture under everything else of this frame, filling the screen: `show` 0..1 fades
+    // it in over the one asked for before it, `zoom` from 1 up comes nearer, `shift` is a share
+    // of its width. It is read from its file once; false: there is no such file.
+    bool  picture(const std::string& path, float show, float zoom = 1.0f, float shift = 0.0f);
+    void  dropPictures();                   // the card has better uses for them once the game is on
+    // What is drawn from here on is cut to this box; noClip() ends it.
+    void  clipTo(float x, float y, float w, float h);
+    void  noClip();
+    // The same for line2() and tri(), and to a box with round corners: a map turns under
+    // its frame. A line as thick as it is wide is a box at any angle, so the cut serves all.
+    void  frameTo(float x, float y, float w, float h, float radius);
+    void  noFrame() { m_framed = false; }
+    void  tri(float x0, float y0, float x1, float y1, float x2, float y2, const UiColor& c);
+    // How much of an edge of the screen is taken this frame, in pixels from that edge.
+    // Whoever puts something there adds to it, and the next one goes beyond.
+    enum class Dock : int { TopLeft = 0, Top, TopRight, Bottom, BottomRight, Count };
+    float& dock(Dock d) { return m_dock[(int)d]; }
+    float  frameTime() const { return m_in.dt; }
+    float  viewW() const { return (float)m_screenW; }
+    float  viewH() const { return (float)m_screenH; }
 
     struct Rect { float x = 0, y = 0, w = 0, h = 0; };
 
@@ -252,12 +297,16 @@ private:
     struct UIVertex {
         float x, y, u, v, r, g, b, a;
         float lx, ly, hw, hh;
-        float radius, stroke, soft, unused;
+        float radius, stroke, soft, glass;   // glass above 0: how much of the colour covers the blurred picture
     };
-    struct Glyph { float u0 = 0, v0 = 0, u1 = 0, v1 = 0, w = 0, off = 0, advance = 0; };
+    struct Glyph { float u0 = 0, v0 = 0, u1 = 0, v1 = 0, w = 0, off = 0, advance = 0;
+                   float su0 = 0, sv0 = 0, su1 = 0, sv1 = 0; };     // its soft edge, m_edge pixels wider each way
     struct Face  { float height = 18.0f; std::vector<Glyph> glyphs; };
 
+    bool rasterFonts(float scale);          // into m_cover
+    void scaleTo(float scale);
     bool createFont(float scale);
+    void blurScene(int width, int height);
     // The atlas createFont rasterised, onto the GPU: one byte of coverage per
     // texel, rows tightly packed.
     bool createFontTexture(const uint8_t* coverage, int width, int height);
@@ -307,14 +356,34 @@ private:
     gpu::ConstantBuffer* m_cb = nullptr;
     gpu::Texture*        m_fontTex = nullptr;   // R8 coverage
     gpu::Sampler*        m_samp = nullptr;      // cached and owned by the device
+    gpu::Sampler*        m_smooth = nullptr;
+    GpuProgram           m_blurProg;
+    gpu::ConstantBuffer* m_blurCb[3] = {};
+    gpu::Texture*        m_blur[2] = {};        // a quarter of the screen each way
+    bool                 m_glass = false;       // a plate of glass is in this frame
+    // The pictures read so far, and those of this frame, the lowest first.
+    struct Backdrop { std::string path; gpu::Texture* tex = nullptr; bool there = false; };
+    struct Shown { size_t which; float show, zoom, shift; };
+    static constexpr size_t kShownMost = 2;
+    std::vector<Backdrop> m_pictures;
+    std::vector<Shown>    m_shown;
+    GpuProgram            m_pictureProg;
+    gpu::ConstantBuffer*  m_pictureCb[kShownMost] = {};
+    void drawPictures(int width, int height);
 
     // ---- font atlas ----
     Face  m_face[(int)UiFont::Count];
     float m_cellH = 18.0f;                   // the body face's line
     float m_advance = 9.0f;                  // a typical body character
     float m_scale = 1.0f;
+    float m_shrink = 1.0f;
+    bool  m_fine = false;                    // some letters of this frame are not at their own size
+    float m_edge = 0.0f;                     // how far a soft edge reaches past the letter
+    std::vector<uint8_t> m_cover;            // the atlas itself, until the device has it
+    int   m_coverW = 0, m_coverH = 0;
 
     // ---- frame state ----
+    float m_dock[(int)Dock::Count] = {};
     DevUIStyle  m_style;
     DevUIInput  m_in;
     int   m_screenW = 0, m_screenH = 0;
@@ -359,6 +428,10 @@ private:
     float m_dragDX = 0, m_dragDY = 0;
 
     std::vector<UIVertex> m_verts;
+    void framed(UIVertex* v, int n);         // a convex piece, cut to the frame and put down
+    bool  m_framed = false;
+    Rect  m_frame;
+    float m_frameR = 0.0f;
     std::string m_err;
 };
 

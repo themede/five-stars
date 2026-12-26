@@ -52,14 +52,12 @@ struct Render {
         using namespace kit;
         float k; const float arc = sweep(u,v,k);
         const float tone = fbm2(u,v, 6,6,5,seed+20), roll = fbm2(u,v, 34,26,3,seed+21), fine = b.m[4];
-        const float drip = fbm2(u + .004f*noise2(u,v,9,14,seed+22), v, 90,4,3,seed+23)*saturate(.4f + 1.2f*noise2(u,v,5,3,seed+24));
-        Vec3 c = Vec3(.79f,.752f,.682f)*(1 + .055f*tone + .035f*roll + .020f*arc + .042f*fine - .050f*std::max(0.f,drip));
+        Vec3 c = Vec3(.79f,.752f,.682f)*(1 + .055f*tone + .035f*roll + .020f*arc + .042f*fine);
         // repairs: a patch of the same paint that dried another shade
         const float patch = sst(.10f,.24f, fbm2(u,v, 9,11,3,seed+25)); c = c*(1 + .028f*patch);
-        // dust settles in the open sand and in every pit
-        const float low = saturate(-around.edge/.0007f), deep = saturate(-around.relief/.0016f);
-        c = mulv(c, lerp(Vec3(1,1,1), Vec3(.80f,.775f,.74f), saturate(.55f*low + .40f*deep)));
-        c = lerp(c, Vec3(.43f,.40f,.355f), .62f*b.m[0]);
+        const float low = saturate(-around.edge/.0007f);
+        c = c*(1 - kit::kShade*saturate(.5f*low + .5f*saturate(-around.relief/.0016f)));
+        c = lerp(c, Vec3(.43f,.40f,.355f), .26f*b.m[0]);
         c = lerp(c, Vec3(.52f,.485f,.43f), .45f*b.m[2]);
         // small flakes where the paint let go of the sand
         float fu = u, fv = v; flake(fu, fv, 420, seed+26, .8f);
@@ -113,19 +111,18 @@ struct PaintedIron {
         const float w = b.m[0], cut = b.m[1];
         const float cloud = fbm2(u,v, 7,7,4,seed+20), chalk = fbm2(u,v, 34,15,5,seed+21), fine = fbm2(u,v, 420,420,2,seed+22);
         Vec3 paint = Vec3(.486f,.492f,.496f)*(1 + .045f*cloud + .045f*chalk + .02f*fine + .03f*b.m[2]);
-        // dust and soot lie in the brush marks, the high spots are polished by hands
+        // the high spots are polished by hands
         paint = paint*(1 - .05f*saturate(-around.edge/.00008f) - .08f*saturate(-around.relief/.0004f) + .05f*saturate(around.relief/.0004f));
-        const float grime = sst(-.05f,.5f, fbm2(u,v, 5,6,4,seed+23)); paint = mulv(paint, lerp(Vec3(1,1,1), Vec3(.90f,.875f,.83f), .5f*grime));
-        // rust-stained water below each wound, and a halo around it
-        const float halo = sst(-.0070f,-.0002f,w), run = saturate(around.run)*saturate(.55f + .9f*fbm2(u,v, 210,9,2,seed+24));
-        paint = lerp(paint, mulv(paint, Vec3(1.04f,.82f,.64f)), saturate(.45f*halo*halo + .55f*run));
+        // rust has crept a little way under the paint round each wound
+        const float halo = sst(-.0070f,-.0002f,w);
+        paint = lerp(paint, mulv(paint, Vec3(1.04f,.82f,.64f)), .25f*halo*halo);
         const Vec3 primer = Vec3(.415f,.285f,.245f)*(1 + .12f*fine);
         const float scale = fbm2(u,v, 190,190,3,seed+13), flecks = fbm2(u,v, 70,70,3,seed+25);
         static const Vec3 oxide[4] = { Vec3(.235f,.180f,.155f), Vec3(.310f,.220f,.170f), Vec3(.390f,.272f,.195f), Vec3(.470f,.340f,.240f) };
         const Vec3 rust = ramp(oxide, .42f + .62f*flecks + .50f*scale)*(1 + .16f*fine);
         const float primerAt = sst(-.0001f,.0002f, w + .0002f*fine), rustAt = sst(.0004f,.0016f, w + .0012f*flecks);
         Vec3 c = lerp(lerp(paint, primer, primerAt), rust, rustAt);
-        float metal = 0, r = .37f + .13f*chalk + .10f*cloud + .03f*fine + .10f*grime + .10f*halo + .18f*run;
+        float metal = 0, r = .37f + .13f*chalk + .10f*cloud + .03f*fine + .10f*halo;
         r = lerpf(lerpf(r, .72f, primerAt), .90f + .06f*scale, rustAt);
         // a fresh scratch is bright steel down its middle and red lead along its sides
         const float side = sst(-.0004f,.0001f,cut)*(1-rustAt), core = sst(.00005f,.00045f,cut)*(1-rustAt);
@@ -162,9 +159,9 @@ struct PaintedBrick : Brickwork {
         const float l = b.m[4], on = 1 - sst(-.010f,.014f,l), older = 1 - sst(under-.010f,under+.014f,l);
         const float cloud = fbm2(u,v, 6,6,5,seed+65), chalk = fbm2(u,v, 60,46,3,b.id+66), fine = fbm2(u,v, 420,420,2,seed+67);
         const float low = saturate(-around.edge/.0011f), deep = saturate(-around.relief/.0045f);
-        const Vec3 soot = lerp(Vec3(1,1,1), Vec3(.64f,.60f,.55f), saturate(.60f*low + .60f*deep));
-        const Vec3 white = mulv(Vec3(.800f,.780f,.725f)*(1 + .055f*cloud + .06f*chalk + .045f*fine + .03f*(rnd(b.id,61)-.5f)), soot);
-        const Vec3 green = mulv(Vec3(.500f,.535f,.485f)*(1 + .10f*chalk + .08f*fine), soot);
+        const Vec3 shade = lerp(Vec3(1,1,1), Vec3(.84f,.84f,.84f), saturate(.60f*low + .60f*deep));
+        const Vec3 white = mulv(Vec3(.800f,.780f,.725f)*(1 + .055f*cloud + .06f*chalk + .045f*fine + .03f*(rnd(b.id,61)-.5f)), shade);
+        const Vec3 green = mulv(Vec3(.500f,.535f,.485f)*(1 + .10f*chalk + .08f*fine), shade);
         // what was under paint is cleaner, with a chalky film left on it
         p.c = lerp(p.c, Vec3(.74f,.66f,.59f), .16f + .20f*sst(under+.06f,under,l)); 
         p.c = lerp(lerp(p.c, green, older), white, on);

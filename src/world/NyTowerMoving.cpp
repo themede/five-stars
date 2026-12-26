@@ -19,7 +19,7 @@ LeafLook leafLook(TowerDoorLook l) {
     case TowerDoorLook::Hotel:  return { K::Wood, Vec3(.34f, .30f, .22f), kGold, kBrass };
     case TowerDoorLook::Flat:   return { K::Wood, Vec3(.10f, .15f, .12f), Vec3(.07f, .10f, .08f), kBrass };
     case TowerDoorLook::Ward:   return { K::Plaster, kMint * .95f, kSteel, kSteel };
-    default:                    return { K::Wood, kOak, kWalnut, kBrass };
+    default:                    return { K::Varnished, kOak, kWalnut, kBrass };
     }
 }
 struct CabLook { K skin; Vec3 wall, low, trim, floor; bool mirror, panels; };

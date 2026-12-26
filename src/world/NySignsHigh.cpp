@@ -80,7 +80,7 @@ void walls(SignSite& c) {
             for (float d : { -14.0f, 14.0f }) { const Vec3 p = w.at(d + (d < 0 ? -s.half : s.half), 0, 1.0f);
                 seen = seen || nyhouse::Town::roadway(p.x, p.z); }
             if (!seen) continue;
-            const bool brick = t.skin == NySkin::Brick;
+            const bool brick = nyBase(t.skin) == NySkin::Brick;
             const float share = s.half * s.high > 60 ? .75f : .5f;
             float x = 0, y = 0;
             const bool paint = h.kind != Kind::Brownstone && h.kind != Kind::Tower;
@@ -139,7 +139,8 @@ void banners(SignSite& c) {
         if (best > 4) continue;
         const Wall w(foot + kUpward * 4.35f, cross(kUpward, in));   // cross(n, up) is then `in`
         if (!c.space.free(w, .20f, .84f, -.86f, .86f, -.04f, .04f)) continue;
-        postBanner(c.inks(foot), w, hoodAt(foot.x, foot.z));
+        const Inks k = c.inks(foot);
+        k.mid->own(foot, [&] { postBanner(k, w, hoodAt(foot.x, foot.z)); });
         c.space.take(w, .20f, .84f, -.86f, .86f, -.04f, .04f);
         ++c.n.banners;
     }

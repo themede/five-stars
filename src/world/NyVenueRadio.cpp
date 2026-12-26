@@ -29,16 +29,16 @@ void micArm(NyPart& q, const Vec3& foot, const Vec3& to, const Vec3& side) {    
     const Vec3 e = lerp(foot, to, .45f) + kUp * .34f, m = to + kUp * .04f;
     rod(q.of(K::Metal), foot, foot + kUp * .06f, .035f, .03f, kSteelDark, 9);
     for (float s : { -.014f, .014f }) {
-        beam(q.of(K::Metal), foot + side * s + kUp * .05f, e + side * s, .007f, kSteel);
-        beam(q.of(K::Metal), e + side * s, m + side * s, .007f, kSteel);
+        beam(q.of(K::Brushed), foot + side * s + kUp * .05f, e + side * s, .007f, kSteel);
+        beam(q.of(K::Brushed), e + side * s, m + side * s, .007f, kSteel);
     }
     ball(q.of(K::Metal), e, Vec3(.022f, .022f, .022f), kSteelDark, 4, 7);
-    rod(q.of(K::Metal), m + kUp * .02f, m - kUp * .10f, .026f, .026f, kChrome, 9);
+    rod(q.of(K::Chrome), m + kUp * .02f, m - kUp * .10f, .026f, .026f, kChrome, 9);
     ball(q.of(K::Plaster), m - kUp * .13f, Vec3(.05f, .055f, .05f), kRusset * 1.4f, 5, 9);
 }
 void headphones(NyPart& q, const Vec3& o, const Vec3& r) {
     for (float e : { -.075f, .075f })
-        rod(q.of(K::Plaster), o + r * (e - .014f) + kUp * .04f, o + r * (e + .014f) + kUp * .04f, .04f, .04f, kBlack * 1.8f, 9);
+        rod(q.of(K::Moulded), o + r * (e - .014f) + kUp * .04f, o + r * (e + .014f) + kUp * .04f, .04f, .04f, kBlack * 1.8f, 9);
     for (int i = 0; i < 7; ++i) {
         const float a = PI * (float)i / 7, b = PI * (float)(i + 1) / 7;
         beam(q.of(K::Metal), o + r * (.075f * std::cos(a)) + kUp * (.06f + .09f * std::sin(a)),
@@ -55,7 +55,7 @@ void mixer(VenueHouse& w, const Face& f, float half, int strips, uint32_t seed) 
     const float s = 2 * half / (float)strips;
     for (int i = 0; i < strips; ++i) {
         const Vec3 b = o + f.r * (-half + s * ((float)i + .5f)) + n * .031f;
-        block(q.of(K::Plaster), b + up * .20f, f.r * .004f, n * .002f, up * .14f, kBlack * .6f);
+        block(q.of(K::Moulded), b + up * .20f, f.r * .004f, n * .002f, up * .14f, kBlack * .6f);
         block(q.of(K::Plaster), b + up * g.in(.09f, .31f) + n * .012f, f.r * std::min(.018f, .35f * s), n * .010f, up * .026f,
               i % 5 == 0 ? kRed : kOat);
         for (int k = 0; k < 4; ++k)
@@ -132,7 +132,7 @@ void lobby(VenueHouse& w, int room) {
     w.person(shifted(l, w.x(room, 3, 2.35f), .05f), -.4f, .3f, Act::Sit, "a guest with his notes upside down");
     for (int i = 0; i < 3; ++i) {
         const Vec3 c = l.at(w.x(room, 3, 1.7f + .75f * (float)i), 2.1f, .02f);
-        rod(w.of3(c, K::Plaster), c, c + l.n * .012f, .27f, .27f, i == 1 ? Vec3(.62f, .46f, .14f) : kBlack * 1.4f, 22);
+        rod(w.of3(c, K::Moulded), c, c + l.n * .012f, .27f, .27f, i == 1 ? Vec3(.62f, .46f, .14f) : kBlack * 1.4f, 22);
         rod(w.of3(c, K::Plaster), c + l.n * .012f, c + l.n * .018f, .09f, .09f, i ? kRusset * 1.4f : kTealR * 2, 14);
     }
     signOver(w, b, w.x(room, 2, 2.9f), 2.62f, .13f, "THIS WAY QUIETLY", kFoamGrey, kNeonGold, true);
@@ -185,7 +185,7 @@ void control(VenueHouse& w, int room) {
     w.person(shifted(f, .75f, -1.25f), 0, 0, Act::Sit, "eating a sandwich between two songs");
     for (float e : { -1.0f, 1.0f }) {
         const Face s = shifted(f, 1.15f * e, .22f);
-        crate(w.thing(f).of(K::Wood), turnedBack(s), -.16f, .16f, 1.12f, 1.62f, -.14f, .14f, kBlack * 1.5f, 0);
+        crate(w.thing(f).of(K::SignBoard), turnedBack(s), -.16f, .16f, 1.12f, 1.62f, -.14f, .14f, kBlack * 1.5f, 0);
         for (int k = 0; k < 2; ++k)
             rod(w.thing(f).of(K::Plaster), s.at(0, k ? 1.48f : 1.28f, -.14f), s.at(0, k ? 1.48f : 1.28f, -.152f), k ? .045f : .10f, k ? .045f : .10f,
                 kOat * .5f, 12);
@@ -195,8 +195,8 @@ void control(VenueHouse& w, int room) {
     buffet(w, t, -1.3f, 1.3f, .92f, .62f, K::Wood, kBirch, kFoamGrey, 4);
     for (float x : { -.75f, .15f }) {
         crate(w.thing(t).of(K::Metal), t, x - .24f, x + .24f, .92f, 1.0f, -.50f, -.06f, kSteelDark * 1.4f, 0);
-        beam(w.thing(t).of(K::Metal), t.at(x + .19f, 1.05f, -.42f), t.at(x + .11f, 1.03f, -.20f), .008f, kChrome);
-        rod(w.thing(t).of(K::Metal), t.at(x + .19f, 1.0f, -.42f), t.at(x + .19f, 1.06f, -.42f), .025f, .025f, kChrome, 8);
+        beam(w.thing(t).of(K::Chrome), t.at(x + .19f, 1.05f, -.42f), t.at(x + .11f, 1.03f, -.20f), .008f, kChrome);
+        rod(w.thing(t).of(K::Chrome), t.at(x + .19f, 1.0f, -.42f), t.at(x + .19f, 1.06f, -.42f), .025f, .025f, kChrome, 8);
     }
     for (int i = 0; i < 12; ++i)
         crate(w.thing(t).of(K::Plaster), t, .62f + .045f * (float)i, .65f + .045f * (float)i, .92f, 1.22f, -.46f, -.14f,
@@ -245,12 +245,12 @@ void tapeRoom(VenueHouse& w, int room) {
             const float x = w.x(room, 2, 4.02f + .92f * (float)i);
             NyPart& q = w.h.things.at(f.at(x, 0, 0));
             crate(q.of(K::Metal), f, x - .44f, x + .44f, 0, 2.15f, 0, .30f, kFoamGrey * 1.7f, kNoFoot);
-            bar(q.of(K::Metal), f, x - .40f, x + .40f, .62f, 2.05f, .30f, .312f, kSteel * .85f, 0);
+            bar(q.of(K::Brushed), f, x - .40f, x + .40f, .62f, 2.05f, .30f, .312f, kSteel * .85f, 0);
             for (float y : { .44f, .52f })
                 for (int k = 0; k < 6; ++k)
                     panel(q.glow, f, x - .32f + .11f * (float)k, x - .25f + .11f * (float)k, y, y + .03f, .305f,
                           (k + i) % 4 == 0 ? kNeonRed * .7f : kNeonGold * .7f);
-            for (float e : { -.12f, 0.0f, .12f }) rod(q.of(K::Metal), f.at(x + e, 1.30f, .312f), f.at(x + e, 1.30f, .35f), .02f, .02f, kChrome, 8);
+            for (float e : { -.12f, 0.0f, .12f }) rod(q.of(K::Chrome), f.at(x + e, 1.30f, .312f), f.at(x + e, 1.30f, .35f), .02f, .02f, kChrome, 8);
             solidOn(w.s, f, x - .44f, x + .44f, 0, 2.15f, 0, .32f, Surface::Metal);
         }
         w.person(f, w.x(room, 2, 5.8f), 1.05f, Act::Work, "threading a tape by feel", true);
@@ -267,15 +267,15 @@ void transmitter(VenueHouse& w, int room) {
         const Face f = shifted(b, w.x(room, 2, 4.0f + 1.15f * (float)i), .05f);
         NyPart& q = w.thing(f);
         crate(q.of(K::Metal), f, -.55f, .55f, 0, 2.6f, 0, .85f, kTealR * 1.5f, kNoFoot);
-        panel(q.of(K::Plaster), f, -.40f, .40f, 1.05f, 1.75f, .855f, kBlack * .8f);
+        panel(q.of(K::Moulded), f, -.40f, .40f, 1.05f, 1.75f, .855f, kBlack * .8f);
         for (int k = 0; k < 3; ++k) {
             const Vec3 p = f.at(-.25f + .25f * (float)k, 1.12f, .88f);
             lathe(q.glow, p, { { .05f, 0 }, { .07f, .10f }, { .07f, .30f }, { .03f, .40f } },
                   Vec3(1.0f, .45f, .12f) * (.8f + .1f * (float)((i + k) % 3)), 9);
         }
         for (int k = 0; k < 7; ++k)
-            beam(q.of(K::Metal), f.at(-.36f + .12f * (float)k, 1.05f, .97f), f.at(-.36f + .12f * (float)k, 1.75f, .97f), .008f, kSteel);
-        for (float y : { 1.05f, 1.75f }) crate(q.of(K::Metal), f, -.42f, .42f, y - .02f, y + .02f, .85f, .98f, kSteel, 0);
+            beam(q.of(K::Brushed), f.at(-.36f + .12f * (float)k, 1.05f, .97f), f.at(-.36f + .12f * (float)k, 1.75f, .97f), .008f, kSteel);
+        for (float y : { 1.05f, 1.75f }) crate(q.of(K::Brushed), f, -.42f, .42f, y - .02f, y + .02f, .85f, .98f, kSteel, 0);
         gauge(q, f, -.25f, 2.1f, .86f, .12f); gauge(q, f, .20f, 2.1f, .86f, .12f);
         solidOn(w.s, f, -.55f, .55f, 0, 2.6f, 0, .98f, Surface::Metal);
     }
@@ -388,18 +388,18 @@ void radioMoves(VenueMoves& m) {
             for (int i = 0; i < 20; ++i) {
                 const float a = TWO_PI * (float)i / 20, b = TWO_PI * (float)(i + 1) / 20;
                 const Vec3 d(std::cos(a), std::sin(a), 0), e(std::cos(b), std::sin(b), 0), c(0, 0, z);
-                facing(q.of(K::Metal), Vec3(0, 0, -1), c + d * .84f, c + e * .84f, c + e, c + d, kChrome);
+                facing(q.of(K::Chrome), Vec3(0, 0, -1), c + d * .84f, c + e * .84f, c + e, c + d, kChrome);
             }
         for (int i = 0; i < 3; ++i) {
             const float a = 2.09f * (float)i;
-            beam(q.of(K::Metal), Vec3(0, 0, -.02f), Vec3(.9f * std::cos(a), .9f * std::sin(a), -.02f), .075f, kChrome * 1.05f);
+            beam(q.of(K::Chrome), Vec3(0, 0, -.02f), Vec3(.9f * std::cos(a), .9f * std::sin(a), -.02f), .075f, kChrome * 1.05f);
         }
         rod(q.of(K::Metal), Vec3(0, 0, .0f), Vec3(0, 0, -.12f), .2f, .16f, kSteelDark, 9);
         reel = m.add(std::move(q), 20);
     }
     {
         NyPart q;
-        rod(q.of(K::Plaster), Vec3(), Vec3(0, .006f, 0), .15f, .15f, kBlack * 1.3f, 20);
+        rod(q.of(K::Moulded), Vec3(), Vec3(0, .006f, 0), .15f, .15f, kBlack * 1.3f, 20);
         rod(q.of(K::Plaster), Vec3(0, .006f, 0), Vec3(0, .009f, 0), .05f, .05f, kRusset * 1.6f, 12);
         facing(q.of(K::Plaster), kUp, Vec3(.012f, .011f, -.008f), Vec3(.044f, .011f, -.008f), Vec3(.044f, .011f, .008f), Vec3(.012f, .011f, .008f),
                kPaper);
@@ -411,11 +411,11 @@ void radioMoves(VenueMoves& m) {
         panel(q.glow, { Vec3(), Vec3(-1, 0, 0), Vec3(0, 0, 1), 0 }, -.10f, .10f, 0, .11f, -.010f, Vec3(.80f, .62f, .30f));
         tick = m.add(std::move(q), 14, true);
     }
-    { NyPart q; beam(q.of(K::Plaster), Vec3(0, .012f, -.002f), Vec3(0, .095f, -.002f), .003f, kBlack); needle = m.add(std::move(q), 14); }
+    { NyPart q; beam(q.of(K::Moulded), Vec3(0, .012f, -.002f), Vec3(0, .095f, -.002f), .003f, kBlack); needle = m.add(std::move(q), 14); }
     {
         NyPart q;
         panel(q.glow, { Vec3(), Vec3(-1, 0, 0), Vec3(0, 0, 1), 0 }, -.39f, .39f, .02f, .26f, 0, kNeonRed * .75f);
-        written(q.of(K::Plaster), { Vec3(), Vec3(-1, 0, 0), Vec3(0, 0, 1), 0 }, 0, .07f, .14f, .7f, "ON AIR", .004f, kPaper);
+        written(q.of(K::Paper), { Vec3(), Vec3(-1, 0, 0), Vec3(0, 0, 1), 0 }, 0, .07f, .14f, .7f, "ON AIR", .004f, kPaper);
         onAir = m.add(std::move(q), 30, true);
     }
     {

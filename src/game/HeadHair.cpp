@@ -52,16 +52,17 @@ bool HeadHair::load(Renderer& gfx, const std::string& dir, std::string& error) {
         std::vector<SkinVertex> v(n[0]); std::vector<uint32_t> ix(n[1]); ok = fread(v.data(), sizeof(SkinVertex), n[0], f) == n[0] && fread(ix.data(), 4, n[1], f) == n[1]; if (!ok) break;
         // Which connected part every vertex is of: lashes are blades of a few vertices each, the skin is the largest.
         std::vector<int> up(v.size()), id(v.size()), size(v.size(), 0); std::map<std::array<int,3>, int> weld; Vec3 eye; int balls = 0;
-        for (size_t i = 0; i < v.size(); ++i) { up[i] = (int)i; id[i] = weld.insert({ { (int)std::lround(v[i].pos.x*1e5f), (int)std::lround(v[i].pos.y*1e5f), (int)std::lround(v[i].pos.z*1e5f) }, (int)i }).first->second; if (v[i].mat[3] == 109 || v[i].mat[3] == 110) { eye = eye + v[i].pos; ++balls; } }
+        for (size_t i = 0; i < v.size(); ++i) { up[i] = (int)i; id[i] = weld.insert({ { (int)std::lround(v[i].pos.x*1e5f), (int)std::lround(v[i].pos.y*1e5f), (int)std::lround(v[i].pos.z*1e5f) }, (int)i }).first->second; if ((v[i].mat[3] == 109 || v[i].mat[3] == 110) || v[i].mat[3] == 113 || v[i].mat[3] == 114) { eye = eye + v[i].pos; ++balls; } }
         auto root = [&](int a) { while (up[a] != a) a = up[a] = up[up[a]]; return a; };
         for (size_t t = 0; t + 2 < ix.size(); t += 3) for (int e = 1; e < 3; ++e) up[root(id[ix[t]])] = root(id[ix[t + e]]);
         int big = 0; for (size_t i = 0; i < v.size(); ++i) if (v[i].mat[3] != kCards) { const int r = root(id[i]); if (++size[r] > size[big]) big = r; }
         const float eyeY = balls ? eye.y/balls : 0; std::vector<uint32_t> bald, skin;
-        for (size_t t = 0; t + 2 < ix.size(); t += 3) { const uint32_t a = ix[t]; if (v[a].mat[3] == kCards) continue; const int r = root(id[a]); if (size[r] < 40 && balls && std::fabs(v[a].pos.y - eyeY) < .025f && std::fabs(v[a].pos.x) > .008f) continue;
+        for (size_t t = 0; t + 2 < ix.size(); t += 3) { const uint32_t a = ix[t]; if (v[a].mat[3] == kCards) continue; const int r = root(id[a]); if (size[r] < 40 && balls && !(v[a].mat[3] >= 111 && v[a].mat[3] <= 114) && std::fabs(v[a].pos.y - eyeY) < .025f && std::fabs(v[a].pos.x) > .008f) continue;
             for (int e = 0; e < 3; ++e) { bald.push_back(ix[t + e]); if (l == 0 && r == big) skin.push_back(ix[t + e]); } }
         // Hair painted on the skin that the strands do not cover (skinned.hlsl): loose locks on the forehead go (mat y), and in
         // a parting on top there is skin (mat x). At the temples and the sides the paint stays: it is the roots.
-        if (balls) { const float eyeZ = eye.z/balls; float brow = .1f, near_ = 1; bool woman = false; for (const SkinVertex& q : v) woman |= q.mat[3] == 110;
+        bool bare = false; for (const SkinVertex& q : v) bare |= q.mat[3] == 113 || q.mat[3] == 114;       // the anatomical heads have no hair painted on
+        if (balls && !bare) { const float eyeZ = eye.z/balls; float brow = .1f, near_ = 1; bool woman = false; for (const SkinVertex& q : v) woman |= q.mat[3] == 110;
             for (const SkinVertex& q : v) if (q.mat[3] != kCards && q.pos.z > eyeZ - .01f) { const float d = std::fabs(q.pos.x) + std::fabs(q.pos.y - eyeY - .046f); if (d < near_) { near_ = d; brow = q.uv[1]; } }
             for (SkinVertex& q : v) { if (q.mat[3] == kCards || q.mat[3] == 109 || q.mat[3] == 110) continue;
                 const float y = q.pos.y - eyeY, line = aboveHairLine(q.pos, eyeY, woman), fore = saturate((y - .026f)/.006f)*saturate((-line - .001f)/.006f)*saturate((q.pos.z - eyeZ + .055f)/.015f), top = saturate((y - .050f)/.020f)*saturate((line - .004f)/.008f);

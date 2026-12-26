@@ -26,7 +26,7 @@ void porthole(NyPart& q, const Face& f, float x, float y, float r, bool open) {
     const Face g{ f.at(x + r + .04f, y, .03f), normalize(f.r * .35f + f.n), normalize(f.n * .35f - f.r), 0 };       // swung out on its hinge
     for (int i = 0; i < 16; ++i) {
         const float a = TWO_PI * (float)i / 16, b = TWO_PI * (float)(i + 1) / 16;
-        rod(q.of(K::Metal), g.at(r + r * std::cos(a), r * std::sin(a), 0), g.at(r + r * std::cos(b), r * std::sin(b), 0), .025f, .025f, kChrome, 6);
+        rod(q.of(K::Chrome), g.at(r + r * std::cos(a), r * std::sin(a), 0), g.at(r + r * std::cos(b), r * std::sin(b), 0), .025f, .025f, kChrome, 6);
     }
 }
 void washer(VenueHouse& w, const Face& f, int i) {
@@ -38,7 +38,7 @@ void washer(VenueHouse& w, const Face& f, int i) {
     const Face s = shifted(f, 0, .80f);
     porthole(q, s, 0, .64f, .235f, !turns(i));
     bar(q.of(K::Plaster), s, -.40f, .40f, 1.04f, 1.16f, 0, .006f, i & 1 ? kTurq * 1.3f : kCoral * 1.2f, 0);
-    written(q.of(K::Plaster), s, -.06f, 1.065f, .07f, .56f, i & 1 ? "BUBBLE" : "SPIN", .009f, kPaper);
+    written(q.of(K::Paper), s, -.06f, 1.065f, .07f, .56f, i & 1 ? "BUBBLE" : "SPIN", .009f, kPaper);
     const Face t = shifted(f, 0, .62f);
     for (int k = 0; k < 3; ++k) rod(m, t.at(-.32f + .12f * (float)k, 1.33f, 0), t.at(-.32f + .12f * (float)k, 1.33f, .02f), .03f, .03f, kChrome, 8);
     panel(q.glow, t, .08f, .22f, 1.29f, 1.37f, .004f, turns(i) ? kNeonGreen * .7f : kNeonRed * .5f);
@@ -95,8 +95,8 @@ void foldingTable(VenueHouse& w, float v, uint32_t seed) {
     const Face f = w.stand(4.35f, kFoot, v, kToRight);
     NyPart& q = w.thing(f);
     crate(q.of(K::Wood), f, -1.05f, 1.05f, .86f, .91f, -.40f, .40f, kButter, 0);
-    for (float x : { -.95f, .95f }) crate(q.of(K::Metal), f, x - .03f, x + .03f, 0, .86f, -.32f, .32f, kChrome * .8f, kNoFoot);
-    crate(q.of(K::Metal), f, -.92f, .92f, .30f, .33f, -.30f, .30f, kChrome * .8f, 0);
+    for (float x : { -.95f, .95f }) crate(q.of(K::Chrome), f, x - .03f, x + .03f, 0, .86f, -.32f, .32f, kChrome * .8f, kNoFoot);
+    crate(q.of(K::Chrome), f, -.92f, .92f, .30f, .33f, -.30f, .30f, kChrome * .8f, 0);
     solidOn(w.s, f, -1.05f, 1.05f, 0, .91f, -.40f, .40f);
     Dice g(seed);
     static const Vec3 cloth[5] = { { .60f, .16f, .12f }, { .12f, .22f, .46f }, { .68f, .66f, .60f }, { .16f, .40f, .34f }, { .62f, .46f, .14f } };
@@ -116,7 +116,7 @@ void foldingTable(VenueHouse& w, float v, uint32_t seed) {
 void washHouse(const Plan& plan, NyDetail& out) {
     VenueHouse w(NyVenue::Laundromat, out, plan, 691, 22, 34);
     const float W = plan.w, D = plan.deep, R = W - .4f;
-    const int house = w.volume({ 0, W, 0, 4.9f, .4f, D }, K::Plaster, kPaper * .95f, .7f);
+    const int house = w.volume({ 0, W, 0, 4.9f, .4f, D }, K::Paper, kPaper * .95f, .7f);
     w.base(house, K::Stone, kTurq, .5f);
     Finish bright = finish(kPaper, 1.45f, kTurq, Ground::Checks, kPaper, kTurq * 1.15f);
     bright.dress.dadoSkin = K::Plaster; bright.dress.crown = .06f; bright.grain = .45f;
@@ -142,8 +142,8 @@ void washHouse(const Plan& plan, NyDetail& out) {
     {
         const Vec3 c = o.at(.5f * W, 6.6f, -1.2f);                 // the drum, its porthole ring of bulbs
         rod(s.of(K::Metal), c - o.n * .5f, c + o.n * .5f, 1.15f, 1.15f, kEnamelW, 24);
-        rod(s.of(K::Metal), c + o.n * .5f, c + o.n * .56f, .92f, .92f, kChrome, 24);
-        rod(s.of(K::Plaster), c + o.n * .56f, c + o.n * .58f, .76f, .76f, kNavy * 1.6f, 24);
+        rod(s.of(K::Chrome), c + o.n * .5f, c + o.n * .56f, .92f, .92f, kChrome, 24);
+        rod(s.of(K::Moulded), c + o.n * .56f, c + o.n * .58f, .76f, .76f, kNavy * 1.6f, 24);
         for (int i = 0; i < 16; ++i) {
             const float a = TWO_PI * (float)i / 16;
             ball(s.glow, c + o.n * .57f + (o.r * std::cos(a) + kUp * std::sin(a)) * .84f, Vec3(.05f, .05f, .05f), kNeonGold, 4, 7);
@@ -210,7 +210,7 @@ void washHouse(const Plan& plan, NyDetail& out) {
                   : i % 4 == 2 ? kTurq * 1.4f
                                : kNavy * 3,
                   0);
-        written(q.of(K::Plaster), v, 0, .46f, .14f, .9f, "SOAP", .455f, kPaper);
+        written(q.of(K::Paper), v, 0, .46f, .14f, .9f, "SOAP", .455f, kPaper);
         solidOn(w.s, v, -.55f, .55f, 0, 1.85f, 0, .45f, Surface::Metal);
         monitorOn(w, b, w.x(main_, 2, 2.55f), 2.75f, .8f, .3f, 2);
         board(w, b, w.x(main_, 2, 4.85f), 1.4f, .5f, .8f, false);
@@ -229,8 +229,8 @@ void washHouse(const Plan& plan, NyDetail& out) {
         const Face p = w.stand(3.0f, kFoot, 16.4f, kToRight);      // a buck press: a padded table, a lid on an arm
         NyPart& q = w.thing(p);
         crate(q.of(K::Metal), p, -.5f, .5f, 0, .80f, -.30f, .30f, kEnamelW * .8f, kNoFoot);
-        blob(q.of(K::Plaster), p.at(0, .84f, .10f), p.r * .72f, kUp * .06f, p.n * .26f, kPaper, 5, 16);
-        blob(q.of(K::Metal), p.at(0, 1.38f, -.06f), p.r * .74f, kUp * .07f + p.n * .03f, p.n * .27f - kUp * .12f, kChrome, 5, 16);
+        blob(q.of(K::Paper), p.at(0, .84f, .10f), p.r * .72f, kUp * .06f, p.n * .26f, kPaper, 5, 16);
+        blob(q.of(K::Chrome), p.at(0, 1.38f, -.06f), p.r * .74f, kUp * .07f + p.n * .03f, p.n * .27f - kUp * .12f, kChrome, 5, 16);
         for (float x : { -.2f, .2f }) beam(q.of(K::Metal), p.at(x, .8f, -.28f), p.at(x * .4f, 1.45f, -.12f), .03f, kSteelDark);
         solidOn(w.s, p, -.7f, .7f, 0, .9f, -.32f, .36f, Surface::Metal);
         w.person(p, .1f, .8f, Act::Work, "pressing trousers in a cloud", true);
@@ -266,7 +266,7 @@ void washHouseMoves(VenueMoves& m) {
         }
         for (int i = 0; i < 7; ++i) {
             const float a = 2.4f * (float)i;
-            ball(q.of(K::Plaster), Vec3(.017f, .15f * std::cos(a), .15f * std::sin(a)), Vec3(.006f, .022f, .022f), kPaper, 2, 7);
+            ball(q.of(K::Paper), Vec3(.017f, .15f * std::cos(a), .15f * std::sin(a)), Vec3(.006f, .022f, .022f), kPaper, 2, 7);
         }    // froth
         load[k] = m.add(std::move(q), 24);
     }
@@ -274,9 +274,9 @@ void washHouseMoves(VenueMoves& m) {
     for (int k = 0; k < 3; ++k) {                                  // on hangers under thin film, along z
         NyPart q;
         const Vec3 c = cloth[(k * 3 + 1) % 7] * (k == 1 ? .5f : .9f);
-        beam(q.of(K::Metal), Vec3(), Vec3(0, -.12f, 0), .005f, kChrome);
-        beam(q.of(K::Metal), Vec3(0, -.12f, 0), Vec3(0, -.20f, .19f), .006f, kChrome);
-        beam(q.of(K::Metal), Vec3(0, -.12f, 0), Vec3(0, -.20f, -.19f), .006f, kChrome);
+        beam(q.of(K::Chrome), Vec3(), Vec3(0, -.12f, 0), .005f, kChrome);
+        beam(q.of(K::Chrome), Vec3(0, -.12f, 0), Vec3(0, -.20f, .19f), .006f, kChrome);
+        beam(q.of(K::Chrome), Vec3(0, -.12f, 0), Vec3(0, -.20f, -.19f), .006f, kChrome);
         const float len = k == 0 ? 1.05f : k == 1 ? .75f : 1.25f;
         for (float e : { -1.0f, 1.0f }) {
             facing(q.of(K::Plaster), Vec3(e, 0, 0), Vec3(.045f * e, -.19f, -.21f), Vec3(.045f * e, -.19f, .21f), Vec3(.055f * e, -len, .25f),

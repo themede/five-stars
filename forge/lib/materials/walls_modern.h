@@ -66,14 +66,8 @@ struct CastConcrete {
         if (b.m[2] < 0) c = lerp(c, Vec3(.655f,.640f,.600f)*(1+.08f*fine), -b.m[2]);
         else c = lerp(c, Vec3(.24f,.225f,.205f), .8f*b.m[2]);
         c = c*(1 - .45f*sst(-.0009f,.0002f, crack.sample(u,v)));
-        // rain: grey tracks everywhere, a little rust out of the open ties
-        const float track = saturate(around.run)*saturate(.55f + .95f*fbm2(u,v, 190,8,3,seed+23));
-        const float rusty = b.m[2] >= 0 ? sst(.030f,.004f, std::fabs(a.tx))*track : 0;
-        c = mulv(c, lerp(Vec3(1,1,1), Vec3(.80f,.785f,.76f), .7f*track)); c = mulv(c, lerp(Vec3(1,1,1), Vec3(1.03f,.86f,.68f), .50f*rusty));
-        const float lime = sst(.12f,.45f, fbm2(u,v, 60,5,3,seed+24))*sst(.05f,.4f, fbm2(u,v, 8,6,3,seed+25));
-        c = lerp(c, Vec3(.71f,.70f,.675f), .22f*lime);
         const float deep = saturate(-around.relief/.0020f); c = c*(1 - .16f*deep);
-        p.c = c; p.r = .80f + .06f*fine - .07f*sst(-.2f,.3f,mottle)*(1-b.m[1])*sst(.004f,.05f,a.joint) + .10f*b.m[0] + .05f*track;
+        p.c = c; p.r = .80f + .06f*fine - .07f*sst(-.2f,.3f,mottle)*(1-b.m[1])*sst(.004f,.05f,a.joint) + .10f*b.m[0];
     }
 };
 
@@ -117,7 +111,7 @@ struct GlazedTile {
     void dress(float u, float v, const kit::Body& b, const kit::Near& around, Pixel& p) const {
         using namespace kit;
         const At a = locate(u,v); const int id = a.id; const float t = tone(a.row,a.col);
-        const float pool = fbm2(u,v, 30,36,3,id+20), fine = fbm2(u,v, 500,500,2,seed+21), air = fbm2(u,v, 5,5,4,seed+22);
+        const float pool = fbm2(u,v, 30,36,3,id+20), fine = fbm2(u,v, 500,500,2,seed+21);
         Vec3 c = lerp(Vec3(.812f,.797f,.730f), Vec3(.855f,.842f,.785f), t); if (rnd(id,14) < .05f) c = Vec3(.846f,.842f,.803f);   // a later repair
         c = c*(1 + .025f*pool);
         // the glaze is thin on the arrises, the clay shows through
@@ -128,15 +122,9 @@ struct GlazedTile {
         const Cell z = cells(u + .003f*noise2(u,v,60,60,id+25), v + .003f*noise2(u,v,60,60,id+26), 110,110,id+27);
         const float craze = old*sst(.055f,.012f,z.d2-z.d1); c = lerp(c, Vec3(.50f,.43f,.33f), .42f*craze);
         const Vec3 clay = Vec3(.71f,.60f,.47f)*(1+.16f*fine); c = lerp(c, clay*(.85f+.15f*sst(.0f,.002f,around.edge+.0003f)), b.m[1]);
-        const float black = saturate(.5f + .9f*fbm2(u,v, 22,22,4,seed+28));
-        const Vec3 grout = lerp(Vec3(.46f,.43f,.385f), Vec3(.215f,.20f,.18f), black)*(1+.18f*fine);
+        const Vec3 grout = Vec3(.43f,.405f,.365f)*(1+.18f*fine);
         c = lerp(grout, c, b.m[0]);
-        // a greasy film that thickens towards the joints and hangs below them
-        const float film = saturate(.42f + .45f*air), rim = sst(.007f,.0f,b.m[2])*b.m[0];
-        const float track = saturate(around.run)*saturate(.5f + .9f*fbm2(u,v, 260,10,2,seed+29));
-        const float dirt = saturate((.16f*film + .34f*film*rim + .55f*track)*b.m[0]);
-        c = mulv(c, lerp(Vec3(1,1,1), Vec3(.66f,.59f,.48f), dirt));
-        p.c = c; p.r = lerpf(.92f, lerpf(.115f + .30f*dirt + .10f*craze + .03f*fine, .86f, b.m[1]), b.m[0]);
+        p.c = c; p.r = lerpf(.92f, lerpf(.115f + .10f*craze + .03f*fine, .86f, b.m[1]), b.m[0]);
     }
 };
 

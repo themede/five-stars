@@ -110,7 +110,8 @@ screenshots), `-weapon <1..6>` (which weapon to start with)
 (`-fists` — start with empty hands; under `-demo` the character works the punching bag by
 itself)
 `-rt off|low|high` turns on ray tracing on a card that can, see
-[render/RAYTRACING.md](render/RAYTRACING.md);
+[render/RAYTRACING.md](render/RAYTRACING.md); how signs, windows and lamps light the street is in
+[render/LIGHT.md](render/LIGHT.md);
 and the weather: `-clear -cloudy -overcast -fog -rain -storm -snow -blizzard`.
 The `-night` flag starts at 21:30, when the lamps are lit.
 The `-dev` flag opens the dev panel right at startup (`-dev 3` — right on the needed
@@ -2871,7 +2872,7 @@ node tools/release/pack.js 0.1.0 "what is new | что нового"
 `build_pkg/release/` then holds the zip, `manifest.json` with the hash of every file, and the
 installer as `FiveStars-Setup.exe`, the name the download link in the root README.md uses. Upload
 **all three** to a GitHub release, not marked as a pre-release (`latest` skips those): the launcher reads
-`releases/latest/download/manifest.json`. The Files page can point it at any other https
+`releases/latest/download/manifest.json`. Files, "For developers", can point it at any other https
 address or at a `manifest.json` on the disk, and can start a `person.exe` of one's own instead.
 A packaged build (`PM_PACKAGE`) has no source paths in it and runs from its SPIR-V alone. Only
 assets tracked by git are packed, without `assets/people` (test fixtures, one of them CC BY).
@@ -2897,6 +2898,15 @@ weather and the save are chosen on the game's own start screen (`src/game/StartM
 Quality, vertical sync and volume live in one place, the game's `player/settings.txt`: the
 launcher changes only the lines it knows (`src-tauri/src/game_settings.rs`), and not while
 the game runs. Its copy of the quality presets is held against `Settings.cpp` by a test.
+
+### The first page and the developer's part
+
+The pictures behind the window are the game's own New York: `tools/launcher/shots.ps1` takes
+candidates, the chosen ones are `public/ny-1.jpg` and so on (`app/backdrop.tsx`). They take
+turns only on the first page and stand still while the game runs. "What's new" is the `notes` of
+the newest manifest, or of the installed one without a connection: the first three there, all of
+them under Files. A build of one's own and the address of the manifest are at the bottom of
+Files, under "For developers", shut unless a build of one's own is in use.
 
 ### Servers
 

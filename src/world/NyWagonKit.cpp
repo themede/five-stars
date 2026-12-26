@@ -416,7 +416,8 @@ void limb(Kit& k, const Vec3& a, const Vec3& b, float ra, float rb, const Vec3& 
     if (k.fine) rod(k.cloth(), a, b, ra, rb, col, 8);
     else beam(k.cloth(), a, b, .45f * (ra + rb), col);
 }
-void figure(Kit& k, const Figure& f) {
+void figure(Kit& k, const Figure& f) { figureBody(k, f); figureHat(k, f); }
+void figureBody(Kit& k, const Figure& f) {
     SimpleMeshData& m = k.cloth();
     const int rings = k.fine ? 7 : 3, round = k.fine ? 12 : 5;
     const float g = f.girth;
@@ -439,24 +440,6 @@ void figure(Kit& k, const Figure& f) {
     limb(k, f.chest + spine * .10f, f.head - Vec3(0, .06f, 0), .052f, .048f, f.skin);
     if (k.fine || f.hatKind != 1) ball(m, f.head, Vec3(.078f, .112f, .098f), f.skin, rings, round);
     if (k.fine) ball(m, f.head + Vec3(0, -.015f, .098f), Vec3(.013f, .022f, .018f), f.skin, 4, 6);
-    switch (f.hatKind) {
-    case 0: ball(m, f.head + Vec3(0, .028f, -.018f), Vec3(.086f, .100f, .098f), f.hat, rings, round); break;
-    case 1:
-        ball(m, f.head + Vec3(0, .02f, -.008f), Vec3(.128f, .142f, .148f), f.hat, rings, round);
-        if (k.fine) block(m, f.head + Vec3(0, .012f, .125f), Vec3(.088f, 0, 0), Vec3(0, .040f, -.006f), Vec3(0, .002f, .018f), ink::glass);
-        break;
-    case 2:
-        ball(m, f.head + Vec3(0, .070f, -.012f), Vec3(.098f, .072f, .138f), f.hat, rings, round);
-        if (k.fine) for (float x : { -.045f, 0.0f, .045f }) box(m, f.head + Vec3(x, .134f - std::fabs(x) * .3f, -.012f), Vec3(.008f, .010f, .085f), ink::black);
-        break;
-    case 3:
-        rod(m, f.head + Vec3(0, .075f, 0), f.head + Vec3(0, .088f, 0), .155f, .155f, f.hat, round);
-        rod(m, f.head + Vec3(0, .088f, 0), f.head + Vec3(0, .265f, 0), .092f, .100f, f.hat, round);
-        break;
-    default:
-        ball(m, f.head + Vec3(0, .062f, 0), Vec3(.118f, .085f, .132f), f.hat, rings, round);
-        rod(m, f.head + Vec3(0, .058f, .02f), f.head + Vec3(0, .068f, .02f), .15f, .15f, f.hat, round);
-    }
     for (int s = 0; s < 2; ++s) {
         const float e = s ? 1.0f : -1.0f;
         const Vec3 shoulder = f.chest + spine * -.03f + Vec3(e * .195f * g, 0, 0), hand = f.hand[s];
@@ -481,11 +464,34 @@ void figure(Kit& k, const Figure& f) {
         if (k.fine) box(m, foot + Vec3(0, -.045f, .055f), Vec3(.044f, .038f, .125f), ink::black);
     }
 }
+void figureHat(Kit& k, const Figure& f) {
+    SimpleMeshData& m = k.cloth();
+    const int rings = k.fine ? 7 : 3, round = k.fine ? 12 : 5;
+    switch (f.hatKind) {
+    case 0: ball(m, f.head + Vec3(0, .028f, -.018f), Vec3(.086f, .100f, .098f), f.hat, rings, round); break;
+    case 1:
+        ball(m, f.head + Vec3(0, .02f, -.008f), Vec3(.128f, .142f, .148f), f.hat, rings, round);
+        if (k.fine) block(m, f.head + Vec3(0, .012f, .125f), Vec3(.088f, 0, 0), Vec3(0, .040f, -.006f), Vec3(0, .002f, .018f), ink::glass);
+        break;
+    case 2:
+        ball(m, f.head + Vec3(0, .070f, -.012f), Vec3(.098f, .072f, .138f), f.hat, rings, round);
+        if (k.fine) for (float x : { -.045f, 0.0f, .045f }) box(m, f.head + Vec3(x, .134f - std::fabs(x) * .3f, -.012f), Vec3(.008f, .010f, .085f), ink::black);
+        break;
+    case 3:
+        rod(m, f.head + Vec3(0, .075f, 0), f.head + Vec3(0, .088f, 0), .155f, .155f, f.hat, round);
+        rod(m, f.head + Vec3(0, .088f, 0), f.head + Vec3(0, .265f, 0), .092f, .100f, f.hat, round);
+        break;
+    default:
+        ball(m, f.head + Vec3(0, .062f, 0), Vec3(.118f, .085f, .132f), f.hat, rings, round);
+        rod(m, f.head + Vec3(0, .058f, .02f), f.head + Vec3(0, .068f, .02f), .15f, .15f, f.hat, round);
+    }
+}
 void legPieces(WagonModel& m, const Vec3& hip, float apart, const Vec3& foot, float rise, float reach, float b1, float b2, const Vec3& cloth, const Vec3& shoe) {
     for (int half = 0; half < 2; ++half) {
         WagonPiece p;
         p.move = half ? WagonMove::Lower : WagonMove::Upper;
         p.part.range = 120.0f;
+        p.stick = WagonStick::Legs;
         p.at = { { hip + Vec3(-apart, 0, 0), false, PI }, { hip + Vec3(apart, 0, 0), false, 0.0f } };
         p.foot = foot; p.rise = rise; p.reach = reach; p.bone1 = b1; p.bone2 = b2;
         Kit k(p.part, true);
@@ -565,10 +571,17 @@ WagonModel makeWagon(WagonKind kind, int look) {
     using namespace nywagon;
     WagonModel model;
     model.whole.range = model.farTrailer.range = 420.0f;
-    Maker m{ model, wagonSize(kind), ((look % wagon::kLooks) + wagon::kLooks) % wagon::kLooks };
+    Maker m{ model, wagonSize(kind), ((look % wagon::kLooks) + wagon::kLooks) % wagon::kLooks, {} };
     static void (*const make[kWagonKinds])(Maker&) = { boxLorry, refuse, fireEngine, ambulance, patrolCar, patrolVan, artic, tanker, flatbed, mixer,
                                                        tow, sweeper, foodTruck, schoolBus, coach, motorcycle, scooter, courier, pedicab, carriage };
     make[(int)kind](m);
+    const std::vector<Maker::Sitting> people = m.people;
+    for (const Maker::Sitting& s : people) for (int hat = 0; hat < 2; ++hat) {
+        WagonPiece& p = m.piece(s.move, [&](Kit& k) { if (hat) figureHat(k, s.as); else figureBody(k, s.as); }, 200.0f);
+        p.absent = s.absent;
+        p.stick = hat ? WagonStick::Hat : WagonStick::Body;
+        p.who = std::make_shared<const WagonSitter>(s.who);
+    }
     for (NyPart* f : { &model.whole, &model.farTrailer }) { Kit k(*f, false); k.smooth(); }
     return model;
 }
@@ -641,6 +654,32 @@ void poseWagon(const WagonPiece& p, const WagonState& s, std::vector<Mat4>& out)
         Mat4 t = matFromQuatPos(q * r, o + rotate(q, at));
         if (p.move == WagonMove::Shutter) t = matScale(Vec3(1, lerpf(1.0f, .06f, w), 1)) * t;
         out.push_back(t);
+    }
+}
+
+void poseWagonWith(const std::vector<const WagonPiece*>& pieces, const WagonState& s, WagonKind kind, int look, uint32_t seed, float away, const WagonSomeone& someone,
+                   const std::function<void(size_t, const std::vector<Mat4>&)>& add) {
+    static std::vector<std::vector<Mat4>> all;
+    if (all.size() < pieces.size()) all.resize(pieces.size());
+    bool pedals = false, real = false, bare = false;
+    Mat4 hat;
+    for (size_t i = 0; i < pieces.size(); ++i) {
+        const WagonPiece& p = *pieces[i];
+        std::vector<Mat4>& at = all[i];
+        at.clear();
+        poseWagon(p, s, at);
+        if (!someone || at.empty() || !p.who) continue;
+        if (p.stick == WagonStick::Body) {
+            real = someone({ *p.who, s, kind, look, seed + 97u * (uint32_t)p.who->part, away }, hat, bare);
+            pedals |= real && p.who->pedals;
+            if (real) at.clear();
+        } else if (real) {                                        // the piece before this one was its body
+            if (bare || !p.who->hat) at.clear(); else at.assign(1, hat);
+        }
+    }
+    for (size_t i = 0; i < pieces.size(); ++i) {
+        if (pedals && pieces[i]->stick == WagonStick::Legs) all[i].clear();
+        add(i, all[i]);
     }
 }
 

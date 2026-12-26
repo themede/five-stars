@@ -4,6 +4,7 @@
 //   bash build_ny/chatter/t.sh chatter_screen src/game/Chatter{Mind,Talk,Way,Body,Screen}.cpp src/game/CityMap.cpp <words> <the world>
 //        src/render/DevUI.cpp src/render/ShaderUtil.cpp src/gpu/Gfx.cpp src/gpu/Vk.cpp
 //   -pictures: some of them as BMP into build_ny/chatter/
+#include "../src/core/Lang.h"
 #include "../src/game/ChatterScreen.h"
 #include "../src/game/CityMap.h"
 #include "../src/world/NyParts.h"
@@ -114,6 +115,7 @@ static void inspect(Faults& f, const std::string& name, float w, float h, float 
 }
 
 int main(int argc, char** argv) {
+    pm::language() = pm::Lang::English;             // the texts are looked for as they are written
     g_paint = argc > 1 && !std::strcmp(argv[1], "-pictures");
     static RoadNet net; static NewYork city; static NyDetail parts; static CityMap map; static ChatterWay way;
     NewYork::layRoads(net); city.build(net); buildNyParts(city, net, parts); city.addLabels(parts.labels);

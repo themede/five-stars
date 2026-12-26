@@ -30,7 +30,7 @@ bool NyWagonRender::create(Renderer& gfx, NewYorkRender& render) {
     return ok;
 }
 
-void NyWagonRender::update(NewYorkRender& render, const CityService& service, const Vec3& eye) {
+void NyWagonRender::update(NewYorkRender& render, const CityService& service, const Vec3& eye, const WagonSomeone& someone) {
     for (Model& m : m_models) {
         m.wholeAt.clear();
         m.trailerAt.clear();
@@ -53,8 +53,12 @@ void NyWagonRender::update(NewYorkRender& render, const CityService& service, co
             m.wholeAt.push_back(wagonAt(u.state));
             if (m.trailer >= 0 && u.towing()) m.trailerAt.push_back(wagonTrailerAt(u.state));
         }
-        for (Piece& p : m.pieces)
-            if (m_near[i] || p.how.always) poseWagon(p.how, u.state, p.at);
+        if (m_near[i]) {
+            m_of.clear();
+            for (const Piece& p : m.pieces) m_of.push_back(&p.how);
+            poseWagonWith(m_of, u.state, u.kind, u.look, (uint32_t)i * 2654435761u + 17u, length(u.state.pos - eye), someone,
+                          [&](size_t k, const std::vector<Mat4>& at) { std::vector<Mat4>& to = m.pieces[k].at; to.insert(to.end(), at.begin(), at.end()); });
+        } else for (Piece& p : m.pieces) if (p.how.always) poseWagon(p.how, u.state, p.at);
     }
     // Everything is placed every frame, so whoever has gone is not left standing.
     for (Model& m : m_models) {

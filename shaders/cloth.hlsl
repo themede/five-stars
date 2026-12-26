@@ -22,9 +22,12 @@ struct ClothMat
     float4 fab;     // layer, tiles per metre along u and v, relief
     float4 pat;     // pattern, scale in metres (or its own meaning), z: cloth creases 0..1, w: gloss coat
 };
+#ifndef CLOTH_MATS
+#define CLOTH_MATS 6          // street_cloth.hlsl sews a whole outfit into one
+#endif
 cbuffer CBCloth : register(b9)
 {
-    ClothMat gMat[6];
+    ClothMat gMat[CLOTH_MATS];
     float4 gThread;     // rgb, w: 1 when the garment has a thread colour of its own
 };
 
@@ -154,7 +157,7 @@ void stitchRow(float d, float at, float along, float fw, inout float cover, inou
 
 Cloth surface(VSOut i, bool front)
 {
-    Cloth s; ClothMat m = gMat[min(i.kind.x, 5u)]; const uint style = i.kind.y;
+    Cloth s; ClothMat m = gMat[min(i.kind.x, (uint)CLOTH_MATS - 1u)]; const uint style = i.kind.y;
     float3 N = normalize(i.nrm); float3 T = i.tan - N*dot(i.tan, N); T *= rsqrt(max(dot(T, T), 1e-8)); float3 B = cross(N, T); 
     // uv may be mirrored: its own derivatives say which way v runs
     float2 ux = ddx(i.uv), uy = ddy(i.uv); float3 px = ddx(i.wpos), py = ddy(i.wpos); float3 bv = (py*ux.x - px*uy.x)*sign(ux.x*uy.y - ux.y*uy.x + 1e-20); if (dot(bv, B) < 0) B = -B;
@@ -190,14 +193,21 @@ Cloth surface(VSOut i, bool front)
         if (style == 2 || style == 9 || style == 8) { float edge = smoothstep(.0100, .0090, sa); h += edge*.0006; float rub = exp(-(sa - .0095)*(sa - .0095)/(.0014*.0014)) + .8*exp(-sb*sb/(.0016*.0016)); s.base = lerp(s.base, m.c.rgb, .35*rub*(m.pat.x > 20.5 && m.pat.x < 21.5 ? 1 : 0)); }
         const float near_ = saturate(1.5 - fwp/.0022); if (near_ > 0) s.N = lerp(s.N, bumped(s.N, i.wpos, ddx_fine(h), ddy_fine(h)), near_);
     }
-    float3 thread = gThread.w > .5 ? gThread.rgb : lerp(s.base*.72, s.base + .05, step(dot(s.base, .333), .05));
+#if CLOTH_MATS > 6
+    uint own = (uint)(m.pat.w + .5); float3 ownC = pow(float3((own - 1u) >> 16 & 255u, (own - 1u) >> 8 & 255u, (own - 1u) & 255u)/255.0, 2.2);
+    float4 gThread_ = own ? float4(ownC, 1) : 0;
+#else
+    float4 gThread_ = gThread;
+#endif
+    float3 thread = gThread_.w > .5 ? gThread_.rgb : lerp(s.base*.72, s.base + .05, step(dot(s.base, .333), .05));
     s.base = lerp(s.base*(1 - dark*.6), thread*(.8 + .4*t.r), saturate(cover)); s.ao *= 1 - .55*dark; s.metal *= 1 - saturate(cover); s.rough = lerp(s.rough, .62, saturate(cover)); s.N = normalize(s.N);
     // relief does not reach into the shade: past the terminator a crease may not turn back to the sun
     { float over = dot(s.N, gLightDir.xyz) - max(dot(N, gLightDir.xyz)*1.6 + .10, .0); if (over > 0 && dot(N, gLightDir.xyz) < .3) s.N = normalize(s.N - gLightDir.xyz*over); }
     // The back of a turned-in side shows only where it has slipped through its own front: the front is right behind it.
     if (!front && i.kind.z) discard;
     if (!front) { s.N = -s.N; s.ao *= .55; s.base *= .85; }
-    float wet = saturate(gWet.x)*lerp(.45, 1, saturate(N.y*.5 + .5)); s.base *= lerp(1, .66, wet*(1 - s.metal)); s.rough = lerp(s.rough, .16, wet*.85); s.sheen *= 1 - wet;
+    float wet = saturate(gWet.x)*lerp(.45, 1, saturate(N.y*.5 + .5)); s.base *= lerp(1, .66, wet*(1 - s.metal)); s.rough = lerp(s.rough, min(s.rough, .46), wet);      // the water is between the threads: darker, hardly brighter
+    s.sheen *= 1 - wet;
     return s;
 }
 

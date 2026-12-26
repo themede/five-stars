@@ -1,3 +1,4 @@
+#include "../anim/HelperBones.h"
 #include "Soldier.h"
 #include "../anim/Hands.h"
 #include <cstdio>
@@ -15,10 +16,11 @@ struct File {
     template <class T> bool read(T* dst, size_t n) { return fread(dst, sizeof(T), n, f) == n; }
 };
 
-bool loadMaps(Renderer& gfx, const std::string& dir, SurfaceTexture& out, std::string& error) {
+bool loadMaps(Renderer& gfx, const std::string& dir, SurfaceTexture& out, std::string& error, bool packed) {
     SurfaceMaps maps;
     if (!findSurfaceMaps(dir, maps, error)) return false;
     maps.tilesPerMetre = -1.0f;          // own unwrap, see applyUniqueSurface
+    maps.packed = packed;
     return out.load(gfx.device(), gfx.context(), maps, error);
 }
 
@@ -71,6 +73,8 @@ bool Soldier::load(Renderer& gfx, const std::string& dir, std::string& error, co
                         }
                     }
                 GpuMesh& mesh = isHead ? m_lod[l].head : m_lod[l].body;
+                if (!v.empty() && part == 0 && v[0].mat[3] == 115)       // the anatomical body (kShadeBody): bends that keep their thickness
+                    for (SkinVertex& sv : v) withHelpers(sv.pos, sv.bone, sv.weight);
                 mesh = gfx.createSkinMesh(v, idx);
                 mesh.twoSided = isHead;          // the hair is open cards
                 if (!mesh.indexCount) {
@@ -101,9 +105,9 @@ bool Soldier::load(Renderer& gfx, const std::string& dir, std::string& error, co
         }
     }
 
-    if (!loadMaps(gfx, dir + "\\" + look.bodyMaps, m_bodyMaps, error) ||
+    if ((!look.bodyMaps.empty() && !loadMaps(gfx, dir + "\\" + look.bodyMaps, m_bodyMaps, error, look.packed)) ||
         (look.parts > 1 && !loadMaps(gfx, dir + "\\" + (look.headMaps.empty() ? look.rifleMaps : look.headMaps),
-                                     look.headMaps.empty() ? m_rifleMaps : m_headMaps, error))) {
+                                     look.headMaps.empty() ? m_rifleMaps : m_headMaps, error, look.packed))) {
         release();
         return false;
     }
@@ -128,10 +132,10 @@ int Soldier::pick(const Renderer& gfx, float cameraDist, bool depthOnly) const {
 void Soldier::drawBody(Renderer& gfx, float cameraDist, bool depthOnly, bool hideHead) const {
     const Level& lv = m_lod[pick(gfx, cameraDist, depthOnly)];
     gfx.setSurface(&m_bodyMaps);
-    gfx.drawSkinned(lv.body, Vec3(1, 1, 1), depthOnly);
+    gfx.drawSkinned(lv.body, tone, depthOnly);
     if (!hideHead && lv.head.indexCount > 0) {
         gfx.setSurface(&m_headMaps);
-        gfx.drawSkinned(lv.head, Vec3(1, 1, 1), depthOnly);
+        gfx.drawSkinned(lv.head, tone, depthOnly);
     }
     gfx.setSurface(nullptr);
 }
@@ -139,7 +143,7 @@ void Soldier::drawBody(Renderer& gfx, float cameraDist, bool depthOnly, bool hid
 void Soldier::drawHead(Renderer& gfx, float cameraDist, bool depthOnly, const GpuMesh* const other[3]) const {
     const int l = pick(gfx, cameraDist, depthOnly);
     gfx.setSurface(&m_headMaps);
-    gfx.drawSkinned(other && other[l] ? *other[l] : m_lod[l].head, Vec3(1, 1, 1), depthOnly);
+    gfx.drawSkinned(other && other[l] ? *other[l] : m_lod[l].head, tone, depthOnly);
     gfx.setSurface(nullptr);
 }
 

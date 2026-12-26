@@ -55,7 +55,7 @@ void lounge(VenueHouse& w, int room, const Box3& car) {
     for (float v : { -1.6f, 0.0f, 1.6f }) {
         const Vec3 p = c.at(v, 2.1f, -.25f);
         lathe(w.of3(p, K::Metal), p, { { .16f, 0 }, { .13f, .05f }, { .04f, .20f } }, kCopper, 12);
-        beam(w.of3(p, K::Metal), p + kUp * .2f, p + kUp * 1.25f, .007f, kBlack);
+        beam(w.of3(p, K::Enamel), p + kUp * .2f, p + kUp * 1.25f, .007f, kBlack);
         ball(w.h.things.at(p).glow, p + kUp * .01f, Vec3(.05f, .05f, .05f), kWarm, 4, 7);
     }
     w.h.lamp(w.h.at(.5f * (car.u0 + car.u1), car.y0 + 2.1f, .5f * (car.v0 + car.v1)), 40, 6);
@@ -64,7 +64,7 @@ void planter(VenueHouse& w, float u, float v, float half, bool alongU, uint32_t 
     const Face f = w.stand(u, F, v, alongU ? kToFront : kToRight);
     NyPart& q = w.thing(f);
     for (int i = 0; i < 3; ++i)
-        crate(q.of(K::Wood), f, -half, half, .04f + .17f * (float)i, .19f + .17f * (float)i, -.22f, .22f, kPlank * (1 - .08f * (float)(i % 2)), 0);
+        crate(q.of(K::Planks), f, -half, half, .04f + .17f * (float)i, .19f + .17f * (float)i, -.22f, .22f, kPlank * (1 - .08f * (float)(i % 2)), 0);
     Dice g(seed);
     Mesh& m = q.of(K::Grass);
     for (float x = -half + .12f; x < half - .08f; x += .16f) {     // lavender and grasses, higher where nobody trims them
@@ -131,7 +131,7 @@ void terrace(VenueHouse& w) {
     {   // high tables along the glass, stools, the whole of downtown before them
         for (int i = 0; i < 2; ++i) {
             const Face f = w.stand(2.8f + 5.0f * (float)i, F, 1.35f, kToBack);
-            crate(w.thing(f).of(K::Wood), f, -1.1f, 1.1f, 1.02f, 1.08f, -.28f, .14f, kPlank * .8f, 0);
+            crate(w.thing(f).of(K::Planks), f, -1.1f, 1.1f, 1.02f, 1.08f, -.28f, .14f, kPlank * .8f, 0);
             for (float x : { -1.0f, 1.0f }) crate(w.thing(f).of(K::Metal), f, x - .03f, x + .03f, 0, 1.02f, -.1f, -.04f, kSmoke, kNoFoot);
             solidOn(w.s, f, -1.1f, 1.1f, 0, 1.08f, -.28f, .14f);
             for (float x : { -.6f, .6f }) {
@@ -149,7 +149,7 @@ void terrace(VenueHouse& w) {
     }
     {   // the summer bar: a counter under a tin roof on the right
         const Face f = w.stand(8.6f, F, 10.2f, kToLeft);
-        buffet(w, f, -1.9f, 1.9f, 1.08f, .55f, K::Wood, kPlank, kCopper, 6);
+        buffet(w, f, -1.9f, 1.9f, 1.08f, .55f, K::Planks, kPlank, kCopper, 6);
         w.person(f, .2f, -.95f, Act::Work, "crushing ice with a mallet");
         serve(w, f, -.9f, .75f, NyUse::Shop, (int)ShopKind::Bar, "The High Tank, outside");
         for (float x : { -1.95f, 1.95f })
@@ -286,9 +286,9 @@ void roofBarMoves(VenueMoves& m) {
         const int n = 17;
         for (int i = 0; i < n; ++i) {
             const Vec3 p = at((float)i / (float)n), r = at((float)(i + 1) / (float)n);
-            beam(q.of(K::Plaster), p, r, .008f, kBlack);
+            beam(q.of(K::Moulded), p, r, .008f, kBlack);
             if (i) {
-                rod(q.of(K::Metal), p - kUp * .07f, p, .018f, .018f, kBlack, 5);
+                rod(q.of(K::Enamel), p - kUp * .07f, p, .018f, .018f, kBlack, 5);
                 ball(q.glow, p - kUp * .12f, Vec3(.045f, .055f, .045f), i % 4 == 3 ? kNeonGold : kWarm, 4, 7);
             }
         }
@@ -321,7 +321,7 @@ void roofBarMoves(VenueMoves& m) {
         NyPart h;
         ball(h.of(K::Plaster), Vec3(0, .0f, 0), Vec3(.03f, .032f, .036f), Vec3(.16f, .24f, .24f), 5, 8);
         rod(h.of(K::Plaster), Vec3(0, -.07f, -.02f), Vec3(0, -.01f, -.005f), .035f, .026f, Vec3(.14f, .28f, .22f), 7);
-        rod(h.of(K::Plaster), Vec3(0, -.003f, .03f), Vec3(0, -.010f, .055f), .008f, .002f, kPaper, 5);
+        rod(h.of(K::Paper), Vec3(0, -.003f, .03f), Vec3(0, -.010f, .055f), .008f, .002f, kPaper, 5);
         birdHead = m.add(std::move(h), 22);
     }
     { NyPart q; ball(q.glow, Vec3(), Vec3(.11f, .13f, .11f), kNeonRed, 5, 9); lamp = m.add(std::move(q), 78, true); }

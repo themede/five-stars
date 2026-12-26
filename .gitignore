@@ -44,3 +44,5 @@ forge/.cache/
 
 # Packages of the car converters, copied or installed by hand.
 node_modules/
+
+packed.cache

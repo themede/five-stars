@@ -67,7 +67,7 @@ void screen(Kit& k, const Vec3& a, const Vec3& b, float high) {
             // The dado's panels.
             const Vec3 t = side * (s > 0 ? 0.06f : -0.06f);
             for (float e : { -1.0f, 1.0f })
-                strap(k.close.at(a).of(NySkin::Wood), q + t + d * (e * 0.62f) + Y * 0.12f, q + t + d * (e * 0.62f) + Y * 0.88f, d * 0.02f, kCream * 0.55f);
+                strap(k.close.at(a).of(NySkin::SignBoard), q + t + d * (e * 0.62f) + Y * 0.12f, q + t + d * (e * 0.62f) + Y * 0.88f, d * 0.02f, kCream * 0.55f);
         }
     }
 }
@@ -76,7 +76,7 @@ void screen(Kit& k, const Vec3& a, const Vec3& b, float high) {
 void board(Kit& k, const char* text, const Vec3& c, const Vec3& out, float high) {
     const Vec3 r = cross(Y, -out);
     const float w = 0.5f * lettersWide(text, high) + 0.35f * high;
-    block(k.fine.at(c).of(NySkin::Metal), c, r * (w + 0.05f), Y * (0.95f * high), out * 0.02f, kCream);
+    block(k.fine.at(c).of(NySkin::Enamel), c, r * (w + 0.05f), Y * (0.95f * high), out * 0.02f, kCream);
     SimpleMeshData& m = k.close.at(c).of(NySkin::Metal);
     const Vec3 f = c + out * 0.032f;
     facing(m, out, f - r * w - Y * (0.85f * high), f + r * w - Y * (0.85f * high), f + r * w + Y * (0.85f * high), f - r * w + Y * (0.85f * high), kSign);
@@ -88,8 +88,8 @@ void pendant(Kit& k, const Vec3& hook, float drop, bool light) {
     NyPart& p = k.close.at(hook);
     const Vec3 c = hook - Y * drop;
     rod(p.of(NySkin::Metal), c + Y * 0.1f, hook, 0.015f, 0.015f, kSteelDark, 4);
-    lathe(p.of(NySkin::Metal), c, { { 0.24f, -0.02f }, { 0.17f, 0.07f }, { 0.05f, 0.13f } }, kSteel, 8);
-    lathe(p.of(NySkin::Metal), c, { { 0.17f, 0.065f }, { 0.235f, -0.02f } }, kWhite, 8);
+    lathe(p.of(NySkin::Brushed), c, { { 0.24f, -0.02f }, { 0.17f, 0.07f }, { 0.05f, 0.13f } }, kSteel, 8);
+    lathe(p.of(NySkin::Enamel), c, { { 0.17f, 0.065f }, { 0.235f, -0.02f } }, kWhite, 8);
     ball(p.glow, c - Y * 0.03f, Vec3(0.09f, 0.10f, 0.09f), kWarm, 4, 7);
     if (light) {
         CityLamp l;
@@ -107,7 +107,7 @@ void flight(Kit& k, float s, float z, float y, int treads, float rise) {
         const float top = y + rise * (float)(i + 1), z0 = z + kRun * (float)i, z1 = z0 + kRun;
         const float under = std::max(top - 0.34f, 0.0f);
         slabSolid(k, at(s, w0, under, z0), at(s, w1, top, z1), Surface::Metal);
-        slab(k.fine.at(at(s, 9, 0, z)).of(NySkin::Wood), at(s, w0, top - 0.045f, z0 - 0.025f), at(s, w1, top, z1), kPlank);
+        slab(k.fine.at(at(s, 9, 0, z)).of(NySkin::Planks), at(s, w0, top - 0.045f, z0 - 0.025f), at(s, w1, top, z1), kPlank);
         SimpleMeshData& m = k.fine.at(at(s, 9, 0, z)).of(NySkin::Metal);
         strap(m, at(s, w0, top - 0.115f, z0 + 0.01f), at(s, w1, top - 0.115f, z0 + 0.01f), Y * (0.5f * rise - 0.024f), kSteelDark);
         strap(m, at(s, w0, top - 0.02f, z0 - 0.03f), at(s, w1, top - 0.02f, z0 - 0.03f), Y * 0.018f, kRailHead);
@@ -121,7 +121,7 @@ void sides(Kit& k, float s, const Vec3& from, const Vec3& to, bool inner = true)
         const Vec3 a(kX + s * off, from.y, from.z), b(kX + s * off, to.y, to.z);
         railing(k, a, b, 1.0f, 1.1f, kSteel);
         railingSolid(k, a, b, 1.0f);
-        bar(k.base.at(a).of(NySkin::Metal), a - Y * 0.08f, b - Y * 0.08f, X * 0.035f, Y * 0.17f, kSteel);
+        bar(k.base.at(a).of(NySkin::Brushed), a - Y * 0.08f, b - Y * 0.08f, X * 0.035f, Y * 0.17f, kSteel);
     }
 }
 
@@ -152,7 +152,7 @@ void stairRoof(Kit& k, float s, const Vec3& from, const Vec3& to, bool open) {
 // A floor outside the columns on two posts of its own.
 void landing(Kit& k, float s, float z0, float z1, float y) {
     slabSolid(k, at(s, kBack, y - 0.2f, z0), at(s, kOut1 + 0.05f, y, z1), Surface::Wood);
-    slab(k.base.at(at(s, 9, 0, z0)).of(NySkin::Wood), at(s, kBack, y - 0.08f, z0), at(s, kOut1 + 0.05f, y, z1), kPlank);
+    slab(k.base.at(at(s, 9, 0, z0)).of(NySkin::Planks), at(s, kBack, y - 0.08f, z0), at(s, kOut1 + 0.05f, y, z1), kPlank);
     SimpleMeshData& m = k.base.at(at(s, 9, 0, z0)).of(NySkin::Metal);
     for (float z : { z0 + 0.06f, z1 - 0.06f }) bar(m, at(s, kBack, y - 0.16f, z), at(s, kOut1 + 0.05f, y - 0.16f, z), Z * 0.05f, Y * 0.08f, kSteel);
     // The inner side rests on the steel; both posts stand at the outer edge, clear
@@ -160,7 +160,7 @@ void landing(Kit& k, float s, float z0, float z1, float y) {
     for (float z : { z0 + 0.2f, z1 - 0.2f }) {
         const Vec3 p = at(s, kOut1 - 0.05f, 0, z);
         bar(m, p + Y * 0.3f, p + Y * (y - 0.1f), X * 0.07f, Z * 0.07f, kSteel);
-        box(k.base.at(p).of(NySkin::Stone), p + Y * 0.15f, Vec3(0.17f, 0.18f, 0.17f), kConcrete);
+        box(k.base.at(p).of(NySkin::BoardConcrete), p + Y * 0.15f, Vec3(0.17f, 0.18f, 0.17f), kConcrete);
         k.out.solid(p + Y * (0.5f * y - 0.1f), Vec3(0.09f, 0.5f * y - 0.1f, 0.09f), Surface::Metal);
     }
 }
@@ -174,7 +174,7 @@ void stairs(const StationPlan& p, Kit& k, float s, const char* name) {
     // The landing half way is the sixteenth tread, a deep one.
     const float rest = halfUp + kRest, yRest = yHalf + kRiseA;
     slabSolid(k, at(s, kStair0 - 0.01f, yRest - 0.3f, halfUp), at(s, kStair1 + 0.01f, yRest, rest), Surface::Metal);
-    slab(k.fine.at(at(s, 9, 0, halfUp)).of(NySkin::Wood), at(s, kStair0 - 0.01f, yRest - 0.05f, halfUp - 0.025f), at(s, kStair1 + 0.01f, yRest, rest), kPlank);
+    slab(k.fine.at(at(s, 9, 0, halfUp)).of(NySkin::Planks), at(s, kStair0 - 0.01f, yRest - 0.05f, halfUp - 0.025f), at(s, kStair1 + 0.01f, yRest, rest), kPlank);
     flight(k, s, rest, yRest, kRisesA - 17, kRiseA);
     const Vec3 a = at(s, 0, 0, foot), b = at(s, 0, yRest, halfUp), c = at(s, 0, yRest, rest), d = at(s, 0, kMezzY, p.mz0);
     sides(k, s, a, b); sides(k, s, b, c); sides(k, s, c, d);
@@ -211,9 +211,9 @@ void stairs(const StationPlan& p, Kit& k, float s, const char* name) {
     }
     const Vec3 sign = at(s, 0.5f * (kStair0 + kStair1), 2.86f, foot - 0.10f);
     block(k.fine.at(sign).of(NySkin::Metal), sign, X * 0.86f, Y * 0.32f, Z * 0.03f, kMaroon);
-    letters(k.close.at(sign).of(NySkin::Metal), name, sign + Vec3(0, 0.13f, -0.045f), -Z, 0.20f, kWhite);
-    letters(k.close.at(sign).of(NySkin::Metal), s > 0 ? "UPTOWN TRAINS" : "DOWNTOWN TRAINS", sign + Vec3(0, -0.15f, -0.045f), -Z, 0.125f, kCream);
-    hoop(k.close.at(sign).of(NySkin::Metal), sign + Y * -0.05f, X, Y, 0.88f, 0.45f, PI - 0.45f, 10, Z * 0.04f, kSteel);
+    letters(k.close.at(sign).of(NySkin::Enamel), name, sign + Vec3(0, 0.13f, -0.045f), -Z, 0.20f, kWhite);
+    letters(k.close.at(sign).of(NySkin::Enamel), s > 0 ? "UPTOWN TRAINS" : "DOWNTOWN TRAINS", sign + Vec3(0, -0.15f, -0.045f), -Z, 0.125f, kCream);
+    hoop(k.close.at(sign).of(NySkin::Brushed), sign + Y * -0.05f, X, Y, 0.88f, 0.45f, PI - 0.45f, 10, Z * 0.04f, kSteel);
     CityLamp l;
     l.pos = sign + Vec3(0, -0.45f, -0.3f); l.color = Vec3(.85f, .95f, .75f); l.intensity = 90.0f; l.range = 10.0f; l.outerDeg = 64.0f;
     k.out.lamps.push_back(l);
@@ -243,16 +243,16 @@ void mezzanine(const StationPlan& p, Kit& k, const char* name) {
     slab(k.base.at(c).of(NySkin::Wood), Vec3(kX - w, kMezzY - 0.07f, z0), Vec3(kX + w, kMezzY, z1), Vec3(.27f, .20f, .14f));
     for (int i = 0; i <= 5; ++i) {
         const float z = lerpf(z0 + 0.06f, z1 - 0.06f, (float)i / 5.0f);
-        bar(k.base.at(c).of(NySkin::Metal), Vec3(kX - w, kMezzY - 0.14f, z), Vec3(kX + w, kMezzY - 0.14f, z), Z * 0.05f, Y * 0.07f, kSteel);
+        bar(k.base.at(c).of(NySkin::Brushed), Vec3(kX - w, kMezzY - 0.14f, z), Vec3(kX + w, kMezzY - 0.14f, z), Z * 0.05f, Y * 0.07f, kSteel);
     }
-    slab(k.base.at(c).of(NySkin::Wood), Vec3(kX - w - 0.15f, kMezzTop, z0 - 0.12f), Vec3(kX + w + 0.15f, kMezzTop + 0.05f, z1 + 0.12f), kCream * 0.9f);
+    slab(k.base.at(c).of(NySkin::SignBoard), Vec3(kX - w - 0.15f, kMezzTop, z0 - 0.12f), Vec3(kX + w + 0.15f, kMezzTop + 0.05f, z1 + 0.12f), kCream * 0.9f);
     // Hangers from the cross girders at both ends, with a curve where they meet it.
     for (float z : { z0 - 0.30f, z1 + 0.30f })
         for (float x : { -5.0f, 0.0f, 5.0f })
-            bar(k.base.at(c).of(NySkin::Metal), Vec3(kX + x, kMezzY - 0.2f, z), Vec3(kX + x, kBentLow, z), X * 0.05f, Z * 0.05f, kSteel);
+            bar(k.base.at(c).of(NySkin::Brushed), Vec3(kX + x, kMezzY - 0.2f, z), Vec3(kX + x, kBentLow, z), X * 0.05f, Z * 0.05f, kSteel);
     for (float z : { z0 - 0.15f, z1 + 0.15f })
         for (float x : { -5.0f, 0.0f, 5.0f })
-            bar(k.base.at(c).of(NySkin::Metal), Vec3(kX + x, kMezzY - 0.14f, z - 0.2f), Vec3(kX + x, kMezzY - 0.14f, z + 0.2f), X * 0.05f, Y * 0.05f, kSteel);
+            bar(k.base.at(c).of(NySkin::Brushed), Vec3(kX + x, kMezzY - 0.14f, z - 0.2f), Vec3(kX + x, kMezzY - 0.14f, z + 0.2f), X * 0.05f, Y * 0.05f, kSteel);
     // ---- walls, open at the four doors ---------------------------------------------
     const float high = kMezzTop - kMezzY;
     for (float z : { z0 + 0.08f, z1 - 0.08f }) {
@@ -267,20 +267,20 @@ void mezzanine(const StationPlan& p, Kit& k, const char* name) {
         for (float d : { z0 + 0.16f, d1 }) {           // the lintel over each door
             slab(k.fine.at(c).of(NySkin::Wood), at(s, w - 0.15f, kMezzTop - 0.22f, d), at(s, w, kMezzTop, d + kDoor), kMaroon);
             const Vec3 n = at(s, w + 0.02f, kMezzTop - 0.11f, d + 0.5f * kDoor);
-            letters(k.close.at(n).of(NySkin::Metal), d < zm ? "TO TRAINS" : "EXIT", n, X * s, 0.13f, kWhite);
-            letters(k.close.at(n).of(NySkin::Metal), d < zm ? "EXIT" : s > 0 ? "UPTOWN" : "DOWNTOWN", n - X * (s * 0.19f), X * -s, 0.13f, kWhite);
+            letters(k.close.at(n).of(NySkin::Enamel), d < zm ? "TO TRAINS" : "EXIT", n, X * s, 0.13f, kWhite);
+            letters(k.close.at(n).of(NySkin::Enamel), d < zm ? "EXIT" : s > 0 ? "UPTOWN" : "DOWNTOWN", n - X * (s * 0.19f), X * -s, 0.13f, kWhite);
         }
     }
     // ---- the barrier: a booth, turnstiles, an iron fence with a gate standing open --
     NyPart& b = k.fine.at(c);
     const Vec3 booth(kX, kMezzY, zm);
     slab(b.of(NySkin::Wood), booth + Vec3(-1.2f, 0, -0.9f), booth + Vec3(1.2f, 1.02f, 0.9f), kMaroon);
-    slab(b.of(NySkin::Wood), booth + Vec3(-1.25f, 1.02f, -1.0f), booth + Vec3(1.25f, 1.07f, 1.0f), kCream);
+    slab(b.of(NySkin::SignBoard), booth + Vec3(-1.25f, 1.02f, -1.0f), booth + Vec3(1.25f, 1.07f, 1.0f), kCream);
     slab(b.of(NySkin::Metal), booth + Vec3(-1.12f, 1.07f, -0.82f), booth + Vec3(1.12f, 1.95f, 0.82f), kPane);
     slab(b.of(NySkin::Wood), booth + Vec3(-1.25f, 1.95f, -0.95f), booth + Vec3(1.25f, 2.2f, 0.95f), kMaroon);
     for (float x : { -1.14f, -0.38f, 0.38f, 1.14f }) for (float z : { -0.84f, 0.84f })
-        bar(b.of(NySkin::Wood), booth + Vec3(x, 1.07f, z), booth + Vec3(x, 1.95f, z), X * 0.04f, Z * 0.04f, kCream);
-    for (float z : { -1.0f, 1.0f }) letters(k.close.at(c).of(NySkin::Metal), "TOKENS", booth + Vec3(0, 2.075f, z * 0.965f), Z * z, 0.15f, kWhite);
+        bar(b.of(NySkin::SignBoard), booth + Vec3(x, 1.07f, z), booth + Vec3(x, 1.95f, z), X * 0.04f, Z * 0.04f, kCream);
+    for (float z : { -1.0f, 1.0f }) letters(k.close.at(c).of(NySkin::Enamel), "TOKENS", booth + Vec3(0, 2.075f, z * 0.965f), Z * z, 0.15f, kWhite);
     box(b.glow, booth + Vec3(0, 1.75f, -0.825f), Vec3(0.9f, 0.05f, 0.012f), kWarm);
     k.out.solid(booth + Y * 1.1f, Vec3(1.2f, 1.1f, 0.9f), Surface::Wood);
     for (float s : { -1.0f, 1.0f }) {
@@ -293,7 +293,7 @@ void mezzanine(const StationPlan& p, Kit& k, const char* name) {
         for (int i = 0; i < 3; ++i) {
             static const Vec3 kBill[3] = { { .45f, .30f, .08f }, { .10f, .24f, .34f }, { .42f, .12f, .10f } };
             const Vec3 q = at(s, 1.6f + 1.5f * (float)i, kMezzY + 1.42f, z0 + 0.165f);
-            slab(k.close.at(q).of(NySkin::Plaster), q - Vec3(0.36f, 0.42f, 0.005f), q + Vec3(0.36f, 0.42f, 0.01f), kWhite);
+            slab(k.close.at(q).of(NySkin::Moulded), q - Vec3(0.36f, 0.42f, 0.005f), q + Vec3(0.36f, 0.42f, 0.01f), kWhite);
             slab(k.close.at(q).of(NySkin::Plaster), q + Vec3(-0.30f, -0.20f, 0.01f), q + Vec3(0.30f, 0.36f, 0.022f), kBill[(i + (s > 0 ? 1 : 0)) % 3]);
             letters(k.close.at(q).of(NySkin::Metal), i == 0 ? "RIVERFRONT" : i == 1 ? "THE GREEN" : "UPTOWN", q + Vec3(0, -0.31f, 0.024f), Z, 0.075f, kSteelDark);
         }
@@ -342,7 +342,7 @@ void platform(const StationPlan& p, const Plan& plan, Kit& k, float s, const cha
         }
         facing(w, Y, at(s, kEdge, kFloorY, a), at(s, kEdge + 0.45f, kFloorY, a), at(s, kEdge + 0.45f, kFloorY, b), at(s, kEdge, kFloorY, b), Vec3(.58f, .47f, .16f));
     }
-    for (float z : { z0, z1 }) facing(k.base.at(at(s, 5, 0, z)).of(NySkin::Wood), Z * (z == z0 ? -1.0f : 1.0f), at(s, kEdge, kFloorY - 0.08f, z), at(s, kBack, kFloorY - 0.08f, z), at(s, kBack, kFloorY, z), at(s, kEdge, kFloorY, z), kPlank * 0.7f);
+    for (float z : { z0, z1 }) facing(k.base.at(at(s, 5, 0, z)).of(NySkin::Planks), Z * (z == z0 ? -1.0f : 1.0f), at(s, kEdge, kFloorY - 0.08f, z), at(s, kBack, kFloorY - 0.08f, z), at(s, kBack, kFloorY, z), at(s, kEdge, kFloorY, z), kPlank * 0.7f);
     // Posts and beams up from the viaduct's bents.
     for (float z : plan.bents) {
         if (z < z0 || z > z1) continue;
@@ -391,13 +391,13 @@ void platform(const StationPlan& p, const Plan& plan, Kit& k, float s, const cha
             const Vec3 a = at(s, rBack, yBack, z + 0.5f * len), b = at(s, rEdge, yEdge, z + 0.5f * len), along = (b - a) * 0.5f;
             const Vec3 up = cross(along, Z) * (cross(along, Z).y < 0 ? -1.0f : 1.0f);
             block(k.base.at((a + b) * 0.5f).of(NySkin::Metal), (a + b) * 0.5f, along, normalize(up) * 0.025f, Z * (0.5f * len), Vec3(.13f, .20f, .175f));
-            for (const Vec3& e : { a, b }) bar(k.base.at(e).of(NySkin::Metal), e - Z * (0.5f * len), e + Z * (0.5f * len), X * 0.035f, Y * 0.06f, kSteel);
+            for (const Vec3& e : { a, b }) bar(k.base.at(e).of(NySkin::Brushed), e - Z * (0.5f * len), e + Z * (0.5f * len), X * 0.035f, Y * 0.06f, kSteel);
         }
         // One bay of it: boards beneath, standing seams above.
         const Vec3 a = at(s, rBack, yBack, z + 0.5f * kBay), b = at(s, rEdge, yEdge, z + 0.5f * kBay);
         const Vec3 along = (b - a) * 0.5f, n = normalize(cross(along, Z) * (cross(along, Z).y < 0 ? -1.0f : 1.0f));
         const Vec3 mid = (a + b) * 0.5f;
-        facing(k.fine.at(mid).of(NySkin::Wood), -n, a - n * 0.04f - Z * (0.5f * kBay - 0.05f), b - n * 0.04f - Z * (0.5f * kBay - 0.05f), b - n * 0.04f + Z * (0.5f * kBay - 0.05f), a - n * 0.04f + Z * (0.5f * kBay - 0.05f), kCream);
+        facing(k.fine.at(mid).of(NySkin::SignBoard), -n, a - n * 0.04f - Z * (0.5f * kBay - 0.05f), b - n * 0.04f - Z * (0.5f * kBay - 0.05f), b - n * 0.04f + Z * (0.5f * kBay - 0.05f), a - n * 0.04f + Z * (0.5f * kBay - 0.05f), kCream);
         for (int j = 0; j < 4; ++j) {
             const Vec3 o = Z * (kBay * ((float)j / 4.0f - 0.5f)) + n * 0.045f;
             bar(k.fine.at(mid).of(NySkin::Metal), a + o, b + o, Z * 0.015f, n * 0.022f, Vec3(.10f, .155f, .135f));

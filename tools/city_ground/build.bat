@@ -30,7 +30,7 @@ exit /b 0
 robocopy "%ROOT%\src" "%SNAP%\src" /MIR /NFL /NDL /NJH /NJS >nul
 robocopy "%ROOT%\shaders" "%SNAP%\shaders" /MIR /NFL /NDL /NJH /NJS >nul
 del /q "%OUT%\eng\*.obj" 2>nul
-cl %F% /MP /DPM_SHADER_DIR=L\"%SH%\" "%R%\render\Renderer.cpp" "%R%\render\RtEffects.cpp" "%R%\gpu\RayScene.cpp" "%R%\render\ShaderUtil.cpp" "%R%\render\PostFX.cpp" "%R%\render\IBL.cpp" "%R%\render\Textures.cpp" "%R%\render\SSAO.cpp" "%R%\render\Shadows.cpp" "%R%\render\Surface.cpp" "%R%\render\Png.cpp" "%R%\render\Jpeg.cpp" "%R%\render\MeshBuilder.cpp" "%R%\render\Lighting.cpp" "%R%\anim\Skeleton.cpp" "%R%\game\Physique.cpp" "%R%\game\Soldier.cpp" "%R%\world\City.cpp" "%R%\world\Roads*.cpp" "%R%\world\Sidewalks.cpp" "%R%\world\Water.cpp" "%R%\world\WaterRender.cpp" "%R%\world\Weather.cpp" "%R%\world\Wind.cpp" /Fo"%OUT%\eng\\" || exit /b 1
+cl %F% /MP /DPM_SHADER_DIR=L\"%SH%\" "%R%\render\Renderer.cpp" "%R%\render\RtEffects.cpp" "%R%\gpu\RayScene.cpp" "%R%\render\ShaderUtil.cpp" "%R%\render\PostFX.cpp" "%R%\render\IBL.cpp" "%R%\render\Textures.cpp" "%R%\render\SSAO.cpp" "%R%\render\Shadows.cpp" "%R%\render\Surface.cpp" "%R%\render\BlockCompress.cpp" "%R%\render\Png.cpp" "%R%\render\Jpeg.cpp" "%R%\render\MeshBuilder.cpp" "%R%\render\Lighting.cpp" "%R%\anim\Skeleton.cpp" "%R%\game\Physique.cpp" "%R%\game\Soldier.cpp" "%R%\world\City.cpp" "%R%\world\Roads*.cpp" "%R%\world\Sidewalks.cpp" "%R%\world\Water.cpp" "%R%\world\WaterRender.cpp" "%R%\world\Weather.cpp" "%R%\world\Wind.cpp" /Fo"%OUT%\eng\\" || exit /b 1
 echo [engine] ok
 exit /b 0
 

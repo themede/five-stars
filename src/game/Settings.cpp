@@ -1,4 +1,5 @@
 #include "Settings.h"
+#include "../core/Lang.h"
 #include "../render/DevUI.h"
 #include <algorithm>
 #include <cstdio>
@@ -15,11 +16,13 @@ const int kPixels[5][2] = { { 1280, 720 }, { 1440, 810 }, { 1600, 900 }, { 1920,
 const wchar_t* const kAa[] = { L"Off", L"Temporal" };
 const wchar_t* const kMsaa[] = { L"Off", L"2 samples", L"4 samples" };
 const wchar_t* const kAo[] = { L"Off", L"Corners", L"Corners and contact" };
+const wchar_t* const kRays[] = { L"Off", L"Shadows and mirrors", L"All light" };
 const wchar_t* const kHard[] = { L"Easy", L"Normal", L"Hard" };
 const wchar_t* const kUnits[] = { L"km/h", L"mph" };
 const wchar_t* const kAuto[] = { L"Off", L"Every 5 min", L"Every 10 min", L"Every 20 min" };
 const wchar_t* const kText[] = { L"Small", L"Normal", L"Large", L"Largest" };
 const wchar_t* const kPalette[] = { L"As made", L"Red and green", L"Blue and yellow" };
+const wchar_t* const kLanguages[] = { L"As Windows", L"English", L"\u0420\u0443\u0441\u0441\u043A\u0438\u0439" };
 
 using P = SettingsPage;
 OptDef flag(Opt o, P p, const char* key, const wchar_t* title, const wchar_t* help, bool def) {
@@ -53,6 +56,8 @@ const std::vector<OptDef>& table() {
         flag(Opt::LampShadows, P::Display, "lampshadows", L"Shadows from lamps", L"Street lamps and headlights cast shadows too.", true).presets(0, 0, 1, 1),
         choice(Opt::AmbientOcclusion, P::Display, "ao", L"Soft shade", L"Darkening where things meet: corners, and the ground right under a foot or a tyre.", kAo, 2).presets(0, 1, 2, 2),
         flag(Opt::Reflections, P::Display, "reflections", L"Reflections", L"Wet asphalt, glass and paint show the street around them.", true).presets(0, 0, 1, 1),
+        choice(Opt::Rays, P::Display, "rays", L"Ray tracing", L"Light followed ray by ray: signs cast shadows and colour the walls. Needs an RTX or newer card.", kRays, 0),
+        flag(Opt::LampHaze, P::Display, "lamphaze", L"Light in the air", L"Street lamps stand in cones of light, headlights have beams, most of all in rain.", true).presets(0, 0, 1, 1),
         flag(Opt::DepthOfField, P::Display, "dof", L"Depth of field", L"What the lens is not looking at goes soft.", true).presets(0, 1, 1, 1),
         range(Opt::MotionBlur, P::Display, "motionblur", L"Motion blur", L"Zero turns it off.", L"%.0f%%", 0, 100, 10, 60).presets(0, 40, 60, 60),
         flag(Opt::Bloom, P::Display, "bloom", L"Glow", L"Bright lights spill over their edges.", true).presets(1, 1, 1, 1),
@@ -69,6 +74,7 @@ const std::vector<OptDef>& table() {
         flag(Opt::Notices, P::Game, "notices", L"Notices", L"A note at the edge of the screen for a new place or an achievement.", true),
         flag(Opt::StreetTalk, P::Game, "streettalk", L"Talk in the streets", L"What passers-by say, over their heads. Off: only what they answer you.", true),
 
+        flag(Opt::HudCalm, P::Hud, "hudcalm", L"Quiet screen", L"Money, health and the name of the street step back while nothing about them changes.", true),
         flag(Opt::HudPlace, P::Hud, "hudplace", L"Where you are", L"The street and the district, top left.", true),
         flag(Opt::HudClock, P::Hud, "hudclock", L"Clock", L"The hour, under the name of the street.", true),
         flag(Opt::HudDirections, P::Hud, "huddirections", L"Directions", L"The next turn on the way to your marker.", true),
@@ -90,6 +96,7 @@ const std::vector<OptDef>& table() {
         flag(Opt::SteerHelp, P::Controls, "steerhelp", L"Counter-steer help", L"Turns the wheel into a slide for you as the tail comes round.", true),
         flag(Opt::Rumble, P::Controls, "rumble", L"Gamepad vibration", L"The pad shakes with the road, the kerbs and the tyres.", true),
 
+        choice(Opt::Language, P::Access, "language", L"Language", L"Of the menus and of what the game tells you.", kLanguages, 0),
         choice(Opt::TextSize, P::Access, "text", L"Text size", L"Every word on the screen, and the plates around them.", kText, 1),
         choice(Opt::Palette, P::Access, "palette", L"Colours", L"Moves apart the colours that are hard to tell from one another.", kPalette, 0),
         flag(Opt::HighContrast, P::Access, "contrast", L"High contrast", L"Black plates and bright words.", false),
@@ -156,7 +163,7 @@ struct VkName { int vk; const wchar_t* name; };
 // What can stand on a keycap besides letters and digits.
 const VkName kNames[] = {
     { VK_SPACE, L"Space" }, { VK_SHIFT, L"Shift" }, { VK_CONTROL, L"Ctrl" }, { VK_TAB, L"Tab" }, { VK_CAPITAL, L"Caps" },
-    { VK_BACK, L"Backspace" }, { VK_INSERT, L"Insert" }, { VK_DELETE, L"Delete" }, { VK_HOME, L"Home" }, { VK_END, L"End" },
+    { VK_BACK, L"Backspace" }, { VK_INSERT, L"Insert" }, { VK_DELETE, L"Del" }, { VK_HOME, L"Home" }, { VK_END, L"End" },
     { VK_PRIOR, L"Page Up" }, { VK_NEXT, L"Page Down" },
     { VK_OEM_1, L";" }, { VK_OEM_2, L"/" }, { VK_OEM_5, L"\\" }, { VK_OEM_7, L"'" }, { VK_OEM_MINUS, L"-" }, { VK_OEM_PLUS, L"=" },
     { VK_OEM_COMMA, L"," }, { VK_OEM_PERIOD, L"." }, { VK_OEM_4, L"[" }, { VK_OEM_6, L"]" },
@@ -305,7 +312,7 @@ std::wstring Settings::withKeys(const wchar_t* text, bool marked) const {
         const int i = keyByName(name.c_str());
         const wchar_t* k = i >= 0 ? keyName(m_key[(size_t)i]) : nullptr;
         if (marked) out += L'\x01';
-        out += k ? k : L"?";
+        out += k ? tr(std::wstring(k)) : L"?";
         if (marked) out += L'\x02';
         p = end;
     }
@@ -382,7 +389,8 @@ float Settings::textScale() const {
 float Settings::overlayScale(float display, int screenW, int screenH) const {
     // A letter is 7.7 by 16.4 pixels at 1. The pages need 92 by 27 of them.
     const float most = std::min((float)screenW / (92.0f * 7.7f), (float)screenH / (27.0f * 16.4f));
-    return std::max(std::min(display * textScale(), most), 0.6f);
+    // On a large picture letters grow with it: they are as easy to read on every screen.
+    return std::max(std::min(std::max(display, (float)screenH / 800.0f) * textScale(), most), 0.6f);
 }
 std::wstring Settings::speedText(float kmh) const {
     return formatted(pick(Opt::Units) == 1 ? L"%.0f mph" : L"%.0f km/h", speedShown(kmh));

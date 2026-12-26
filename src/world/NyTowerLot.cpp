@@ -87,7 +87,10 @@ void towerOpen(NyBlock& b) {
             };
             NyBox* foot = boxOf(ground);
             if (!foot) continue;
-            t.tint = foot->tint; t.skin = foot->skin; t.glass = foot->skin == NySkin::Metal;
+            // The first floors may stand in granite; the tower is what is over them.
+            const NyBox* over = f + 1 < b.facades.size() && b.facades[f + 1].upper ? boxOf(b.facades[f + 1]) : nullptr;
+            if (!over) over = foot;
+            t.tint = over->tint; t.skin = over->skin; t.glass = over->skin == NySkin::Metal;
             // The walls start over the ground floor; what was there stays a solid nobody sees,
             // so whoever does not go in finds the street as it was.
             const float top = ground.center.y + ground.half.y;
