@@ -98,6 +98,7 @@ inline std::vector<Quad> quads(const DevUI& ui) {
         }
         q.level = v[0].y == v[1].y && v[0].x == v[2].x;
         if (v[0].radius < 0.0f) q.letter = (int)v[0].u - 1;
+        else { q.x0 += 1.0f; q.y0 += 1.0f; q.x1 -= 1.0f; q.y1 -= 1.0f; }      // the pixel its smooth edge takes
         out.push_back(q);
     }
     return out;
@@ -122,7 +123,9 @@ inline Look look(const DevUI& ui, float w, float h) {
     auto rowOf = [&](float y) { return (size_t)std::min(std::max(y / 32.0f, 0.0f), (float)rows.size() - 1.0f); };
     for (Quad q : quads(ui)) {
         if (q.letter >= 0) q.x1 = q.x0 + adv;
-        if (q.x0 < -0.6f || q.y0 < -0.6f || q.x1 > w + 0.6f || q.y1 > h + 0.6f) {
+        // A shape is written a pixel larger each way, for its smooth edge, and a line along the edge half its width.
+        const float room = q.letter < 0 ? 3.0f : 0.6f;
+        if (q.x0 < -room || q.y0 < -room || q.x1 > w + room || q.y1 > h + room) {
             if (!L.outside++) L.where = L"outside at " + std::to_wstring((int)q.x0) + L"," + std::to_wstring((int)q.y0);
         }
         if (q.letter < 0) {
@@ -134,7 +137,7 @@ inline Look look(const DevUI& ui, float w, float h) {
                     const bool touch = q.x0 < g.x1 - slack && q.x1 > g.x0 + slack && q.y0 < g.y1 - slack && q.y1 > g.y0 + slack;
                     const bool all = q.x0 <= g.x0 + slack && q.x1 >= g.x1 - slack && q.y0 <= g.y0 + slack && q.y1 >= g.y1 - slack;
                     if (!touch) { ++k; continue; }
-                    if (!all || q.v[0].a < 0.9f) { if (!L.cut++) L.where = std::wstring(L"drawn over ") + letterAt(g.letter); }
+                    if (!all || q.v[0].a < 0.9f) { if (!L.cut++) L.where = std::wstring(L"drawn over '") + letterAt(g.letter) + L"' at " + std::to_wstring((int)g.x0) + L"," + std::to_wstring((int)g.y0) + L" by " + std::to_wstring((int)q.x0) + L"," + std::to_wstring((int)q.y0) + L".." + std::to_wstring((int)q.x1) + L"," + std::to_wstring((int)q.y1); }
                     rows[r].erase(rows[r].begin() + (std::ptrdiff_t)k);
                 }
             continue;

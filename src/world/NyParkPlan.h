@@ -21,6 +21,7 @@ struct Lawn {
     std::vector<Keep> keep;                    // ground that is spoken for
     std::vector<std::vector<Vec3>> walks;      // centre lines of the winding paths
     std::vector<Vec3> shore;                   // the pond's edge
+    NyGreenPlan plan;                          // for the ground that is grown (NyGreen)
 
     SimpleMeshData& of(const Vec3& p, NySkin s) { return big.at(p).of(s); }
     SimpleMeshData& small(const Vec3& p, NySkin s) { return fine.at(p).of(s); }

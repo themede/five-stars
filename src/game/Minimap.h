@@ -23,6 +23,7 @@
 #include <vector>
 #include "../core/Math.h"
 #include "../render/DevUI.h"
+#include "CityMap.h"
 
 namespace pm {
 
@@ -35,7 +36,8 @@ enum class MapMarkKind : uint8_t {
     Traffic,
     Person,
     Wreck,
-    Cop         // a wanted unit - always drawn, like You
+    Cop,        // a wanted unit - always drawn, like You
+    Player      // somebody else who is playing here
 };
 
 struct MapMark {
@@ -59,6 +61,8 @@ public:
 
     void setRoads(const RoadNet* n) { m_roads = n; }
     const RoadNet* roads() const { return m_roads; }
+    // Land, blocks, parks and houses, as the big map has them. Not owned.
+    void setGround(const std::vector<MapArea>* all) { m_ground = all; m_nearAt = Vec3(1e9f, 0, 0); }
 
     // Where the disc is centred and which way "up" is when rotate is on.
     void setView(const Vec3& origin, float yaw);
@@ -110,7 +114,12 @@ private:
     static const int kFogN = 96;            // 96 * 8 m = 768 m across
 
     int  cellIndex(float x, float z) const;
-    void rebuildCache() const;   // used by MinimapDraw.cpp
+    void rebuildCache() const;   // used by MinimapDraw.cpp: roads and ground near by, a little past the frame
+    int  gather(std::vector<RoadSeg>& out, float past) const;
+    mutable std::vector<const MapArea*> m_near;
+    mutable Vec3  m_nearAt = Vec3(1e9f, 0, 0);
+    mutable float m_nearRange = 0.0f;
+    const std::vector<MapArea>* m_ground = nullptr;
     bool clipToDisc(Vec3 a, Vec3 b, Vec3& oa, Vec3& ob) const;
 
     const RoadNet* m_roads = nullptr;
@@ -122,7 +131,6 @@ private:
 
     uint8_t m_fog[kFogN * kFogN] = {};
 
-    mutable uint32_t m_cacheKey = 0;
     mutable std::vector<RoadSeg> m_cachedRoads;
 };
 

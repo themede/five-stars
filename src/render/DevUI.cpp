@@ -1,6 +1,7 @@
 #include "DevUI.h"
 #include "../core/Lang.h"
 #include "../core/Math.h"
+#include "UiMarks.h"
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
@@ -25,6 +26,8 @@ static const GlyphRange kTextRanges[] = {
     { 0x2013, 0x2014 }, { 0x2022, 0x2022 }, { 0x2026, 0x2026 }, { 0x2116, 0x2116 },
     { 0x2190, 0x2193 },
 };
+static bool isMark(UiFont f) { return f == UiFont::Mark || f == UiFont::MarkLarge; }
+static bool hasEdge(UiFont f) { return f >= UiFont::Text; }
 static const wchar_t kIcons[] = {
     uiicon::Weather, uiicon::Clock, uiicon::Globe, uiicon::Palette, uiicon::Pulse,
     uiicon::Car, uiicon::Camera, uiicon::Refresh, uiicon::Repair, uiicon::Bolt,
@@ -36,6 +39,8 @@ static const wchar_t kIcons[] = {
 static std::vector<wchar_t> faceChars(UiFont f) {
     std::vector<wchar_t> out;
     if (f == UiFont::Icon) { out.assign(std::begin(kIcons), std::end(kIcons)); return out; }
+    if (isMark(f)) { for (int i = 0; i < uimark::kCount; ++i) out.push_back((wchar_t)(uimark::kFirst + i)); return out; }
+    if (f == UiFont::Figure) { for (wchar_t c = 0x20; c <= 0x5A; ++c) out.push_back(c); return out; }      // digits, signs, capitals
     for (const GlyphRange& r : kTextRanges)
         for (int c = r.first; c <= r.last; ++c) out.push_back((wchar_t)c);
     return out;
@@ -47,6 +52,9 @@ static int glyphIndex(UiFont f, wchar_t c) {
             if (kIcons[i] == c) return i;
         return -1;
     }
+    if (isMark(f)) return c >= uimark::kFirst && c < uimark::End ? (int)c - (int)uimark::kFirst : -1;
+    if (f == UiFont::Figure) return c >= 0x20 && c <= 0x5A ? (int)c - 0x20 : -1;
+    if (c >= 0x20 && c <= 0x7E) return (int)c - 0x20;         // the first range, and most of what is printed
     int base = 0;
     for (const GlyphRange& r : kTextRanges) {
         if (c >= r.first && c <= r.last) return base + (int)(c - r.first);
@@ -75,6 +83,43 @@ void DevUI::initHeadless(float cellW, float cellH) {
     }
 }
 
+bool DevUI::initMeasured(float scale) {
+    scaleTo(scale);
+    return rasterFonts(scale);
+}
+
+void DevUI::scaleTo(float scale) {
+    m_scale = scale;
+    m_style.pad        *= scale;
+    m_style.gap        *= scale;
+    m_style.rowPadY    *= scale;
+    m_style.radius     *= scale;
+    m_style.cardRadius *= scale;
+}
+
+// A letter's coverage grown and blurred: what a soft dark edge is drawn from. Two
+// passes of a running mean, which is close enough to a gaussian at this size.
+static void softEdge(const uint8_t* src, int sw, int sh, int stride, int reach, std::vector<uint8_t>& out) {
+    const int w = sw + 2 * reach, h = sh + 2 * reach, r = std::max(1, reach / 2);
+    std::vector<float> a((size_t)(w * h), 0.0f), b(a.size());
+    for (int y = 0; y < sh; ++y)
+        for (int x = 0; x < sw; ++x) a[(size_t)((y + reach) * w + x + reach)] = (float)src[y * stride + x];
+    auto mean = [&](std::vector<float>& from, std::vector<float>& to, int n, int m, int step, int line) {
+        for (int j = 0; j < m; ++j) {
+            float sum = 0.0f;
+            const size_t at = (size_t)(j * line);
+            for (int i = -r; i < n; ++i) {
+                if (i + r < n) sum += from[at + (size_t)((i + r) * step)];
+                if (i - r - 1 >= 0) sum -= from[at + (size_t)((i - r - 1) * step)];
+                if (i >= 0) to[at + (size_t)(i * step)] = sum / (float)(2 * r + 1);
+            }
+        }
+    };
+    for (int pass = 0; pass < 2; ++pass) { mean(a, b, w, h, 1, w); mean(b, a, h, w, w, 1); }
+    out.resize(a.size());
+    for (size_t i = 0; i < a.size(); ++i) out[i] = (uint8_t)std::min(a[i] * 2.1f + 0.5f, 255.0f);
+}
+
 // The atlas is rasterised by GDI, once. A hand rolled bitmap font would be a
 // table of magic numbers that only ever covers ASCII; these are real hinted
 // typefaces at the display's own DPI, and they bring Cyrillic with them.
@@ -83,7 +128,7 @@ void DevUI::initHeadless(float cellW, float cellH) {
 // advance, and the cells are packed in shelves. A glyph's ink may start left
 // of its pen position or end right of its advance; two pixels each side hold
 // that overhang and keep a neighbour out of the sample.
-bool DevUI::createFont(float scale) {
+bool DevUI::rasterFonts(float scale) {
     struct Want { float px; int weight; const wchar_t* name; const wchar_t* fallback; };
     static const Want kWant[(int)UiFont::Count] = {
         { 14.0f, FW_NORMAL,   L"Segoe UI",           nullptr },
@@ -91,21 +136,55 @@ bool DevUI::createFont(float scale) {
         { 20.0f, FW_SEMIBOLD, L"Segoe UI Semibold",  L"Segoe UI" },
         { 12.0f, FW_NORMAL,   L"Segoe UI",           nullptr },
         { 17.0f, FW_NORMAL,   L"Segoe Fluent Icons", L"Segoe MDL2 Assets" },
+        // The game's: the lettering of road signs. It comes with Windows, so it is
+        // asked for by name and not shipped.
+        { 16.0f, FW_NORMAL,   L"Bahnschrift",                    L"Segoe UI" },
+        { 16.0f, FW_NORMAL,   L"Bahnschrift SemiBold",           L"Segoe UI Semibold" },
+        { 13.5f, FW_NORMAL,   L"Bahnschrift",                    L"Segoe UI" },
+        { 21.0f, FW_NORMAL,   L"Bahnschrift SemiBold",           L"Segoe UI Semibold" },
+        { 34.0f, FW_NORMAL,   L"Bahnschrift SemiBold SemiConden", L"Segoe UI Semibold" },
+        { 46.0f, FW_NORMAL,   L"Bahnschrift SemiBold SemiConden", L"Segoe UI Semibold" },
+        { 18.0f, 0, nullptr, nullptr },
+        { 30.0f, 0, nullptr, nullptr },
     };
-    const int kPad = 2, aw = 1024;
+    const int kPad = 2, aw = 2048;
+    const int reach = std::max(2, (int)(3.0f * scale + 0.5f));
+    m_edge = (float)reach;
+    for (Face& face : m_face) face.glyphs.clear();
 
     HDC dc = CreateCompatibleDC(nullptr);
     if (!dc) { m_err = "dev ui dc failed"; return false; }
 
     // Measure and pack first: the atlas is as tall as the shelves turn out.
-    struct Cell { int x, y, w, h, pen; };
+    struct Cell { int x, y, w, h, pen; int sx, sy; };
     HFONT fonts[(int)UiFont::Count] = {};
     std::vector<Cell> cells[(int)UiFont::Count];
     HGDIOBJ oldFont = nullptr;
     int penX = 0, penY = 0, shelf = 0;
     bool ok = true;
+    auto place = [&](int w, int h, int& x, int& y) {
+        if (penX + w > aw) { penX = 0; penY += shelf + 1; shelf = 0; }
+        x = penX; y = penY;
+        penX += w + 1;
+        shelf = std::max(shelf, h);
+    };
     for (int f = 0; f < (int)UiFont::Count && ok; ++f) {
         const Want& w = kWant[f];
+        if (isMark((UiFont)f)) {
+            const int px = (int)(w.px * scale + 0.5f);
+            m_face[f].height = (float)px;
+            for (int i = 0; i < uimark::kCount; ++i) {
+                Cell cell = {};
+                cell.w = cell.h = px;
+                place(px, px, cell.x, cell.y);
+                place(px + 2 * reach, px + 2 * reach, cell.sx, cell.sy);
+                cells[f].push_back(cell);
+                Glyph g;
+                g.w = g.advance = (float)px;
+                m_face[f].glyphs.push_back(g);
+            }
+            continue;
+        }
         const wchar_t* names[2] = { w.name, w.fallback };
         for (const wchar_t* name : names) {
             if (!name) break;
@@ -120,7 +199,7 @@ bool DevUI::createFont(float scale) {
             // a word. The name it settled on is the only way to tell.
             wchar_t got[LF_FACESIZE] = {};
             GetTextFaceW(dc, LF_FACESIZE, got);
-            if (_wcsicmp(got, name) == 0) break;
+            if (_wcsnicmp(got, name, std::wcslen(name)) == 0) break;      // a long name is asked for by its first 31 letters
         }
         if (!fonts[f]) { ok = false; break; }
 
@@ -134,14 +213,12 @@ bool DevUI::createFont(float scale) {
                 GetCharWidth32W(dc, c, c, &adv);
                 abc.abcB = (UINT)adv;
             }
-            Cell cell;
+            Cell cell = {};
             cell.w = (int)abc.abcB + kPad * 2;
             cell.h = tm.tmHeight;
-            if (penX + cell.w > aw) { penX = 0; penY += shelf + 1; shelf = 0; }
-            cell.x = penX; cell.y = penY;
+            place(cell.w, cell.h, cell.x, cell.y);
             cell.pen = kPad - abc.abcA;       // where the pen sits in the cell
-            penX += cell.w + 1;
-            shelf = std::max(shelf, cell.h);
+            if (hasEdge((UiFont)f)) place(cell.w + 2 * reach, cell.h + 2 * reach, cell.sx, cell.sy);
             cells[f].push_back(cell);
 
             Glyph g;
@@ -162,7 +239,8 @@ bool DevUI::createFont(float scale) {
     bi.bmiHeader.biCompression = BI_RGB;
     void* bits = nullptr;
     HBITMAP bmp = ok ? CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0) : nullptr;
-    std::vector<uint8_t> cov;
+    std::vector<uint8_t>& cov = m_cover;
+    cov.clear();
     if (bmp && bits) {
         HGDIOBJ oldBmp = SelectObject(dc, bmp);
         PatBlt(dc, 0, 0, aw, ah, BLACKNESS);
@@ -170,14 +248,12 @@ bool DevUI::createFont(float scale) {
         SetTextColor(dc, RGB(255, 255, 255));
         SetTextAlign(dc, TA_LEFT | TA_TOP);
         for (int f = 0; f < (int)UiFont::Count; ++f) {
+            if (isMark((UiFont)f)) continue;
             SelectObject(dc, fonts[f]);
             const std::vector<wchar_t> chars = faceChars((UiFont)f);
             for (size_t i = 0; i < chars.size(); ++i) {
                 const Cell& c = cells[f][i];
                 TextOutW(dc, c.x + c.pen, c.y, &chars[i], 1);
-                Glyph& g = m_face[f].glyphs[i];
-                g.u0 = (float)c.x / (float)aw;         g.v0 = (float)c.y / (float)ah;
-                g.u1 = (float)(c.x + c.w) / (float)aw; g.v1 = (float)(c.y + c.h) / (float)ah;
             }
         }
         GdiFlush();
@@ -186,17 +262,45 @@ bool DevUI::createFont(float scale) {
         const uint8_t* src = (const uint8_t*)bits;
         for (size_t i = 0; i < cov.size(); ++i) cov[i] = src[i * 4];
         SelectObject(dc, oldBmp);
+
+        // The marks, the soft edges, and where in the atlas everything is.
+        std::vector<uint8_t> piece;
+        auto paste = [&](int x, int y, int w, int h) {
+            for (int r = 0; r < h; ++r) std::memcpy(&cov[(size_t)(y + r) * (size_t)aw + (size_t)x], &piece[(size_t)(r * w)], (size_t)w);
+        };
+        for (int f = 0; f < (int)UiFont::Count; ++f)
+            for (size_t i = 0; i < cells[f].size(); ++i) {
+                const Cell& c = cells[f][i];
+                if (isMark((UiFont)f)) { rasterMark((wchar_t)(uimark::kFirst + (int)i), c.w, piece); paste(c.x, c.y, c.w, c.h); }
+                Glyph& g = m_face[f].glyphs[i];
+                g.u0 = (float)c.x / (float)aw;         g.v0 = (float)c.y / (float)ah;
+                g.u1 = (float)(c.x + c.w) / (float)aw; g.v1 = (float)(c.y + c.h) / (float)ah;
+                if (!hasEdge((UiFont)f)) continue;
+                const int sw = c.w + 2 * reach, sh = c.h + 2 * reach;
+                softEdge(&cov[(size_t)c.y * (size_t)aw + (size_t)c.x], c.w, c.h, aw, reach, piece);
+                paste(c.sx, c.sy, sw, sh);
+                g.su0 = (float)c.sx / (float)aw;        g.sv0 = (float)c.sy / (float)ah;
+                g.su1 = (float)(c.sx + sw) / (float)aw; g.sv1 = (float)(c.sy + sh) / (float)ah;
+            }
     }
     if (oldFont) SelectObject(dc, oldFont);
     if (bmp) DeleteObject(bmp);
     for (HFONT f : fonts) if (f) DeleteObject(f);
     DeleteDC(dc);
     if (cov.empty()) { m_err = "dev ui font atlas failed"; return false; }
+    m_coverW = aw; m_coverH = ah;
 
     m_cellH = m_face[(int)UiFont::Body].height;
     const int zero = glyphIndex(UiFont::Body, L'0');
     m_advance = m_face[(int)UiFont::Body].glyphs[(size_t)zero].advance;
-    return createFontTexture(cov.data(), aw, ah);
+    return true;
+}
+
+bool DevUI::createFont(float scale) {
+    if (!rasterFonts(scale)) return false;
+    const bool ok = createFontTexture(m_cover.data(), m_coverW, m_coverH);
+    std::vector<uint8_t>().swap(m_cover);
+    return ok;
 }
 
 // ------------------------------------------------------------------- GPU ----
@@ -208,12 +312,7 @@ bool DevUI::init(gpu::Device* dev, gpu::Device* /*ctx*/,
     m_dev = dev; m_shaderDir = shaderDir;
 
     if (scale <= 0.0f) scale = displayScale();
-    m_scale = scale;
-    m_style.pad        *= scale;
-    m_style.gap        *= scale;
-    m_style.rowPadY    *= scale;
-    m_style.radius     *= scale;
-    m_style.cardRadius *= scale;
+    scaleTo(scale);
 
     if (!createFont(scale)) return false;
     if (!createStates()) return false;
@@ -221,6 +320,8 @@ bool DevUI::init(gpu::Device* dev, gpu::Device* /*ctx*/,
 
     m_cb = m_dev->createConstantBuffer(16);
     if (!m_cb) { m_err = "dev ui constant buffer failed"; return false; }
+    for (gpu::ConstantBuffer*& b : m_blurCb)
+        if (!(b = m_dev->createConstantBuffer(16))) { m_err = "dev ui constant buffer failed"; return false; }
     return true;
 }
 
@@ -238,8 +339,15 @@ bool DevUI::reloadShaders() {
     if (!compileGpuProgram(m_dev, m_shaderDir + L"devui.hlsl", "VSMain", "PSMain",
                            layout, 5, p, m_err))
         return false;
+    GpuProgram b;
+    if (!compileGpuProgram(m_dev, m_shaderDir + L"devui.hlsl", "VSBlur", "PSBlur", nullptr, 0, b, m_err)) {
+        p.release();
+        return false;
+    }
     m_prog.release();
+    m_blurProg.release();
     m_prog = p;
+    m_blurProg = b;
     return true;
 }
 
@@ -264,20 +372,70 @@ bool DevUI::createStates() {
     sd.mip = VK_SAMPLER_MIPMAP_MODE_NEAREST;
     sd.address = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     m_samp = m_dev->sampler(sd);
-    if (!m_samp) { m_err = "dev ui sampler"; return false; }
+    sd.filter = VK_FILTER_LINEAR;
+    m_smooth = m_dev->sampler(sd);
+    if (!m_samp || !m_smooth) { m_err = "dev ui sampler"; return false; }
     return true;
 }
 
 void DevUI::shutdown() {
     m_prog.release();
+    m_blurProg.release();
     if (m_cb)      { m_cb->release();      m_cb = nullptr; }
     if (m_fontTex) { m_fontTex->release(); m_fontTex = nullptr; }
-    m_samp = nullptr;                    // the device's: it frees its own samplers
+    for (gpu::ConstantBuffer*& b : m_blurCb) if (b) { b->release(); b = nullptr; }
+    for (gpu::Texture*& t : m_blur) if (t) { t->release(); t = nullptr; }
+    m_samp = m_smooth = nullptr;         // the device's: it frees its own samplers
     m_dev = nullptr;
+}
+
+// The finished picture, a quarter of the size each way and blurred: what is seen
+// through a plate of glass. Three small passes, and only when there is such a plate.
+void DevUI::blurScene(int width, int height) {
+    const uint32_t w = (uint32_t)std::max(width / 4, 1), h = (uint32_t)std::max(height / 4, 1);
+    for (gpu::Texture*& t : m_blur) {
+        if (t && t->desc().width == w && t->desc().height == h) continue;
+        if (t) t->release();
+        gpu::TextureDesc td;
+        td.width = w; td.height = h;
+        td.usage = gpu::UsageSampled | gpu::UsageColor;
+        t = m_dev->createTexture(td);
+        if (!t) { m_glass = false; return; }
+    }
+    gpu::DepthState depth;
+    depth.test = depth.write = false;
+    gpu::RasterState raster;
+    raster.cull = VK_CULL_MODE_NONE;
+    m_dev->setProgram(m_blurProg.prog);
+    m_dev->setBlend(gpu::Blend::Opaque);
+    m_dev->setDepth(depth);
+    m_dev->setRaster(raster);
+    m_dev->setTopology(gpu::Topology::Triangles);
+    m_dev->setSampler(0, m_smooth);
+    m_dev->setTexture(1, nullptr);
+    gpu::Texture* const from[3] = { m_dev->backbuffer(), m_blur[0], m_blur[1] };
+    gpu::Texture* const to[3] = { m_blur[0], m_blur[1], m_blur[0] };
+    // Down with a wide tap, then across, then along.
+    const float step[3][2] = { { 1.0f / (float)width, 1.0f / (float)height }, { 1.6f / (float)w, 0.0f }, { 0.0f, 1.6f / (float)h } };
+    for (int i = 0; i < 3; ++i) {
+        const float cb[4] = { step[i][0], step[i][1], i == 0 ? 0.0f : 1.0f, 0.0f };
+        m_blurCb[i]->update(cb, sizeof(cb));
+        m_dev->setTexture(0, nullptr);
+        gpu::View* rt = to[i]->target();
+        m_dev->setRenderTargets(&rt, 1, nullptr);
+        m_dev->setViewport(0.0f, 0.0f, (float)w, (float)h);
+        m_dev->setCB(0, m_blurCb[i]);
+        m_dev->setTexture(0, from[i]->srv());
+        m_dev->draw(3);
+    }
+    m_dev->setTexture(0, nullptr);
+    gpu::View* back = m_dev->backbuffer()->target();
+    m_dev->setRenderTargets(&back, 1, nullptr);
 }
 
 void DevUI::render(int width, int height) {
     if (!m_dev || m_verts.empty() || !m_prog.prog || !m_fontTex || !m_cb) return;
+    if (m_glass) blurScene(width, height);
 
     const float cbData[4] = { (float)width, (float)height, 0.0f, 0.0f };
     m_cb->update(cbData, sizeof(cbData));
@@ -306,10 +464,13 @@ void DevUI::render(int width, int height) {
     m_dev->setVertexData(m_verts.data(), m_verts.size() * sizeof(UIVertex), (uint32_t)sizeof(UIVertex));
     m_dev->setCB(0, m_cb);
     m_dev->setTexture(0, m_fontTex->srv());
+    m_dev->setTexture(1, m_glass ? m_blur[0]->srv() : nullptr);
     m_dev->setSampler(0, m_samp);
+    m_dev->setSampler(1, m_smooth);
     m_dev->draw((uint32_t)m_verts.size());
 
     m_dev->setTexture(0, nullptr);
+    m_dev->setTexture(1, nullptr);
 }
 
 // ----------------------------------------------------------------- frame ----
@@ -317,6 +478,8 @@ void DevUI::begin(int screenW, int screenH, const DevUIInput& in) {
     m_screenW = screenW; m_screenH = screenH;
     m_in = in;
     m_verts.clear();
+    m_glass = false;
+    for (float& d : m_dock) d = 0.0f;
     m_widgetId = 0;
     m_overPanel = false;
     m_inPanel = m_inWindow = m_inCard = false;
@@ -1084,6 +1247,15 @@ void DevUI::line2(float x0, float y0, float x1, float y1, const UiColor& colour,
     const float cx = (x0 + x1) * 0.5f, cy = (y0 + y1) * 0.5f;
     // Half a pixel past each end, so two segments that meet have no notch.
     const float hw = len * 0.5f + 0.5f, hh = t * 0.5f, gw = hw + 1.0f, gh = hh + 1.0f;
+    if (m_framed) {
+        const float qx[4] = { -gw, gw, gw, -gw }, qy[4] = { -gh, -gh, gh, gh };
+        UIVertex v[4];
+        for (int i = 0; i < 4; ++i)
+            v[i] = UIVertex{ cx + ux * qx[i] - uy * qy[i], cy + uy * qx[i] + ux * qy[i], 0.0f, 0.0f,
+                             c.r, c.g, c.b, c.a, qx[i], qy[i], hw, hh, 0.0f, 0.0f, 0.0f, 0.0f };
+        framed(v, 4);
+        return;
+    }
     const float sx[6] = { -gw, gw, -gw, gw, gw, -gw }, sy[6] = { -gh, -gh, gh, -gh, gh, gh };
     for (int i = 0; i < 6; ++i)
         m_verts.push_back(UIVertex{ cx + ux * sx[i] - uy * sy[i], cy + uy * sx[i] + ux * sy[i], 0.0f, 0.0f,
@@ -1095,5 +1267,141 @@ void DevUI::textAt(UiFont f, float x, float y, const wchar_t* s, const UiColor& 
 void DevUI::textRight(float right, float y, const wchar_t* s, const UiColor& c) { drawTextRight(right, y, s, tint(c)); }
 float DevUI::measureText(const wchar_t* s) const { return textWidth(s); }
 float DevUI::measureText(UiFont f, const wchar_t* s) const { return textWidth(f, s); }
+
+// ------------------------------------------ the parts of the game's screens ----
+float DevUI::wide(UiFont f, const wchar_t* s) const {
+    if (!s) return 0.0f;
+    const Face& face = m_face[(int)f];
+    float w = 0.0f;
+    for (const wchar_t* p = s; *p; ++p) {
+        int gi = glyphIndex(f, *p);
+        if (gi < 0) gi = glyphIndex(f, L'?');
+        if (gi >= 0 && gi < (int)face.glyphs.size()) w += face.glyphs[(size_t)gi].advance;
+    }
+    return w;
+}
+
+void DevUI::put(UiFont f, float x, float y, const wchar_t* s, const UiColor& colour, float edge) {
+    if (!s || colour.a <= 0.0f) return;
+    const UiColor c = tint(colour);
+    const Face& face = m_face[(int)f];
+    x = std::floor(x + 0.5f); y = std::floor(y + 0.5f);
+    // The edges first, all of them: one letter's must not lie on the letter before it.
+    for (int pass = edge > 0.0f && m_edge > 0.0f && hasEdge(f) ? 0 : 1; pass < 2; ++pass) {
+        float at = x;
+        for (const wchar_t* p = s; *p; ++p) {
+            int gi = glyphIndex(f, *p);
+            if (gi < 0) gi = glyphIndex(f, L'?');
+            if (gi < 0 || gi >= (int)face.glyphs.size()) continue;
+            const Glyph& g = face.glyphs[(size_t)gi];
+            if (*p != L' ') {
+                if (pass == 1) glyphQuad(Rect{ at + g.off, y, g.w, face.height }, g, c);
+                else {
+                    Glyph e = g;
+                    e.u0 = g.su0; e.v0 = g.sv0; e.u1 = g.su1; e.v1 = g.sv1;
+                    glyphQuad(Rect{ at + g.off - m_edge, y - m_edge, g.w + 2.0f * m_edge, face.height + 2.0f * m_edge }, e,
+                              UiColor(0.0f, 0.0f, 0.0f, edge * c.a));
+                }
+            }
+            at += g.advance;
+        }
+    }
+}
+
+void DevUI::fillFade(float x, float y, float w, float h, const UiColor& a, const UiColor& b, bool down, float radius) {
+    if (w <= 0.0f || h <= 0.0f || (a.a <= 0.0f && b.a <= 0.0f)) return;
+    const size_t first = reserveShape();
+    const UiColor from = tint(a), to = tint(b);
+    writeShape(first, Rect{ x, y, w, h }, radius, 0.0f, 0.0f, UiColor(1, 1, 1, 1), m_clip);
+    for (size_t i = first; i < first + 6; ++i) {
+        UIVertex& v = m_verts[i];
+        if (v.a <= 0.0f) return;             // cut away
+        const float t = saturate(down ? (v.y - y) / h : (v.x - x) / w);
+        const UiColor c = blend(from, to, t);
+        v.r = c.r; v.g = c.g; v.b = c.b; v.a = c.a;
+    }
+}
+
+void DevUI::fillSoft(float x, float y, float w, float h, float radius, float soft, const UiColor& c) {
+    shape(Rect{ x, y, w, h }, radius, tint(c), 0.0f, soft);
+}
+
+void DevUI::glass(float x, float y, float w, float h, float radius, const UiColor& colour, float show) {
+    if (w <= 0.0f || h <= 0.0f || show <= 0.0f) return;
+    UiColor c = tint(colour);
+    const float cover = m_contrast ? std::max(c.a, 0.94f) : clampf(c.a, 0.01f, 1.0f);
+    c.a = saturate(show);
+    const size_t first = reserveShape();
+    writeShape(first, Rect{ x, y, w, h }, radius, 0.0f, 0.0f, c, m_clip);
+    for (size_t i = first; i < first + 6; ++i) m_verts[i].glass = cover;
+    m_glass = true;
+}
+
+void DevUI::clipTo(float x, float y, float w, float h) {
+    const float x1 = std::min(x + w, (float)m_screenW), y1 = std::min(y + h, (float)m_screenH);
+    x = std::max(x, 0.0f); y = std::max(y, 0.0f);
+    m_clip = Rect{ x, y, std::max(x1 - x, 0.0f), std::max(y1 - y, 0.0f) };
+}
+void DevUI::frameTo(float x, float y, float w, float h, float radius) {
+    m_framed = true;
+    m_frame = Rect{ x, y, w, h };
+    m_frameR = std::min(radius, 0.5f * std::min(w, h));
+}
+
+void DevUI::tri(float x0, float y0, float x1, float y1, float x2, float y2, const UiColor& colour) {
+    const UiColor c = tint(colour);
+    const float xs[3] = { x0, x1, x2 }, ys[3] = { y0, y1, y2 };
+    UIVertex v[3];
+    // Far inside a box: covered everywhere. Its smooth edge is a line2 along each side.
+    for (int i = 0; i < 3; ++i) v[i] = UIVertex{ xs[i], ys[i], 0.0f, 0.0f, c.r, c.g, c.b, c.a, 0.0f, 0.0f, 64.0f, 64.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+    if (m_framed) { framed(v, 3); return; }
+    m_verts.insert(m_verts.end(), v, v + 3);
+    m_verts.insert(m_verts.end(), 3, v[0]);
+}
+
+void DevUI::framed(UIVertex* v, int n) {
+    const float x0 = m_frame.x, y0 = m_frame.y, x1 = x0 + m_frame.w, y1 = y0 + m_frame.h, r = m_frameR;
+    float lx = v[0].x, hx = lx, ly = v[0].y, hy = ly;
+    for (int i = 1; i < n; ++i) { lx = std::min(lx, v[i].x); hx = std::max(hx, v[i].x); ly = std::min(ly, v[i].y); hy = std::max(hy, v[i].y); }
+    if (hx <= x0 || lx >= x1 || hy <= y0 || ly >= y1) return;
+    UIVertex a[40], b[40];
+    std::copy(v, v + n, a);
+    // Keeps what is on the near side of nx*x + ny*y = d; everything a vertex carries goes along.
+    auto cut = [&](float nx, float ny, float d) {
+        int m = 0;
+        for (int i = 0; i < n; ++i) {
+            const UIVertex &p = a[i], &q = a[(i + 1) % n];
+            const float dp = nx * p.x + ny * p.y - d, dq = nx * q.x + ny * q.y - d;
+            if (dp <= 0.0f) b[m++] = p;
+            if ((dp < 0.0f && dq > 0.0f) || (dp > 0.0f && dq < 0.0f)) {
+                const float t = dp / (dp - dq);
+                UIVertex o = p;
+                o.x += (q.x - p.x) * t; o.y += (q.y - p.y) * t; o.lx += (q.lx - p.lx) * t; o.ly += (q.ly - p.ly) * t;
+                b[m++] = o;
+            }
+        }
+        n = m;
+        std::copy(b, b + n, a);
+    };
+    if (lx < x0) cut(-1.0f, 0.0f, -x0);
+    if (hx > x1) cut(1.0f, 0.0f, x1);
+    if (ly < y0) cut(0.0f, -1.0f, -y0);
+    if (hy > y1) cut(0.0f, 1.0f, y1);
+    // The corners: five straight cuts each, half a pixel off the circle at most.
+    for (int k = 0; k < 4 && r > 0.5f; ++k) {
+        const float sx = k & 1 ? 1.0f : -1.0f, sy = k & 2 ? 1.0f : -1.0f;
+        if ((sx > 0 ? hx < x1 - r : lx > x0 + r) || (sy > 0 ? hy < y1 - r : ly > y0 + r)) continue;
+        const float ox = sx > 0 ? x1 - r : x0 + r, oy = sy > 0 ? y1 - r : y0 + r;
+        for (int i = 0; i < 5; ++i) {
+            const float t = (0.1f + 0.2f * (float)i) * 1.5707963f, nx = sx * std::cos(t), ny = sy * std::sin(t);
+            cut(nx, ny, nx * ox + ny * oy + r);
+        }
+    }
+    for (int i = 1; i + 1 < n; ++i) { m_verts.push_back(a[0]); m_verts.push_back(a[i]); m_verts.push_back(a[i + 1]); }
+    // Everything here is written in sixes, and read that way: an odd triangle gets an empty one.
+    if (n > 2 && (n & 1)) m_verts.insert(m_verts.end(), 3, a[0]);
+}
+
+void DevUI::noClip() { m_clip = Rect{ 0.0f, 0.0f, (float)m_screenW, (float)m_screenH }; }
 
 } // namespace pm

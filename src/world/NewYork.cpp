@@ -1311,6 +1311,14 @@ void NewYork::standTops(StandTops& out) const {
         if (s.kind == Decks::Kind::Rail) out.add(s.center, s.half, false);
 }
 
+void NewYork::hideLawn(const NyRect& r) {
+    for (std::vector<NyBlock>* all : { &m_blocks, &m_kings })
+        for (NyBlock& b : *all)
+            for (NyBox& x : b.boxes)
+                if (x.skin == NySkin::Grass && !x.solid && std::fabs(x.center.x - x.half.x - r.x0) < 0.01f && std::fabs(x.center.x + x.half.x - r.x1) < 0.01f &&
+                    std::fabs(x.center.z - x.half.z - r.z0) < 0.01f && std::fabs(x.center.z + x.half.z - r.z1) < 0.01f) x.drawn = false;
+}
+
 void NewYork::solidsNear(const Vec3& p, float radius, std::vector<Solid>& out) const {
     out.clear();
     auto close = [&](const Vec3& c, const Vec3& h) {

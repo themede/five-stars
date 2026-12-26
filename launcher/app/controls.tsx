@@ -26,8 +26,8 @@ export function Choice<T extends string | number>({ label, value, options, onCha
   );
 }
 
-export function Switch({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
-  return <input type="checkbox" role="switch" className="switch" aria-label={label} checked={value} onChange={(e) => onChange(e.target.checked)} />;
+export function Switch({ label, value, onChange, disabled = false }: { label: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+  return <input type="checkbox" role="switch" className="switch" aria-label={label} disabled={disabled} checked={value} onChange={(e) => onChange(e.target.checked)} />;
 }
 
 const POINTS = "12,1.8 15.1,8.4 22.3,9.3 17,14.3 18.4,21.4 12,17.9 5.6,21.4 7,14.3 1.7,9.3 8.9,8.4";

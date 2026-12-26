@@ -39,7 +39,8 @@ struct Vtx { Vec3 p, n, t; float tw = 1, a = 0, b = 0, u = 0, v = 0, d = 0, edge
 // 102 cloth (the maps, then a sheen of fibres at grazing angles: velvet, wool, denim).
 enum { kShadeMaps = 100, kShadeSkin = 101, kShadeCloth = 102, kShadeEye = 103,
        kShadeFaceMan = 104, kShadeFaceWoman = 105, kShadeStrand = 106,
-       kShadeLiveMan = 107, kShadeLiveWoman = 108, kShadeBallMan = 109, kShadeBallWoman = 110 };   // lids, lips and teeth; eyeballs
+       kShadeLiveMan = 107, kShadeLiveWoman = 108, kShadeBallMan = 109, kShadeBallWoman = 110,
+       kShadeHeadMan = 111, kShadeHeadWoman = 112, kShadeEyeMan = 113, kShadeEyeWoman = 114, kShadeBody = 115 };   // the people of lib/anatomy: head with everything on it that moves, eyeballs, the skin below.   // lids, lips and teeth; eyeballs
 struct Piece {
     int atlas = 0, group = 1, shade = kShadeMaps; float dens = 1, W = 1, H = 1; bool rot = false;
     std::vector<Vtx> v; std::vector<uint32_t> ix; Paint paint; Disp disp;

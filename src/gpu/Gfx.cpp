@@ -959,7 +959,8 @@ void Device::ensureFrame() {
         const uint32_t q = 2u * frameSlot();
         uint64_t ts[2];
         if (m_prof.stamped[frameSlot()] && vkGetQueryPoolResults(m_ctx.device(), m_prof.pool, q, 2, sizeof(ts), ts, sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
-            m_prof.gpuMs += (double)(ts[1] - ts[0]) * m_ctx.timestampPeriod() * 1e-6; ++m_prof.gpuFrames;
+            m_prof.lastGpuMs = (double)(ts[1] - ts[0]) * m_ctx.timestampPeriod() * 1e-6;
+            m_prof.gpuMs += m_prof.lastGpuMs; ++m_prof.gpuFrames;
         }
         m_prof.stamped[frameSlot()] = false;
     }

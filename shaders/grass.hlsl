@@ -162,7 +162,9 @@ BladeOut makeBlade(uint vid, float4 tile, uniform bool full)
     float2 th = terHash2(tile.xy * 0.173);
     float2 uv = frac(float2(0.7548776662, 0.5698402910) * (float)(blade + 1) + th);
     float3 rnd = frac(sin(float3(dot(uv, float2(127.1, 311.7)), dot(uv, float2(269.5, 183.3)), dot(uv, float2(419.2, 371.9))) + th.xyx * 31.0) * 43758.5453);
-    float2 p = tile.xy + uv * gGrB.z + (rnd.xy - 0.5) * 0.05;
+    // Loosened by half of what lies between them when the thinning has got this far,
+    // or a lawn seen from above shows the lattice.
+    float2 p = tile.xy + uv * gGrB.z + (rnd.xy - 0.5) * (0.05 + 0.9 * gGrB.z / sqrt((float)(blade + 1)));
 
     float4 cov = terCover(p);
     float4 fld = terFields(p);
@@ -171,7 +173,7 @@ BladeOut makeBlade(uint vid, float4 tile, uniform bool full)
     float grow = saturate(cov.r * 1.15) * edge;
     if (rnd.z * 0.98 + 0.02 > grow) return deadBlade();
 
-    float3 root = float3(p.x, waterExists() ? waterBed(p) : 0.0, p.y);
+    float3 root = float3(p.x, terLaid() ? terLand(fld) : waterExists() ? waterBed(p) : 0.0, p.y);
     float dist = distance(gCamPos.xyz, root) * gGrB.w;
 
     float rank = ((float)blade + 0.5) / gGrA.y;

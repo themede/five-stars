@@ -23,6 +23,7 @@
 // =============================================================================
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 #include "../core/Math.h"
@@ -54,12 +55,20 @@ struct GrassSettings {
 class GrassField {
 public:
     static const int kMaxPushers = 16;
-    static const int kSpecies = 18;
+    static const int kSpecies = 20;
 
     GrassField() = default;
     ~GrassField();
     GrassField(const GrassField&) = delete;
     GrassField& operator=(const GrassField&) = delete;
+
+    // Before create(): a hewn stone set in the ground, its top at `top`, its length
+    // along x turned by yaw. And what colour a leaf lying at a place is (sRGB), for
+    // a `roll` of its own, 0..1; without it they are all last year's brown.
+    void addStone(const Vec3& top, float yaw, float scale, const Vec3& tint, float tilt, uint32_t seed);
+    std::function<Vec3(float x, float z, float roll)> leafColour;
+    // Any time: how many of the fallen leaves are there, 0..1.
+    void setLeaves(float share) { m_leaves = share; }
 
     // After CityTerrain::createGpu. The terrain has to outlive this.
     bool create(Renderer& r, const CityTerrain& terrain, std::string& error);
@@ -74,6 +83,9 @@ public:
     // In any pass; after the terrain in the camera ones. Of the shadow passes
     // only the two nearest cascades see anything smaller than a tree.
     void draw(Renderer& r);
+    // The ground's masks, the wind and the trodden places, for another module that
+    // includes grass.hlsl (HedgeField). In a pass, after update().
+    void bindShared(Renderer& r);
 
     int   tileCount() const    { return (int)m_tiles.size(); }
     int   scatterCount() const { return (int)m_inst.size(); }
@@ -103,6 +115,8 @@ private:
     int   m_tileN = 0;
     float m_tileSize = 2.0f;
 
+    std::vector<Instance> m_stones;         // as added
+    float m_leaves = 1.0f;
     std::vector<Instance> m_inst;           // sorted by chunk, then species
     std::vector<Range>    m_ranges;         // chunk * kSpecies + species
     int   m_chunkN = 0;
