@@ -32,6 +32,8 @@ struct MapInput {
     float screenW = 1280, screenH = 720;
     float mouseX = -1, mouseY = -1;
     bool  mouseDown = false, mouseClicked = false;
+    bool  turnDown = false;              // held: the mouse turns and tilts the model
+    bool  north = false;                 // north up again
     float wheel = 0.0f;
     float panX = 0.0f, panY = 0.0f;      // keys, -1..1, + right and up
     float zoomKeys = 0.0f;               // -1..1
@@ -40,8 +42,19 @@ struct MapInput {
     float dt = 1.0f / 60.0f;
 };
 
+// Where the model of the city is seen from. `centre` is the ground in the middle of
+// the screen.
+struct MapCamera { Vec3 eye, centre, fwd, right, up; float fov = 0.6f, distance = 500.0f; };
+
 class CityMap {
 public:
+    // The model instead of the drawing: CityMapView paints it and draw() adds the
+    // names and signs. Everything below works the same in both.
+    void setModel(bool on) { m_model = on; }
+    bool model() const { return m_model; }
+    MapCamera camera() const;
+    // The height of the street at a point. 0 until the city has hills.
+    float (*ground)(float x, float z) = nullptr;
     void setRoads(const RoadNet* net);
     void setBounds(float x0, float z0, float x1, float z1);
     void addArea(const MapArea& a) { m_areas.push_back(a); }
@@ -53,12 +66,15 @@ public:
     bool isOpen() const { return m_open; }
     void open(const Vec3& at);
     void close() { m_open = false; m_drag = false; }
+    // Straight to a view of the model, for pictures.
+    void look(const Vec3& at, float zoom, float yaw, float pitch);
 
     // Drag to pan, wheel to zoom about the cursor, a click that did not drag sets
     // the marker. True when the marker changed.
     bool update(const MapInput& in, const Vec3& player);
 
-    // North is up. Pixels from the top left.
+    // Pixels from the top left. North is up on the drawing; the model turns. What is
+    // behind the eye lands far off the screen.
     void  toScreen(const Vec3& w, float& x, float& y) const;
     Vec3  toWorld(float x, float y) const;
     float pixelsPerMetre() const { return m_zoom; }
@@ -95,6 +111,9 @@ public:
 
 private:
     void clampView();
+    float groundAt(float x, float z) const { return ground ? ground(x, z) : 0.0f; }
+    float groundAt(const Vec3& p) const { return groundAt(p.x, p.z); }
+    float nearest() const { return m_model ? 9.0f : 6.0f; }      // pixels a metre, closest
     void build(const Vec3& from, float heading, bool driving);
 
     const RoadNet* m_roads = nullptr;
@@ -106,6 +125,9 @@ private:
     float m_w = 1280, m_h = 720;
     Vec3  m_centre;
     float m_zoom = 0.6f, m_zoomTo = 0.6f;
+    bool  m_model = false, m_flying = false, m_turning = false;
+    float m_yaw = 0.0f, m_yawTo = 0.0f, m_pitch = 0.95f, m_pitchTo = 0.95f;
+    float m_turnX = 0, m_turnY = 0;
     float m_anchorX = 0, m_anchorY = 0;
     Vec3  m_anchor;
     bool  m_anchored = false;

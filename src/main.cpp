@@ -77,7 +77,7 @@
 //    [ / ] ........... exposure down / up, a quarter stop at a time
 //    , / . ........... time of day back / forward half an hour
 //    N ............... run or stop the clock
-//    M ............... the map: drag, wheel, click for a marker (Shift+M: minimap on / off)
+//    V ............... the map: drag, right button turns, wheel, click for a marker (Shift+V: minimap on / off)
 //    U ............... write person.sav (load with -load); -save <seconds> does it by itself
 //    F10 ............. screen space reflections on / off
 //    F9 .............. reset the character
@@ -228,6 +228,7 @@
 #include "game/Traffic.h"
 #include "game/Minimap.h"
 #include "game/CityMap.h"
+#include "game/CityMapView.h"
 #include "game/StartMenu.h"
 #include "game/CitySoundFeed.h"
 #include "game/JobBoard.h"
@@ -865,9 +866,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     float uiScaleNow = uiScale();
     if (!devui.init(gfx.device(), gfx.context(), gfx.shaderDir(), uiScaleNow))
         MessageBoxA(win.hwnd(), devui.lastError().c_str(), "Dev UI", MB_ICONWARNING);
+    // The map of the city lies under its own names and signs, both on the finished frame.
+    struct Overlay { DevUI* ui; CityMapView view; const CityMap* map = nullptr; } overlay{ &devui };
     gfx.setOverlay([](void* user, int w, int h) {
-        static_cast<DevUI*>(user)->render(w, h);
-    }, &devui);
+        Overlay& o = *static_cast<Overlay*>(user);
+        if (o.map && o.map->isOpen() && o.map->model()) o.view.render(*o.map, w, h);
+        o.ui->render(w, h);
+    }, &overlay);
 
     // What the launcher runs in, else Windows. Before the start screen says a word.
     {
@@ -3214,6 +3219,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             MessageBoxA(win.hwnd(), "Failed to build the New York meshes", "person", MB_ICONERROR);
             return 1;
         }
+        if (!hasFlag(L"-flatmap")) {
+            if (overlay.view.create(gfx, nycRender, nyc, roads, nycDetail.trees)) { overlay.map = &bigMap; bigMap.setModel(true); }
+            else std::fprintf(stderr, "city map: %s\n", overlay.view.lastError().c_str());
+        }
         if (std::string why; !nyScreens.init(gfx, nySignScreens(), why)) std::fprintf(stderr, "city screens: %s\n", why.c_str());
         fleetRender.create(gfx, nycRender, fleet);
         if (!wagonRender.create(gfx, nycRender)) std::fprintf(stderr, "service vehicles have no meshes\n");
@@ -3689,11 +3698,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // The map takes the mouse the way the panel does.
     auto showBigMap = [&](bool on) {
         if (on) bigMap.open(carplay.driving() ? carplay.car().position() : hero.state().pos);
-        else bigMap.close();
+        else { bigMap.close(); gfx.postfx().resetHistory(); }
         win.setClickToCapture(!on);
         win.setMouseCaptured(!on);
     };
     if (hasFlag(L"-map")) showBigMap(true);
+    // -mapview x,z,pixels a metre,yaw,pitch;...: the map from there, a picture each with -shot
+    std::string mapViews = flagText(L"-mapview");
+    auto nextMapView = [&] {
+        float x, z, zoom, yaw, pitch;
+        const bool good = std::sscanf(mapViews.c_str(), "%f,%f,%f,%f,%f", &x, &z, &zoom, &yaw, &pitch) == 5;
+        const size_t end = mapViews.find(';');
+        mapViews = end == std::string::npos ? std::string() : mapViews.substr(end + 1);
+        if (!good) return false;
+        if (!bigMap.isOpen()) showBigMap(true);
+        bigMap.look(Vec3(x, 0, z), zoom, yaw * DEG2RAD, pitch * DEG2RAD);
+        return true;
+    };
+    nextMapView();
 
     // ---- the menu, the slots, the journal ----------------------------------
     PauseMenu menu;
@@ -4091,7 +4113,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         } else if (boardWasOpen) {
             // Its own keys, read where it is drawn.
         } else if (mapWasOpen) {
-            if (win.keyPressed(VK_ESCAPE) || win.keyPressed('M') || win.keyPressed(VK_TAB)) showBigMap(false);
+            if (win.keyPressed(VK_ESCAPE) || win.keyPressed('V') || win.keyPressed(VK_TAB)) showBigMap(false);
         } else if (selecting) {
             if (win.rawPressed(VK_ESCAPE) || win.keyPressed(VK_TAB)) {
                 outfits[0] = outfitsBefore[0]; outfits[1] = outfitsBefore[1];
@@ -4169,7 +4191,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (win.keyPressed(VK_F1)) showSkeleton = !showSkeleton;
         if (win.keyPressed(VK_F2)) gfx.setWireframe(!gfx.wireframe());
         if (win.keyPressed(VK_F3)) showIK = !showIK;
-        if (!menuOwned && !boardWasOpen && !mapWasOpen && win.keyPressed('M') && !selecting && !devpanel.visible() && fate.phase() == WastedPhase::Alive) {
+        if (!menuOwned && !boardWasOpen && !mapWasOpen && win.keyPressed('V') && !selecting && !devpanel.visible() && fate.phase() == WastedPhase::Alive) {
             if (win.keyDown(VK_SHIFT)) showMinimap = !showMinimap;
             else showBigMap(true);
         }
@@ -4843,11 +4865,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 seatKeysFree = false;
             }
         }
-        if (carplay.driving() && win.keyPressed('V') && !devpanel.visible()) {
+        if (carplay.driving() && win.keyPressed('M') && !devpanel.visible()) {
             cockpitView = !cockpitView;
             cabinYaw = 0; cabinPitch = -.125f;
         }
-        if (win.keyPressed('V') || devBind.nextCar) {
+        if (win.keyPressed('M') || devBind.nextCar) {
             devBind.nextCar = false;
             if (!carplay.driving() && !carplay.entryActive()) {
                 carKind = (carKind + 1) % (int)CarKind::Count;
@@ -8054,6 +8076,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             cv.lightDir  = lit.lightDir;
             gfx.fitShadowCascades(cv);
         }
+        // Behind the model of the city nobody sees the street: it lives on undrawn.
+        const bool mapOnly = bigMap.isOpen() && bigMap.model();
+        gfx.device()->setMuted(mapOnly);
 
         FrameConstants fc;
         fc.viewProj = viewProj;
@@ -9274,7 +9299,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         gfx.setRayOwner(0);
         };
 
-        if (gfx.beginRays(cam.position())) {
+        if (!mapOnly && gfx.beginRays(cam.position())) {
             drawSolids();
             gfx.endRays();
         }
@@ -9441,6 +9466,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 mi.mouseX = win.mouseX(); mi.mouseY = win.mouseY();
                 mi.mouseDown = win.keyDown(VK_LBUTTON); mi.mouseClicked = win.keyPressed(VK_LBUTTON);
                 mi.wheel = win.wheel();
+                mi.turnDown = win.rawDown(VK_RBUTTON);
+                mi.north = win.rawPressed('R');
                 mi.panX = (float)((win.keyDown('D') || win.keyDown(VK_RIGHT)) - (win.keyDown('A') || win.keyDown(VK_LEFT)));
                 mi.panY = (float)((win.keyDown('W') || win.keyDown(VK_UP)) - (win.keyDown('S') || win.keyDown(VK_DOWN)));
                 mi.zoomKeys = (float)(win.keyDown('E') - win.keyDown('Q'));
@@ -10024,7 +10051,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             devui.end();
         }
 
-        gfx.present(vsync, menuDt);
+        gfx.device()->setMuted(false);
+        if (mapOnly && bigMap.isOpen()) gfx.presentOverlay(vsync);
+        else gfx.present(vsync, menuDt);
         if (!pagesOut.picture.empty()) {
             const std::string& name = pagesOut.picture;
             gfx.saveScreenshot(std::wstring(name.begin(), name.end()).c_str());
@@ -10050,19 +10079,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // F12 any time, or `-shot <seconds>` for a picture a script can wait
         // for: the frame is read back off the swap chain, so nothing on top of
         // the window ends up in it.
-        if ((sequence && filmTime >= shotFrom && (++shotFrame % sequenceEvery == 0)) || win.keyPressed(VK_F12) || devBind.screenshot ||
+        if ((sequence && filmTime >= shotFrom && (++shotFrame % sequenceEvery == 0)) || win.rawPressed(VK_F12) || devBind.screenshot ||
             (shotAt > 0.0f && totalTime >= std::max(shotAt, nextShot))) {
             devBind.screenshot = false;
             wchar_t shotPath[260];
             swprintf_s(shotPath, L"%hs%hs%03d.bmp", shotAs.c_str(), fallDemo.kind > 0 ? ("k" + std::to_string(fallDemo.kind) + "_").c_str() : "", shotIndex++);
             gfx.saveScreenshot(shotPath);
             if (shotAt > 0.0f && totalTime >= std::max(shotAt, nextShot)) {
+                if (nextMapView()) nextShot = totalTime + 0.1f; else {
                 if (++faceTurnAt < faceTurns.size()) applyTurn(faceTurns[faceTurnAt]);
                 else if (++camViewAt >= camViews.size()) break;
                 else applyCamView(camViews[camViewAt]);
                 if (viewHour >= 0.0f) timeOfDay = viewHour;
                 gfx.postfx().resetHistory();
                 nextShot = totalTime + 1.2f;        // let the exposure settle
+                }
             }
         }
 
@@ -10348,6 +10379,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     streetWater.release();
     carRain.release();                      // rain: cars
     gfx.setOverlay(nullptr, nullptr);
+    overlay.view.release();
     devui.shutdown();
     town.release();
     nyScreens.release();

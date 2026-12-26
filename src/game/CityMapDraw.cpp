@@ -60,9 +60,10 @@ void CityMap::draw(DevUI& ui, float w, float h, const Vec3& player, float yaw, c
     if (!m_open) return;
     Pen pen{ ui, w, h };
     const float s = std::max(ui.scale(), 0.75f), z = m_zoom, line = ui.lineHeight();
-    ui.fillRect(0, 0, w, h, kSea);
+    if (!m_model) ui.fillRect(0, 0, w, h, kSea);
 
     for (const MapArea& a : m_areas) {
+        if (m_model) break;
         float x0, y0, x1, y1;
         toScreen(Vec3(a.x0, 0, a.z1), x0, y0);
         toScreen(Vec3(a.x1, 0, a.z0), x1, y1);
@@ -85,7 +86,7 @@ void CityMap::draw(DevUI& ui, float w, float h, const Vec3& player, float yaw, c
         for (size_t i = 0; i + 1 < S.p.size(); i += step) seg(S.p[i], S.p[std::min(i + step, S.p.size() - 1)]);
     };
     const RoadClass order[4] = { RoadClass::Street, RoadClass::Avenue, RoadClass::Ramp, RoadClass::Highway };
-    if (m_roads)
+    if (m_roads && !m_model)
         for (RoadClass k : order)
             for (int pass = 0; pass < 2; ++pass)
                 for (int i = 0; i < m_roads->linkCount(); ++i) {
@@ -99,7 +100,7 @@ void CityMap::draw(DevUI& ui, float w, float h, const Vec3& player, float yaw, c
                               : k == RoadClass::Avenue ? kAvenue : kStreet, width);
                 }
 
-    for (size_t i = 0; i + 1 < m_route.size(); ++i) {
+    for (size_t i = 0; !m_model && i + 1 < m_route.size(); ++i) {
         float x0, y0, x1, y1;
         toScreen(m_route[i], x0, y0);
         toScreen(m_route[i + 1], x1, y1);
@@ -111,7 +112,27 @@ void CityMap::draw(DevUI& ui, float w, float h, const Vec3& player, float yaw, c
     const float barTop = h - 2.4f * line;
     taken.push_back({ 0, barTop, w, h });
     taken.push_back({ 0, 0, w, 2.2f * line });
-    for (int rank = 0; rank < 3; ++rank)
+    // Signs keep their place; what is written beside them gives way like the names do.
+    struct Sign { const MapPlace* p; float x, y; bool on, said; };
+    std::vector<Sign> signs;
+    const float sr = 0.52f * line;
+    for (const std::vector<MapPlace>* some : { &m_today, &m_places })
+        for (const MapPlace& p : *some) {
+            Sign g{ &p, 0, 0, some == &m_today, false };
+            toScreen(p.pos, g.x, g.y);
+            if (!pen.on(g.x, g.y, g.x, g.y, 0) || !room(taken, { g.x - sr - 1, g.y - sr - 1, g.x + sr + 1, g.y + sr + 1 })) continue;
+            signs.push_back(g);
+        }
+    auto beside = [&] {
+        for (Sign& g : signs) {
+            // What is for sale is no news: only close up.
+            if (z < (g.on && g.p->glyph == '!' ? 0.0f : g.on ? 1.4f : 0.9f)) continue;
+            const float tw = ui.measureText(wide(g.p->text.c_str()).c_str());
+            g.said = room(taken, { g.x + sr + 3, g.y - 0.5f * line, g.x + sr + 7 + tw, g.y + 0.5f * line });
+        }
+    };
+    for (int rank = 0; rank < 3; ++rank) {
+        if (rank == 1) beside();
         for (const MapName& n : m_names) {
             if (n.rank != rank || (rank == 1 && z < 0.42f) || (rank == 2 && z < 1.2f)) continue;
             float x, y;
@@ -121,6 +142,7 @@ void CityMap::draw(DevUI& ui, float w, float h, const Vec3& player, float yaw, c
             if (!pen.on(x, y, x, y, 0) || !room(taken, { x - 0.5f * tw - 4, y - line, x + 0.5f * tw + 4, y + line })) continue;
             pen.shadowed(x - 0.5f * tw, y - 0.5f * line, t, rank == 0 ? kText : UiColor(0.72f, 0.84f, 0.78f));
         }
+    }
     // A road says its name where the road crosses the view, once per name.
     if (m_roads) {
         std::vector<char> said((size_t)std::max(m_roads->nameCount(), 1), 0);
@@ -153,18 +175,15 @@ void CityMap::draw(DevUI& ui, float w, float h, const Vec3& player, float yaw, c
         ui.fillRect(x - r - 1.5f, y - r - 1.5f, 2 * r + 3, 2 * r + 3, UiColor(0, 0, 0, 0.75f));
         ui.fillRect(x - r, y - r, 2 * r, 2 * r, c);
     };
-    for (const std::vector<MapPlace>* some : { &m_places, &m_today })
-    for (const MapPlace& p : *some) {
-        const bool on = some == &m_today;                  // named at any scale, and in its own colour
-        float x, y;
-        toScreen(p.pos, x, y);
-        if (!pen.on(x, y, x, y, 0)) continue;
-        const float r = 0.52f * line;
+    for (const Sign& g0 : signs) {
+        const MapPlace& p = *g0.p;
+        const bool on = g0.on;                             // in its own colour
+        const float x = g0.x, y = g0.y, r = sr;
         ui.fillRect(x - r - 1, y - r - 1, 2 * r + 2, 2 * r + 2, UiColor(0, 0, 0, 0.7f));
         ui.fillRect(x - r, y - r, 2 * r, 2 * r, on ? UiColor(1.0f, 0.62f, 0.22f) : UiColor(0.80f, 0.84f, 0.90f));
         const wchar_t g[2] = { (wchar_t)(unsigned char)p.glyph, 0 };
         ui.textAt(x - 0.5f * ui.measureText(g), y - 0.5f * line, g, UiColor(0.08f, 0.10f, 0.13f));
-        if (on || z > 0.9f) pen.shadowed(x + r + 5, y - 0.5f * line, wide(p.text.c_str()), kTextDim);
+        if (g0.said) pen.shadowed(x + r + 5, y - 0.5f * line, wide(p.text.c_str()), kTextDim);
     }
     float x, y;
     if (!driving) { toScreen(car, x, y); blob(x, y, 4.0f * s, UiColor(0.98f, 0.82f, 0.30f)); }
@@ -180,7 +199,8 @@ void CityMap::draw(DevUI& ui, float w, float h, const Vec3& player, float yaw, c
     {
         // An arrow that points where the player looks.
         const float r = 12.0f * s;
-        auto tip = [&](float a, float d, float& px, float& py) { px = x + std::sin(yaw + a) * d; py = y - std::cos(yaw + a) * d; };
+        const float face = yaw - m_yaw;
+        auto tip = [&](float a, float d, float& px, float& py) { px = x + std::sin(face + a) * d; py = y - std::cos(face + a) * d; };
         float fx, fy, lx, ly, rx, ry, bx, by;
         tip(0, r, fx, fy); tip(2.45f, r, rx, ry); tip(-2.45f, r, lx, ly); tip(PI, 0.35f * r, bx, by);
         for (int p = 0; p < 2; ++p) {
@@ -204,7 +224,9 @@ void CityMap::draw(DevUI& ui, float w, float h, const Vec3& player, float yaw, c
     } else ui.textRight(w - 18 * s, 0.45f * line, L"Click anywhere to set a marker", kTextDim);
 
     ui.fillRect(0, barTop + 0.5f * line, w, h - barTop, UiColor(0.04f, 0.05f, 0.065f, 0.90f));
-    ui.textAt(18 * s, h - 1.45f * line, L"Drag or WASD: move    Wheel or Q/E: zoom    Space: centre on you    X: clear marker    M or Esc: close", kTextDim);
+    ui.textAt(18 * s, h - 1.45f * line, m_model
+        ? L"Drag or WASD: move    Right button: turn and tilt    Wheel or Q/E: zoom    R: north up    Space: centre on you    X: clear marker    V or Esc: close"
+        : L"Drag or WASD: move    Wheel or Q/E: zoom    Space: centre on you    X: clear marker    V or Esc: close", kTextDim);
     // The scale: a round number of metres about a tenth of the screen long.
     const float steps[] = { 20, 50, 100, 200, 500, 1000 };
     float bar = steps[0];
@@ -218,9 +240,13 @@ void CityMap::draw(DevUI& ui, float w, float h, const Vec3& player, float yaw, c
     // North.
     const float nx = w - 34 * s, ny = 3.6f * line;
     ui.fillRect(nx - 16 * s, ny - 20 * s, 32 * s, 40 * s + line * 0.4f, kShade);
-    ui.line2(nx, ny + 14 * s, nx, ny - 12 * s, kText, 2 * s);
-    ui.line2(nx, ny - 14 * s, nx - 6 * s, ny - 4 * s, kText, 2 * s);
-    ui.line2(nx, ny - 14 * s, nx + 6 * s, ny - 4 * s, kText, 2 * s);
+    auto needle = [&](float ax, float ay, float bx, float by) {
+        const float c = std::cos(m_yaw), t = std::sin(m_yaw);
+        ui.line2(nx + (ax * c + ay * t) * s, ny + (ay * c - ax * t) * s, nx + (bx * c + by * t) * s, ny + (by * c - bx * t) * s, kText, 2 * s);
+    };
+    needle(0, 14, 0, -12);
+    needle(0, -14, -6, -4);
+    needle(0, -14, 6, -4);
     ui.textAt(nx - 0.5f * ui.measureText(L"N"), ny + 12 * s, L"N", kText);
 }
 

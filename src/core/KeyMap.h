@@ -49,7 +49,7 @@ inline constexpr KeyAction kKeyActions[] = {
     { "jump",     VK_SPACE,    L"Прыжок, ручной тормоз",           0 },
     { "crouch",   'C',         L"Присесть, следующее радио",       0 },
     { "car",      'F',         L"Сесть в машину, выйти",           1 },
-    { "view",     'V',         L"Вид из салона, сменить машину",   1 },
+    { "view",     'M',         L"Вид из салона, сменить машину",   1 },
     { "repair",   'G',         L"Починить машину",                 1 },
     { "radio",    'X',         L"Предыдущее радио",                1 },
     { "use",      'E',         L"Говорить, действие",              1 },
@@ -73,7 +73,7 @@ inline constexpr KeyAction kKeyActions[] = {
     { "taxiskip", 'H',         L"Такси: сразу на место",           3 },
     { "taxidest", 'O',         L"Такси: куда ехать",               3 },
     { "garage",   '8',         L"Гараж",                           3 },
-    { "map",      'M',         L"Мини-карта",                      3 },
+    { "map",      'V',         L"Мини-карта",                      3 },
     { "tocar",    'P',         L"Дойти до машины",                 3 },
 };
 inline constexpr int kKeyActionCount = (int)(sizeof(kKeyActions) / sizeof(kKeyActions[0]));

@@ -89,7 +89,7 @@ enum class KeyTake : int { Free = 0, Clash, Reserved };
 
 class Settings {
 public:
-    static constexpr int kVersion = 1;
+    static constexpr int kVersion = 2;       // 2: the map is on V, the view on M
     Settings() { reset(); }
 
     // ---- options ----
