@@ -1051,7 +1051,7 @@ void door(Mesh& c,Mesh& glow,float s) {
     stitch(c,130,.0006f,[&](float t){return roll(lerpf(rearZ+.01f,dashZ-.01f,t),.79f)+in*.0004f;});
     for(float z:{rearZ,frontZ}) {   // the edges one sees with the door open
         const float e=z==rearZ?-1.f:1.f;
-        surf(c,6,16,Z*e,hard,[&](float u,float v){const float y=lerpf(.232f,belt(z)-.030f,v);return Vec3(s*lerpf(card(y),.800f,u),y,z);});
+        surf(c,6,16,Z*e,hard,[&](float u,float v){const float y=lerpf(.232f,belt(z)-.030f,v);return Vec3(s*lerpf(card(y),.838f-.083f*smooth((y-.68f)/.15f),u),y,z);});
     }
     surf(c,30,3,-Y,hard,[&](float u,float v){return Vec3(s*lerpf(card(.2f),.800f,v),.232f,lerpf(rearZ,frontZ,u));});
     surf(c,6,16,Z,soft,[&](float u,float v){const Vec3 a=roll(dashZ,v);return lerp(a,Vec3(s*.752f,belt(dashZ)-.045f,dashZ),u);});
@@ -1190,7 +1190,7 @@ void shell(CarBody::CityModel& m,Mesh& c,Mesh& glassPane) {
         }
         // The engine's side of the wall.
         Grid r{n,3,true,{}};
-        for(int j=0;j<3;++j) for(int i=0;i<n;++i) r.p.push_back(lerp(inner(i,-.002f),outer(i),j/2.f)-Z*.034f);
+        for(int j=0;j<3;++j) for(int i=0;i<n;++i) { Vec3 q=outer(i); const float k=smooth((q.y-1.06f)/.12f); q.x*=1-.07f*k; q.y-=.016f*k; r.p.push_back(lerp(inner(i,-.002f),q,j/2.f)-Z*.034f); }
         skin(c,r,hollow,-Z);
     }
     // Below the window a padded panel, then carpet down to the floor.
@@ -1221,6 +1221,8 @@ void shell(CarBody::CityModel& m,Mesh& c,Mesh& glassPane) {
             return Vec3(s*q.x,q.y,q.z);
         };
         surf(c,12,50,in+Z,hide,[&](float u,float v){return quarter(u,v);});
+        // Its back, for the eye that looks in through the air intake.
+        surf(c,4,14,X*s-Z,hollow,[&](float u,float v){return quarter(u,.42f*v)+X*(s*.006f);});
         cord(c,50,.0040f,pads,[&](float t){return quarter(0,t);},8);
         // Belt: the ring at shoulder height, webbing down to the floor.
         const Vec3 pin(s*.6860f,.9450f,-.4250f);
@@ -1288,10 +1290,10 @@ void engineLid(Mesh& c) {
     });
     surf(c,30,3,Y-Z,satin,[&](float u,float v){return Vec3((2*u-1)*lerpf(.7180f,.70f,v),lerpf(.9000f,y-.14f,v),lerpf(-.5385f,-.5400f,v));});
     // The glass does not reach the sheet metal all round: a gutter lies under the gap.
-    surf(c,60,2,Y,hollow,[&](float u,float v){const Vec3 a=glassEdge(u);return Vec3(a.x*lerpf(.94f,1.13f,v),lerpf(.8700f,.8480f,v),lerpf(-.80f+(a.z+.80f)*.94f,-.80f+(a.z+.80f)*1.36f,v));});
+    surf(c,60,2,Y,hollow,[&](float u,float v){const Vec3 a=glassEdge(u);return Vec3(clampf(a.x*lerpf(.94f,1.13f,v),-.750f,.750f),lerpf(.8700f,.8480f,v),lerpf(-.80f+(a.z+.80f)*.94f,-.80f+(a.z+.80f)*1.36f,v));});
     // Black ducts behind the air intakes: without them one looks in at the seats.
     static const std::vector<Vec3> duct={{.8440f,0,-.4250f},{.7900f,0,-.4330f},{.7680f,0,-.4800f},{.7450f,0,-.5700f},{.6700f,0,-.6500f},{.6000f,0,-.7600f},{.5400f,0,-.9000f}};
-    for(float s:{-1.f,1.f}) surf(c,18,1,X*s,hollow,[&](float u,float v){Vec3 q=spline(duct,u);q.x*=s;q.y=lerpf(.3000f,.8200f,v);return q;});
+    for(float s:{-1.f,1.f}) surf(c,18,1,X*s,hollow,[&](float u,float v){Vec3 q=spline(duct,u);q.x*=s;q.y=lerpf(.2100f,.7800f,v);return q;});
     // A raised lid with two grids and ribs between, bolted at the corners.
     slab(c,{Vec3(0,y,-.8000f),Quat::rotX(HALF_PI)},.4600f,.2150f,.0400f,-.010f,.0240f,.0120f,hard,.0060f,8);
     for(float s:{-1.f,1.f}) {
