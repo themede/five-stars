@@ -1311,9 +1311,9 @@ void engineLid(Mesh& c) {
     for(int i=0;i<7;++i) addBox(c,Vec3(0,y+.0462f,-.6800f-.0400f*i),{.0600f,.0014f,.0050f},flat,hard);
 }
 // ---- the outside -------------------------------------------------------------------
-// The roof and the pillars of the windscreen of this car are black whatever its colour,
-// like the canopy of a jet; the pillar behind the door keeps the colour of the body. The
-// enamel of the source knows no such border, so its triangles are cut along it.
+// Everything above the belt of this car is black whatever its colour, like the canopy of
+// a jet: the roof, the pillars of the windscreen and the ones behind the doors. The enamel
+// of the source knows no such border, so its triangles are cut along it.
 void blacken(Mesh& m,float g) {
     using Poly=std::vector<SimpleVertex>;
     auto split=[](const Poly& in,auto f,Poly& yes,Poly& no) {
@@ -1333,10 +1333,12 @@ void blacken(Mesh& m,float g) {
     auto high=[&](Vec3 p){return p.y-g-1.1480f;};                          // the roof
     auto post=[&](Vec3 p){return p.y-g-belt(p.z)-.0220f;};                 // above the door glass,
     auto fore=[](Vec3 p){return p.z+.1500f;};                              // ahead of the lock pillar,
+    auto sill=[&](Vec3 p){return p.y-g-.8640f;};                           // behind the door down to the
+    auto aft=[](Vec3 p){return p.z+.6120f;};                               // foot of both windows, no deck
     auto left=[](Vec3 p){return p.x+.7620f;};                              // and not the mirrors
     auto right=[](Vec3 p){return .7620f-p.x;};
     std::vector<uint32_t> keep;
-    Poly tri,yes,no,rest,a;
+    Poly tri,yes,no,rest,a,b;
     auto emit=[&](const Poly& p,bool black) {
         if(p.size()<3) return;
         const uint32_t base=uint32_t(m.verts.size());
@@ -1348,16 +1350,78 @@ void blacken(Mesh& m,float g) {
         tri={m.verts[old[i]],m.verts[old[i+1]],m.verts[old[i+2]]};
         bool enamel=true;
         float top=-9;
-        for(auto& v:tri) { enamel&=v.uv[0]>-16.f && v.col.x==1 && v.col.y==1 && v.col.z==1; top=std::max(top,std::max(high(v.pos),std::min(post(v.pos),fore(v.pos)))); }
+        for(auto& v:tri) { enamel&=v.uv[0]>-16.f && v.col.x==1 && v.col.y==1 && v.col.z==1; top=std::max(top,std::max(high(v.pos),fore(v.pos)>0?post(v.pos):std::min(sill(v.pos),aft(v.pos)))); }
         if(!enamel || top<=0) { for(int k=0;k<3;++k) keep.push_back(old[i+k]); continue; }
         split(tri,high,yes,no); emit(yes,true);
-        split(no,fore,a,rest); emit(rest,false);
+        split(no,fore,a,b);
+        split(b,aft,no,rest); emit(rest,false);
+        split(no,sill,yes,rest); emit(rest,false);
+        emit(yes,true);
         split(a,post,yes,rest); emit(rest,false);
         split(yes,left,a,rest); emit(rest,false);
         split(a,right,yes,rest); emit(rest,false);
         emit(yes,true);
     }
     m.idx=keep;
+}
+// The tail pipes, which the source does not have: at each side an oval tip of polished steel
+// just outside the plate that holds the bars, in it a round black pipe between louvres.
+// assets/cars/pipes/Sora.txt says where the gas leaves; keep the two alike.
+void tailPipes(Design& d) {
+    Mesh& m=d.m.shell;
+    const Vec3 steel=cityCar::polished,soot=cityCar::ventBlack;
+    struct Cut { float z,hx,hy; };                                         // a row of the sleeve
+    const int n=d.close?56:14;
+    for(float s:{-1.f,1.f}) {
+        const Vec3 o(s*.4560f,d.g+.2070f,0);
+        // Rows from the front to the back are seen from outside, the other way from inside.
+        auto sleeve=[&](const std::vector<Cut>& row,Vec3 color) {
+            const uint32_t base=uint32_t(m.verts.size());
+            const int h=int(row.size());
+            for(int j=0;j<h;++j) for(int i=0;i<n;++i) {
+                const float a=TWO_PI*i/n,c=std::cos(a),e=std::sin(a);
+                const Cut &q=row[j],&p=row[std::max(j-1,0)],&r=row[std::min(j+1,h-1)];
+                SimpleVertex v{};
+                v.pos=o+Vec3(q.hx*c,q.hy*e,q.z); v.col=color;
+                v.nrm=normalizeSafe(cross(Vec3((r.hx-p.hx)*c,(r.hy-p.hy)*e,r.z-p.z),Vec3(-q.hx*e,q.hy*c,0)),-Z);
+                m.verts.push_back(v);
+            }
+            for(int j=0;j+1<h;++j) for(uint32_t i=0;i<uint32_t(n);++i) {
+                const uint32_t p=base+j*n+i,q=base+j*n+(i+1)%n;
+                for(uint32_t k:{p,p+n,q,q,p+n,q+n}) m.idx.push_back(k);
+            }
+        };
+        if(!d.close) {
+            sleeve({{-1.900f,.0560f,.0340f},{-2.025f,.0625f,.0380f},{-2.025f,.0580f,.0335f}},steel);
+            sleeve({{-2.024f,.0585f,.0340f},{-2.012f,.0010f,.0010f}},soot);
+            continue;
+        }
+        sleeve({{-1.650f,.0330f,.0310f},{-1.880f,.0330f,.0310f},{-1.896f,.0350f,.0315f},{-1.906f,.0480f,.0330f}},hard);
+        sleeve({{-1.900f,.0470f,.0325f},{-1.906f,.0560f,.0345f},{-1.922f,.0605f,.0365f},{-1.960f,.0620f,.0376f},{-2.018f,.0625f,.0380f},
+                {-2.0228f,.0622f,.0377f},{-2.0250f,.0608f,.0363f},{-2.0246f,.0590f,.0345f},{-2.0205f,.0580f,.0335f},{-2.0150f,.0578f,.0333f}},steel);
+        sleeve({{-2.016f,.0579f,.0334f},{-1.990f,.0575f,.0330f}},soot);
+        sleeve({{-1.990f,.0580f,.0335f},{-1.991f,.0250f,.0250f}},soot);
+        for(float k:{-1.f,1.f}) for(int i=-3;i<=3;++i) {
+            const float y=.0072f*i,in=std::sqrt(sq(.0285f)-y*y),out=.0560f*std::sqrt(1-sq(y/.0325f));
+            addBox(m,o+Vec3(k*(in+out)*.5f,y,-1.9940f),{(out-in)*.5f,.0017f,.0035f},Quat(),hard);
+        }
+        sleeve({{-1.988f,.0275f,.0275f},{-2.0085f,.0275f,.0275f},{-2.0100f,.0268f,.0268f},{-2.0100f,.0252f,.0252f},{-2.0080f,.0245f,.0245f}},hard);
+        sleeve({{-2.0085f,.0245f,.0245f},{-1.900f,.0240f,.0240f}},soot);
+        sleeve({{-1.900f,.0240f,.0240f},{-1.901f,.0005f,.0005f}},soot);
+    }
+}
+// The roof with its pillars and the frame of the rear glass do not meet in the source: a slit
+// as wide as a finger lets one see into the cabin. A rubber seal lies in it, a little deeper.
+void glassSeal(Design& d) {
+    std::vector<Vec3> line={{0,1.2365f,-.3690f},{.0800f,1.2355f,-.3690f},{.1600f,1.2330f,-.3720f},{.2400f,1.2300f,-.3720f},{.3200f,1.2250f,-.3730f},
+        {.3600f,1.2210f,-.3770f},{.4000f,1.2170f,-.3790f},{.4400f,1.2105f,-.3840f},{.4800f,1.2020f,-.3900f}};
+    static const float side[]={.516f,.540f,.563f,.582f,.602f,.619f,.634f,.648f,.662f,.677f,.690f,.702f,.713f,.725f,.737f,.747f,.756f};
+    for(int i=0;i<17;++i) line.push_back({side[i],1.1800f-.0200f*i,-.4060f-.01392f*i});
+    for(float s:{-1.f,1.f}) surf(d.m.shell,2,d.close?50:25,Vec3(s,.6f,0),hard,[&](float u,float v) {
+        const Vec3 t=spline(line,v+.004f)-spline(line,v-.004f),out=normalizeSafe(Vec3(-t.y,t.x,0),Y);
+        Vec3 p=spline(line,v)-out*(.0085f-.0024f*(1-2*u))+Z*(lerpf(.0190f,.0260f,smooth(v*3))*(1-2*u));
+        return Vec3(s*p.x,p.y+d.g,p.z);
+    });
 }
 void paintRoof(Design& d) {
     blacken(d.m.shell,d.g);
@@ -1405,5 +1469,5 @@ template<> struct OwnCabin<CarKind::Sora> {
             join(m.panel[i?PanelDoorR:PanelDoorL],lit[i],g);
         }
     }
-    static void body(Design& d) { soraCab::paintRoof(d); }
+    static void body(Design& d) { soraCab::paintRoof(d); soraCab::tailPipes(d); soraCab::glassSeal(d); }
 };
