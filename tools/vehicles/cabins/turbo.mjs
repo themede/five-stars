@@ -1,7 +1,7 @@
 // turbo.mjs - what HotHatch takes out of its source (see tools/cabins/hook.mjs).
-// The front seats of the real car, the rests of the rear bench, and two clean cuts:
-// the converter sorts skins by whole triangles, which left the edge of the roof and
-// the shut line of the left door ragged.
+// The front seats of the real car, the rests of the rear bench, and a clean cut:
+// the converter sorts skins by whole triangles, which left the edge of the roof ragged.
+// The left flank is made anew, as the mirror of the right one.
 const seat = 361; // the middle of the driver's seat in the source, mm
 
 // Cut the triangles of a piece along the plane side(x, y, z) = 0, so that sorting by their middles is exact.
@@ -47,13 +47,26 @@ const flat = 136, shieldTop = 1062, shieldFoot = 733, shieldWide = 116;
 const shieldSide = (y) => 62 + (y - shieldFoot) * 0.36;
 const front = (y, z) => z + 215 + (y - 550) * 0.39;
 
+// The source has five doors on one flank and three on the other. The real car has five: the flank
+// with one skin, one pane and one black handle goes, the other one is mirrored in its place.
+const plainFlank = [21, 37, 53, 73, 111];
+const fiveDoors = [14, 19, 20, 46, 47, 48, 51, 52, 56, 65, 74, 76, 80, 86, 106, 110, 124, 134, 143, 222, 231, 232];
+
+function mirrored(c, id) {
+  const flip = (a) => Float32Array.from(a, (v, i) => (i % 3 ? v : -v));
+  const idx = [];
+  for (let i = 0; i < c.idx.length; i += 3) idx.push(c.idx[i], c.idx[i + 2], c.idx[i + 1]);
+  const [lo, hi] = [[-c.hi[0], c.lo[1], c.lo[2]], [-c.lo[0], c.hi[1], c.hi[2]]];
+  return { ...c, id, lo, hi, x: -c.x, mid: [-c.x, c.y, c.z], pos: flip(c.pos), normal: flip(c.normal), idx };
+}
+
 export function before(s, parts) {
   const part = (id) => parts.find((c) => c.id === id);
+  for (const id of plainFlank) part(id).idx = [];
+  for (const id of fiveDoors) parts.push(mirrored(part(id), 1000 + id));
   cut(part(35), (x, y, z) => z - 280);
   cut(part(35), (x, y, z) => z + 1090);
-  cut(part(37), (x, y, z) => z + 278);
   for (const side of [-1, 1]) {
-    cut(part(37), (x) => x - side * 700);
     cut(part(15), (x) => x - seat - side * flat);
     cut(part(15), (x) => x - seat - side * shieldWide);
     cut(part(15), (x, y) => x - seat - side * shieldSide(y));

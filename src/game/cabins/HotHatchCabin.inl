@@ -11,7 +11,7 @@ using dialPrint::dialNumber;
 const Vec3 ink(.0035f,.0042f,.0055f), hard(.0190f,.0208f,.0245f), soft(.0310f,.0338f,.0395f);
 const Vec3 hide(.034f,.036f,.041f), cloth(.083f,.087f,.096f), yoke(.049f,.052f,.058f), moulding(.021f,.023f,.027f);
 const Vec3 gloss(.005f,.009f,.014f), satin(.27f,.30f,.335f), carpet(.0165f,.0175f,.0200f), mat(.0250f,.0265f,.0300f);
-const Vec3 headliner(.225f,.232f,.240f), thread(.86f,.205f,.022f), webbing(.0265f,.0280f,.0320f);
+const Vec3 headliner(.225f,.232f,.240f), post(.196f,.202f,.210f), thread(.86f,.205f,.022f), webbing(.0265f,.0280f,.0320f);
 const Vec3 face(.0050f,.0060f,.0085f), print(.86f,.93f,1.f), dim(.30f,.36f,.43f), ice(.20f,.66f,1.f);
 const Vec3 screenBlue(.010f,.052f,.150f), screenDeep(.004f,.016f,.050f), hazard(.74f,.018f,.008f);
 
@@ -89,15 +89,16 @@ template<class F> void stitch(Mesh& m,int n,F path,Vec3 lift,float r=.00085f,Vec
     for(int i=0;i<n;++i) addCyl(m,path((i+.18f)/n)+lift,path((i+.80f)/n)+lift,r,color,3);
 }
 // A plate with a rolled edge. at(p,q), both -1..1: p to the right and q up for whoever looks at it.
-template<class F> void plate(Mesh& m,Vec3 color,F at,Vec3 n,float h,float r,float k=.32f,int seg=44) {
+template<class F> void plate(Mesh& m,Vec3 color,F at,Vec3 n,float h,float r,float k=.32f,int seg=44,int rings=1) {
     seg=seg*3/4;
+    const int rows=rings+4;
     const float half=.5f*std::min(length(at(1.f,0.f)-at(-1.f,0.f)),length(at(0.f,1.f)-at(0.f,-1.f)));
     const float e=std::min(.92f,r/std::max(half,1.e-5f));
-    skin(m,seg,5,color,[&](float u,float v){
-        const int row=int(v*5+.5f);
-        const float a=TWO_PI*u,b=clampf((row-2)/2.f,0.f,1.f)*HALF_PI;
-        const float s=row==0?0.f:row==1?.55f*(1-e):1-e+e*std::sin(b);
-        return at(s*power(std::cos(a),k),s*power(std::sin(a),k))+n*(row==5?-.0015f:h-r*(1-std::cos(b)));
+    skin(m,seg,rows,color,[&](float u,float v){
+        const int row=int(v*rows+.5f);
+        const float a=TWO_PI*u,b=clampf((row-rings-1)/2.f,0.f,1.f)*HALF_PI;
+        const float s=row<=rings?(row/(rings+.8f))*(1-e):1-e+e*std::sin(b);
+        return at(s*power(std::cos(a),k),s*power(std::sin(a),k))+n*(row==rows?-.0015f:h-r*(1-std::cos(b)));
     });
 }
 template<class F> auto outline(F at,float k,float s=1.f) {
@@ -524,8 +525,8 @@ void Cab::binnacle() {
     skin(c,40,4,hard,[&](float u,float v){return knee(u,1)+Vec3(0,-.012f*v,.150f*v);},false);
     // A lidded cubby left of the column and the light switch above it.
     auto lid=[&](float p,float k){return knee(.150f+.115f*p,.56f-.26f*k);};
-    plate(c,ink,[&](float p,float k){return lid(p*1.035f,k*1.045f);},-Z,.0008f,.0006f,.22f);
-    plate(c,soft,lid,-Z,.0052f,.0040f,.22f);
+    plate(c,ink,[&](float p,float k){return lid(p*1.035f,k*1.045f);},-Z,.0014f,.0006f,.22f,52,5);
+    plate(c,soft,lid,-Z,.0060f,.0040f,.22f,52,5);
     plate(c,ink,[&](float p,float k){return lid(p*.26f,.70f+.13f*k)-Z*.0050f;},-Z,.0006f,.0004f,.5f,28);
 
     // Shroud of the column with the two stalks, start button on the right.
@@ -586,13 +587,14 @@ void Cab::passengerSide() {
     skin(c,40,4,hard,[&](float u,float v){return lower(u,1)+Vec3(0,-.014f*v,.150f*v);},false);
     // Glove box.
     auto lid=[&](float p,float q){return lower(.505f+.395f*p*(1+.03f*q),.500f-.385f*q);};
-    plate(c,ink,[&](float p,float q){return lid(p*1.013f,q*1.030f);},-Z,.0007f,.0005f,.16f,60);
-    plate(c,soft,lid,-Z,.0058f,.0044f,.16f,60);
-    auto well=[&](float p,float q){return lid(-.02f+.17f*p,.640f+.150f*q)-Z*.0056f;};
+    plate(c,ink,[&](float p,float q){return lid(p*1.013f,q*1.030f);},-Z,.0012f,.0005f,.16f,72,6);
+    plate(c,soft,lid,-Z,.0064f,.0044f,.16f,72,6);
+    auto well=[&](float p,float q){return lid(-.02f+.17f*p,.640f+.150f*q)-Z*.0070f;};
     plate(c,ink,well,-Z,.0008f,.0005f,.42f,36);
     bead(c,16,10,satin,[&](float t){return well(-.82f+1.64f*t,.34f)-Z*.0030f;},[](float){return -Z;},.0050f,.0028f,false,.7f);
-    disc(c,lid(.66f,.640f)-Z*.0060f,-Z,.0068f,satin,24);
-    addBox(c,lid(.66f,.640f)-Z*.0064f,{.0006f,.0034f,.0004f},flat,ink);
+    addCyl(c,lid(.66f,.640f)-Z*.0020f,lid(.66f,.640f)-Z*.0086f,.0068f,satin,24);
+    disc(c,lid(.66f,.640f)-Z*.0086f,-Z,.0068f,satin,24);
+    addBox(c,lid(.66f,.640f)-Z*.0090f,{.0006f,.0034f,.0004f},flat,ink);
     stitch(c,64,[&](float t){return front(lerpf(.186f,.560f,t),.90f);},-Z*.0004f);
     // Tall blades of air at both doors, turned a little inwards.
     for(float s:{-1.f,1.f}) {
@@ -934,8 +936,8 @@ void Cab::lever(Mesh& m) {
     disc(m,knob(0,1)*0.f+Vec3(0,.1160f,-.0110f),Y,.0150f,satin,28);
     // Seven gears and reverse, engraved.
     const Quat cap=Quat::rotX(1.12f);
-    const Vec3 n=rotate(cap,-Z),up=rotate(cap,Y),o(0,.1155f,-.0140f);
-    addCyl(m,o-n*.0100f,o+n*.0020f,.0152f,satin,36);
+    const Vec3 n=rotate(cap,-Z),up=rotate(cap,Y),o=Vec3(0,.1155f,-.0140f)+n*.0050f;
+    addCyl(m,o-n*.0140f,o+n*.0020f,.0152f,satin,36);
     disc(m,o+n*.0020f,n,.0152f,gloss,36);
     sweepArc(o+n*.0020f,n,X,up,.0152f,0,TWO_PI,36,.0012f,.0011f,satin,m);
     const Vec3 p=o+n*.0024f;
@@ -1056,6 +1058,17 @@ void Cab::footwell() {
         skin(c,3,10,moulding,[&](float u,float v){
             return P(s*lerpf(.724f,.662f+.038f*smooth(v*1.3f),u),lerpf(fy,.560f,v),.480f+.004f*(1-u));
         },s<0);
+        // What an open door shows behind the wing: the wall in front of the wheel arch.
+        skin(c,6,12,moulding,[&](float u,float v){
+            const float y=lerpf(.135f,.640f,v);
+            return P(s*lerpf(.600f,.868f+.034f*smooth((y-.165f)/.09f),u),y,.616f+.056f*smooth((y-.400f)/.17f));
+        },s>0);
+        // Dark ground behind the joint of the back door, it is an open slot in the source.
+        skin(c,8,2,ink,[&](float u,float v){
+            const float y=lerpf(.300f,.560f,u);
+            return P(s*(.815f+.170f*(y-.260f)),y,-1.060f-.840f*(y-.320f)+lerpf(-.075f,.075f,v));
+        },s<0);
+        skin(c,1,2,ink,[&](float u,float v){return P(s*.815f,lerpf(.250f,.345f,u),lerpf(-1.235f,-.900f,v));},s<0);
         // Ribbed mats with a bound edge.
         for(bool rear:{false,true}) {
             auto rug=[&](float p,float k){
@@ -1075,7 +1088,7 @@ void Cab::footwell() {
         const Quat q=Quat::rotX(.32f);
         const Vec3 n=rotate(q,-Z);
         auto pedal=[&](float a,float b){return p+rotate(q,Vec3((throttle?.0260f:.0360f)*a*(1-.06f*b),(throttle?.0640f:.0370f)*b,0));};
-        bead(c,12,10,hard,[&](float t){return p+Vec3(0,.012f+.235f*t,.012f+.050f*t*t);},[](float){return Z;},.0085f,.0070f,false,.7f);
+        bead(c,12,10,hard,[&](float t){return p+Vec3(0,.004f+.243f*t,.026f+.040f*t*t);},[](float){return Z;},.0085f,.0070f,false,.7f);
         plate(c,moulding,[&](float a,float b){return pedal(a*1.06f,b*1.05f);},n,.0040f,.0030f,.36f,40);
         plate(bright,polished,[&](float a,float b){return pedal(a,b)+n*.0040f;},n,.0030f,.0018f,.36f,40);
         for(int row=-3;row<=3;++row) for(int k=-1;k<=1;++k) {
@@ -1086,7 +1099,7 @@ void Cab::footwell() {
             disc(c,o+n*.0022f,n,.0058f,rubber,14);
         }
     }
-    auto foot=[&](float a,float b){return P(-.598f+.030f*a,.330f+.100f*b,.560f+.034f*b);};
+    auto foot=[&](float a,float b){return P(-.612f+.026f*a,.336f+.100f*b,.588f+.034f*b);};
     plate(c,hard,foot,normalize(Vec3(0,.32f,-1)),.0140f,.0080f,.30f,40);
     for(int i=-3;i<=3;++i) bead(c,4,6,rubber,[&](float t){return foot(-.62f+1.24f*t,i*.24f)+Vec3(0,.0045f,-.0135f);},[](float){return -Z;},.0044f,.0024f);
 }
@@ -1278,7 +1291,7 @@ void Cab::pillars() {
             Vec3 p=lerp(w,b,v)+Vec3(-.80f,-.15f,-.40f)*(.012f+.016f*std::sin(PI*v));
             return P(s*p.x,p.y,p.z);
         };
-        skin(c,30,8,headliner,front,s<0);
+        skin(c,30,8,post,front,s<0);
         for(float e:{0.f,1.f}) skin(c,30,1,moulding,[&](float u,float v){return front(u,e)+Vec3(s*.60f,.35f,.50f)*(.034f*v);},(e<.5f)==(s>0));
         // Middle pillar: dark up to the sill of the glass, the tone of the lining above it.
         auto mid=[&](float u,float y) {
@@ -1287,7 +1300,7 @@ void Cab::pillars() {
             return P(s*(x+.024f*std::pow(std::fabs(2*u-1),5.f)),y,-.588f+half*(2*u-1));
         };
         skin(c,14,12,moulding,[&](float u,float v){return mid(u,lerpf(.300f,.985f,v));},s<0);
-        skin(c,14,14,headliner,[&](float u,float v){return mid(u,lerpf(.985f,1.330f,v));},s<0);
+        skin(c,14,14,post,[&](float u,float v){return mid(u,lerpf(.985f,1.330f,v));},s<0);
         skin(c,1,10,gloss,[&](float u,float v){ // what the street sees behind the glass
             const float y=lerpf(.930f,1.312f,v);
             return P(s*(.796f-.164f*(y-.920f)/.394f-.026f),y,-.588f+lerpf(.050f,.035f,v)*(2*u-1));
@@ -1313,11 +1326,14 @@ void Cab::hatch(const std::function<Vec3(float,float)>& lining) {
     for(float s:{-1.f,1.f}) {
         auto pillar=[&](float t,float v) {
             const float k=.42f;
-            const Vec3 a=Vec3(.712f,1.020f,-1.330f)*((t-k)*(t-1)/k)+Vec3(.660f,1.148f,-1.355f)*(t*(t-1)/(k*(k-1)))+Vec3(.640f,1.302f,-1.225f)*(t*(t-k)/(1-k));
+            const Vec3 a=Vec3(.706f,.985f,-1.340f)*((t-k)*(t-1)/k)+Vec3(.660f,1.148f,-1.355f)*(t*(t-1)/(k*(k-1)))+Vec3(.640f,1.302f,-1.225f)*(t*(t-k)/(1-k));
             const Vec3 b=frame(.5f+s*.5f*lerpf(1.f,.440f,t),0);
             return lerp(P(s*a.x,a.y,a.z),b,v)+Vec3(-s*.60f,-.25f,.70f)*(.016f*std::sin(PI*v)*(1-sq(sq(t))));
         };
-        skin(c,22,8,headliner,pillar,s<0);
+        // Its foot is dark like the trim round it, the light part ends in a straight joint.
+        skin(c,6,8,moulding,[&](float t,float v){return pillar(.17f*t,v);},s<0);
+        skin(c,20,8,post,[&](float t,float v){return pillar(lerpf(.17f,1.f,t),v);},s<0);
+        bead(c,12,6,ink,[&](float v){return pillar(.17f,v);},[](float){return Z;},.0014f,.0010f);
         skin(c,22,3,ink,[&](float t,float v){return pillar(t,v)+Vec3(s*.006f,.002f,-.008f);},s>0);
     }
     bead(c,60,8,hard,[&](float t){return frame(t,.985f);},[](float){return Z;},.0060f,.0070f);
@@ -1338,7 +1354,7 @@ void Cab::roof() {
         const float a=std::fabs(x);
         return P(x,high(z)-.024f-.065f*sq(x)-.150f*sq(sq(x))-.10f*sq(std::max(0.f,a-.45f)),z);
     };
-    skin(c,28,24,headliner,[&](float u,float v){return lining((2*u-1)*.585f,lerpf(-1.285f,.026f,v));},false);
+    skin(c,28,24,headliner,[&](float u,float v){return lining((2*u-1)*.585f,lerpf(-1.298f,.026f,v));},false);
     hatch(lining);
     for(float s:{-1.f,1.f}) {
         skin(c,34,5,headliner,[&](float u,float v){
@@ -1350,21 +1366,21 @@ void Cab::roof() {
         for(float z:{-.250f,-.900f}) {
             if(s<0 && z>-.5f) continue;
             const Vec3 a=lining(s*.560f,z-.080f)-Y*.012f,b=lining(s*.560f,z+.080f)-Y*.012f;
-            bead(c,20,12,headliner,[&](float t){return lerp(a,b,t)-Y*(.034f*std::pow(std::max(0.f,std::sin(PI*t)),.4f));},[](float){return Y;},.0085f,.0060f,false,.8f);
-            for(Vec3 p:{a,b}) pad(c,p+Y*.004f,{.0120f,.0140f,.0150f},.0060f,headliner);
+            bead(c,20,12,post,[&](float t){return lerp(a,b,t)-Y*(.034f*std::pow(std::max(0.f,std::sin(PI*t)),.4f));},[](float){return Y;},.0085f,.0060f,false,.8f);
+            for(Vec3 p:{a,b}) pad(c,p+Y*.004f,{.0120f,.0140f,.0150f},.0060f,post);
         }
         // Sun visors folded up against the lining.
         auto visor=[&](float p,float k){
             const float x=s*.315f+.165f*p,z=-.0650f-.0720f*k;
             return lining(x,z)-Y*.0060f;
         };
-        plate(c,headliner,visor,normalize(Vec3(0,-1,-.12f)),.0130f,.0085f,.22f,48);
+        plate(c,post,visor,normalize(Vec3(0,-1,-.12f)),.0130f,.0085f,.22f,48);
         plate(c,moulding,[&](float p,float k){return visor(.50f*p,.10f+.55f*k)-Y*.0130f;},-Y,.0008f,.0006f,.20f,32);
         addCyl(c,lining(s*.125f,-.012f)-Y*.010f,lining(s*.155f,-.012f)-Y*.010f,.0052f,moulding,12);
     }
     // Lamps and glasses box over the mirror.
     auto box=[&](float p,float k){return lining(.074f*p,-.120f-.095f*k)-Y*.0010f;};
-    plate(c,headliner,box,-Y,.0160f,.0100f,.26f,48);
+    plate(c,post,box,-Y,.0160f,.0100f,.26f,48);
     for(float s:{-1.f,1.f}) {
         plate(c,Vec3(.50f,.52f,.53f),[&](float p,float k){return box(s*.52f+.33f*p,-.10f+.42f*k)-Y*.0160f;},-Y,.0014f,.0010f,.34f,28);
         pad(c,box(s*.26f,.70f)-Y*.0168f,{.0100f,.0022f,.0060f},.0014f,moulding);
@@ -1446,6 +1462,7 @@ void Cab::tail() {
             return P(s*lerpf(x,card(y),smooth((z+1.60f)/.30f)),y,z);
         },s<0);
         skin(c,1,10,moulding,[&](float u,float v){const float y=lerpf(.420f,1.040f,v);return P(s*(card(y)+.026f*u),y,-1.286f);},s<0);
+        skin(c,2,10,ink,[&](float u,float v){const float y=lerpf(.420f,1.030f,v);return P(s*(card(y)+.024f),y,lerpf(-1.345f,-1.250f,u));},s<0);
         skin(c,20,3,moulding,[&](float u,float v){
             const float z=lerpf(-1.660f,-1.286f,u);
             return P(s*(lerpf(half(z)+.062f*smooth((z+1.75f)/.35f),card(1.044f),smooth((z+1.60f)/.30f))+.040f*v),brim(z)+.006f*std::sin(HALF_PI*v),z);
@@ -1481,7 +1498,7 @@ void Cab::build() {
     auto is=[&](Vec3 color,Cover what){covers.push_back({color,int(what)});};
     is(ink,Cover::Polymer); is(hard,Cover::Polymer); is(moulding,Cover::Polymer); is(soft,Cover::Hide);
     is(hide,Cover::Hide); is(yoke,Cover::Hide); is(cloth,Cover::Cloth); is(gloss,Cover::Lacquer); is(satin,Cover::Brushed);
-    is(carpet,Cover::Cloth); is(mat,Cover::Cloth); is(headliner,Cover::Suede); is(thread,Cover::Cloth); is(webbing,Cover::Cloth);
+    is(carpet,Cover::Cloth); is(mat,Cover::Cloth); is(headliner,Cover::Cloth); is(post,Cover::Polymer); is(thread,Cover::Cloth); is(webbing,Cover::Cloth);
     is(face,Cover::Polymer); is(rubber,Cover::Polymer); is(hazard,Cover::Polymer); is(silver,Cover::Brushed);
     d.m.live.tank=55.f;
     seats();        // first: it lays seams on the covers of the source
