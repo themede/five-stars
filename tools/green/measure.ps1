@@ -7,6 +7,7 @@
 # It lifts the game's own limit on the card for those few seconds: one run at a time.
 param([string]$Exe = 'build\person.exe', [string]$Views = 'path,lawn', [int]$Frames = 240, [string]$Extra = '-clear -hour 13', [int]$WaitFor = 900, [string]$Cost = 'green')
 $places = @{ path = '-195,1.7,480,-190,0.2,500'; lawn = '-240,1.7,560,-225,0.2,580'; wide = '-150,9,640,-215,0,560'; edge = '-192.6,1.1,497,-190.9,0.1,499.4'
+  walk = '2900,2.0,-735,2930,0.4,-730'; graves = '2830,1.7,1146,2838,0.1,1130'; quay = '1966,1.7,62,1955,0.2,76'; gardens = '2218,1.7,-262,2230,0.3,-268'
   street = '455,1.7,-641,540,7,-645'; avenue = '-62,1.7,-60,-58,16,60'; roofs = '-200,52,-690,-330,14,-600'; hall = '9,1.8,258.6,30,3.2,276' }
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path; $game = (Resolve-Path $Exe).Path; $cap = "$root\tools\load\cap.ps1"
 $cwd = "$root\build_look\measure"; New-Item -ItemType Directory -Force $cwd | Out-Null

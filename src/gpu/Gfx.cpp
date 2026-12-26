@@ -409,8 +409,12 @@ void Device::updateBuffer(DeviceBuffer* b, const void* data, VkDeviceSize bytes)
 }
 
 void Device::updateTexture(Texture* t, uint32_t layer, const void* data) {
-    if (!t || !data || layer >= t->m_desc.layers || !m_ready) return;
-    const VkDeviceSize bytes = (VkDeviceSize)t->m_desc.width * t->m_desc.height * texelBytes(t->m_desc.format);
+    if (t) updateTexture(t, layer, 0, 0, t->m_desc.width, t->m_desc.height, data);
+}
+
+void Device::updateTexture(Texture* t, uint32_t layer, uint32_t x, uint32_t y, uint32_t w, uint32_t h, const void* data) {
+    if (!t || !data || layer >= t->m_desc.layers || !m_ready || !w || !h || x + w > t->m_desc.width || y + h > t->m_desc.height) return;
+    const VkDeviceSize bytes = (VkDeviceSize)w * h * texelBytes(t->m_desc.format);
     int chunk; VkDeviceSize off; void* ptr;
     if (!ringAlloc(bytes, 16, chunk, off, ptr)) return;
     memcpy(ptr, data, (size_t)bytes);
@@ -419,7 +423,7 @@ void Device::updateTexture(Texture* t, uint32_t layer, const void* data) {
     use(cmd, t, 0, 1, layer, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, true);
     flushBarriers(cmd);
     VkBufferImageCopy r = {};
-    r.bufferOffset = off; r.imageSubresource = { t->m_aspect, 0, layer, 1 }; r.imageExtent = { t->m_desc.width, t->m_desc.height, 1 };
+    r.bufferOffset = off; r.imageSubresource = { t->m_aspect, 0, layer, 1 }; r.imageOffset = { (int32_t)x, (int32_t)y, 0 }; r.imageExtent = { w, h, 1 };
     vkCmdCopyBufferToImage(cmd, m_chunks[(size_t)chunk].buf, t->m_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
     m_stagingBytes += bytes;
 }

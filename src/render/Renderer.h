@@ -364,7 +364,7 @@ public:
     // On: what is drawn next lies ON a surface (a pane in its wall, paint on a
     // deck) and is pulled a few steps of depth nearer, so distance cannot make
     // the two fight.
-    void setDecal(bool on);
+    void setDecal(bool on, float slope = -0.5f);
     // Dirt lying over what is already drawn (world/NyGrime.h): multiplies the picture, writes
     // no depth. `amount` 0 leaves everything clean, 1 is as it was laid.
     void drawGrime(const std::vector<const GpuMesh*>& sheets, float amount);

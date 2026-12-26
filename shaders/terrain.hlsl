@@ -122,6 +122,16 @@ float2 terOct(float3 n)
     return n.xy;
 }
 
+#ifdef PM_LAWN
+// A lawn out in the city is this ground near by and a painted sheet from further off
+// (lawn.hlsl): grain by grain one gives way to the other.
+float lawnThere(float3 wpos, float2 pixel)
+{
+    float d = distance(gCamPos.xyz, wpos);
+    return d < PM_LAWN_NEAR ? 1.0 : (PM_LAWN_FAR - d) / (PM_LAWN_FAR - PM_LAWN_NEAR) - frac(52.9829189 * frac(dot(floor(pixel), float2(0.06711056, 0.00583715)))) - 0.001;
+}
+#endif
+
 #ifndef PM_TERRAIN_SHARED
 // ============================================================== the surface ==
 struct VSIn  { float3 pos : POSITION; float3 nrm : NORMAL; };
@@ -132,7 +142,7 @@ VSOut VSMain(VSIn i)
     VSOut o;
     o.wpos = i.pos;
     o.nrm  = i.nrm;
-    o.clip = mul(float4(i.pos, 1.0), gViewProj);
+    o.clip = toClip(i.pos);
     return o;
 }
 
@@ -486,6 +496,9 @@ float4 PSMain(VSOut i) : SV_Target
     const float2 p = i.wpos.xz;
     const float2 dx = ddx(p), dy = ddy(p);
     const float dist = distance(gCamPos.xyz, i.wpos);
+#ifdef PM_LAWN
+    clip(lawnThere(i.wpos, i.clip.xy));
+#endif
     [branch] if (terLaid())
         clip(terHold(p, terFields(p).x, dx, dy));
     float3 Ng = normalize(i.nrm);
@@ -562,6 +575,9 @@ float4 PSPrepass(VSOut i) : SV_Target
 {
     const float2 p = i.wpos.xz;
     const float2 dx = ddx(p), dy = ddy(p);
+#ifdef PM_LAWN
+    clip(lawnThere(i.wpos, i.clip.xy));
+#endif
     [branch] if (terLaid())
         clip(terHold(p, terFields(p).x, dx, dy));
     float3 N = normalize(i.nrm);

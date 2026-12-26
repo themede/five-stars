@@ -155,7 +155,7 @@ VSOut VSMain(VSIn v)
     }
     o.leaf = float4(v.i4.rgb, v.i2.w);
     o.bare = v.i4.w;
-    o.clip = mul(float4(wp, 1.0), gViewProj);
+    o.clip = toClip(wp);
     return o;
 }
 
@@ -206,7 +206,7 @@ float3 leafPaint(float3 green, float kindTurn, float id, float card, float crown
 VSOut VSLeaf(VSIn v)
 {
     VSOut o = VSMain(v);
-    if (fallen(v)) { o.wpos = v.i0.xyz; o.clip = mul(float4(v.i0.xyz, 1.0), gViewProj); }
+    if (fallen(v)) { o.wpos = v.i0.xyz; o.clip = toClip(v.i0.xyz); }
     return o;
 }
 
@@ -580,7 +580,7 @@ ImpOut VSImpostor(ImpIn v)
     o.mixf = float4(smoothstep(0.15, 0.85, f), v.i3.w, v.i2.w, size * v.i0.w);
     o.leaf = v.i4;
     o.kind = v.i3.z;
-    o.clip = mul(float4(p, 1.0), gViewProj);
+    o.clip = toClip(p);
     return o;
 }
 

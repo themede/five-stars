@@ -48,7 +48,7 @@ RainOut VSRain(PMVertex v)
     float3 e = gCamPos.xyz - w;
     float d = max(length(e), 1e-3);
     o.wpos = w;
-    o.clip = mul(float4(w + e / d * min(0.002 + 0.0006 * d, 0.3 * d), 1.0), gViewProj);
+    o.clip = toClip(w + e / d * min(0.002 + 0.0006 * d, 0.3 * d));
     return o;
 }
 

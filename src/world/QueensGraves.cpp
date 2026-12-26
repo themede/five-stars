@@ -60,10 +60,14 @@ void hillPath(Grounds& g, const Hill& h, const std::vector<Vec3>& line, float ha
     auto side = [&](size_t i) { return cross(kUp, normalizeSafe(line[std::min(i + 1, line.size() - 1)] - line[i ? i - 1 : 0], Vec3(0, 0, 1))); };
     for (size_t i = 0; i + 1 < line.size(); ++i) {
         const Vec3 r = side(i), q = side(i + 1);
-        auto at = [&](const Vec3& p) { return h.on(p.x, p.z, .058f); };
+        auto at = [&](const Vec3& p) { return h.on(p.x, p.z, .085f); };
         Mesh& m = g.far_(line[i], S::Pavement);
-        for (float s : { -1.0f, 0.0f }) facing(m, kUp, at(line[i] + r * (s * half)), at(line[i] + r * ((s + 1) * half)),
-            at(line[i + 1] + q * ((s + 1) * half)), at(line[i + 1] + q * (s * half)), kGravel);
+        const int n = std::max(1, (int)std::ceil(length(line[i + 1] - line[i]) / 1.2f));        // small pieces, or the hill comes up through it
+        for (int k = 0; k < n; ++k) {
+            const float t = (float)k / (float)n, u = (float)(k + 1) / (float)n;
+            const Vec3 a = lerp(line[i], line[i + 1], t), b = lerp(line[i], line[i + 1], u), ra = lerp(r, q, t), rb = lerp(r, q, u);
+            for (float s : { -1.0f, -.5f, 0.0f, .5f }) facing(m, kUp, at(a + ra * (s * half)), at(a + ra * ((s + .5f) * half)), at(b + rb * ((s + .5f) * half)), at(b + rb * (s * half)), kGravel);
+        }
         for (float s : { -1.0f, 1.0f }) {
             const Vec3 a = line[i] + r * (s * (half + .1f)), b = line[i + 1] + q * (s * (half + .1f)), mid = (a + b) * .5f;
             if (g.toWalk(mid) < .05f || g.taken(mid, .1f)) continue;

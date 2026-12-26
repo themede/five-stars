@@ -501,11 +501,11 @@ void Renderer::setNoCull() {
     gpu::RasterState r; r.cull = VK_CULL_MODE_NONE;
     m_gpu.setRaster(r);
 }
-void Renderer::setDecal(bool on) {
+void Renderer::setDecal(bool on, float slope) {
     if (!on) { setSolid(); return; }
     gpu::RasterState r;
     if (m_wireframe) { r.fill = VK_POLYGON_MODE_LINE; r.cull = VK_CULL_MODE_NONE; }
-    r.depthBias = -14.0f; r.slopeBias = -0.5f;
+    r.depthBias = -14.0f; r.slopeBias = slope;
     m_gpu.setRaster(r);
 }
 void Renderer::setShadowRaster() {

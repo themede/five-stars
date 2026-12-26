@@ -284,7 +284,7 @@ VSOut VSMain(VSIn i, uint vid : SV_VertexID)
 
     VSOut o;
     o.wpz  = float4(wp, dot(wp - gCamPos.xyz, gCamFwd.xyz));
-    o.clip = mul(float4(wp, 1.0), gViewProj);
+    o.clip = toClip(wp);
     o.uv   = corner;
     o.col  = float4(col, alpha);
     o.kr   = float3(kind, rnd, soft);

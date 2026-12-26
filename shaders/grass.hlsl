@@ -231,7 +231,7 @@ BladeOut makeBlade(uint vid, float4 tile, uniform bool full)
 
     BladeOut o;
     o.wpos = wp;
-    o.clip = mul(float4(wp, 1.0), gViewProj);
+    o.clip = toClip(wp);
     float3 N = normalize(cross(sd, tan));
     if (N.y < 0.0) N = -N;
     o.nrm = N;
@@ -395,7 +395,7 @@ ScatterOut makeScatter(ScatterIn i, uniform bool full, uniform bool shadow)
     float3 n;
     o.wpos = scatterPlace(i, n, press);
     o.nrm = n;
-    o.clip = shadow ? mul(float4(o.wpos, 1.0), gShadowViewProj) : mul(float4(o.wpos, 1.0), gViewProj);
+    o.clip = shadow ? mul(float4(o.wpos, 1.0), gShadowViewProj) : toClip(o.wpos);
     o.col = pow(i.col.rgb, 2.2) * pow(i.iTint.rgb, 2.2);
     o.misc = i.misc;
     o.ex = float4(1, i.iTint.a, 0, i.pos.y);

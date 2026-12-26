@@ -269,6 +269,8 @@ public:
     void     updateBuffer(DeviceBuffer* b, const void* data, VkDeviceSize bytes);
     // Mip 0 of one layer, tightly packed rows, in order with the draws around it.
     void     updateTexture(Texture* t, uint32_t layer, const void* data);
+    // The same for a rectangle of it.
+    void     updateTexture(Texture* t, uint32_t layer, uint32_t x, uint32_t y, uint32_t w, uint32_t h, const void* data);
     ConstantBuffer* createConstantBuffer(uint32_t bytes);
     Sampler* sampler(const SamplerDesc& d);         // cached, owned by the device
     Program* createProgram(const std::vector<uint32_t>& vs, const char* vsEntry,

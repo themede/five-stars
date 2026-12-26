@@ -67,7 +67,7 @@ VSOut VSMain(VSIn i)
     o.mat  = i.mat;
     o.uv   = i.uv;
     o.tan  = float4(t, i.tan.w < 0.0 ? -1.0 : 1.0);
-    o.clip = mul(float4(p, 1.0), gViewProj);
+    o.clip = toClip(p);
     return o;
 }
 

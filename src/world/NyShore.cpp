@@ -21,7 +21,7 @@ void bed(Hand& h, float x0, float z0, float x1, float z1, uint32_t& rng) {
         h.box(S::Stone, lerpf(x0, x1, k), .16f, .5f * (z0 + z1), .1f, .16f, .5f * (z1 - z0) - .1f, c);
     }
     h.solid(.5f * (x0 + x1), .16f, .5f * (z0 + z1), .5f * (x1 - x0) + .1f, .16f, .5f * (z1 - z0) + .1f, Surface::Stone);
-    h.floor(S::Grass, x0 + .1f, z0 + .1f, x1 - .1f, z1 - .1f, .24f, Vec3(.5f, .44f, .3f));
+    h.floor(S::Soil, x0 + .1f, z0 + .1f, x1 - .1f, z1 - .1f, .24f, Vec3(.095f, .068f, .045f));
     const int n = (int)((x1 - x0) * (z1 - z0) * 1.1f);
     for (int i = 0; i < n; ++i) {
         const float x = pick(rng, x0 + .35f, x1 - .35f), z = pick(rng, z0 + .35f, z1 - .35f), r = pick(rng, .2f, .42f);

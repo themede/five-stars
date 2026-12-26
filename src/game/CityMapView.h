@@ -41,7 +41,7 @@ private:
 
     Renderer* m_gfx = nullptr;
     const NewYorkRender* m_city = nullptr;
-    GpuMesh m_sea, m_land, m_trees, m_roads[4];
+    GpuMesh m_sea, m_land, m_lawns, m_trees, m_roads[4];
     gpu::Texture *m_color = nullptr, *m_depth = nullptr, *m_shadow = nullptr, *m_reveal = nullptr;
     gpu::ConstantBuffer *m_cbView = nullptr, *m_cbThing = nullptr;
     gpu::Sampler* m_compare = nullptr;

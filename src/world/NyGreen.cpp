@@ -9,7 +9,7 @@ namespace pm {
 namespace {
 
 constexpr float kLawnY = 0.016f;             // where NewYork::buildPark draws the flat one
-constexpr float kSee = 260.0f, kSeeHedge = 130.0f;
+constexpr float kSee = 260.0f;
 
 float unit(uint32_t a, uint32_t b) {
     uint32_t h = a * 374761393u + b * 668265263u;
@@ -103,16 +103,14 @@ void NyGreen::lay(const NewYork& city, const NyGreenPlan& plan, CityTerrain& gro
     }
 }
 
-bool NyGreen::create(Renderer& r, const NewYork& city, const NyGreenPlan& plan, const std::vector<NyGreenPlan::Hedge>& elsewhere, const std::string& dir, bool plants, std::string& error) {
+bool NyGreen::create(Renderer& r, const NewYork& city, NyDetail& detail, const std::string& dir, bool plants, std::string& error) {
     release();
+    if (detail.greens.empty()) { error = "green: no park"; return false; }
+    const NyGreenPlan& plan = detail.greens[0];
     m_lawn = plan.lawn;
     lay(city, plan, m_terrain);
     m_terrain.settings.grassDistance = m_grass.settings.drawDistance;
     for (const NyGreenPlan::Hedge& h : plan.hedges) m_hedges.add(h.a + Vec3(0, kLawnY, 0), h.b + Vec3(0, kLawnY, 0), h.half, h.high);
-    for (const NyGreenPlan::Hedge& h : elsewhere) {
-        m_hedges.add(h.a, h.b, h.half, h.high);
-        m_far.push_back((h.a + h.b) * 0.5f);
-    }
     if (!m_terrain.createGpu(r, dir, error)) return false;
     if (!plants) return true;
 
@@ -134,13 +132,32 @@ bool NyGreen::create(Renderer& r, const NewYork& city, const NyGreenPlan& plan, 
         return roll < 0.55f ? lerp(fresh, brown, 0.40f + 1.0f * roll) * (0.80f + 0.4f * roll) : fresh * (0.70f + 0.30f * roll);
     };
     if (!m_grass.create(r, m_terrain, error)) return true;         // bare ground is still ground
+
+    // ---- the rest of the town
+    NyGreenery found;
+    found.take(detail);
+    for (const NyGreenPlan::Hedge& h : detail.hedges) m_hedges.add(h.a, h.b, h.half, h.high);
+    for (const NyGreenery::Row& h : found.rows) m_hedges.add(h.a, h.b, h.half, h.high, h.tint);
+    for (const std::vector<NyShrub>* list : { &detail.shrubs, &found.shrubs })
+        for (const NyShrub& s : *list) {
+            const float own = unit((uint32_t)(int)std::floor(s.c.x * 16.0f), (uint32_t)(int)std::floor(s.c.z * 16.0f));      // most are clipped now and then
+            m_hedges.addShrub(s.c, s.half, s.turn, s.foot, s.loose >= 0.0f ? s.loose : 0.25f + 0.75f * own, s.tint);
+        }
     std::string why;
-    if ((!plan.hedges.empty() || !elsewhere.empty()) && !m_hedges.create(r, m_grass, why)) error = why;
+    if (m_hedges.lengths() && !m_hedges.create(r, m_grass, why)) error = why;
+    NyLawns lawns;
+    lawns.build(city, detail, found.sheets, m_lawn);
+    m_lawnSec = lawns.buildSeconds();
+    why.clear();
+    if (lawns.any() && !m_lawns.create(r, m_terrain, std::move(lawns), why)) error = why;
+    m_grass.setMore(m_lawns.ready() ? &m_lawns : nullptr);
     return true;
 }
 
 void NyGreen::release() {
-    m_hedges.release(); m_hedges.clear(); m_far.clear();
+    m_grass.setMore(nullptr);
+    m_lawns.release();
+    m_hedges.release(); m_hedges.clear();
     m_grass.release();
     m_terrain.releaseGpu(); m_terrain.clear();
     m_day = -1;
@@ -159,13 +176,13 @@ void NyGreen::setDay(int day) {
 bool NyGreen::within(const Vec3& eye) const {
     const float dx = std::max({ m_lawn.x0 - eye.x, eye.x - m_lawn.x1, 0.0f }), dz = std::max({ m_lawn.z0 - eye.z, eye.z - m_lawn.z1, 0.0f });
     if (dx * dx + dz * dz + eye.y * eye.y < sq(kSee)) return true;
-    for (const Vec3& p : m_far) if (lengthSq(p - eye) < sq(kSeeHedge)) return true;
-    return false;
+    return m_lawns.within(eye) || m_hedges.within(eye);
 }
 
 void NyGreen::update(Renderer& r, float dt, const Wind& wind, const Vec3& eye, const Vec3& fwd, float fovY, float aspect) {
     m_live = m_shown && ready() && m_grass.ready() && within(eye);
     if (!m_live) return;
+    if (m_lawns.ready()) m_lawns.update(r, eye, fwd, fovY, aspect, patient);
     m_grass.update(r, dt, wind, eye, fwd, fovY, aspect);
     m_hedges.update(r, eye, fwd, fovY, aspect);
 }
@@ -173,15 +190,18 @@ void NyGreen::update(Renderer& r, float dt, const Wind& wind, const Vec3& eye, c
 void NyGreen::draw(Renderer& r, bool withGround) {
     if (withGround && (m_shown & Ground)) m_terrain.draw(r);
     if (!m_live) return;
+    if (withGround && (m_shown & Ground)) m_lawns.draw(r);
     if (m_shown & Grass) m_grass.draw(r);
     if (m_shown & Hedges) m_hedges.draw(r);
 }
 
 std::string NyGreen::report() const {
-    char s[256];
-    std::snprintf(s, sizeof s, "green: ground %.1f MB, bake %.2f s, load %.2f s; %d tiles of grass, %d things lying, built in %.2f s; %d lengths of hedge; now %d blades, %d things, %d hedge leaves",
+    char s[512];
+    std::snprintf(s, sizeof s, "green: ground %.1f MB, bake %.2f s, load %.2f s; %d tiles of grass, %d things lying, built in %.2f s; %d lengths of hedge and shrubs; now %d blades, %d things, %d hedge leaves; "
+                  "other lawns %.0f m2 known in %.2f s, %.1f MB kept, %.1f MB on the card, %d tiles drawn, %d blocks to paint",
                   (double)m_terrain.gpuBytes() / 1048576.0, m_terrain.bakeSeconds(), m_terrain.loadSeconds(), m_grass.tileCount(), m_grass.scatterCount(), m_grass.buildSeconds(),
-                  m_hedges.lengths(), m_grass.lastBlades(), m_grass.lastScatter(), m_hedges.lastLeaves());
+                  m_hedges.lengths(), m_grass.lastBlades(), m_grass.lastScatter(), m_hedges.lastLeaves(),
+                  m_lawns.lawns().area(), m_lawnSec, (double)m_lawns.lawns().bytes() / 1048576.0, (double)m_lawns.gpuBytes() / 1048576.0, m_lawns.drawn(), m_lawns.waiting());
     return s;
 }
 

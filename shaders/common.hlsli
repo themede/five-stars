@@ -28,6 +28,18 @@ cbuffer CBFrame : register(b0)
     float4 gRt;            // x which effects are ray traced (RT_*), 0 = none; zw the TAA nudge, in NDC
 };
 
+// Where a point of the world is on the screen. Counted from the eye: two kilometres from the
+// middle of the map the whole matrix at once is out by a fifth of a millimetre in w, which is a
+// centimetre of depth at ten metres, and two sheets that lie closer than that fight. Every shader
+// that meets another at an equal depth goes through here.
+float4 toClip(float3 p)
+{
+    precise float3 d = p - gCamPos.xyz;
+    precise float4 eye = mul(float4(gCamPos.xyz, 1.0), gViewProj);
+    precise float4 c = mul(float4(d, 0.0), gViewProj) + eye;
+    return c;
+}
+
 // Changes between shadow passes, so it is not part of the frame constants. It
 // carries the matrix itself, which is why one depth-only shader can serve both
 // the sun's cascades and every spot light.

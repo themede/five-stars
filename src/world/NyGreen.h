@@ -1,10 +1,15 @@
 // =============================================================================
-//  NyGreen.h - the living ground of a New York park.
+//  NyGreen.h - the living ground of New York: its park, its lawns, its shrubs.
 //
 //  Takes a NyGreenPlan and lays over it the ground the old city has had all along
 //  (CityTerrain, GrassField), with hedges that have leaves on them (HedgeField):
 //  soil and grass that creep over the edges of the paths, blades that move with
 //  the wind, trodden short cuts, bare earth and fallen leaves under the trees.
+//
+//  Every other lawn of the city gets the same ground where the eye is near it
+//  (NyLawnField), and every shrub and box hedge somebody drew as a green ball or a
+//  green box grows leaves (NyGreenery): both are found in the finished parts, nobody
+//  has to call anything.
 //
 //  Without assets/city/ground it is not ready() and the flat lawn stays.
 // =============================================================================
@@ -13,6 +18,7 @@
 #include "Grass.h"
 #include "Hedge.h"
 #include "NyGreenPlan.h"
+#include "NyLawnField.h"
 #include "Terrain.h"
 
 namespace pm {
@@ -22,10 +28,9 @@ class Wind;
 
 class NyGreen {
 public:
-    // `city` for what stands on the lawn, `elsewhere` for the hedges of the rest of the
-    // town: they want nothing but the noise and the wind that are here already. `dir`
-    // is assets/city/ground.
-    bool create(Renderer& r, const NewYork& city, const NyGreenPlan& plan, const std::vector<NyGreenPlan::Hedge>& elsewhere, const std::string& dir, bool plants, std::string& error);
+    // `detail` before its parts go to the card: the park is its first green, and the shrubs
+    // that are grown here are taken out of it. `dir` is assets/city/ground.
+    bool create(Renderer& r, const NewYork& city, NyDetail& detail, const std::string& dir, bool plants, std::string& error);
     // Its ground alone, told to `to` and not yet baked: no graphics card needed.
     static void lay(const NewYork& city, const NyGreenPlan& plan, CityTerrain& to);
     void release();
@@ -44,6 +49,8 @@ public:
 
     GrassField&        grass()         { return m_grass; }
     const CityTerrain& terrain() const { return m_terrain; }
+    const NyLawnField& lawns() const   { return m_lawns; }
+    bool patient = false;              // wait for every lawn in sight to be painted: for a picture
     std::string        report() const;
     enum Part { Ground = 1, Grass = 2, Hedges = 4, All = 7 };
     void               show(int parts) { m_shown = parts; }  // to measure what each costs
@@ -52,11 +59,12 @@ private:
     CityTerrain m_terrain;
     GrassField  m_grass;
     HedgeField  m_hedges;
-    std::vector<Vec3> m_far;           // where the hedges elsewhere are
+    NyLawnField m_lawns;
     NyRect      m_lawn = { 0, 0, 0, 0 };
     int         m_day = -1;
     bool        m_live = false;        // update() ran for this frame
     int         m_shown = All;
+    float       m_lawnSec = 0.0f;
 };
 
 } // namespace pm

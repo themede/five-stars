@@ -111,7 +111,7 @@ RoadOut VSRoad(RoadIn i)
 {
     RoadOut o;
     precise float3 wp = i.pos;
-    precise float4 clip = mul(float4(wp, 1.0), gViewProj);
+    precise float4 clip = toClip(wp);
     float lid = gGrid.w;
     if (wp.y < lid)
     {

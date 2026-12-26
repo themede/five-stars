@@ -52,6 +52,15 @@ struct GrassSettings {
     float scatterScale  = 1.0f;     // of every scatter draw distance
 };
 
+// Another stretch of ground the same grass grows on, with masks of its own (NyLawnField).
+class GrassGround {
+public:
+    struct Tile { float x, y, z; };          // the low corner of a tile of GrassField's size, and its height
+    virtual ~GrassGround() = default;
+    virtual void bind(Renderer& r) const = 0;             // what terrain.hlsl reads, in a pass
+    virtual void tiles(const Vec3& eye, float reach, std::vector<Tile>& out) const = 0;
+};
+
 class GrassField {
 public:
     static const int kMaxPushers = 16;
@@ -74,6 +83,8 @@ public:
     bool create(Renderer& r, const CityTerrain& terrain, std::string& error);
     void release();
     bool ready() const { return m_gpu != nullptr; }
+    // Blades on this as well as on the terrain; it has to outlive them. None: nullptr.
+    void setMore(const GrassGround* g) { m_more = g; }
 
     // Every frame, before the passes. Feet first.
     void setPushers(const GrassPusher* p, int count);
@@ -110,6 +121,7 @@ private:
     void drawScatter(Renderer& r, bool shadowsOnly);
 
     const CityTerrain* m_terrain = nullptr;
+    const GrassGround* m_more = nullptr;
     std::vector<Tile>  m_tiles;             // row by row, so a window of them is cheap to walk
     std::vector<int>   m_tileAt;            // grid -> index, -1 where nothing grows
     int   m_tileN = 0;
@@ -139,7 +151,7 @@ private:
 
     // what this frame draws
     static const int kClasses = 12;
-    struct Draw { int segs; int blades; uint32_t first, count; bool nearby; };
+    struct Draw { int segs; int blades; uint32_t first, count; bool nearby, more; };
     std::vector<float> m_tileInst;          // x, z, segments, dmin per visible tile
     std::vector<Draw>  m_draws;
     std::vector<Instance> m_visible;

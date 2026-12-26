@@ -86,6 +86,15 @@ struct NyPlace {
     char  name[48] = "";
 };
 
+// A shrub: an egg of leaves about `c`, over the ground at height `foot`. Most of them are
+// found by themselves where somebody drew a green ball: see NyGreenery.h.
+struct NyShrub {
+    Vec3  c, half;
+    float foot = 0.0f, turn = 0.0f;        // the first of `half` points along (cos turn, 0, sin turn)
+    Vec3  tint = Vec3(1, 1, 1);            // of its leaves
+    float loose = -1.0f;                   // 0 clipped to a ball, 1 left to grow; below 0 as it falls out
+};
+
 struct NyDetail {
     std::vector<NyPart>         parts;
     // Ground taken away: no pavement is drawn there and nobody stands on it. Only
@@ -101,6 +110,7 @@ struct NyDetail {
     std::vector<StreetThing>    things;    // what a car knocks down, besides the blocks' own lamps and fixtures
     std::vector<NyGreenPlan>    greens;    // lawns that are grown rather than painted (NyGreen)
     std::vector<NyGreenPlan::Hedge> hedges; // and hedges that stand by themselves
+    std::vector<NyShrub>        shrubs;    // and shrubs
 
     void solid(const Vec3& c, const Vec3& half, Surface s = Surface::Stone) { solids.push_back({ c, half, s, false, false }); }
 };
