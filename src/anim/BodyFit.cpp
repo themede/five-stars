@@ -28,7 +28,17 @@ HeadMarks portraitMarks(bool woman) {
     return m;
 }
 
+// face.txt of forge/recipes/person/anatomy_skin.cpp.
+HeadMarks anatomicalMarks(bool woman) {
+    HeadMarks m;
+    m.eyeY = 1.690f; m.noseY = woman ? 1.6435f : 1.6400f; m.mouthY = woman ? 1.6242f : 1.6210f; m.chinY = woman ? 1.5949f : 1.5860f; m.crownY = woman ? 1.796f : 1.799f;
+    m.eyeX = woman ? 0.0303f : 0.0315f; m.eyeZ = woman ? 0.0821f : 0.0831f;
+    return m;
+}
+
 HeadMarks marksForTag(int tag) {
+    if (tag == 111 || tag == 113) return anatomicalMarks(false);
+    if (tag == 112 || tag == 114) return anatomicalMarks(true);
     if (tag == 104 || tag == 107 || tag == 109) return portraitMarks(false);
     if (tag == 105 || tag == 108 || tag == 110) return portraitMarks(true);
     return loftedMarks();

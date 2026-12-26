@@ -444,6 +444,8 @@ void Wardrobe::fit(Renderer& gfx) {
     // hair under a hat: drawn in to the hat's inside
     const Garment* hat = nullptr; for (auto& g : m_on) if (g->slot == WS_HEAD && g->data.hat.size() == (size_t)(kHatRows * kHatCols)) hat = g.get();
     m_hat = false; for (GpuMesh& m : m_head) { m.release(); m = GpuMesh(); }
+    m_hatField.clear(); if (hat) m_hatField = hat->data.hat;
+    { double sum = 0; int n = 0; for (size_t c = 0; c < C; ++c) if (high[c] > 0 && m_cells[c].pos[1] > 1.36f && m_cells[c].pos[1] < 1.50f) { sum += high[c]*1e-4; ++n; } m_shoulders = n ? (float)(sum/n) : 0; }
     if (hat) {
         const std::vector<float>& R = hat->data.hat; m_hat = true;
         for (int l = 0; l < kLods; ++l) {
@@ -492,7 +494,7 @@ void Wardrobe::paint(Renderer& gfx, Garment& g, int dye) {
 void Wardrobe::draw(Renderer& gfx, float cameraDist, bool depthOnly, bool noHead) const {
     if (!m_ready) return;
     const int lod = depthOnly && !gfx.inDepthPrepass() ? 2 : (cameraDist < 9 ? 0 : cameraDist < 30 ? 1 : 2);
-    if (m_skin[lod].indexCount) { gfx.setSurface(&m_skinMaps); gfx.drawSkinned(m_skin[lod], Vec3(1, 1, 1), depthOnly); gfx.setSurface(nullptr); }
+    if (m_skin[lod].indexCount) { gfx.setSurface(&m_skinMaps); gfx.drawSkinned(m_skin[lod], tone, depthOnly); gfx.setSurface(nullptr); }
     if (gfx.pass() == RenderPass::Rays) { if (m_ray.indexCount) gfx.drawSkinned(m_ray, Vec3(1, 1, 1), false); return; }
     if (m_on.empty() || !gfx.bindProgram(m_program)) return;
     gpu::Device* dev = gfx.device();

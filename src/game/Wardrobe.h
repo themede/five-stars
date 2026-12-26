@@ -63,8 +63,14 @@ public:
     // The head with its hair pressed under the hat, or null when no hat is worn.
     const GpuMesh* hair(int lod) const { return m_hat ? &m_head[lod] : nullptr; }
 
+    // How far every direction from the middle of the head is under the hat, kHatRows x kHatCols metres (0: open), or null; and
+    // how thick the clothes lie on the shoulders, metres. For hair made of strands (HeadHair).
+    const float* hatField() const { return m_hatField.empty() ? nullptr : m_hatField.data(); }
+    float shoulders() const { return m_shoulders; }
+
     size_t gpuBytes() const { return m_bytes; }
     uint32_t triangles(int lod) const { return m_tris[lod]; }
+    Vec3 tone = Vec3(1, 1, 1);           // of bare skin, as Soldier::tone
     float fitMs() const { return m_fitMs; }
 
 private:
@@ -97,6 +103,7 @@ private:
     Outfit m_worn;
     int m_program = -1;
     gpu::Texture* m_fabN = nullptr; gpu::Texture* m_fabM = nullptr; gpu::Sampler* m_samp = nullptr;
+    std::vector<float> m_hatField; float m_shoulders = 0;
     size_t m_bytes = 0, m_fabBytes = 0; uint32_t m_tris[kLods] = {}; float m_fitMs = 0;
 };
 

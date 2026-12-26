@@ -80,6 +80,11 @@ does not know leaves the default for that slot.
   `make.sh`, for both people.
 - Ray traced light sees one plain copy of everything worn (`Wardrobe::rayCopy`, level 1, colour of the dye, no weave).
 
+## The anatomical body
+
+The same patterns cut on another body: `wardrobe -stand <file>` takes shape and weights from a stand made of the real skin, `tools/wardrobe/make_new.sh` makes all of it into
+`assets/character/wardrobe_new`. See `docs/anatomy/game.md`. The game wears it unless started with `-oldpeople`.
+
 ## Known limits
 
 - Cloth is skinned, not simulated: a coat does not swing by itself.

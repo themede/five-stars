@@ -63,7 +63,7 @@ void Dresser::draw(DevUI& ui, float screenW, float screenH, bool woman, const Ou
         while (o.size() > 1 && ui.measureText(f, (o + L"\u2026").c_str()) > w) o.pop_back(); return o + L"\u2026"; };
 
     // ---- who, and the kinds of clothing ----
-    const float w1 = 214 * s, w2 = 244 * s, rowH = line + small + 7 * s, foot = 2 * small + 14 * s;
+    const float w1 = 214 * s, w2 = 244 * s, rowH = line + small + 7 * s, foot = (hair.empty() ? 2 : 5.8f) * small + 14 * s;
     const float h = std::min(screenH - 24 * s, pad * 2 + line + 12 * s + line + 12 * s + WS_COUNT * rowH + foot);
     const float x = screenW * 0.03f, y = (screenH - h) * 0.5f;
     const float each = std::min(rowH, (h - (pad * 2 + 2 * line + 24 * s + foot)) / WS_COUNT);
@@ -89,6 +89,7 @@ void Dresser::draw(DevUI& ui, float screenW, float screenH, bool woman, const Ou
         if (it >= 0) { const Dye& d = wearItem(it).dyes.dyes[outfit.dye[k]]; ui.fillRound(x + w1 - pad - 13 * s, t + (each - 15 * s) * 0.5f, 13 * s, 13 * s, 4 * s, paint(d.c[0])); }
         m_hits.push_back({ r, HIT_ROW, k + 1 });
     }
+    if (!hair.empty()) { float hy = y + h - pad - 5.6f * small; for (size_t a = 0; a < hair.size(); hy += small) { const size_t e = std::min(hair.find(L'\n', a), hair.size()); ui.textAt(UiFont::Small, x + pad, hy, fit(UiFont::Small, hair.substr(a, e - a).c_str(), w1 - 2 * pad).c_str(), ink); a = e + 1; } }
     const float fy = y + h - pad - 2 * small;
     ui.textAt(UiFont::Small, x + pad, fy, ready ? L"Enter  надеть и выйти" : L"Модель недоступна", ready ? ink : accent);
     ui.textAt(UiFont::Small, x + pad, fy + small, L"Esc  вернуть как было", dim);

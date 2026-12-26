@@ -104,3 +104,16 @@ rt_denoise.hlsl PSResolve         ps
 rt_denoise.hlsl PSKeep            ps
 rt_skin.hlsl    CSSkin            cs
 rt_skin.hlsl    CSBake            cs
+hair.hlsl       VSHair            vs
+hair.hlsl       PSHairPre         ps
+hair.hlsl       PSHair            ps
+hair.hlsl       PSHairShadow      ps
+hair_cs.hlsl    CSMove            cs
+hair_cs.hlsl    CSPush            cs
+hair_cs.hlsl    CSGrow            cs
+hair_cs.hlsl    CSSolid           cs
+hair_cs.hlsl    CSFill            cs
+hair_cs.hlsl    CSLight           cs
+hair_cs.hlsl    CSShade           cs
+hair_cs.hlsl    CSCopy            cs
+hair_face.hlsl  CSFace            cs
