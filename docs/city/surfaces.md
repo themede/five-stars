@@ -61,7 +61,8 @@ it off, for a comparison.
 
 On Third Avenue (`-at -60,-700,0 -bench 300`, 1920 wide, RTX 5070, 2026-12-26) the game
 held 6251 MB at its peak before this change and 5803 MB after it, with ten more surfaces
-and the dirt (68 MB of it) on the card.
+and the dirt (68 MB of it) on the card. A frame took 12.5 ms (median) before and 12.1 after,
+on a machine other games were running on.
 
 ## Dirt
 
@@ -90,7 +91,8 @@ houses stand back from the building line, and dust laid along that line was a ru
 in the middle of the pavement. The dust runs out where a wall ends in the open.
 
 `-nodirt` runs the city washed, `-dirt 1.5` dirtier; the slider is in the developer panel
-under the render effects. A new kind of dirt is a value of `Grime`, a branch in the shader
+under the render effects. It costs the card 0.1 ms of 5.2:
+`-bench 600 -dirtcost` with `PM_GFX_PROFILE=1` turns it off and on within one run and says so. A new kind of dirt is a value of `Grime`, a branch in the shader
 and a place that lays it. Do not put it into a tile.
 
 ## Where two surfaces meet
