@@ -51,6 +51,10 @@ After installing the dependencies above, run the following from the repository r
 node tools/vehicles/prepare-fleet.mjs build/fleet/donors assets/cars --fetch
 ```
 
+## Cabins and street cars
+
+The cabins of all 32 cars are the project's own geometry, built at load time in `src/game/cabins` and `src/game`; where a source model had an interior it is left out, except the passenger room of the bus. The parked and driving cars of the streets are the same adaptations, reduced further at load time by `src/game/StreetFleet.cpp`: the credits above cover them too. A maker's script left on the tail of `vortice.glb` was taken off with `tools/vehicles/strip-lettering.mjs`.
+
 ## Checking the fleet
 
 The game fits the imported panels, glass and lights to each chassis and adjusts the fenders and body contours in `src/game/CarForm.inl`. It builds the extra trim, steps, roof equipment and bumper parts at load time. The van conversion also keeps the cab stretch above the wheel arch. The coupe and rally traffic conversions discard overlapping inner faces on selected panels before simplification. The game smooths panel highlights and fits recessed grilles and roof inserts in `CarSurfaces.inl` and `CarInserts.inl`.

@@ -65,7 +65,8 @@ public:
         case Dash:    e = Vec3(0, h + .71f, z - .28f);    t = e + Vec3(0, -.40f, 1.f); break;
         case Console: e = Vec3(.05f, h + .72f, z + .02f); t = Vec3(0, h + .02f, z + .52f); fov = 1.0f; break;
         case Door:    e = Vec3(.42f, h + .62f, z + .16f); t = Vec3(-.62f, h + .10f, z + .10f); break;
-        case Seats:   e = Vec3(.04f, h + .66f, z + .72f); t = Vec3(-.02f, h + .12f, z - .40f); break;
+        // The off-roader's screen stands upright, right before the wheel.
+        case Seats:   e = Vec3(.04f, h + .66f, z + (s.kind == CarKind::SUV ? .50f : .72f)); t = Vec3(-.02f, h + .12f, z - .40f); break;
         case Rear:    e = Vec3(.0f, h + .66f, z + .02f);  t = Vec3(0, h + .16f, z - 1.2f); break;
         default: {
             // From outside: three quarters from the front, from the back, and square on.
