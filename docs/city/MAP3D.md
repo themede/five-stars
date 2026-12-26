@@ -26,8 +26,19 @@ sun of its own. While it is open the street is not drawn, only simulated.
   Midtown and 2.3 ms for the whole city. The rest of the frame is the game's own simulation.
 * `tests/city_map.cpp`: the camera. `-vkvalidate`: 0 messages.
 
+## How it reads
+
+* Names: parts of town are spaced capitals, houses and places a plate over the roof, streets edged letters.
+  `CityMap::addName` keeps them by rank and weight (the higher house first); at most 7 plates from afar.
+* The way is 11 points wide on the screen at 1080 lines from anywhere, a lane wide close to. Turns
+  (`CityMap::corners`) take their place before every other word and never lie on the way itself.
+* Glass: the way and the marker are first laid into `m_reveal` (how much, and at what depth); `PSGlass`
+  keeps one sample of a pixel of whatever stands nearer. Without a marker plain `PSMain` runs.
+* Paint: `kindPaint` (kind of house) mixed with `kParts` (part of town), in CityMapView.cpp. A new part of
+  town needs a line in `kParts`, or it keeps the colour of its kind.
+
 ## Next
 
-1. Houses before the marker and the route turn to glass; turns and names along the route.
+1. Night and rain.
 2. Colours and type of the new interface (`src/game/Look.h`, branch claude/game-ui-83ab88), which also redoes the minimap.
-3. Night and rain, trains and boats that move, the speed of the simulation behind the map.
+3. Trains and boats that move, the speed of the simulation behind the map.

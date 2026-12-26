@@ -119,6 +119,8 @@ hair_cs.hlsl    CSCopy            cs
 hair_face.hlsl  CSFace            cs
 citymap.hlsl  VSMain            vs
 citymap.hlsl  PSMain            ps
+citymap.hlsl  PSGlass           ps
+citymap.hlsl  PSReveal          ps
 citymap.hlsl  VSShadow          vs
 citymap.hlsl  PSShadow          ps
 citymap.hlsl  VSFull            vs

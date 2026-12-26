@@ -37,14 +37,19 @@ public:
 private:
     bool targets(int width, int height);
     void casters(const Mat4& viewProj, const Vec3& eye, bool shadow);
+    void tint(const NewYork& plan);
 
     Renderer* m_gfx = nullptr;
     const NewYorkRender* m_city = nullptr;
     GpuMesh m_sea, m_land, m_trees, m_roads[4];
-    gpu::Texture *m_color = nullptr, *m_depth = nullptr, *m_shadow = nullptr;
+    gpu::Texture *m_color = nullptr, *m_depth = nullptr, *m_shadow = nullptr, *m_reveal = nullptr;
     gpu::ConstantBuffer *m_cbView = nullptr, *m_cbThing = nullptr;
     gpu::Sampler* m_compare = nullptr;
-    GpuProgram m_solid, m_caster, m_compose, m_ribbon;
+    // What the houses of a chunk are painted: one entry for a district and a kind of house.
+    struct Tint { float wall[3], roof[3]; };
+    std::vector<Tint> m_tints;
+    std::vector<int> m_wears;            // chunk -> tint
+    GpuProgram m_solid, m_glass, m_caster, m_compose, m_ribbon, m_open;
     Stats m_stats;
     std::string m_err;
 };

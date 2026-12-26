@@ -4,12 +4,13 @@
 #include "../world/Roads.h"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace pm {
 namespace {
 constexpr uint32_t kShadowMap = 4096;
 
-struct ViewCB { Mat4 viewProj, light; float eye[4], fwd[4], sun[4], screen[4], haze[4]; };
+struct ViewCB { Mat4 viewProj, light; float eye[4], fwd[4], sun[4], screen[4], haze[4], more[4]; };
 struct ThingCB { float wall[4], roof[4]; };
 struct RibbonVertex { Vec3 pos; float col[4]; float uv[2]; };
 
@@ -42,6 +43,32 @@ const Look& lookOf(NySkin s) {
     default:               return kHouse;
     }
 }
+
+// Quiet paint, sRGB: what a kind of house is built of, and the shade of its part of town.
+Vec3 kindPaint(NyZone z) {
+    switch (z) {
+    case NyZone::Tower:      return Vec3(.60f, .65f, .72f);
+    case NyZone::Midrise:    return Vec3(.72f, .67f, .60f);
+    case NyZone::Tenement:   return Vec3(.70f, .52f, .46f);
+    case NyZone::Brownstone: return Vec3(.62f, .48f, .40f);
+    case NyZone::Warehouse:  return Vec3(.64f, .55f, .44f);
+    case NyZone::Loft:       return Vec3(.66f, .53f, .45f);
+    case NyZone::Frame:      return Vec3(.72f, .72f, .60f);
+    case NyZone::Shops:      return Vec3(.75f, .67f, .52f);
+    case NyZone::Flats:      return Vec3(.69f, .56f, .50f);
+    case NyZone::Quay:
+    case NyZone::Shore:      return Vec3(.54f, .62f, .67f);
+    case NyZone::Fair:       return Vec3(.74f, .64f, .66f);
+    default:                 return Vec3(.77f, .74f, .67f);      // stone: what was built to be looked at
+    }
+}
+struct PartOfTown { const char* name; Vec3 paint; };
+const PartOfTown kParts[] = {
+    { "MIDTOWN", { .60f, .66f, .75f } },       { "WEST SIDE", { .75f, .60f, .48f } },   { "EAST SIDE", { .73f, .56f, .56f } },
+    { "WEST VILLAGE", { .62f, .67f, .52f } },  { "ALPHABET YARDS", { .74f, .68f, .47f } }, { "UPTOWN", { .66f, .59f, .72f } },
+    { "THE COOPERAGE", { .72f, .57f, .44f } }, { "ROPEWALK HEIGHTS", { .74f, .54f, .50f } }, { "LARKIN AVENUE", { .73f, .67f, .50f } },
+    { "BREAKWATER", { .56f, .68f, .69f } },    { "ANVIL TOWN", { .60f, .62f, .66f } },  { "MERIDIAN GARDENS", { .61f, .69f, .55f } },
+    { "LONGARCH", { .72f, .59f, .66f } },      { "ORCHARD VILLAGE", { .75f, .70f, .56f } } };
 
 void sheet(SimpleMeshData& m, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d) {
     const uint32_t at = (uint32_t)m.verts.size();
@@ -111,6 +138,8 @@ bool CityMapView::create(Renderer& gfx, const NewYorkRender& city, const NewYork
         { "TEXCOORD", 0, VK_FORMAT_R32G32_SFLOAT, 28 } };
     const std::wstring path = gfx.shaderDir() + L"citymap.hlsl";
     if (!compileGpuProgram(dev, path, "VSMain", "PSMain", solid, 3, m_solid, m_err) ||
+        !compileGpuProgram(dev, path, "VSMain", "PSGlass", solid, 3, m_glass, m_err) ||
+        !compileGpuProgram(dev, path, "VSRibbon", "PSReveal", ribbon, 3, m_open, m_err) ||
         !compileGpuProgram(dev, path, "VSShadow", "PSShadow", solid, 3, m_caster, m_err) ||
         !compileGpuProgram(dev, path, "VSFull", "PSCompose", nullptr, 0, m_compose, m_err) ||
         !compileGpuProgram(dev, path, "VSRibbon", "PSRibbon", ribbon, 3, m_ribbon, m_err)) { release(); return false; }
@@ -132,14 +161,51 @@ bool CityMapView::create(Renderer& gfx, const NewYorkRender& city, const NewYork
     for (int i = 0; i < 4; ++i) up(m_roads[i], roads[i]);
     if (!m_cbView || !m_cbThing || !m_sea.vb || !m_land.vb) { m_err = "city map: no room for its meshes"; release(); return false; }
     m_city = &city;
+    tint(plan);
     return true;
+}
+
+// The blocks come first in the list of chunks, in the plan's own order; what follows
+// - the named houses, bridges, decks - is stone of the part of town it stands in.
+void CityMapView::tint(const NewYork& plan) {
+    const std::vector<const NyBlock*> blocks = plan.allBlocks();
+    const std::vector<NewYorkRender::Chunk>& chunks = m_city->chunks();
+    std::vector<int> keys;
+    m_tints.clear();
+    m_wears.assign(chunks.size(), 0);
+    for (size_t i = 0; i < chunks.size(); ++i) {
+        const NyZone zone = i < blocks.size() ? blocks[i]->zone : NyZone::Landmark;
+        const Vec3 at = i < blocks.size() ? blocks[i]->centre() : (chunks[i].lo + chunks[i].hi) * .5f;
+        int part = -1;
+        float best = 1e18f;
+        const bool afloat = i >= blocks.size() && at.x > 700.0f && at.x < 1950.0f;      // piers, ships, the bridge
+        for (const NyLabel& l : plan.labels()) {
+            if (afloat || l.rank != 0 || lengthXZ(l.pos - at) >= best) continue;
+            for (int k = 0; k < (int)(sizeof(kParts) / sizeof(kParts[0])); ++k)
+                if (!std::strcmp(kParts[k].name, l.text)) { part = k; best = lengthXZ(l.pos - at); }
+        }
+        const int key = (int)zone * 64 + part + 1;
+        size_t t = 0;
+        while (t < keys.size() && keys[t] != key) ++t;
+        if (t == keys.size()) {
+            const Vec3 kind = kindPaint(zone), full = part < 0 ? kind : lerp(kind, kParts[part].paint, .5f);
+            // Three quarters of the colour: it is still a model, not a toy.
+            const Vec3 wall = lerp(Vec3((full.x + full.y + full.z) / 3.0f), full, .74f);
+            const Vec3 roof = lerp(wall, Vec3(.80f, .80f, .80f), .42f) + Vec3(.05f);
+            keys.push_back(key);
+            m_tints.push_back({ { wall.x, wall.y, wall.z }, { roof.x, roof.y, roof.z } });
+        }
+        m_wears[i] = (int)t;
+    }
 }
 
 void CityMapView::release() {
     m_city = nullptr;
     for (GpuMesh* m : { &m_sea, &m_land, &m_trees, &m_roads[0], &m_roads[1], &m_roads[2], &m_roads[3] }) m->release();
-    for (gpu::Texture** t : { &m_color, &m_depth, &m_shadow }) if (*t) { (*t)->release(); *t = nullptr; }
+    for (gpu::Texture** t : { &m_color, &m_depth, &m_shadow, &m_reveal }) if (*t) { (*t)->release(); *t = nullptr; }
     for (gpu::ConstantBuffer** c : { &m_cbView, &m_cbThing }) if (*c) { (*c)->release(); *c = nullptr; }
+    m_tints.clear(); m_wears.clear();
+    m_glass.release(); m_open.release();
     m_solid.release(); m_caster.release(); m_compose.release(); m_ribbon.release();
 }
 
@@ -154,7 +220,7 @@ bool CityMapView::targets(int width, int height) {
         m_shadow = dev->createTexture(d);
     }
     if (m_color && ((int)m_color->width() != width || (int)m_color->height() != height))
-        for (gpu::Texture** t : { &m_color, &m_depth }) { (*t)->release(); *t = nullptr; }
+        for (gpu::Texture** t : { &m_color, &m_depth, &m_reveal }) { (*t)->release(); *t = nullptr; }
     if (!m_color) {
         gpu::TextureDesc d;
         d.width = (uint32_t)width; d.height = (uint32_t)height;
@@ -165,8 +231,12 @@ bool CityMapView::targets(int width, int height) {
         d.format = VK_FORMAT_D32_SFLOAT;
         d.usage = gpu::UsageDepth | gpu::UsageSampled;
         m_depth = dev->createTexture(d);
+        d.samples = 1;
+        d.format = VK_FORMAT_R32G32_SFLOAT;
+        d.usage = gpu::UsageColor | gpu::UsageSampled;
+        m_reveal = dev->createTexture(d);
     }
-    return m_shadow && m_color && m_depth;
+    return m_shadow && m_color && m_depth && m_reveal;
 }
 
 void CityMapView::casters(const Mat4& viewProj, const Vec3& eye, bool shadow) {
@@ -179,6 +249,15 @@ void CityMapView::casters(const Mat4& viewProj, const Vec3& eye, bool shadow) {
         for (int i = 0; i < 3; ++i) { c.wall[i] = linear(k.wall[i]); c.roof[i] = linear(k.roof[i]); }
         c.wall[3] = k.keep; c.roof[3] = &k == &kGlass ? 2.0f : k.rise ? 1.0f : 0.0f;
         m_cbThing->update(&c, sizeof(c));
+    };
+    // Houses in the paint of their street; metal takes only a little of it.
+    auto wearTint = [&](Look k, int t, float much) {
+        if (shadow) return;
+        for (int i = 0; i < 3; ++i) {
+            k.wall[i] = lerpf(k.wall[i], m_tints[(size_t)t].wall[i], much);
+            k.roof[i] = lerpf(k.roof[i], m_tints[(size_t)t].roof[i], much);
+        }
+        wear(k);
     };
     auto put = [&](const GpuMesh& m) {
         if (!m.vb || !m.ib) return;
@@ -198,6 +277,9 @@ void CityMapView::casters(const Mat4& viewProj, const Vec3& eye, bool shadow) {
         }
         if (view.sees(c.lo, c.hi)) seen.push_back(&c);
     }
+    const NewYorkRender::Chunk* first = m_city->chunks().data();
+    auto tintOf = [&](const NewYorkRender::Chunk* c) { return m_wears[(size_t)(c - first)]; };
+    if (!shadow) std::sort(seen.begin(), seen.end(), [&](const auto* a, const auto* b) { return tintOf(a) != tintOf(b) ? tintOf(a) < tintOf(b) : a < b; });
     if (!shadow) {
         m_stats.chunks = (int)seen.size();
         wear(kSea); put(m_sea);
@@ -207,8 +289,15 @@ void CityMapView::casters(const Mat4& viewProj, const Vec3& eye, bool shadow) {
     for (int s = 0; s < (int)NySkin::Count; ++s) {
         const bool flat = s == (int)NySkin::Pavement || s == (int)NySkin::Grass;
         if (shadow && flat) continue;
-        wear(lookOf((NySkin)s));
-        for (const NewYorkRender::Chunk* c : seen) put(c->mesh[s]);
+        const Look& look = lookOf((NySkin)s);
+        const float much = &look == &kHouse ? 1.0f : &look == &kMetal ? .35f : 0.0f;
+        if (much == 0.0f) wear(look);
+        int worn = -1;
+        for (const NewYorkRender::Chunk* c : seen) {
+            if (!c->mesh[s].vb) continue;
+            if (much > 0.0f && tintOf(c) != worn) { worn = tintOf(c); wearTint(look, worn, much); }
+            put(c->mesh[s]);
+        }
     }
     wear(kTree); put(m_trees);
     if (shadow) return;
@@ -250,6 +339,7 @@ void CityMapView::render(const CityMap& map, int width, int height) {
     v.screen[0] = (float)width; v.screen[1] = (float)height; v.screen[2] = 1.0f / (float)width; v.screen[3] = 1.0f / (float)height;
     const Vec3 haze(linear(kHaze[0]), linear(kHaze[1]), linear(kHaze[2]));
     four(v.haze, haze, zn);
+    v.more[0] = (float)m_color->desc().samples; v.more[1] = v.more[2] = v.more[3] = 0;
     m_cbView->update(&v, sizeof(v));
 
     dev->setCB(9, m_cbView);
@@ -257,7 +347,7 @@ void CityMapView::render(const CityMap& map, int width, int height) {
     dev->setBlend(gpu::Blend::Opaque);
     dev->setTopology(gpu::Topology::Triangles);
     dev->setDepth(gpu::DepthState());
-    dev->clearTextures(10, 3);
+    dev->clearTextures(10, 4);
 
     gpu::RasterState bias;
     bias.cull = VK_CULL_MODE_NONE;
@@ -269,6 +359,74 @@ void CityMapView::render(const CityMap& map, int width, int height) {
     dev->setProgram(m_caster.prog);
     casters(v.light, cam.eye, true);
 
+    // ---- the way and the marker, laid out before the houses that will let them through
+    static thread_local std::vector<RibbonVertex> rib, open;
+    rib.clear(); open.clear();
+    auto quad = [](std::vector<RibbonVertex>& to, const RibbonVertex& a, const RibbonVertex& b, const RibbonVertex& c, const RibbonVertex& d) {
+        for (const RibbonVertex* p : { &a, &b, &c, &a, &c, &d }) to.push_back(*p);
+    };
+    const float unit = (float)height / 1080.0f, sharp = cam.distance * map.pixelsPerMetre();
+    auto deep = [&](const Vec3& p) { return dot(p - cam.eye, cam.fwd); };
+    auto pixel = [&](const Vec3& p) { return std::max(deep(p), zn) / sharp; };              // metres
+    const std::vector<Vec3>& way = map.route();
+    // The strip faces the eye: as wide on the screen from anywhere, or as a lane close to.
+    auto flat = [&](const Vec3& d) { return Vec3(dot(d, cam.right), dot(d, cam.up), 0); };
+    auto seen2 = [&](const Vec3& a, const Vec3& b) {
+        const float za = std::max(deep(a), zn), zb = std::max(deep(b), zn);
+        return normalizeSafe(flat(b - cam.eye) * (1.0f / zb) - flat(a - cam.eye) * (1.0f / za), Vec3(0, 0, 0));
+    };
+    auto edge = [&](size_t i) {
+        const bool in = i > 0 && deep(way[i - 1]) > zn, on = i + 1 < way.size() && deep(way[i + 1]) > zn;
+        Vec3 a = in ? seen2(way[i - 1], way[i]) : Vec3(0, 0, 0), b = on ? seen2(way[i], way[i + 1]) : a;
+        if (!in) a = b;
+        const Vec3 t = normalizeSafe(a + b, b);
+        const float half = std::max(5.5f * unit * pixel(way[i]), 2.4f) / std::max(dot(t, b), .5f);
+        return (cam.right * t.y - cam.up * t.x) * half;
+    };
+    auto ground = [&](size_t i) {
+        const Vec3 a = i > 0 ? way[i] - way[i - 1] : way[i + 1] - way[i], b = i + 1 < way.size() ? way[i + 1] - way[i] : a;
+        const Vec3 da = normalizeSafe(Vec3(a.x, 0, a.z), Vec3(0, 0, 1)), db = normalizeSafe(Vec3(b.x, 0, b.z), da);
+        const Vec3 t = normalizeSafe(da + db, da);
+        return Vec3(t.z, 0, -t.x) * (std::max(12.0f, 30.0f * unit * pixel(way[i])) / std::max(dot(t, da), .5f));      // mitred
+    };
+    for (size_t i = 0; i + 1 < way.size(); ++i) {
+        const Vec3 up(0, .9f, 0), g0 = ground(i), g1 = ground(i + 1);
+        auto strip = [](const Vec3& p, float u) { return RibbonVertex{ p, { 0, 0, 0, 1 }, { u, 0 } }; };
+        quad(open, strip(way[i] - g0, -1), strip(way[i + 1] - g1, -1), strip(way[i + 1] + g1, 1), strip(way[i] + g0, 1));
+        if (deep(way[i]) <= zn || deep(way[i + 1]) <= zn) continue;
+        const Vec3 s = edge(i), e = edge(i + 1);
+        auto at = [](const Vec3& p, float u) { return RibbonVertex{ p, { .16f, .62f, 1.0f, 1.0f }, { u, -1 } }; };
+        quad(rib, at(way[i] + up - s, -1), at(way[i + 1] + up - e, -1), at(way[i + 1] + up + e, 1), at(way[i] + up + s, 1));
+    }
+    if (map.hasMarker()) {
+        const Vec3 foot = map.marker(), tip = foot + Vec3(0, std::max(70.0f, .16f * cam.distance), 0);
+        const Vec3 right = cam.right * std::max(13.0f * unit * pixel(foot), 5.0f);
+        auto at = [](const Vec3& p, float u, float w) { return RibbonVertex{ p, { 1.0f, .36f, .46f, .95f }, { u, w } }; };
+        quad(rib, at(foot - right, -1, 0), at(tip - right, -1, 1), at(tip + right, 1, 1), at(foot + right, 1, 0));
+        const float r = std::max(20.0f, 46.0f * unit * pixel(foot));
+        auto spot = [&](float u, float w) { return RibbonVertex{ foot + Vec3(u * r, 0, w * r), { 1, 0, 0, 1 }, { u, w } }; };
+        quad(open, spot(-1, -1), spot(-1, 1), spot(1, 1), spot(1, -1));
+    }
+    if (!open.empty()) {
+        gpu::View* to = m_reveal->target();
+        const float nothing[4] = {};
+        gpu::RasterState both;
+        both.cull = VK_CULL_MODE_NONE;
+        gpu::DepthState none;
+        none.test = none.write = false;
+        dev->setRaster(both);
+        dev->setDepth(none);
+        dev->setBlend(gpu::Blend::Additive);
+        dev->setRenderTargets(&to, 1, nullptr);
+        dev->clearColor(to, nothing);
+        dev->setViewport(0, 0, (float)width, (float)height);
+        dev->setProgram(m_open.prog);
+        dev->setVertexData(open.data(), open.size() * sizeof(RibbonVertex), (uint32_t)sizeof(RibbonVertex));
+        dev->draw((uint32_t)open.size());
+        dev->setBlend(gpu::Blend::Opaque);
+        dev->setDepth(gpu::DepthState());
+    }
+
     gpu::View* color = m_color->target();
     const float sky[4] = { haze.x, haze.y, haze.z, 1.0f };
     dev->setRaster(gpu::RasterState());
@@ -276,11 +434,13 @@ void CityMapView::render(const CityMap& map, int width, int height) {
     dev->clearColor(color, sky);
     dev->clearDepth(m_depth->target(), 1.0f);
     dev->setViewport(0, 0, (float)width, (float)height);
-    dev->setProgram(m_solid.prog);
+    dev->setProgram(open.empty() ? m_solid.prog : m_glass.prog);
+    if (!open.empty()) dev->setTexture(13, m_reveal->srv());
     dev->setTexture(10, m_shadow->srv());
     dev->setSampler(4, m_compare);
     casters(v.viewProj, cam.eye, false);
     dev->setTexture(10, nullptr);
+    dev->setTexture(13, nullptr);
 
     gpu::View* out = dev->backbuffer()->target();
     gpu::RasterState both;
@@ -296,31 +456,6 @@ void CityMapView::render(const CityMap& map, int width, int height) {
     dev->setProgram(m_compose.prog);
     dev->draw(3);
 
-    // The way there, as wide as a lane or as six points of the screen.
-    static thread_local std::vector<RibbonVertex> rib;
-    rib.clear();
-    auto quad = [&](const RibbonVertex& a, const RibbonVertex& b, const RibbonVertex& c, const RibbonVertex& d) {
-        for (const RibbonVertex* p : { &a, &b, &c, &a, &c, &d }) rib.push_back(*p);
-    };
-    const std::vector<Vec3>& way = map.route();
-    const float half = std::max(2.4f, 5.0f * (float)height / 1080.0f / map.pixelsPerMetre());
-    auto across = [&](size_t i) {
-        const Vec3 a = i > 0 ? way[i] - way[i - 1] : way[i + 1] - way[i], b = i + 1 < way.size() ? way[i + 1] - way[i] : a;
-        const Vec3 da = normalizeSafe(Vec3(a.x, 0, a.z), Vec3(0, 0, 1)), db = normalizeSafe(Vec3(b.x, 0, b.z), da);
-        const Vec3 t = normalizeSafe(da + db, da);
-        return Vec3(t.z, 0, -t.x) * (half / std::max(dot(t, da), .5f));       // mitred
-    };
-    for (size_t i = 0; i + 1 < way.size(); ++i) {
-        const Vec3 up(0, .9f, 0), s = across(i), e = across(i + 1);
-        auto at = [](const Vec3& p, float u) { return RibbonVertex{ p, { .25f, .78f, 1.0f, 1.0f }, { u, -1 } }; };
-        quad(at(way[i] + up - s, -1), at(way[i + 1] + up - e, -1), at(way[i + 1] + up + e, 1), at(way[i] + up + s, 1));
-    }
-    if (map.hasMarker()) {
-        const Vec3 right = normalizeSafe(cross(Vec3(0, 1, 0), cam.fwd), Vec3(1, 0, 0)) * (half * 2.6f);
-        const Vec3 foot = map.marker(), tip = foot + Vec3(0, std::max(70.0f, .16f * cam.distance), 0);
-        auto at = [](const Vec3& p, float u, float w) { return RibbonVertex{ p, { 1.0f, .36f, .46f, .95f }, { u, w } }; };
-        quad(at(foot - right, -1, 0), at(tip - right, -1, 1), at(tip + right, 1, 1), at(foot + right, 1, 0));
-    }
     if (!rib.empty()) {
         dev->setBlend(gpu::Blend::AlphaUI);
         dev->setProgram(m_ribbon.prog);

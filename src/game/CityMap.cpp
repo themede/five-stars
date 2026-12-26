@@ -16,6 +16,11 @@ void CityMap::clear() {
     dropMarker();
 }
 
+void CityMap::addName(const MapName& n) {
+    const auto after = [](const MapName& a, const MapName& b) { return a.rank != b.rank ? a.rank < b.rank : a.weight > b.weight; };
+    m_names.insert(std::upper_bound(m_names.begin(), m_names.end(), n, after), n);
+}
+
 void CityMap::setRoads(const RoadNet* net) {
     m_roads = net;
     m_leaving.clear();
@@ -201,7 +206,7 @@ void CityMap::setMarker(const Vec3& p) {
 }
 void CityMap::dropMarker() {
     m_marked = false;
-    m_route.clear(); m_full.clear(); m_bends.clear();
+    m_route.clear(); m_full.clear(); m_bends.clear(); m_corners.clear();
     m_routeLen = m_fullLen = 0;
     m_turn = Turn{};
 }
@@ -371,7 +376,8 @@ void CityMap::build(const Vec3& from, float heading, bool driving) {
             const bool ramp = net.link(ways[i + 1] / 2).cls == RoadClass::Ramp &&
                               net.link(ways[i] / 2).cls != RoadClass::Ramp;
             if (std::fabs(side) > 0.5f || ramp)
-                m_bends.push_back({ m_fullLen, std::fabs(side) > 0.5f ? (side > 0 ? 1 : -1) : 1, ways[i + 1] / 2 });
+                m_bends.push_back({ m_fullLen, std::fabs(side) > 0.5f ? (side > 0 ? 1 : -1) : 1, ways[i + 1] / 2,
+                                    wayPoint(net, ways[i + 1], 0), wayPoint(net, ways[i + 1], std::min(25.0f, net.link(ways[i + 1] / 2).length)) });
         }
     }
     add(m_marker);
@@ -398,6 +404,7 @@ void CityMap::updateRoute(const Vec3& from, float heading, bool driving) {
         seg = 0; t = 0; at = 0;
     }
     m_route.clear();
+    m_corners.clear();
     m_turn = Turn{};
     if (m_full.size() < 2) { m_routeLen = lengthXZ(from - m_marker); return; }
     m_route.push_back(lerp(m_full[seg], m_full[seg + 1], t));
@@ -405,8 +412,8 @@ void CityMap::updateRoute(const Vec3& from, float heading, bool driving) {
     m_routeLen = m_fullLen - at;
     for (const Bend& b : m_bends) {
         if (b.at < at + 4.0f) continue;
-        m_turn = { b.at - at, b.side, m_roads->streetName(b.link), true };
-        break;
+        if (!m_turn.valid) m_turn = { b.at - at, b.side, m_roads->streetName(b.link), true };
+        m_corners.push_back({ b.pos, b.after, b.side, m_roads->streetName(b.link) });
     }
 }
 

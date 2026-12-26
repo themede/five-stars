@@ -121,6 +121,26 @@ int main() {
         m.setMarker(p);
         check(std::fabs(m.marker().y - hill(p.x, p.z)) < 1e-3f, "the marker stands on it");
     }
+    {
+        // Two streets and an avenue between them: out along one, down, and back along the other.
+        RoadNet net;
+        const int a = net.addNode(Vec3(0, 0, 0)), b = net.addNode(Vec3(200, 0, 0)), c = net.addNode(Vec3(200, 0, 150)), d = net.addNode(Vec3(0, 0, 150));
+        net.addLink(a, b); net.addLink(b, c); net.addLink(c, d);
+        net.finish();
+        CityMap m = fresh(true);
+        m.setRoads(&net);
+        m.setMarker(Vec3(20, 0, 150));
+        m.updateRoute(Vec3(20, 0, 0), PI * .5f, true);
+        check(m.corners().size() == 2, "a way round the block has its two turns");
+        if (m.corners().size() == 2) {
+            check(lengthXZ(m.corners()[0].pos - Vec3(200, 0, 0)) < 1 && m.corners()[0].after.z > 5, "the first is at the corner and points up the avenue");
+            check(m.corners()[0].side == m.corners()[1].side, "both turn the same way");
+        }
+        m.updateRoute(Vec3(200, 0, 60), 0, true);
+        check(m.corners().size() == 1, "a turn that was made is off the map");
+        m.dropMarker();
+        check(m.corners().empty() && m.route().empty(), "no marker, no turns");
+    }
     std::printf("%d failed\n", failed);
     return failed;
 }

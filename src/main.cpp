@@ -2112,7 +2112,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             for (const NyBlock* b : nyc.allBlocks())
                 bigMap.addArea({ b->x0, b->z0, b->x1, b->z1, b->zone == NyZone::Park ? MapAreaKind::Park : MapAreaKind::Yard });
             for (const NyBlock* b : nyc.allBlocks()) footprints(b->facades);
-            for (const NyLabel& l : nyc.labels()) bigMap.addName({ l.text, l.pos, l.rank });
+            // A house is named over its roof, and the higher it is the sooner. What has no
+            // roof - a park, the river - comes before the houses.
+            std::vector<NewYork::Solid> under;
+            for (const NyLabel& l : nyc.labels()) {
+                float top = l.pos.y;
+                nyc.solidsNear(l.pos, 3.0f, under);
+                for (const NewYork::Solid& s : under) top = std::max(top, s.center.y + s.half.y);
+                const bool house = l.rank > 0 && top > 6.0f;
+                bigMap.addName({ l.text, Vec3(l.pos.x, house ? top : l.pos.y, l.pos.z), l.rank, house ? top : 1000.0f });
+            }
         } else footprints(village.facades());
     }
     if (newYork) {
@@ -3242,7 +3251,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (!t.stops() || UnderWays::root(i) != i) continue;
             Vec3 at; int n = 0;
             for (const nysub::Stair& q : nysub::allStairs()) if (UnderWays::root(q.station) == i) { at += q.mouth; ++n; }
-            if (n) bigMap.addPlace({ std::string("subway ") + t.name, at * (1.0f / (float)n), 'S' });
+            if (n) bigMap.addPlace({ t.name, at * (1.0f / (float)n), 'S' });
         }
         nycMovers.push_back(std::make_unique<JobProps>());
         jobProps = static_cast<JobProps*>(nycMovers.back().get());

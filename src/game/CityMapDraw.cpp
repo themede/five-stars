@@ -17,7 +17,8 @@ const UiColor kYard(0.140f, 0.145f, 0.150f), kPath(0.26f, 0.31f, 0.24f);
 const UiColor kStreet(0.40f, 0.42f, 0.45f), kAvenue(0.60f, 0.62f, 0.66f);
 const UiColor kHighway(0.95f, 0.66f, 0.24f), kRamp(0.74f, 0.52f, 0.22f), kCasing(0.05f, 0.055f, 0.065f);
 const UiColor kRoute(0.30f, 0.72f, 1.00f), kMark(0.98f, 0.30f, 0.42f);
-const UiColor kText(0.90f, 0.93f, 0.97f), kTextDim(0.62f, 0.67f, 0.74f), kShade(0.0f, 0.0f, 0.0f, 0.55f);
+const UiColor kText(0.970f, 0.958f, 0.930f), kTextDim(0.70f, 0.73f, 0.78f), kShade(0.0f, 0.0f, 0.0f, 0.55f);
+const UiColor kPlate(0.040f, 0.050f, 0.068f, 0.80f), kHair(1.0f, 1.0f, 1.0f, 0.13f);
 
 UiColor areaColor(MapAreaKind k) {
     switch (k) {
@@ -42,15 +43,25 @@ struct Pen {
     bool on(float x0, float y0, float x1, float y1, float m) const {
         return std::max(x0, x1) > -m && std::min(x0, x1) < w + m && std::max(y0, y1) > -m && std::min(y0, y1) < h + m;
     }
-    void shadowed(float x, float y, const std::wstring& s, const UiColor& c) {
-        ui.textAt(x + 1, y + 1, s.c_str(), UiColor(0, 0, 0, 0.8f * c.a));
-        ui.textAt(x, y, s.c_str(), c);
+    // Lettering with a dark edge all round: it reads on a white roof and on the river.
+    void edged(UiFont f, float x, float y, const std::wstring& s, const UiColor& c) {
+        const float r = std::max(1.0f, 1.3f * ui.scale());
+        const float at[8][2] = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 }, { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
+        for (const float* o : at) ui.textAt(f, x + o[0] * r, y + o[1] * r, s.c_str(), UiColor(0.03f, 0.04f, 0.055f, 0.55f * c.a));
+        ui.textAt(f, x, y, s.c_str(), c);
     }
 };
+// CORLISS TOWER -> Corliss Tower: capitals are for parts of town.
+std::wstring quiet(std::wstring w) {
+    for (wchar_t c : w) if (c >= L'a' && c <= L'z') return w;
+    for (size_t i = 1; i < w.size(); ++i)
+        if (w[i] >= L'A' && w[i] <= L'Z' && (w[i - 1] != L' ' && w[i - 1] != L'-')) w[i] = (wchar_t)(w[i] + 32);
+    return w;
+}
 struct Box { float x0, y0, x1, y1; };
-bool room(std::vector<Box>& taken, const Box& b) {
+bool room(std::vector<Box>& taken, const Box& b, float air = 0.0f) {
     for (const Box& t : taken)
-        if (b.x0 < t.x1 && b.x1 > t.x0 && b.y0 < t.y1 && b.y1 > t.y0) return false;
+        if (b.x0 - air < t.x1 && b.x1 + air > t.x0 && b.y0 - 0.5f * air < t.y1 && b.y1 + 0.5f * air > t.y0) return false;
     taken.push_back(b);
     return true;
 }
@@ -112,35 +123,125 @@ void CityMap::draw(DevUI& ui, float w, float h, const Vec3& player, float yaw, c
     const float barTop = h - 2.4f * line;
     taken.push_back({ 0, barTop, w, h });
     taken.push_back({ 0, 0, w, 2.2f * line });
-    // Signs keep their place; what is written beside them gives way like the names do.
-    struct Sign { const MapPlace* p; float x, y; bool on, said; };
-    std::vector<Sign> signs;
+    taken.push_back({ w - 54 * s, 3.6f * line - 24 * s, w, 3.6f * line + 26 * s + 0.4f * line });      // north
+    // A plate with a word on it, its left edge at x and its middle at y.
+    const float pad = 0.38f * line, tall = 1.16f * line;
+    auto plate = [&](float x, float y, const std::wstring& t, const UiColor& ink) {
+        const float tw = ui.measureText(t.c_str());
+        ui.fillRound(x, y - 0.5f * tall, tw + 2 * pad, tall, 5 * s, kPlate);
+        ui.strokeRound(x, y - 0.5f * tall, tw + 2 * pad, tall, 5 * s, kHair, 1.0f);
+        ui.textAt(x + pad, y - 0.5f * line, t.c_str(), ink);
+    };
+    auto plateBox = [&](float x, float y, const std::wstring& t) {
+        return Box{ x, y - 0.5f * tall, x + ui.measureText(t.c_str()) + 2 * pad, y + 0.5f * tall };
+    };
+    // The further away, the more air every word wants, and the fewer there are.
+    const float air = z < 0.8f ? 1.3f * line : z < 2.0f ? 0.6f * line : 0.2f * line;
     const float sr = 0.52f * line;
+
+    // The turns of the way come before every other word: they are why the map is open.
+    struct Bend { const Corner* c; float x, y, dx, dy; bool said; float px, py; };
+    std::vector<Bend> bends;
+    const float br = 0.62f * line;
+    if (m_marked) {
+        float mx, my;
+        toScreen(m_marker, mx, my);
+        taken.push_back({ mx - 4 * s, my - 23 * s, mx + 16 * s, my + 4 * s });
+    }
+    // Does the way itself run under this box?
+    auto crossed = [&](const Box& b) {
+        for (size_t i = 0; i + 1 < m_route.size(); ++i) {
+            float x0, y0, x1, y1;
+            toScreen(m_route[i], x0, y0);
+            toScreen(m_route[i + 1], x1, y1);
+            if (std::max(x0, x1) < b.x0 || std::min(x0, x1) > b.x1 || std::max(y0, y1) < b.y0 || std::min(y0, y1) > b.y1) continue;
+            const float n = clampf(std::max(std::fabs(x1 - x0), std::fabs(y1 - y0)) / 6.0f, 1.0f, 400.0f);
+            for (float k = 0; k <= n; ++k) {
+                const float x = lerpf(x0, x1, k / n), y = lerpf(y0, y1, k / n);
+                if (x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1) return true;
+            }
+        }
+        return false;
+    };
+    for (const Corner& c : m_corners) {
+        Bend b{ &c, 0, 0, 0, 0, false, 0, 0 };
+        float ax, ay;
+        toScreen(c.pos, b.x, b.y);
+        toScreen(c.after, ax, ay);
+        const float d = std::sqrt(sq(ax - b.x) + sq(ay - b.y));
+        if (!pen.on(b.x, b.y, b.x, b.y, 0) || d < 1e-3f || d > 1e4f) continue;
+        b.dx = (ax - b.x) / d; b.dy = (ay - b.y) / d;
+        if (!room(taken, { b.x - br - 2, b.y - br - 2, b.x + br + 2, b.y + br + 2 })) continue;
+        bends.push_back(b);
+    }
+    for (Bend& b : bends) {
+        if (!b.c->onto || !*b.c->onto) continue;
+        const std::wstring t = wide(b.c->onto);
+        const float gap = br + 4 * s, tw = ui.measureText(t.c_str()) + 2 * pad, up = br + 3 * s + 0.5f * tall;
+        const float at[4][2] = { { gap, 0 }, { -gap - tw, 0 }, { -0.5f * tw, -up }, { -0.5f * tw, up } };
+        for (const float* o : at) {
+            const Box p = plateBox(b.x + o[0], b.y + o[1], t);
+            if (p.x0 < 4 || p.x1 > w - 4 || crossed(p) || !room(taken, p)) continue;
+            b.said = true; b.px = b.x + o[0]; b.py = b.y + o[1];
+            break;
+        }
+    }
+
+    // Signs keep their place; what is written beside them gives way like the names do.
+    struct Sign { const MapPlace* p; float x, y; bool on, said, dot; };
+    std::vector<Sign> signs;
     for (const std::vector<MapPlace>* some : { &m_today, &m_places })
         for (const MapPlace& p : *some) {
-            Sign g{ &p, 0, 0, some == &m_today, false };
+            Sign g{ &p, 0, 0, some == &m_today, false, false };
+            const bool news = g.on && p.glyph == '!';
+            // Trade is for looking closer; the subway shrinks to a dot first.
+            if (!news && p.glyph != 'S' && z < 1.0f) continue;
+            g.dot = !news && z < 0.7f;
+            const float r = g.dot ? 0.24f * line : sr;
             toScreen(p.pos, g.x, g.y);
-            if (!pen.on(g.x, g.y, g.x, g.y, 0) || !room(taken, { g.x - sr - 1, g.y - sr - 1, g.x + sr + 1, g.y + sr + 1 })) continue;
+            if (!pen.on(g.x, g.y, g.x, g.y, 0) || !room(taken, { g.x - r - 1, g.y - r - 1, g.x + r + 1, g.y + r + 1 })) continue;
             signs.push_back(g);
         }
     auto beside = [&] {
         for (Sign& g : signs) {
             // What is for sale is no news: only close up.
-            if (z < (g.on && g.p->glyph == '!' ? 0.0f : g.on ? 1.4f : 0.9f)) continue;
-            const float tw = ui.measureText(wide(g.p->text.c_str()).c_str());
-            g.said = room(taken, { g.x + sr + 3, g.y - 0.5f * line, g.x + sr + 7 + tw, g.y + 0.5f * line });
+            if (g.dot || z < (g.on && g.p->glyph == '!' ? 0.0f : g.on ? 2.2f : 1.2f)) continue;
+            g.said = room(taken, plateBox(g.x + sr + 3 * s, g.y, quiet(wide(g.p->text.c_str()))));
         }
     };
+    const int most = z < 0.8f ? 7 : z < 1.6f ? 10 : 18;
+    int named = 0;
     for (int rank = 0; rank < 3; ++rank) {
         if (rank == 1) beside();
         for (const MapName& n : m_names) {
-            if (n.rank != rank || (rank == 1 && z < 0.42f) || (rank == 2 && z < 1.2f)) continue;
+            if (n.rank != rank || (rank == 1 && z < 0.35f) || (rank == 2 && z < 1.9f)) continue;
+            if (rank > 0 && named >= most) break;
             float x, y;
             toScreen(n.pos, x, y);
-            const std::wstring t = wide(n.text.c_str());
-            const float tw = ui.measureText(t.c_str());
-            if (!pen.on(x, y, x, y, 0) || !room(taken, { x - 0.5f * tw - 4, y - line, x + 0.5f * tw + 4, y + line })) continue;
-            pen.shadowed(x - 0.5f * tw, y - 0.5f * line, t, rank == 0 ? kText : UiColor(0.72f, 0.84f, 0.78f));
+            const std::wstring t = rank == 0 ? wide(n.text.c_str()) : quiet(wide(n.text.c_str()));
+            if (!pen.on(x, y, x, y, 0)) continue;
+            if (rank == 0) {
+                // Parts of town: large and spaced, straight on the roofs, gone once inside one.
+                if (z > 3.0f) continue;
+                const float gap = 2.2f * s;
+                float tw = -gap;
+                for (wchar_t c : t) { const wchar_t one[2] = { c, 0 }; tw += ui.measureText(UiFont::Title, one) + gap; }
+                const float th = ui.lineHeight(UiFont::Title);
+                if (x - 0.5f * tw < 4 || x + 0.5f * tw > w - 4) continue;
+                if (!room(taken, { x - 0.5f * tw - 6, y - 0.5f * th, x + 0.5f * tw + 6, y + 0.5f * th }, 0.3f * line)) continue;
+                float at = x - 0.5f * tw;
+                for (wchar_t c : t) {
+                    const wchar_t one[2] = { c, 0 };
+                    pen.edged(UiFont::Title, at, y - 0.5f * th, one, kText);
+                    at += ui.measureText(UiFont::Title, one) + gap;
+                }
+                continue;
+            }
+            const float half = 0.5f * ui.measureText(t.c_str()) + pad, ly = n.pos.y > 1.0f ? y - 0.75f * tall : y;
+            if (x - half < 4 || x + half > w - 4) continue;                 // a whole name or none
+            if (!room(taken, { x - half, ly - 0.5f * tall, x + half, ly + 0.5f * tall }, air)) continue;
+            plate(x - half, ly, t, kText);
+            ++named;
         }
     }
     // A road says its name where the road crosses the view, once per name.
@@ -150,8 +251,8 @@ void CityMap::draw(DevUI& ui, float w, float h, const Vec3& player, float yaw, c
             for (int i = 0; i < m_roads->linkCount(); ++i) {
                 const RoadLink& L = m_roads->link(i);
                 if (L.cls != order[c] || L.cls == RoadClass::Ramp || L.name < 0 || said[(size_t)L.name]) continue;
-                if (L.cls == RoadClass::Avenue && z < 0.55f) continue;
-                if (L.cls == RoadClass::Street && z < 1.1f) continue;
+                if (L.cls == RoadClass::Avenue && z < 0.7f) continue;
+                if (L.cls == RoadClass::Street && z < 1.5f) continue;
                 const Vec3 mid = L.shape >= 0 ? m_roads->shape(L.shape).at(0.5f * L.length, 0)
                                               : (m_roads->node(L.a).pos + m_roads->node(L.b).pos) * 0.5f;
                 float x, y;
@@ -160,13 +261,13 @@ void CityMap::draw(DevUI& ui, float w, float h, const Vec3& player, float yaw, c
                 const std::wstring t = wide(m_roads->streetName(i));
                 const float tw = ui.measureText(t.c_str());
                 const Box b{ x - 0.5f * tw - 5, y - 0.5f * line - 1, x + 0.5f * tw + 5, y + 0.5f * line + 1 };
-                if (!room(taken, b)) continue;
+                if (!room(taken, b, L.cls == RoadClass::Street ? 2.0f * line : air)) continue;
                 said[(size_t)L.name] = 1;
                 const bool fast = L.cls == RoadClass::Highway;
-                ui.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0,
-                            fast ? UiColor(0.10f, 0.27f, 0.20f, 0.95f) : UiColor(0.07f, 0.08f, 0.095f, 0.78f));
-                if (fast) ui.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, UiColor(0.85f, 0.9f, 0.87f, 0.8f), 1.0f);
-                ui.textAt(b.x0 + 5, b.y0 + 1, t.c_str(), fast ? UiColor(0.94f, 0.97f, 0.95f) : kText);
+                if (!fast) { pen.edged(UiFont::Body, b.x0 + 5, b.y0 + 1, t, UiColor(0.86f, 0.89f, 0.93f)); continue; }
+                ui.fillRound(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, 4 * s, UiColor(0.10f, 0.27f, 0.20f, 0.95f));
+                ui.strokeRound(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, 4 * s, UiColor(0.85f, 0.9f, 0.87f, 0.8f), 1.0f);
+                ui.textAt(b.x0 + 5, b.y0 + 1, t.c_str(), UiColor(0.94f, 0.97f, 0.95f));
             }
     }
 
@@ -178,12 +279,24 @@ void CityMap::draw(DevUI& ui, float w, float h, const Vec3& player, float yaw, c
     for (const Sign& g0 : signs) {
         const MapPlace& p = *g0.p;
         const bool on = g0.on;                             // in its own colour
-        const float x = g0.x, y = g0.y, r = sr;
-        ui.fillRect(x - r - 1, y - r - 1, 2 * r + 2, 2 * r + 2, UiColor(0, 0, 0, 0.7f));
-        ui.fillRect(x - r, y - r, 2 * r, 2 * r, on ? UiColor(1.0f, 0.62f, 0.22f) : UiColor(0.80f, 0.84f, 0.90f));
+        const float x = g0.x, y = g0.y, r = g0.dot ? 0.24f * line : sr;
+        const UiColor face = on ? UiColor(1.0f, 0.62f, 0.22f) : UiColor(0.80f, 0.84f, 0.90f);
+        ui.fillRound(x - r - 1.5f, y - r - 1.5f, 2 * r + 3, 2 * r + 3, g0.dot ? r + 1.5f : 5 * s, UiColor(0, 0, 0, 0.75f));
+        ui.fillRound(x - r, y - r, 2 * r, 2 * r, g0.dot ? r : 4 * s, face);
+        if (g0.dot) continue;
         const wchar_t g[2] = { (wchar_t)(unsigned char)p.glyph, 0 };
         ui.textAt(x - 0.5f * ui.measureText(g), y - 0.5f * line, g, UiColor(0.08f, 0.10f, 0.13f));
-        if (g0.said) pen.shadowed(x + r + 5, y - 0.5f * line, wide(p.text.c_str()), kTextDim);
+        if (g0.said) plate(x + r + 3 * s, y, quiet(wide(p.text.c_str())), kText);
+    }
+    for (const Bend& b : bends) {
+        const UiColor ink(0.03f, 0.06f, 0.11f);
+        ui.fillRound(b.x - br - 2, b.y - br - 2, 2 * br + 4, 2 * br + 4, br + 2, ink);
+        ui.fillRound(b.x - br, b.y - br, 2 * br, 2 * br, br, UiColor(0.42f, 0.78f, 1.0f));
+        const float r = 0.62f * br, hx = b.x + b.dx * r, hy = b.y + b.dy * r, t = 2.2f * s;
+        ui.line2(b.x - b.dx * r, b.y - b.dy * r, hx, hy, ink, t);
+        ui.line2(hx, hy, hx - (b.dx + b.dy) * 0.7f * r, hy - (b.dy - b.dx) * 0.7f * r, ink, t);
+        ui.line2(hx, hy, hx - (b.dx - b.dy) * 0.7f * r, hy - (b.dy + b.dx) * 0.7f * r, ink, t);
+        if (b.said) plate(b.px, b.py, wide(b.c->onto), UiColor(0.62f, 0.86f, 1.0f));
     }
     float x, y;
     if (!driving) { toScreen(car, x, y); blob(x, y, 4.0f * s, UiColor(0.98f, 0.82f, 0.30f)); }
