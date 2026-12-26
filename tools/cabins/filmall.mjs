@@ -34,7 +34,7 @@ while (Math.max(card(), (sleep(400), card()), (sleep(400), card())) >= 60) { if 
 
 const out = path.join(root, "build_cabins", "film-" + tag); fs.mkdirSync(out, { recursive: true });
 for (const f of fs.readdirSync(out)) if (/^shot\d+\.bmp$/.test(f)) fs.unlinkSync(path.join(out, f));
-const from = Date.now(), r = spawnSync(exe, ["-village", "-vehicle", String(cars[0].id), "-carfilm", "-carfilmall", cars.map((c) => c.id).join(","), "-carat", opt("at", "230,-60,20"), "-hour", "14", "-res", "1280x720", "-nohud", "-nodof", "-notraffic", "-nowild", "-shot", "2"],
+const from = Date.now(), r = spawnSync(exe, ["-village", "-vehicle", String(cars[0].id), "-carfilm", "-carfilmall", cars.map((c) => c.id).join(","), "-carat", opt("at", "230,-60,20"), "-hour", "14", "-res", "1280x720", "-nohud", "-nodof", "-notraffic", "-nowild", "-clear", "-shot", "2"],
   { cwd: out, timeout: 1500000 });
 let n = 0;
 for (const [i, c] of cars.entries()) for (const [j, v] of views.entries()) {

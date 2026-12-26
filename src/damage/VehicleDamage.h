@@ -174,6 +174,9 @@ public:
     // One round. Energy is what the round had left when it arrived.
     void bullet(const Vec3& localPoint, const Vec3& localDir, float energy);
 
+    // A window that was gone before anybody looked: no shards, no sound.
+    void glassGone(int i) { if (i >= 0 && i < GlassCount) { m_glass[i].shattered = true; m_glass[i].health = 0; } }
+
     // An explosion centred at `localCenter`. Hits everything it can see.
     void blast(const Vec3& localCenter, float energy, float radius);
 

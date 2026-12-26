@@ -463,7 +463,7 @@ Shape nyCarShape(NyCarId id) {
     static Shape (*const make[kNyCars])() = {
         pip, minnow, wisp, errand, halden, civility, cordelia, baronet, homestead, outfield, evensong, quillon, razorbill, cormorant,
         promenade, skylight, moonliner, tamarack, escarpment, drover, haymaker, stevedore, packhorse, longshore, tallboy, breadbox,
-        lollop, fareway, embassy, requiem, trestle };
+        lollop, fareway, embassy, requiem, trestle, pip };
     return make[(int)id]();
 }
 

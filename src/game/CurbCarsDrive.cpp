@@ -386,6 +386,7 @@ bool CurbCars::unloadNow(int link, float s, int side) {
     CurbCar c;
     c.here = true;
     c.model = vans[(size_t)(roll() * 5) % 5];
+    if (!nyCarsTheirOwn() && c.model != NyCarId::Tallboy) c.model = NyCarId::Packhorse;      // the game's own van stands there
     c.look = roll() < .5f ? 1 : 0;
     c.paint = nyCarInfo(c.model).paint[c.look];
     c.seed = m_dice;

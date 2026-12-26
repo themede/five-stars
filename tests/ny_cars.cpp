@@ -117,6 +117,7 @@ static void geometry() {
     // Different: no two share a length, a height and a wheelbase.
     int twins = 0;
     for (int a = 0; a < kNyCars; ++a) for (int b = a + 1; b < kNyCars; ++b) {
+        if ((NyCarId)b == NyCarId::Spare) continue;                                  // borrowed: a place for one more of the game's own
         const NyCarInfo &p = nyCarInfo((NyCarId)a), &q = nyCarInfo((NyCarId)b);
         twins += std::fabs(p.len - q.len) < .05f && std::fabs(p.high - q.high) < .03f;
     }
