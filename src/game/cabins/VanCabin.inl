@@ -9,9 +9,9 @@ using dialPrint::stroke;
 using dialPrint::dialNumber;
 
 const Vec3 soot(.0095f,.0100f,.0115f), coal(.034f,.0355f,.0385f), pitch(.0205f,.0212f,.0230f);
-const Vec3 stone(.226f,.227f,.224f), dove(.300f,.298f,.287f), slate(.098f,.101f,.106f);
+const Vec3 stone(.205f,.206f,.203f), dove(.240f,.239f,.231f), slate(.098f,.101f,.106f);
 const Vec3 tread(.052f,.053f,.056f), lining(.47f,.465f,.45f), sheet(.52f,.515f,.48f);
-const Vec3 tweed(.050f,.056f,.070f), blue(.085f,.150f,.255f), welt(.022f,.025f,.032f), foam(.060f,.066f,.080f);
+const Vec3 tweed(.050f,.056f,.070f), blue(.052f,.082f,.128f), welt(.022f,.025f,.032f), foam(.060f,.066f,.080f);
 const Vec3 plyA(.232f,.150f,.082f), plyB(.205f,.130f,.070f), plyC(.255f,.170f,.095f), card(.33f,.245f,.150f);
 const Vec3 zinc(.47f,.51f,.57f), lens(.005f,.009f,.014f), enamel(1.f), strap(.018f,.019f,.022f);
 const Vec3 face(.0135f,.0140f,.0155f), chalk(.86f,.90f,.88f), dusk(.30f,.33f,.34f), lcd(1.f,.52f,.13f);
@@ -385,7 +385,8 @@ void dashSides(Cab& k) {
         const float tray=right?smoothBox(x,.262f,.822f,.007f):smoothBox(x,-.852f,-.598f,.007f);
         const float lid=right?(smoothBox(x,.298f,.302f,.001f)+smoothBox(x,.798f,.802f,.001f))*.006f:0.f;
         auto P=[&](float z,float h){return k.at(x,h,z);};
-        Line l={{P(front+.014f,1.225f),0,&coal},{P(front-.035f,1.232f),.02f},{P(.822f,1.200f),.006f},
+        const float lip=smooth((std::fabs(x)-.56f)/.10f); // it climbs into the corner of the screen
+        Line l={{P(front+.014f-.006f*lip,1.225f+.020f*lip),0,&coal},{P(front-.035f,1.232f),.02f},{P(.822f,1.200f),.006f},
             {P(.812f,1.200f-.056f*tray),.010f,&tread},{P(.624f,1.188f-.058f*tray),.012f},{P(.613f,1.190f),.006f,&coal},
             {P(.562f,1.185f),.024f},{P(.5235f,1.146f),.022f}};
         if(right) for(Knot n:Line{{P(.5205f,1.118f),0},{P(.5128f,1.046f),0},{P(.509f,1.028f),.008f},{P(.527f,1.022f),.002f,&soot},{P(.527f,1.012f),.002f},
@@ -556,7 +557,7 @@ void instruments(Cab& k) {
     k.d.m.readout=p(0,.004f,.0022f);
     // Tell-tales in the foot of the panel.
     const CabinLive::Tells order[]={CabinLive::Tells::Lights,CabinLive::Tells::Abs,CabinLive::Tells::Traction,CabinLive::Tells::Brake};
-    boss(k.b,p(0,-.0600f,-.0055f),q,.037f,.0068f,.003f,{{0,0},{-.0004f,.0012f}},lens);
+    boss(k.b,p(0,-.0600f,-.0055f),q,.037f,.0068f,.003f,{{0,0},{-.0004f,.0012f}},Vec3(.0007f,.0008f,.0009f)); // it glows, so nearly black
     for(int i=0;i<4;i++) {
         CabinLive::Lamp l; l.at=p(-.0265f+.0177f*i,-.0600f,.0018f-.0055f+.003f); l.rot=q; l.tells=order[i]; l.size=.17f;
         live.lamps.push_back(l);
@@ -1212,6 +1213,7 @@ void bench(Cab& k) {
 // ---- partition and load space ---------------------------------------------------------------
 void partition(Cab& k) {
     // Pressed steel, bowed back behind the seats, with a big window and a guard behind it.
+    for(float s:{-1.f,1.f}) quad(k.c,k.at(s*.780f,carpet-.003f,-.300f),k.at(s*.955f,carpet-.003f,-.300f),k.at(s*.955f,carpet-.003f,-.570f),k.at(s*.780f,carpet-.003f,-.570f),tread,Y); // the floor under its foot
     const float wx=.430f,h0=1.090f,h1=1.705f;
     auto press=[](float h) {
         float z=0;
@@ -1262,6 +1264,13 @@ void partition(Cab& k) {
 
 void loadSpace(Cab& k) {
     Mesh& c=k.c;
+    { // the front edge of the side window, black from outside, hides the end of the partition
+        const auto ph=steps(1.185f,1.945f,8);
+        for(size_t j=0;j+1<ph.size();j++) {
+            auto P=[&](float z,float h){return k.at(-wallX(h)+.003f,h,z);};
+            quad(c,P(-.322f,ph[j]),P(-.386f,ph[j]),P(-.386f,ph[j+1]),P(-.322f,ph[j+1]),soot,-X);
+        }
+    }
     const float za=-.400f,zb=-2.690f;
     // Bare painted steel: skin, hoops, rails.
     const float hs[]={deckH-.02f,.66f,.73f,.80f,1.0f,1.20f,1.40f,1.60f,1.80f,1.90f,2.0f,2.1f,2.18f,2.235f};
@@ -1422,6 +1431,13 @@ void rearDoors(Cab& k) {
             quad(w,P(i,j),P(i+1,j),P(i+1,j+1),P(i,j+1),sheet,Z);
         }
         hem(w,outline(k.d.m.glass[GlassRear],X,Y,72,[&](Vec3 p){return p.x*s>.02f;}),X,Y,Z,{{-.014f,.004f,&soot},{-.011f,.018f,&soot},{.004f,.022f,&soot},{.009f,.040f,&sheet},{.034f,.040f,&sheet},{.044f,.020f,&sheet},{.074f,.012f,&sheet}});
+        { // the post between the panes as it is seen from the street, a black edge printed on the glass
+            const auto ph=steps(1.195f,1.965f,8);
+            for(size_t j=0;j+1<ph.size();j++) {
+                auto P=[&](float x,float h){return k.at(s*x,h,table(t,10,h)+.012f);};
+                quad(w,P(.004f,ph[j]),P(.074f,ph[j]),P(.074f,ph[j+1]),P(.004f,ph[j+1]),soot,-Z);
+            }
+        }
         // Board in the pressed field, rod of the lock, latches.
         { // a board in the pressed field, bent like the door
             const auto bx=steps(.092f,.708f,12);
@@ -1439,6 +1455,26 @@ void rearDoors(Cab& k) {
     for(size_t i=v0;i<w.verts.size();i++) {
         auto& v=w.verts[i];
         v.uv[0]=-float(lengthSq(v.col-zinc)<1e-9f?Cover::Brushed:Cover::Polymer);
+    }
+}
+// Half of the faces of the left mirror glass looked forward, so one saw the street through it, and
+// the light on both was in patches. All face the driver now, a little domed, the lower pane more.
+void mirrors(Design& d) {
+    for(int i:{PanelMirrorL,PanelMirrorR}) {
+        Mesh& m=d.m.panel[i];
+        const float s=i==PanelMirrorL?-1.f:1.f;
+        auto glass=[&](uint32_t v){const Vec3 c=m.verts[v].col; return c.z>.5f && c.x<.5f;};
+        for(size_t t=0;t+2<m.idx.size();t+=3) {
+            if(!glass(m.idx[t])) continue;
+            const Vec3 a=m.verts[m.idx[t]].pos,n=normalizeSafe(cross(m.verts[m.idx[t+1]].pos-a,m.verts[m.idx[t+2]].pos-a),Y);
+            if(n.z>.5f) std::swap(m.idx[t+1],m.idx[t+2]);
+        }
+        const Vec3 aim=s<0?Vec3(.38f,-.03f,-.93f):Vec3(-.51f,-.025f,-.86f);
+        for(auto& v:m.verts) if(v.col.z>.5f && v.col.x<.5f) {
+            const float h=v.pos.y-d.g;
+            const bool low=h<1.292f;
+            v.nrm=normalize(aim+Vec3((v.pos.x-s*1.110f)*(low?3.f:1.2f),(h-(low?1.250f:1.395f))*(low?4.f:1.6f),0));
+        }
     }
 }
 } // namespace vanCab
@@ -1468,8 +1504,8 @@ template<> struct OwnCabin<CarKind::Van> {
         weld(m.lever,0,0);
         auto paint=[&](Vec3 c,Cover to){m.live.covers.push_back({c,int(to)});};
         paint(tweed,Cover::Cloth); paint(blue,Cover::Plaid); paint(foam,Cover::Cloth); paint(welt,Cover::Hide); paint(strap,Cover::Cloth);
-        paint(lining,Cover::Suede); paint(plyA,Cover::Walnut); paint(plyB,Cover::Walnut); paint(plyC,Cover::Walnut);
+        paint(lining,Cover::Hide); paint(sheet,Cover::Lacquer); // Suede is blotchy on a pale roof paint(plyA,Cover::Walnut); paint(plyB,Cover::Walnut); paint(plyC,Cover::Walnut);
         paint(zinc,Cover::Brushed); paint(lens,Cover::Lacquer);
     }
-    static void body(Design&) {}
+    static void body(Design& d) { vanCab::mirrors(d); }
 };
