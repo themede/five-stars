@@ -319,6 +319,7 @@
 #include "world/CityTrees.h"
 #include "world/Terrain.h"
 #include "world/Grass.h"
+#include "world/NyGreen.h"
 #include "world/TimesScreens.h"
 #include "game/Swimmer.h"
 #include "game/StateGuard.h"
@@ -2576,6 +2577,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
     }
 
+    NyGreen green;                                         // New York's park has its own, made with the city
+
     // Trees that were grown rather than built out of quads, beds of flowers and
     // reeds, where the plants above stand. Without assets/city/trees they keep
     // the look they have.
@@ -2796,6 +2799,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // frames; pair it with -novsync and -cam. tools/parity/parity.ps1 reads it.
     const int benchFrames = hasFlag(L"-bench") ? (int)flagValue(L"-bench", 600.0f) : 0;
     int benchSeen = 0;
+    // `-greencost` with it: twelve frames without the park's ground, twelve with the
+    // ground alone, with grass, with everything, and round again, so what else runs on
+    // the machine weighs on all alike. A little too high: without it nothing at all is
+    // drawn in its place.
+    const bool greenCost = hasFlag(L"-greencost");
+    const int greenParts[4] = { 0, NyGreen::Ground, NyGreen::Ground | NyGreen::Grass, NyGreen::All };
+    std::vector<float> greenMs[4][2];                  // card, frame
     uint64_t peakDriverUsage = 0;
     LARGE_INTEGER benchPrev = {};
     std::vector<float> benchMs;
@@ -2877,9 +2887,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // `-people <dir>` wears another export of the four people, to compare two.
     std::string peopleDir = flagText(L"-people");
     if (peopleDir.empty()) peopleDir = assetRoot + "\\character";
+    // `-newpeople` wears the anatomical people instead of the portrait ones on their body of ovals (docs/anatomy/game.md).
+    const bool newPeople = hasFlag(L"-newpeople") && !hasFlag(L"-oldpeople");
+    std::string residentDir[2];
     Soldier residents[2];
     for (int i = 0; i < 2; ++i) {
-        const std::string dir = peopleDir + (i ? "\\woman" : "\\man");
+        residentDir[i] = peopleDir + (newPeople ? i ? "\\new_woman" : "\\new_man" : i ? "\\woman" : "\\man");
+        const std::string& dir = residentDir[i];
         std::string err;
         ForgeLook look;
         look.mesh = "resident.mesh";
@@ -2894,11 +2908,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Wardrobe wardrobes[2];
     Outfit outfits[2] = { defaultOutfit(false), defaultOutfit(true) };
     std::string wardrobeDir = flagText(L"-wardrobe");
-    if (wardrobeDir.empty()) wardrobeDir = assetRoot + "\\character\\wardrobe";
+    if (wardrobeDir.empty()) wardrobeDir = assetRoot + (newPeople ? "\\character\\wardrobe_new" : "\\character\\wardrobe");
     for (int i = 0; i < 2 && !hasFlag(L"-nowardrobe"); ++i) {
         const char* who = i ? "woman" : "man";
         std::string err;
-        if (residents[i].valid() && !wardrobes[i].load(gfx, wardrobeDir, who, peopleDir + "\\" + who, err))
+        if (residents[i].valid() && !wardrobes[i].load(gfx, wardrobeDir, who, residentDir[i], err))
             OutputDebugStringA((err + "\n").c_str());
     }
     auto dress = [&](int i) {
@@ -2909,6 +2923,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // Hair made of strands, read when its head is first seen. `-nostrands` keeps the
     // cards; `-hairstyle`, `-haircolour` and `-beard` (none: shaved) say what is worn,
     // the clothes page (Tab) changes it. docs/anatomy/HAIR.md.
+    // `-skintone <melanin>`: .1 very fair, .3 fair, .7 olive, 1.3 deep brown (Tone in forge/lib/anatomy/maps.h); the maps are .52 and .34.
+    if (newPeople && hasFlag(L"-skintone")) for (int i = 0; i < 2; ++i) {
+        const float more = flagValue(L"-skintone", 0.3f) - (i ? 0.34f : 0.52f); const Vec3 k(.86f, 1.13f, 1.44f);
+        residents[i].tone = wardrobes[i].tone = Vec3(std::exp(-k.x * more), std::exp(-k.y * more), std::exp(-k.z * more));
+    }
     HeadHair heroHair[2];
     HeadLook heroLook[2] = { HeadLook::standard(false), HeadLook::standard(true) };
     for (HeadLook& l : heroLook) {
@@ -2921,7 +2940,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         std::string err;
         if (!hairAsked[i]) {
             hairAsked[i] = true;
-            if (strands && !heroHair[i].load(gfx, peopleDir + (i ? "\\woman" : "\\man"), err)) OutputDebugStringA((err + "\n").c_str());
+            if (strands && !heroHair[i].load(gfx, residentDir[i], err)) OutputDebugStringA((err + "\n").c_str());
         }
         if (strands && !heroHair[i].styles().empty() && heroHair[i].worn() != heroLook[i] && !heroHair[i].wear(gfx, heroLook[i], err))
             OutputDebugStringA((err + "\n").c_str());
@@ -3288,6 +3307,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         folk.noSubway = true;                              // under: its riders are people now
         underRender.setTiles(t);                           // under:
         underRender.take(nycDetail);                       // under: the subway draws itself
+        if (!nycDetail.greens.empty() && !hasFlag(L"-oldground")) {      // the park's ground, grown
+            std::string why;
+            if (green.create(gfx, nyc, nycDetail.greens[0], nycDetail.hedges, assetRoot + "\\city\\ground", !hasFlag(L"-noveg"), why)) nyc.hideLawn(green.lawn());
+            if (!why.empty()) OutputDebugStringA((why + "\n").c_str());
+        }
         if (!nycRender.create(gfx, nyc, roads, t, nycDetail)) {
             MessageBoxA(win.hwnd(), "Failed to build the New York meshes", "person", MB_ICONERROR);
             return 1;
@@ -8655,6 +8679,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         weather.setTemperatureBias(seasonChill(day));
                         if ((float)((uint32_t)day * 2654435761u >> 8) / 16777216.0f < seasonSnowWish(day) && !hasFlag(L"-weather")) weather.setKind(WeatherKind::Snow, 20.0f);
                     }
+                    green.setDay(day);
                     for (const SeasonTree& k : seasonTrees) {
                         const SeasonCrown c = seasonCrown(day, k.seed);
                         plants.at(k.at).color = c.full < 0.12f ? Vec3(-1, 0, 0) : k.own * c.tint;
@@ -9155,6 +9180,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 }
             }
             grass.draw(gfx);
+            green.draw(gfx, withGround);
             for (const ImportedPart& ip : imported)
                 gfx.drawStatic(ip.mesh, Mat4::identity(), ip.tint, true);
             // The roads travel with the ground for the same reason: a flat surface
@@ -9194,7 +9220,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             drawGun(true);
         };
 
-        if (grass.ready()) {
+        if (greenCost) green.show(greenParts[(benchSeen / 12) % 4]);
+        const bool inGreen = green.ready() && green.within(cam.position());
+        if (grass.ready() || inGreen) {
             GrassPusher push[GrassField::kMaxPushers];
             int n = 0;
             auto tread = [&](const Vec3& p, float radius) {
@@ -9209,7 +9237,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             grass.setPushers(push, n);
             grass.update(gfx, dt, weather.windField(), cam.position(), cam.forward(), cam.fov(),
                          (float)win.width() / (float)std::max(1, win.height()));
+            green.setPushers(push, n);
         }
+        green.update(gfx, dt, weather.windField(), cam.position(), cam.forward(), cam.fov(), (float)win.width() / (float)std::max(1, win.height()));
         streetProps.beginFrame(cam.position(), lampDim, totalTime);
         houses.beginFrame(cam.position());
         houses.setNight(lampDim);
@@ -9244,6 +9274,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         auto drawSolids = [&]() {
         terrain.draw(gfx);
         grass.draw(gfx);
+        green.draw(gfx, true);
         // Materials are per draw for everything except the character, whose
         // skin, cloth, hair and leather travel in the vertices.
         gfx.setMaterial(Materials::dirt());
@@ -10233,6 +10264,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             QueryPerformanceCounter(&t);
             if (benchSeen >= 120) underMs.push_back((float)(NyUnderCost::spent - underSpent));      // under: frame by frame, for a busy machine makes the mean a lottery
             underSpent = NyUnderCost::spent;
+            if (greenCost && benchSeen >= 120 && benchSeen % 12 >= 5) {
+                std::vector<float> (&g)[2] = greenMs[(benchSeen / 12) % 4];
+                g[0].push_back((float)gfx.device()->lastGpuMs());
+                g[1].push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) / (float)freq.QuadPart);
+            }
             if (++benchSeen > 120)
                 benchMs.push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) /
                                   (float)freq.QuadPart);
@@ -10251,6 +10287,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     fprintf(bf, "gpu %s\nresolution %dx%d\nmsaa %d\ntaa %d\nssr %d\n",
                             gfx.device()->vk().props().deviceName, win.width(), win.height(),
                             gfx.postfx().sampleCount(), gfx.post().taa, gfx.post().ssr);
+                    if (green.ready()) fprintf(bf, "%s\n", green.report().c_str());
+                    if (greenCost && !greenMs[0][0].empty() && !greenMs[3][0].empty()) {
+                        auto mid = [](std::vector<float>& v) { std::sort(v.begin(), v.end()); return v[v.size() / 2]; };
+                        for (int k = 0; k < 2; ++k) {
+                            const float m[4] = { mid(greenMs[0][k]), mid(greenMs[1][k]), mid(greenMs[2][k]), mid(greenMs[3][k]) };
+                            fprintf(bf, "green_%s_ms without %.3f, ground +%.3f, grass +%.3f, hedges +%.3f, all +%.3f (x%.3f)\n", k ? "frame" : "card",
+                                    m[0], m[1] - m[0], m[2] - m[1], m[3] - m[2], m[3] - m[0], m[3] / m[0]);
+                        }
+                    }
                     fprintf(bf, "local_capacity_mib %.1f\nlocal_blocks_peak_mib %.1f\n",
                             memory.localCapacity / MiB, memory.localPeak / MiB);
                     if (memory.hasBudget)
@@ -10448,6 +10493,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     houses.releaseGpu();
     streetProps.release();
     grass.release();
+    green.release();
     terrain.releaseGpu();
     shopSigns.release();
     wayfinding.release();

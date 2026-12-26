@@ -70,6 +70,7 @@ public:
 
     size_t gpuBytes() const { return m_bytes; }
     uint32_t triangles(int lod) const { return m_tris[lod]; }
+    Vec3 tone = Vec3(1, 1, 1);           // of bare skin, as Soldier::tone
     float fitMs() const { return m_fitMs; }
 
 private:

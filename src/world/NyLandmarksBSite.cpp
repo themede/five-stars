@@ -112,16 +112,24 @@ void Site::fence(const Vec3& p, const Vec3& q, float h, bool spears) {
 }
 
 void Site::hedge(float a0, float a1, float w0, float w1, float h) {
-    // Clipped, but alive: the top is a row of low swellings and not a plank.
+    // Its leaves are NyGreen's. This is the dark inside of it, and what is seen from afar.
     const bool alongA = a1 - a0 > w1 - w0;
     const float run = alongA ? a1 - a0 : w1 - w0;
     const int n = std::max(1, (int)(run / 1.5f));
+    const Vec3 mid = at(0.5f * (a0 + a1), 0.5f * (w0 + w1)), along = alongA ? Vec3(0.5f * run, 0, 0) : Vec3(0, 0, 0.5f * run);
+    const float wide = alongA ? w1 - w0 : a1 - a0;
+    const int rows = std::max(1, (int)std::ceil(wide / 1.5f));            // a whole bed of it is planted in rows
+    for (int i = 0; i < rows; ++i) {
+        const float half = 0.5f * wide / (float)rows, off = half * (float)(2 * i + 1) - 0.5f * wide;
+        const Vec3 to = alongA ? Vec3(0, 0, off) : Vec3(off, 0, 0);
+        out.hedges.push_back({ mid + to - along, mid + to + along, half, h });
+    }
+    constexpr float in = 0.13f;
     for (int i = 0; i < n; ++i) {
         const float s = run / (float)n, c = s * ((float)i + 0.5f), k = 0.9f + 0.2f * rnd();
         const Vec3 p = alongA ? at(a0 + c, 0.5f * (w0 + w1)) : at(0.5f * (a0 + a1), w0 + c);
-        const Vec3 half3 = alongA ? Vec3(0.5f * s, 0.46f * h, 0.5f * (w1 - w0)) : Vec3(0.5f * (a1 - a0), 0.46f * h, 0.5f * s);
-        box(midAt(p, NySkin::Grass), p + kUp * half3.y, half3, kLeaf * k * 2.2f);
-        ball(tinyAt(p, NySkin::Grass), p + kUp * (0.88f * h), Vec3(half3.x * 1.1f, 0.14f * h, half3.z * 1.08f), kLeaf * k * 2.4f, 3, 5);
+        const Vec3 half3 = alongA ? Vec3(0.5f * s, 0.5f * (h - in - 0.12f), 0.5f * (w1 - w0) - in) : Vec3(0.5f * (a1 - a0) - in, 0.5f * (h - in - 0.12f), 0.5f * s);
+        box(midAt(p, NySkin::Grass), p + kUp * (half3.y + 0.12f), half3, kLeaf * k * 1.8f);
     }
     solid(a0, a1, w0, w1, 0, h, Surface::Foliage);
 }

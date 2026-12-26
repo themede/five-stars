@@ -356,7 +356,7 @@ RtSurf rtSurface(RtHit h, float3 o, float3 d, float cone)
     }
     else
     {
-        const float2 at = s.P.xz * r.uv.x + 0.5;
+        const float2 at = (s.P.xz - r.uv.yz) * r.uv.x + 0.5;
         const float4 f = r.tex.y == ~0u ? 0.0 : gRtTex[NonUniformResourceIndex(r.tex.y)].SampleLevel(gRtSamp, float3(saturate(at), 0), 0);
         s.base = lerp(r.extra.xyz, r.tint, saturate(f.r));  // paving or soil, and turf
         s.rough = 0.92;
