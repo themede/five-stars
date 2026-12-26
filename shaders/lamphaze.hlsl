@@ -75,8 +75,11 @@ float4 PSMain(VSOut i) : SV_Target
         }
         // Right in front of a headlight the sum runs away: there the beam is thicker than one
         // scattering, and the lens glares by itself. Each lamp is bent under a ceiling.
+        // A beam that lies along the street gets a lower one than a lamp overhead: it crosses the
+        // view at arm's length, and at the ceiling its cone was a white wedge over the car itself.
+        const float lid = gLights[k].cone.y > 0.5 ? lerp(0.05, 0.3, saturate(abs(gLights[k].dirInner.y) * 2.0 - 0.5)) : 0.3;
         const float3 one = gLights[k].color.rgb * (gLights[k].color.w * along * 0.25 * (a1 - a0) / h * sigma * 0.9 / (4.0 * PM_PI));
-        sum += one / (1.0 + dot(one, float3(0.2126, 0.7152, 0.0722)) / 0.3);
+        sum += one / (1.0 + dot(one, float3(0.2126, 0.7152, 0.0722)) / lid);
     }
     return float4(sum * (1.0 - saturate(gWaterParams.z)), 1.0);
 }

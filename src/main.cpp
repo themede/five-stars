@@ -9961,7 +9961,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // different surfaces on one object.
         carplay.draw(gfx, false, timeOfDay);
         drawBikes(false);
-        if (gfx.pass() != RenderPass::Rays) carplay.drawEffects(gfx);        // rubber and smoke; owns its own line flush
         // The traffic, after the player's car: same meshes, same materials, one
         // body and four wheels each.
         if (kTrafficCars > 0) traffic.draw(gfx, false, cam.position());
@@ -9994,6 +9993,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         gfx.beginScenePass();
         gfx.drawSky();
         drawSolids();
+        carplay.drawEffects(gfx);        // rubber and smoke, after everything solid: they leave no depth behind; owns its own line flush
 
         // The sea, after everything opaque: it is transparent, and it needs the
         // depth of what is behind it to know how much water the light came

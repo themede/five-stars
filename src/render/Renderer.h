@@ -531,6 +531,7 @@ private:
     bool compileModule(ModuleProgram& m);
     void beginPass(RenderPass p, GpuPass timer, const Mat4& viewProj, float texel);
     void uploadLights();
+    void bindTracedLight();
     bool startRays();
     void addStaticRay(const GpuMesh& mesh, const Mat4& world, const Vec3& tint);
     void addSkinnedRay(const GpuMesh& mesh, const Vec3& tint);

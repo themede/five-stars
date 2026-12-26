@@ -750,7 +750,7 @@ void Renderer::beginShadowPass(int cascade) {
 void Renderer::beginDepthPrepass() {
     beginPass(RenderPass::Prepass, GpuPass::Prepass, m_frameViewProj, 0.0f);
     m_passViewProj = m_cameraViewProj;
-    m_gpu.clearTextures(0, 6);
+    m_gpu.clearTextures(0, 7);                 // t6 too: the rays are about to write what is in it
 
     gpu::View* rtv = m_ssao.prepassRTV();
     gpu::View* dsv = m_depthTex->target();
@@ -1060,7 +1060,7 @@ void Renderer::beginScenePass() {
 
     const bool traced = m_raysBuilt && m_rtfx.screenSRV() && m_rtfx.lightSRV();
     m_gpu.setTexture(5, traced ? m_rtfx.screenSRV() : m_ssao.aoSRV());
-    m_gpu.setTexture(6, traced ? m_rtfx.lightSRV() : m_noLightTex->srv());
+    bindTracedLight();
     m_gpu.setTexture(7, m_spotTex->srv());
     m_gpu.setTexture(9, m_pointTex->srv());
     uploadLights();
@@ -1437,9 +1437,16 @@ void Renderer::drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep
     if (m_wireframe) setSolid(); else setNoCull();
     drawMesh(mesh, m_progWater);
 
-    m_gpu.setTexture(6, nullptr);
+    bindTracedLight();
     m_gpu.setBlend(gpu::Blend::Opaque);
     setSolid();
+}
+
+// t6 is lent to the water and the particles for the depth of the prepass. Smoke may be
+// drawn between two solid things, and the second still has to find its light there.
+void Renderer::bindTracedLight() {
+    const bool traced = m_raysBuilt && m_rtfx.screenSRV() && m_rtfx.lightSRV();
+    m_gpu.setTexture(6, m_pass != RenderPass::Scene ? nullptr : traced ? m_rtfx.lightSRV() : m_noLightTex->srv());
 }
 
 // ------------------------------------------------------------ particles -----
@@ -1468,7 +1475,7 @@ void Renderer::drawParticles(const std::vector<ParticleVertex>& particles) {
     m_gpu.setTopology(gpu::Topology::TriangleStrip);
     m_gpu.drawInstanced(4, (uint32_t)particles.size());
 
-    m_gpu.setTexture(6, nullptr);
+    bindTracedLight();
     m_gpu.setBlend(gpu::Blend::Opaque);
     m_gpu.setDepth(kDepthDefault);
     setSolid();

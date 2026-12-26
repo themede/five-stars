@@ -44,6 +44,13 @@ Rays stay off until asked for: they cost milliseconds and half a gigabyte
   The lamp of a sign is mixed 45 % with grey, shop windows are left as they are.
 * **A lamp's glow in the air has a ceiling.** Close to a headlight the sum runs away into a white
   wedge over the car's own front.
+  A beam that lies along the street has a lower one than a lamp overhead: seen from the side
+  at arm's length, its cone was a white wedge over the car it came from (2026-12-26).
+* **t6 holds the light of the rays through the whole scene pass.** Water and particles borrow the
+  slot for the depth of the prepass and give it back (`Renderer::bindTracedLight`). They used to
+  leave it empty; the first smoke drawn between solid things, a car's exhaust, turned everything
+  drawn after it black: all the people and the traffic, with rays only (2026-12-26). Smoke is
+  drawn after everything solid now.
 * **Headlights look ahead.** They are aimed at the road ten metres off and fall away softly from
   the middle. Aimed three metres off with a wide even cone they burnt the asphalt at the bumper
   white and lit nothing beyond.
