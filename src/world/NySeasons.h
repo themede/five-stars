@@ -68,8 +68,11 @@ bool  seasonTitleYear(int year);                       // the Lanterns have won 
 float seasonShare(SeasonSet s, int day);
 bool  seasonUp(SeasonSet s, uint32_t seed, int day);
 // What a street tree looks like: a tint for its crown and how much of it is left, 0..1.
-struct SeasonCrown { Vec3 tint = Vec3(1, 1, 1); float full = 1.0f; };
+// `tint` says it in one colour, for whoever has no better; a crown whose leaves are drawn turns
+// them one by one: `green` is the tint of those still green, `turned` how far it has gone, 0..1.
+struct SeasonCrown { Vec3 tint = Vec3(1, 1, 1); float full = 1.0f; Vec3 green = Vec3(1, 1, 1); float turned = 0.0f; };
 SeasonCrown seasonCrown(int day, uint32_t tree);
+int seasonPaint(uint32_t tree);                        // which of five colours it turns to: treeKindOf() wants it
 // For Weather::setTemperatureBias: degrees against the presets' 20 C; and how much a
 // day calls for snow, 0..1.
 float seasonChill(int day);
@@ -135,6 +138,7 @@ struct SeasonPlace {
     uint32_t seed = 1;
     SeasonItem item = SeasonItem::LightString;
     SeasonSet  set = SeasonSet::Holiday;
+    int8_t     leaf = -1;          // whose leaves these are: a TreeKind, -1 a street of all kinds
     Vec3 fwd() const { return Vec3(std::sin(yaw), 0, std::cos(yaw)); }
     Vec3 right() const { return Vec3(std::cos(yaw), 0, -std::sin(yaw)); }
     Vec3 p(float x, float y, float z) const { return pos + right() * x + fwd() * z + Vec3(0, y, 0); }

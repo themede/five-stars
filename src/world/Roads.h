@@ -279,6 +279,13 @@ public:
     // the asphalt because each one carries its own emissive material.
     void drawSignals(Renderer& r, bool shadowPass) const;
     void debugDraw(Renderer& r) const;
+    // The posts they hang on, for whoever knocks them down (game/StreetHit.h).
+    int  headCount() const { return (int)m_heads.size(); }
+    Vec3 headFoot(int i) const { return m_heads[(size_t)i].pos; }
+    float headYaw(int i) const;
+    void setHeadDown(const Vec3& foot, bool down);
+    // One lying about: part 0 the post, 1 the lamp box, dark.
+    void drawLooseSignal(Renderer& r, int part, const Mat4& at, bool shadowPass) const;
 
     SignalSpec signals;
 
@@ -308,7 +315,7 @@ private:
 
     // Where the light heads stand: one per signalled approach, with the leg it
     // belongs to so its state can be looked up while drawing.
-    struct SignalHead { Vec3 pos; int node; int link; };
+    struct SignalHead { Vec3 pos; int node; int link; bool down = false; };
     std::vector<SignalHead> m_heads;
 
     GpuMesh m_asphalt;     // the road surface and the junction patches
@@ -316,6 +323,7 @@ private:
     GpuMesh m_markings;    // lane lines, centre lines, stop lines
     GpuMesh m_headMesh;    // one light housing, drawn per approach
     GpuMesh m_poleMesh;
+    uint32_t m_poleSplit = 0;                // its indices before this one are the post's
     const SurfaceTexture* m_asphaltSurf = nullptr;
     const SurfaceTexture* m_sidewalkSurf = nullptr;
 };

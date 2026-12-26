@@ -75,18 +75,23 @@ bool seasonUp(SeasonSet s, uint32_t seed, int day) {
     return share > 0.0f && unitOf(seed, after > 0 ? 71u : 70u) < share;
 }
 
+int seasonPaint(uint32_t tree) { return (int)(mixed(tree, 6) % 5u); }
 SeasonCrown seasonCrown(int day, uint32_t tree) {
     // Every tree keeps its own time by a week either way.
     float y = (float)seasonYearDay(day) + 9.0f * (unitOf(tree, 5) - .5f);
     y = y < 0 ? y + 365.0f : y >= 365.0f ? y - 365.0f : y;
     static const Knot leaf[] = { { 0, 0 }, { 98, 0 }, { 112, .45f }, { 128, 1 }, { 292, 1 }, { 312, .75f }, { 326, .25f }, { 334, 0 } };
     static const Knot turned[] = { { 0, 0 }, { 262, 0 }, { 292, 1 }, { 340, 1 } };
+    // Leaf by leaf it takes longer: half are gold when the first come down, the last are paper.
+    static const Knot leafwise[] = { { 0, 0 }, { 258, 0 }, { 276, .16f }, { 292, .40f }, { 312, .66f }, { 334, .98f }, { 345, .98f }, { 364, 0 } };
     static const Knot young[] = { { 0, 1 }, { 112, 1 }, { 150, 0 } };
     SeasonCrown c;
     c.full = saturate(through(leaf, y));
     const float gold = saturate(through(turned, y)), fresh = y < 150.0f ? saturate(through(young, y)) : 0.0f;
     static const Vec3 paint[5] = { { 2.1f, 1.05f, .22f }, { 2.3f, .62f, .16f }, { 1.9f, .34f, .16f }, { 1.6f, 1.15f, .35f }, { 1.35f, .62f, .30f } };
-    c.tint = lerp(lerp(Vec3(1, 1, 1), Vec3(1.25f, 1.30f, .80f), fresh), paint[mixed(tree, 6) % 5u], gold);
+    c.green = lerp(Vec3(1, 1, 1), Vec3(1.25f, 1.30f, .80f), fresh);
+    c.tint = lerp(c.green, paint[seasonPaint(tree)], gold);
+    c.turned = saturate(through(leafwise, y));
     return c;
 }
 

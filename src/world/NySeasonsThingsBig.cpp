@@ -1,6 +1,7 @@
 // What stands on the ground or flies: the sledge, the machine that smooths the ice, the
 // ladder of whoever hangs the lights, the paper dragon and the ball of the last night.
 #include "NySeasonsThings.h"
+#include "NySeasonsLeaves.h"
 #include "NySeasonsPlan.h"
 #include <cmath>
 #include <functional>
@@ -295,7 +296,14 @@ void lastNight(const std::function<Kit(SeasonThing, float)>& on) {
     };
     const Vec3 white[1] = { kSnow }, red[2] = { kLantern * 1.3f, kGold }, pink[2] = { kPink, kPaleBloom };
     handful(T::Snowflake, 45, white, 1, 9, .020f, .5f);
-    handful(T::LeafFalling, 60, kLeafy, 6, 7, .085f, .7f);
+    {
+        // Leaves on their way down.
+        Kit k = on(T::LeafFalling, 60);
+        for (int i = 0; i < 7; ++i) {
+            const Vec3 c(pick(rng, -.7f, .7f), pick(rng, -.7f, .7f), pick(rng, -.7f, .7f));
+            cutLeaf(k, c, Vec3(pick(rng, -1, 1), pick(rng, .1f, 1), pick(rng, -1, 1)), .085f * pick(rng, .7f, 1.3f), kLeafy[i % 6], rng);
+        }
+    }
     handful(T::PetalFalling, 50, pink, 2, 12, .030f, .7f);
     handful(T::RedScrap, 50, red, 2, 14, .040f, .6f);
 }

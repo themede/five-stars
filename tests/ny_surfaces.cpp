@@ -50,6 +50,18 @@ void coats(const NyDetail& d, int s, size_t most) {
     }
 }
 
+// What the triangles of a thing add up to that a car can knock out of the mesh: how many, and where they lie.
+static std::map<std::pair<float, float>, Vec3> ofThings(NyPart& p, size_t& tris) {
+    std::map<std::pair<float, float>, Vec3> sum;
+    for (const NyPart::Own& o : p.owned) {
+        const SimpleMeshData& m = p.sheet(o.sheet);
+        for (uint32_t i = o.first; i < o.first + o.count; ++i)
+            sum[{ o.foot.x, o.foot.z }] += i < m.idx.size() ? m.verts[m.idx[i]].pos - Vec3(o.foot.x, 0, o.foot.z) : Vec3(1e6f, 0, 0);
+        tris += o.count / 3;
+    }
+    return sum;
+}
+
 int main(int argc, char** argv) {
     RoadNet net; NewYork city; NewYork::layRoads(net); city.build(net);
     NyDetail d; buildNyParts(city, net, d);
@@ -101,14 +113,17 @@ int main(int argc, char** argv) {
         return 0;
     }
     // As the game does before a part goes to the card: see NyKinds.h.
-    size_t before = 0;
+    size_t before = 0, things = 0, astray = 0, trisWas = 0, trisNow = 0;
     for (NyPart& p : d.parts) {
         size_t in = 0, asked = 0;
         for (const SimpleMeshData& m : p.skin) {
             before += !m.idx.empty();
             for (size_t i = 0; i < m.verts.size(); i += 5) { ++asked; in += nyIndoors(d.rooms, m.verts[i].pos); }
         }
+        const auto was = ofThings(p, trisWas);
         nySettle(p, p.clean || (asked && in * 10 > asked * 6));
+        const auto now = ofThings(p, trisNow);
+        for (const auto& t : was) { ++things; const auto n = now.find(t.first); astray += n == now.end() || length(n->second - t.second) > .05f; }
     }
     // paint <surface>: the colours it is worn in, the largest first, and where to look at each.
     if (argc > 1) { for (int s = 0; s < (int)NySkin::Count; ++s) if (argc > 2 && !std::strcmp(names[s], argv[2])) coats(d, s, 40); return 0; }
@@ -151,6 +166,8 @@ int main(int argc, char** argv) {
     // A tile nothing wears is memory for nothing. Three thousand square metres is a station's floor;
     // the small tiles of floors and of things seen from a step away need less.
     int idle = 0;
+    std::printf("%zu things to knock down, %zu triangles before the sorting, %zu after\n", things, trisWas, trisNow);
+    if (!things || astray || trisWas != trisNow) { ++idle; std::printf("  FAIL  %zu things lost their own triangles in the sorting\n", astray); }
     for (int s = 0; s < (int)NySkin::Count; ++s) {
         const double worn = floor[s] + wall[s] + boxes[s], least = s < (int)NySkin::Ironwork ? 3000 : s < (int)NySkin::Varnished ? 180 :
             s == (int)NySkin::Wicker || s == (int)NySkin::SlateBoard || s == (int)NySkin::BlackBag || s == (int)NySkin::QuiltSteel ? 5 : 30;          // things one meets close by

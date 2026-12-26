@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 #include "../core/Math.h"
+#include "TreeKinds.h"
 
 namespace pm {
 namespace gpu { class DeviceBuffer; class Texture; class ConstantBuffer; struct Sampler; }
@@ -46,16 +47,31 @@ public:
     // A tree's height and radius are its own, in metres. Off, a Plant of the first
     // city is only the lever arm the wind has, and its tree is taller.
     void setTrueSize(bool on) { m_trueSize = on; }
-    // The time of the year: what the leaves of plant `i` are multiplied by, and how
-    // many of them are still up, 0..1.
-    void setSeason(int i, const Vec3& leaf, float full) {
+    // Which kind stands on the spot of plant `i`. Before the first draw; where nobody
+    // says, a hash of the spot does.
+    void setKind(int i, TreeKind k) {
+        if (i < 0) return;
+        if (m_kinds.size() <= (size_t)i) m_kinds.resize((size_t)i + 1, -1);
+        m_kinds[(size_t)i] = (int8_t)k;
+    }
+    // The time of the year. `green` multiplies the leaves that are green yet, `turned` is
+    // how far the crown has gone through its kind's colours and `full` how many of its
+    // leaves are still up, all 0..1 (seasonCrown). `tint` is the same autumn in one
+    // colour, for trees painted before leaves had numbers.
+    void setSeason(int i, const Vec3& green, float turned, float full, const Vec3& tint) {
         if (i < 0) return;
         if (m_seasons.size() <= (size_t)i) m_seasons.resize((size_t)i + 1);
-        m_seasons[(size_t)i] = Season{ leaf, full };
+        m_seasons[(size_t)i] = Season{ green, tint, turned, full };
     }
 
     // The same call in every pass, in place of Vegetation::draw().
     void draw(Renderer& r, const Vegetation& plants, const Vec3& viewPos);
+    bool hidden = false;                                 // to measure what they cost: nothing is drawn, no shadow either
+
+    // Leaves that have come down (FallenVert), in the prepass and in the scene. They
+    // thin out between the two distances.
+    struct Lying { gpu::DeviceBuffer *vb, *ib; uint32_t count; };
+    void drawLying(Renderer& r, const std::vector<Lying>& all, float fadeFrom, float fadeTo);
 
     struct Stats { uint32_t draws = 0, instances = 0; uint64_t triangles = 0; };
     const Stats& stats() const { return m_stats; }       // of the last scene pass
@@ -63,7 +79,7 @@ public:
 private:
     static constexpr int kLods = 4;                      // three meshes and the impostor
     struct Box { Vec3 center, half; };
-    struct Season { Vec3 leaf = Vec3(1, 1, 1); float full = 1.0f; };
+    struct Season { Vec3 green = Vec3(1, 1, 1), tint = Vec3(1, 1, 1); float turned = 0.0f, full = 1.0f; };
     struct Mesh {
         std::string name;
         int   impostor = -1;
@@ -72,6 +88,7 @@ private:
     };
     struct Look {
         int   mesh = -1;
+        int   kind = -1;                                 // a TreeKind; -1: no tree
         float sxz = 1, sy = 1, seed = 0, yaw = 0, bendScale = 1;
         Vec3  tint = Vec3(1, 1, 1), leaf = Vec3(1, 1, 1);
         float radius = 1, height = 1;                    // metres, for culling
@@ -82,7 +99,7 @@ private:
         float base[3], sy;
         float sinY, cosY, sxz, height;
         float bendX, bendZ, wind, seed;
-        float tint[3], fade;
+        float tint[3], fade;                             // a tree: x its kind + how far it has turned
         float leaf[3], bare;                             // the share of the leaves that is down
     };
     struct Run { uint32_t first = 0, count = 0; };
@@ -93,13 +110,18 @@ private:
     void addRays(Renderer& r, const Vegetation& plants, const Vec3& viewPos) const;
     Look lookOf(const Vegetation& plants, int i) const;
     void gather(Renderer& r, const Vegetation& plants, const Vec3& viewPos);
+    bool bind(Renderer& r, int program, const std::vector<Instance>& who, float phase, float fadeFrom, float fadeTo);
+    // The leaf colour of a whole crown, for what cannot look at single leaves.
+    static Vec3 inOne(const Look& l, const Season& s, bool numbered);
 
     std::vector<Mesh> m_meshes;
-    std::vector<int>  m_group[10];
+    std::vector<int>  m_group[12];
     std::vector<Look> m_looks;
     std::vector<Box>  m_walls;
     std::vector<Vec3> m_pits;
     std::vector<Season> m_seasons;                       // by plant; short or empty: summer
+    std::vector<int8_t> m_kinds;                         // by plant; short, or -1: not said
+    bool m_numbered = false;                             // the pack has a number for every leaf (oak and pear came with it)
     bool m_trueSize = false;
     const Water* m_water = nullptr;
 
@@ -114,7 +136,7 @@ private:
     std::vector<Instance> m_packed;
     std::vector<Run>      m_runs;
     bool     m_shared = false;                           // the prepass left the scene its list
-    uint32_t m_frame = 0;
+    uint32_t m_frame = 0, m_lyingFrame = 0;
     Stats    m_stats;
 };
 

@@ -4,13 +4,15 @@
 // each one tilted out of the card so that a flat card carries many normals.
 #pragma once
 #include "util.h"
+#include "../../src/world/TreeKinds.h"
 
 static const int LN = 1024;                     // final slice
 static const int LS = 2048;                     // painted at twice the size
-enum { sPlane = 0, sElm, sLocust, sGinkgo, sPrivet, sAzalea, sIvy, sFlowers, sGrass, sLitter, sCount };
-static const char* kLeafName[sCount] = { "leaf_plane", "leaf_elm", "leaf_locust", "leaf_ginkgo", "leaf_privet", "leaf_azalea", "leaf_ivy", "flowers", "blades", "litter" };
+enum { sPlane = 0, sElm, sLocust, sGinkgo, sPrivet, sAzalea, sIvy, sFlowers, sGrass, sLitter, sOak, sPear, sBed, sCount };      // TreeKinds.h knows sLitter and sBed by number
+static const char* kLeafName[sCount] = { "leaf_plane", "leaf_elm", "leaf_locust", "leaf_ginkgo", "leaf_privet", "leaf_azalea", "leaf_ivy", "flowers", "blades", "litter", "leaf_oak", "leaf_pear", "leaf_bed" };
+static_assert(sLitter == kLeafCells && sBed == kLeafBed, "slices");
 
-enum { kPlaneLeaf, kElmLeaf, kLocustLeaf, kGinkgoLeaf, kOval, kIvyLeaf, kStem, kPetal, kDisc, kBlade, kHeart, kFern, kRound, kSeedBall, kBlossom };
+enum { kPlaneLeaf, kElmLeaf, kLocustLeaf, kGinkgoLeaf, kOval, kIvyLeaf, kStem, kPetal, kDisc, kBlade, kHeart, kFern, kRound, kSeedBall, kBlossom, kOakLeaf, kPearLeaf };
 
 struct LE { float sd = -1, h = 0, vein = 0, rough = .5f, trans = .8f, tint = 0, ao = 1; Vec3 c; };
 struct Item {
@@ -18,6 +20,8 @@ struct Item {
     float hue = 0, age = 0, wid = .4f, shade = 1; Vec3 col = Vec3(.3f, .42f, .16f);
     float x1 = 0, y1 = 0, r0 = .003f, r1 = .002f;               // stems
     int petals = 5; float par = 0; bool holes = true;
+    float id = 0;               // > 0: this leaf's own number, by which it turns and falls alone
+    bool grey = false;          // painted without a colour: whoever lays it brings one
 };
 
 // ------------------------------------------------------------ leaf shapes ---
@@ -67,6 +71,20 @@ static LE pinnate(float x, float y, const Item& it, float wid, int pairs, float 
     e.vein = std::max(mid, sv); float bulge = std::sin(kPi * fr(k + side + .5f));
     e.h = -.018f * mid - .008f * sv + .012f * bulge * sst(0, .08f, std::fabs(x)) - .35f * x * x * .5f + .045f * std::fabs(x) - .06f * sqr(y - .4f) + .015f * noise3(Vec3(x * 4, y * 4, it.seed * 1.3f)); return e;
 }
+// Pin oak: a thin body with three pairs of arms, cut almost to the rib, every arm ending in points.
+static LE oakLeaf(float x, float y, const Item& it) {
+    LE e; x += .05f * (hashf(it.seed, 1, 6) - .5f) * std::sin(y * 3);
+    static const float arm[4][4] = { { .15f, 1.25f, .29f, .235f }, { .34f, 1.02f, .43f, .215f }, { .56f, .80f, .35f, .235f }, { .52f, 0, .48f, .250f } };      // where, angle, length, width
+    e.sd = y < 0 || y > .80f ? -1.f : (.060f + .055f * sst(.05f, .5f, y)) - std::fabs(x);
+    float v = y > 0 && y < .97f ? veinLine(x, .020f * (1.15f - y)) : 0.f, bulge = 0;
+    for (int k = 0; k < 4; ++k) for (int sd = 0; sd < (k < 3 ? 2 : 1); ++sd) {
+        float j = hashf(it.seed, k * 2 + sd, 9) - .5f, a = (sd ? -1.f : 1.f) * (arm[k][1] + .16f * j), at = arm[k][0] + .03f * j + (sd ? .02f : 0), l = arm[k][2] * (1 + .22f * (hashf(it.seed, k * 2 + sd, 11) - .5f));
+        LobeHit h = lobe(x, y - at, a, l, arm[k][3], k == 0 ? 1 : 2, it.seed * 5 + k * 2 + sd, .15f);
+        if (h.sd > e.sd) { e.sd = h.sd; bulge = h.l; }
+        if (h.t > 0 && h.t < .95f) v = std::max(v, veinLine(h.l * l, .013f * (1.1f - h.t)));
+    }
+    e.vein = v; e.h = -.014f * v + .05f * std::fabs(bulge) - .10f * x * x - .06f * sqr(y - .5f) + .018f * noise3(Vec3(x * 4, y * 4, it.seed * 1.9f)); return e;
+}
 static LE locustLeaf(float x, float y, const Item& it) {
     LE e; float bend = .16f * std::sin(it.seed * 1.7f); float xc = bend * y * y; float px = x - xc; int n = 13; e.sd = .011f - std::fabs(px); if (y < 0 || y > .97f) e.sd = -1; e.sd *= .9f; e.c = Vec3(.48f, .50f, .24f); e.vein = e.sd > 0 ? 1.f : 0.f; e.h = .02f;
     for (int k = std::max(0, (int)((y - .30f) * n)); k <= std::min(n - 1, (int)((y + .14f) * n)); ++k) for (int sd = 0; sd < 2; ++sd) {
@@ -114,7 +132,9 @@ static LE leafEval(float x, float y, const Item& it) {
     case kOval:      e = pinnate(x, y, it, it.wid, 7, 0, .55f, .50f); e.vein *= .55f; e.rough = .36f; e.trans = .55f; break;
     case kHeart:     e = pinnate(x, y, it, it.wid, 6, 0, .60f, .34f); e.rough = .45f; e.trans = .7f; break;
     case kRound:     { float r = std::sqrt(x * x + sqr(y - .5f)), a = std::atan2(x, y - .5f); e.sd = .48f + .02f * std::sin(a * 9 + it.seed) + .012f * std::sin(a * 23) - r; if (std::fabs(a) > 2.75f) e.sd = std::min(e.sd, r - .12f); float v = std::fabs(fr(a * 1.25f) - .5f); e.vein = (1 - sst(.0f, .09f, v)) * .6f; e.h = .03f * std::sin(a * 8) * r - .2f * r * r; e.rough = .6f; break; }
-    case kLocustLeaf: return locustLeaf(x, y, it);
+    case kOakLeaf:   e = oakLeaf(x, y, it); e.rough = .42f; e.trans = .75f; break;
+    case kPearLeaf:  e = pinnate(x, y, it, .335f, 8, .010f, .66f, .46f); e.vein *= .6f; e.rough = .30f; e.trans = .60f; break;
+    case kLocustLeaf: e = locustLeaf(x, y, it); if (it.grey) { float n = noise3(Vec3(x * 9, y * 9, it.seed * 1.3f)); e.c = Vec3(.55f, .55f, .55f) * (1 + .25f * n + .25f * e.vein); } return e;
     case kGinkgoLeaf: e = ginkgoLeaf(x, y, it); e.rough = .50f; e.trans = .95f; break;
     case kPetal:     return petalShape(x, y, it);
     case kBlossom:   return blossom(x, y, it);
@@ -123,6 +143,14 @@ static LE leafEval(float x, float y, const Item& it) {
     case kBlade:     { float w = it.wid * std::pow(saturate(1 - y), .55f) * mixf(.75f, 1.f, sst(0, .25f, y)); e.sd = (y < 0 || y > 1) ? -.1f : (w - std::fabs(x)) * .9f; float g = std::sin(x / std::max(it.wid, .01f) * 26) * .5f + .5f; e.vein = std::max(veinLine(x, .012f), g * .25f); e.h = .010f * g + .35f * std::fabs(x) - .5f * x * x; e.rough = .52f; e.trans = .75f; break; }
     case kSeedBall:  { float r = std::sqrt(x * x + y * y); e.sd = 1 - r; Cell c = pw(x * 7 + 50, y * 7 + 50, 999, 999, it.seed, .8f); e.h = .7f * std::sqrt(std::max(0.f, 1 - r * r)) + .12f * (1 - c.f1); e.c = it.col * (.62f + .5f * (1 - c.f1)) * mixf(.6f, 1.f, sst(1.f, .3f, r)); e.trans = .0f; e.rough = .9f; return e; }
     default: return e;
+    }
+    if (it.grey) {                                              // the shape's own light and dark, around .55
+        float n = fbm3(Vec3(x * 4 + it.seed * 3.1f, y * 4, it.seed * 1.1f), 4), n2 = noise3(Vec3(x * 22, y * 22, it.seed * 2.3f)), edge = sst(.06f, .0f, e.sd);
+        float g = .55f * (1 + .30f * n + .10f * n2) * (1 + .28f * e.vein) * (1 - .22f * edge), a = saturate(it.age + .8f * n - .3f * e.vein + .35f * edge);
+        e.c = mixv(Vec3(g, g, g), Vec3(g * .72f, g * .60f, g * .56f), sst(.45f, .95f, a));
+        float sp = sst(.42f, .56f, noise3(Vec3(x * 9 + 7, y * 9, it.seed * 4.7f))); e.c = mixv(e.c, Vec3(.26f, .22f, .20f), sp * .55f);
+        if (it.holes) for (int k = 0; k < 3; ++k) { if (hashf(it.seed, k, 91) > .16f) continue; float hx = (hashf(it.seed, k, 92) - .5f) * .6f, hy = .2f + .6f * hashf(it.seed, k, 93), hr = .015f + .05f * sqr(hashf(it.seed, k, 94)); e.sd = std::min(e.sd, std::sqrt(sqr(x - hx) + sqr(y - hy)) * (1 + .35f * noise3(Vec3(x * 14, y * 14, k + 3.f))) - hr); }
+        e.rough += .10f + .12f * e.vein; e.trans *= .6f; return e;
     }
     // colour of a green leaf
     float n = fbm3(Vec3(x * 4 + it.seed * 3.1f, y * 4, it.seed * 1.1f), 4), n2 = noise3(Vec3(x * 22, y * 22, it.seed * 2.3f));
@@ -160,7 +188,7 @@ static void render(Canvas& C, const Region& R, std::vector<Item> items, bool aoF
         float sr = std::sin(t.roll), sp = std::sin(t.pitch); nl = Vec3(nl.x * cr + nl.z * sr, nl.y, -nl.x * sr + nl.z * cr); nl = Vec3(nl.x, nl.y * cp + nl.z * sp, -nl.y * sp + nl.z * cp);
         Vec3 nc(nl.x * ca + nl.y * sa, -nl.x * sa + nl.y * ca, nl.z);              // card space, y up
         N = Vec3(nc.x, -nc.y, std::max(nc.z, .12f)); N = normalize(N);             // texture space, v down
-        e.c = e.c * t.shade;
+        e.c = e.c * t.shade; if (t.id > 0) e.tint = t.id;
     };
     par(R.h, [&](int py) { for (int px = 0; px < R.w; ++px) {
         float mx = (px + .5f) / ppm - R.mw * .5f, my = (R.h - py - .5f) / ppm; float ao = 1; int hit = -1; LE he; Vec3 hn; int under = 0;
@@ -216,7 +244,7 @@ static std::vector<Item> elmTwig(int seed, const Region& R) {
 }
 static std::vector<Item> locustTwig(int seed, const Region& R) {
     Rng g(seed); std::vector<Item> st, lv; Vec3 sc(.36f, .27f, .18f), col(.405f, .515f, .175f); float x = 0, y = 0, dir = g.r(-.08f, .08f); int side = 1; int n = 9;
-    for (int i = 0; i < n; ++i) { float seg = .078f, nx = x + std::sin(dir) * seg, ny = y + std::cos(dir) * seg; stem(st, x, y, nx, ny, mixf(.0036f, .0014f, i / (float)n), mixf(.0036f, .0014f, (i + 1) / (float)n), sc, i); x = nx; y = ny; dir += -side * .16f + g.r(-.08f, .08f); side = -side; int c = i < 1 ? 2 : 3; for (int k = 0; k < c; ++k) { Item t = leafAt(g, kLocustLeaf, x, y, dir + side * (mixf(1.25f, .65f, i / (float)n) + (k ? (k == 1 ? -.55f : -1.6f) : 0)) + g.r(-.2f, .2f), g.r(.165f, .225f), col * g.r(.9f, 1.1f), 0); t.pitch *= .7f; t.roll *= .6f; t.holes = false; if (g.f() < .08f) t.col = Vec3(.62f, .56f, .16f); fit(t, R, .16f); lv.push_back(t); } }
+    for (int i = 0; i < n; ++i) { float seg = .078f, nx = x + std::sin(dir) * seg, ny = y + std::cos(dir) * seg; stem(st, x, y, nx, ny, mixf(.0036f, .0014f, i / (float)n), mixf(.0036f, .0014f, (i + 1) / (float)n), sc, i); x = nx; y = ny; dir += -side * .16f + g.r(-.08f, .08f); side = -side; int c = i < 1 ? 2 : 3; for (int k = 0; k < c; ++k) { Item t = leafAt(g, kLocustLeaf, x, y, dir + side * (mixf(1.25f, .65f, i / (float)n) + (k ? (k == 1 ? -.55f : -1.6f) : 0)) + g.r(-.2f, .2f), g.r(.165f, .225f), col * g.r(.9f, 1.1f), 0); t.pitch *= .7f; t.roll *= .6f; t.holes = false; fit(t, R, .16f); lv.push_back(t); } }
     Item t = leafAt(g, kLocustLeaf, x, y, dir, .20f, col * 1.05f, 0); t.holes = false; fit(t, R, .16f); lv.push_back(t);
     for (size_t i = lv.size(); i > 1; --i) std::swap(lv[i - 1], lv[g.next() % i]); float d = 1; for (Item& q : lv) { q.shade = d; d = std::max(.75f, d - .015f); } lv.insert(lv.end(), st.begin(), st.end()); return lv;
 }
@@ -225,6 +253,49 @@ static std::vector<Item> ginkgoTwig(int seed, const Region& R) {
     for (int i = 0; i < n; ++i) { float seg = .078f, nx = x + std::sin(dir) * seg, ny = y + std::cos(dir) * seg; stem(st, x, y, nx, ny, mixf(.0055f, .0024f, i / (float)n), mixf(.0055f, .0024f, (i + 1) / (float)n), sc, i); x = nx; y = ny; dir += g.r(-.05f, .05f); side = -side; float a = dir + side * g.r(.9f, 1.2f), sx = x + std::sin(a) * .014f, sy = y + std::cos(a) * .014f; stem(st, x, y, sx, sy, .0042f, .0036f, sc, 50 + i); int k = 4 + (int)(g.f() * 2.2f); for (int j = 0; j < k; ++j) { float la = a + (j - (k - 1) * .5f) * .62f + g.r(-.2f, .2f), pl = g.r(.040f, .065f), qx = sx + std::sin(la) * pl, qy = sy + std::cos(la) * pl; stem(st, sx, sy, qx, qy, .0011f, .0010f, Vec3(.50f, .54f, .26f), 70 + j); Item t = leafAt(g, kGinkgoLeaf, qx, qy, la + g.r(-.3f, .3f), g.r(.062f, .085f), col, .06f); t.holes = false; t.pitch *= .8f; fit(t, R, .75f); lv.push_back(t); } }
     for (int j = 0; j < 4; ++j) { float la = dir + (j - 1.5f) * .6f, qx = x + std::sin(la) * .03f, qy = y + std::cos(la) * .03f; Item t = leafAt(g, kGinkgoLeaf, qx, qy, la, g.r(.055f, .075f), col * 1.06f, .02f); t.holes = false; fit(t, R, .75f); lv.push_back(t); }
     for (size_t i = lv.size(); i > 1; --i) std::swap(lv[i - 1], lv[g.next() % i]); float d = 1; for (Item& q : lv) { q.shade = d; d = std::max(.74f, d - .006f); } lv.insert(lv.begin() + lv.size() * 2 / 3, st.begin(), st.end()); return lv;
+}
+static std::vector<Item> oakTwig(int seed, const Region& R) {
+    Rng g(seed); std::vector<Item> st, lv; Vec3 sc(.33f, .27f, .19f), col(.265f, .390f, .130f); float x = 0, y = 0, dir = g.r(-.05f, .05f); int side = 1; const int n = 10;
+    for (int i = 0; i < n; ++i) {
+        float seg = .083f, nx = x + std::sin(dir) * seg, ny = y + std::cos(dir) * seg; stem(st, x, y, nx, ny, mixf(.0044f, .0017f, i / (float)n), mixf(.0044f, .0017f, (i + 1) / (float)n), sc, i); x = nx; y = ny; dir += side * -.09f + g.r(-.06f, .06f); side = -side;
+        // short shoots, each with its fan of leaves
+        float a = dir + side * g.r(.7f, 1.1f), sl = i < n - 2 ? g.r(.05f, .13f) : .02f, sx = x + std::sin(a) * sl, sy = y + std::cos(a) * sl; stem(st, x, y, sx, sy, .0020f, .0014f, sc, 40 + i);
+        int k = i < 1 ? 2 : 3 + (int)(g.f() * 1.6f); for (int j = 0; j < k; ++j) { float la = a + (j - (k - 1) * .5f) * .62f + g.r(-.2f, .2f), pl = g.r(.018f, .038f), qx = sx + std::sin(la) * pl, qy = sy + std::cos(la) * pl; stem(st, sx, sy, qx, qy, .0011f, .0009f, Vec3(.46f, .42f, .20f), 70 + j); Item t = leafAt(g, kOakLeaf, qx, qy, la + g.r(-.2f, .2f), g.r(.115f, .165f), col, .03f); t.pitch *= .85f; fit(t, R, .36f); lv.push_back(t); }
+        if (i > 0 && i < n - 1) { float a2 = dir - side * g.r(.6f, 1.2f), pl = g.r(.02f, .05f), qx = x + std::sin(a2) * pl, qy = y + std::cos(a2) * pl; stem(st, x, y, qx, qy, .0012f, .0010f, Vec3(.46f, .42f, .20f), 90 + i); for (int j = 0; j < 2; ++j) { Item t = leafAt(g, kOakLeaf, qx, qy, a2 + (j ? .55f : -.35f) + g.r(-.2f, .2f), g.r(.10f, .145f), col * .96f, 0); fit(t, R, .36f); lv.push_back(t); } }
+    }
+    for (int j = -2; j <= 2; ++j) { Item t = leafAt(g, kOakLeaf, x, y, dir + j * .5f + g.r(-.12f, .12f), g.r(.10f, .14f), col * 1.07f, .02f); fit(t, R, .36f); lv.push_back(t); }
+    for (size_t i = lv.size(); i > 1; --i) std::swap(lv[i - 1], lv[g.next() % i]); float d = 1; for (Item& q : lv) { q.shade = d; d = std::max(.72f, d - .009f); }
+    lv.insert(lv.begin() + lv.size() / 2, st.begin(), st.end()); return lv;
+}
+static std::vector<Item> pearTwig(int seed, const Region& R) {
+    Rng g(seed); std::vector<Item> st, lv; Vec3 sc(.33f, .28f, .23f), col(.235f, .385f, .115f); float x = 0, y = 0, dir = g.r(-.04f, .04f); int side = 1; const int n = 10;
+    for (int i = 0; i < n; ++i) {
+        float seg = .070f, nx = x + std::sin(dir) * seg, ny = y + std::cos(dir) * seg; stem(st, x, y, nx, ny, mixf(.0046f, .0019f, i / (float)n), mixf(.0046f, .0019f, (i + 1) / (float)n), sc, i); x = nx; y = ny; dir += g.r(-.07f, .07f); side = -side;
+        for (int w = 0; w < 2; ++w) {
+            float a = dir + (w ? -side : side) * g.r(.75f, 1.2f), sl = w ? g.r(.01f, .03f) : g.r(.03f, .08f), sx = x + std::sin(a) * sl, sy = y + std::cos(a) * sl; stem(st, x, y, sx, sy, .0026f, .0019f, sc, 50 + i);
+            int k = (w ? 2 : 3) + (int)(g.f() * 2); for (int j = 0; j < k; ++j) { float la = a + (j - (k - 1) * .5f) * .70f + g.r(-.25f, .25f), pl = g.r(.020f, .038f), qx = sx + std::sin(la) * pl, qy = sy + std::cos(la) * pl; stem(st, sx, sy, qx, qy, .0010f, .0008f, Vec3(.46f, .50f, .24f), 70 + j); Item t = leafAt(g, kPearLeaf, qx, qy, la + g.r(-.35f, .35f), g.r(.062f, .088f), col, .02f); fit(t, R, .36f); lv.push_back(t); }
+        }
+    }
+    for (int j = -2; j <= 2; ++j) { Item t = leafAt(g, kPearLeaf, x, y, dir + j * .5f, g.r(.055f, .075f), col * 1.1f, 0); fit(t, R, .36f); lv.push_back(t); }
+    for (size_t i = lv.size(); i > 1; --i) std::swap(lv[i - 1], lv[g.next() % i]); float d = 1; for (Item& q : lv) { q.shade = d; d = std::max(.66f, d - .005f); }
+    lv.insert(lv.begin() + lv.size() * 2 / 3, st.begin(), st.end()); return lv;
+}
+// Every leaf of a twig gets a number. The wood keeps none: it neither turns nor falls.
+static std::vector<Item> numbered(std::vector<Item> v) { for (size_t i = 0; i < v.size(); ++i) if (v[i].kind != kStem && v[i].kind != kSeedBall) v[i].age = 0, v[i].id = .06f + .94f * hashf(v[i].seed, (int)i, 5); return v; }
+
+// Leaves as they lie when nobody rakes: a square metre that repeats, several deep, the lowest
+// dark and wet. The colours are those of a mixed street; whoever lays it tints it.
+static std::vector<Item> leafBed(int seed, int count) {
+    Rng g(seed); std::vector<Item> v;
+    static const Vec3 paint[6] = { Vec3(.50f, .36f, .23f), Vec3(.43f, .30f, .20f), Vec3(.66f, .52f, .25f), Vec3(.60f, .38f, .17f), Vec3(.72f, .60f, .24f), Vec3(.46f, .21f, .15f) };
+    static const int kinds[6] = { kPlaneLeaf, kPlaneLeaf, kElmLeaf, kOakLeaf, kPearLeaf, kElmLeaf };
+    for (int i = 0; i < count; ++i) {
+        const int k = kinds[g.next() % 6]; const float deep = i / (float)count;
+        Item t; t.kind = k; t.x = g.r(-.5f, .5f); t.y = g.r(0, 1); t.ang = g.r(-kPi, kPi); t.len = (k == kPlaneLeaf ? .145f : k == kOakLeaf ? .125f : .085f) * g.r(.75f, 1.2f); t.seed = (int)(g.next() & 4095);
+        t.pitch = g.r(-.75f, .75f); t.roll = g.r(-.75f, .75f); t.col = paint[std::min(5, (int)(g.f() * g.f() * 7))] * g.r(.82f, 1.15f); t.hue = g.g() * .4f; t.holes = false; t.shade = mixf(1.05f, .42f, std::sqrt(deep)); t.id = .06f + .94f * g.f();
+        for (int a = -1; a <= 1; ++a) for (int b = -1; b <= 1; ++b) { Item q = t; q.x += (float)a; q.y += (float)b; float r = q.len * 1.3f; if (q.x > -.5f - r && q.x < .5f + r && q.y > -r && q.y < 1 + r) v.push_back(q); }
+    }
+    return v;
 }
 // short dense shoots for the clipped things
 static std::vector<Item> shootCluster(int seed, const Region& R, Vec3 col, float leaf, float wid, int shoots, int pairs, int flowers) {
@@ -246,10 +317,13 @@ static Canvas makeLeafSlice(int k) {
     int H = LS / 2; auto two = [&](float mw) { return std::pair<Region, Region>(Region{ 0, 0, H, LS, mw, mw * 2 }, Region{ H, 0, H, LS, mw, mw * 2 }); };
     auto quad = [&](int i, float m) { return Region{ (i & 1) * H, (i >> 1) * H, H, H, m, m }; };
     switch (k) {
-    case sPlane: { auto r = two(.5f); render(C, r.first, planeTwig(11, r.first, false)); render(C, r.second, planeTwig(29, r.second, true)); break; }
-    case sElm: { auto r = two(.46f); render(C, r.first, elmTwig(41, r.first)); render(C, r.second, elmTwig(57, r.second)); break; }
-    case sLocust: { auto r = two(.46f); render(C, r.first, locustTwig(61, r.first)); render(C, r.second, locustTwig(73, r.second)); break; }
-    case sGinkgo: { auto r = two(.40f); render(C, r.first, ginkgoTwig(81, r.first)); render(C, r.second, ginkgoTwig(97, r.second)); break; }
+    case sPlane: { auto r = two(.5f); render(C, r.first, numbered(planeTwig(11, r.first, false))); render(C, r.second, numbered(planeTwig(29, r.second, true))); break; }
+    case sElm: { auto r = two(.46f); render(C, r.first, numbered(elmTwig(41, r.first))); render(C, r.second, numbered(elmTwig(57, r.second))); break; }
+    case sLocust: { auto r = two(.46f); render(C, r.first, numbered(locustTwig(61, r.first))); render(C, r.second, numbered(locustTwig(73, r.second))); break; }
+    case sGinkgo: { auto r = two(.40f); render(C, r.first, numbered(ginkgoTwig(81, r.first))); render(C, r.second, numbered(ginkgoTwig(97, r.second))); break; }
+    case sOak: { auto r = two(.5f); render(C, r.first, numbered(oakTwig(131, r.first))); render(C, r.second, numbered(oakTwig(149, r.second))); break; }
+    case sPear: { auto r = two(.42f); render(C, r.first, numbered(pearTwig(113, r.first))); render(C, r.second, numbered(pearTwig(127, r.second))); break; }
+    case sBed: { render(C, Region{ 0, 0, LS, LS, 1.f, 1.f }, leafBed(211, 430)); for (size_t i = 0; i < (size_t)LS * LS; ++i) { float* c = &C.colour.d[i * 4]; if (c[3] < .5f) { c[0] = .10f; c[1] = .075f; c[2] = .055f; } c[3] = 1; } break; }
     case sPrivet: for (int i = 0; i < 4; ++i) { Region r = quad(i, .24f); render(C, r, shootCluster(101 + i * 7, r, Vec3(.225f, .350f, .115f), .046f, .25f, 8, 5, 0)); } break;
     case sAzalea: for (int i = 0; i < 4; ++i) { Region r = quad(i, .26f); render(C, r, shootCluster(151 + i * 7, r, Vec3(.240f, .345f, .150f), .052f, .20f, 8, 5, i < 2 ? 0 : i == 2 ? 4 : 7)); } break;
     case sIvy: { auto r = two(.40f); render(C, r.first, ivyVine(171, r.first)); render(C, r.second, ivyVine(187, r.second)); break; }
@@ -290,13 +364,14 @@ static Canvas makeLeafSlice(int k) {
         break; }
     case sLitter: {
         int q = LS / 4; auto cell = [&](int i, float m) { return Region{ (i & 3) * q, (i >> 2) * q, q, q, m, m }; };
-        auto one = [&](int i, int kind, Vec3 col, float age, float len, float wid, int seed) { Region r = cell(i, 1.f); Item t; t.kind = kind; t.y = kind == kPlaneLeaf ? .22f : .06f; t.len = len; t.col = col; t.age = age; t.wid = wid; t.seed = seed; t.pitch = .12f; t.roll = -.1f; std::vector<Item> v = { t }; stem(v, .02f, .01f, 0, t.y, .010f, .008f, Vec3(.44f, .38f, .20f), 2); render(C, r, v); };
-        one(0, kPlaneLeaf, Vec3(.33f, .45f, .17f), 0, .72f, 0, 3); one(1, kPlaneLeaf, Vec3(.40f, .46f, .17f), .45f, .72f, 0, 5); one(2, kPlaneLeaf, Vec3(.62f, .50f, .20f), .75f, .72f, 0, 8); one(3, kPlaneLeaf, Vec3(.40f, .28f, .15f), .95f, .72f, 0, 13);
-        one(4, kElmLeaf, Vec3(.26f, .37f, .14f), 0, .90f, 0, 4); one(5, kElmLeaf, Vec3(.55f, .46f, .16f), .6f, .90f, 0, 9); one(6, kElmLeaf, Vec3(.38f, .27f, .14f), .95f, .90f, 0, 12); one(7, kOval, Vec3(.25f, .36f, .14f), .1f, .9f, .25f, 6);
-        one(8, kGinkgoLeaf, Vec3(.44f, .54f, .20f), 0, .60f, 0, 2); one(9, kGinkgoLeaf, Vec3(.78f, .66f, .16f), .3f, .60f, 0, 6); one(10, kLocustLeaf, Vec3(.46f, .54f, .18f), 0, .92f, 0, 3); one(11, kLocustLeaf, Vec3(.74f, .62f, .16f), 0, .92f, 0, 7);
-        { Region r = cell(12, 1.f); std::vector<Item> v; stem(v, -.35f, .1f, .05f, .5f, .016f, .012f, Vec3(.34f, .26f, .18f), 1); stem(v, .05f, .5f, .38f, .85f, .012f, .006f, Vec3(.34f, .26f, .18f), 2); stem(v, .05f, .5f, -.2f, .85f, .008f, .004f, Vec3(.34f, .26f, .18f), 3); render(C, r, v); }
-        { Region r = cell(13, 1.f); Item b; b.kind = kSeedBall; b.y = .5f; b.len = .42f; b.col = Vec3(.46f, .36f, .20f); std::vector<Item> v = { b }; render(C, r, v); }
-        one(14, kIvyLeaf, Vec3(.15f, .255f, .115f), 0, .8f, 0, 7); one(15, kPlaneLeaf, Vec3(.50f, .40f, .18f), .6f, .70f, 0, 21);
+        // grey ones: the colour comes with the leaf (TreeKinds.h says which cells are whose)
+        auto one = [&](int i, int kind, float age, float len, int seed) { Region r = cell(i, 1.f); Item t; t.kind = kind; t.y = kind == kPlaneLeaf ? .22f : .06f; t.len = len; t.grey = true; t.age = age; t.seed = seed; t.pitch = .12f; t.roll = -.1f; std::vector<Item> v = { t }; stem(v, .02f, .01f, 0, t.y, .010f, .008f, Vec3(.50f, .47f, .42f), 2); render(C, r, v); };
+        one(0, kPlaneLeaf, .10f, .72f, 3); one(1, kPlaneLeaf, .45f, .72f, 5); one(2, kPlaneLeaf, .75f, .72f, 8); one(15, kPlaneLeaf, .30f, .70f, 21);
+        one(3, kOakLeaf, .25f, .90f, 4); one(12, kOakLeaf, .65f, .90f, 17); one(4, kElmLeaf, .20f, .90f, 9); one(5, kElmLeaf, .60f, .90f, 12);
+        one(6, kGinkgoLeaf, .05f, .60f, 2); one(7, kGinkgoLeaf, .35f, .60f, 6); one(10, kLocustLeaf, 0, .92f, 3); one(11, kLocustLeaf, 0, .92f, 7);
+        one(13, kPearLeaf, .15f, .90f, 6); one(14, kPearLeaf, .55f, .90f, 14);
+        { Region r = cell(9, 1.f); std::vector<Item> v; stem(v, -.35f, .1f, .05f, .5f, .016f, .012f, Vec3(.34f, .26f, .18f), 1); stem(v, .05f, .5f, .38f, .85f, .012f, .006f, Vec3(.34f, .26f, .18f), 2); stem(v, .05f, .5f, -.2f, .85f, .008f, .004f, Vec3(.34f, .26f, .18f), 3); render(C, r, v); }
+        { Region r = cell(8, 1.f); Item b; b.kind = kSeedBall; b.y = .5f; b.len = .42f; b.col = Vec3(.46f, .36f, .20f); std::vector<Item> v = { b }; render(C, r, v); }
         break; }
     }
     Canvas O; O.colour = halfAlpha(C.colour); dilate(O.colour);

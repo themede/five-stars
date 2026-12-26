@@ -155,7 +155,7 @@ const std::vector<Gear> kGear[kFirmKinds] = {
     },
     {
         { "ledger", "Account book", "Firms that pay at the end of the month, and do pay.", 38000, 0, .02f, .10f, 0, 0, 0 },
-        { "radio", "Radio in every cab", "No more telephone boxes. A cab that has just let somebody out hears of the next one.", 96000, .24f, .03f, .06f, 0, .10f, 110 },
+        { "radio", "Radio in every cab", "One lets somebody out, and hears of the next one at once.", 96000, .24f, .03f, .06f, 0, .10f, 110 },
         { "ramp", "Ramp and straps", "Few firms have it. Those who need it tell one another.", 27000, 0, .05f, .06f, 0, 0, 0 },
         { "meter", "New meters", "They tick where everybody can see it.", 33000, .02f, .05f, 0, 0, .35f, 0 },
         { "wash", "Wash bay", "A clean cab is a dollar more on the tip and a name that gets about.", 24000, 0, .10f, .04f, 0, 0, 45 },

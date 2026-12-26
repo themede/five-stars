@@ -14,7 +14,10 @@
 //      src\render\DevUI.cpp src\render\ShaderUtil.cpp src\gpu\Gfx.cpp src\gpu\Vk.cpp user32.lib gdi32.lib
 // =============================================================================
 #include <sstream>
+#include "ui_picture.h"
 #include "ui_raster.h"
+#include "ui_words.h"
+#include "../src/core/Lang.h"
 #include "../src/game/Jobs.h"
 #include "../src/game/Journal.h"
 #include "../src/game/Story.h"
@@ -51,18 +54,6 @@ using namespace pm;
 static int g_failed = 0;
 static void check(bool ok, const char* what, double got) { std::printf("  %s  %-70s %.3f\n", ok ? "ok  " : "FAIL", what, got); g_failed += !ok; }
 struct Dice { uint32_t s; float u() { s = s * 1664525u + 1013904223u; return (float)(s >> 8) / 16777216.0f; } float in(float a, float b) { return a + (b - a) * u(); } int of(int n) { return (int)(u() * (float)n) % n; } };
-
-// JobPen puts a shadow under every letter: the same letter, black, a pixel off. Not trouble.
-static uitest::Look clearLook(DevUI& ui, float w, float h) {
-    const auto all = ui.m_verts;
-    auto& v = ui.m_verts;
-    v.clear();
-    for (size_t i = 0; i + 6 <= all.size(); i += 6)
-        if (all[i].u == all[i + 1].u || all[i].r + all[i].g + all[i].b > 0.0f) v.insert(v.end(), all.begin() + (std::ptrdiff_t)i, all.begin() + (std::ptrdiff_t)i + 6);
-    const uitest::Look l = uitest::look(ui, w, h);
-    v = all;
-    return l;
-}
 
 static std::vector<PhonePlace> g_places = { { "Harlan Terminal", Vec3(-60, 0, -160) }, { "St Aldric's Cathedral", Vec3(-90, 0, -480) }, { "The Slip Tavern", Vec3(700, 0, -800) }, { "Ashgrove Museum of Art", Vec3(-40, 0, 700) }, { "Tannery Market", Vec3(-420, 0, -500) },
     { "Kings Ferry", Vec3(300, 0, -1100) }, { "Aldersey Library", Vec3(-80, 0, -250) }, { "Carousel", Vec3(-300, 0, 420) }, { "Vandermeer Building", Vec3(50, 0, -360) }, { "Thorne Plaza", Vec3(-30, 0, -20) }, { "Pier 17", Vec3(820, 0, -700) } };
@@ -179,7 +170,7 @@ static void life() {
 
     // Deliveries, the alarm, the timer.
     Life d; d.a.open(PhoneApp::Shop);
-    DevUI ui; uitest::prepare(ui, 1);
+    DevUI ui; ui.initMeasured(1);
     const auto key = [&](Life& q, int what) { PhoneInput n; if (what == 0) n.ui.navActivate = true; if (what == 1) n.ui.navDown = true; if (what == 2) n.ui.navRight = true; if (what == 3) n.back = true; ui.begin(1920, 1080, {}); q.a.frame(ui, q.f, n, 1920, 1080, 0.05f); };
     for (int i = 0; i < 3; ++i) key(d, 0);
     check(d.a.app() == PhoneApp::Shop && d.a.depth() == 0, "three presses order a sandwich", d.a.depth());
@@ -258,18 +249,18 @@ static void screens(const char* dir) {
     kept.insert(kept.rfind("end\n"), "note 2 Ask Rosa about the third barrel. Buy a light bulb for Mrs Okafor. The clock at the terminal runs two seconds slow, leave it. Umbrella.\nnote 3 Fourth gear.\norder 1 9 60 Bacon, egg and cheese\nfrom Lucky Penny Delicatessen\n");
     l.a.load(kept, error); l.f.sky = 4; l.f.degrees = 8; l.f.coming = 1; l.f.comingIn = 300;
     const struct { int w, h; } size[] = { { 1280, 720 }, { 1600, 900 }, { 1920, 1080 }, { 2560, 1080 }, { 3440, 1440 } };
-    int looks = 0, bad = 0, wrongApp = 0; std::string first; Dice d{ 3 };
-    for (const auto& z : size) for (float k : { 0.6f, 0.85f, 1.0f, 1.25f, 1.5f, 9.0f }) {
+    int looks = 0, bad = 0, wrongApp = 0, cut = 0; std::set<std::wstring> dots; std::string first; Dice d{ 3 };
+    for (Lang tongue : { Lang::English, Lang::Russian }) for (const auto& z : size) for (float k : { 0.6f, 0.85f, 1.0f, 1.25f, 1.5f, 9.0f }) {
+        language() = tongue;
         const float scale = std::min({ k * std::max(1.0f, (float)z.h / 1080.0f), (float)z.w / (92 * 7.7f), (float)z.h / (27 * 16.4f) });
-        DevUI ui; uitest::prepare(ui, scale);
-        const bool paint = dir && z.w == 1920 && k == 9.0f;
+        DevUI ui; ui.initMeasured(scale);
+        const bool paint = dir && z.w == 1920 && k == 1.25f;
         const auto see = [&](const std::string& what, const PhoneInput& n, bool save_ = false) {
-            ui.begin(z.w, z.h, {});
-            l.a.frame(ui, l.f, n, (float)z.w, (float)z.h, 0.1f);
-            const uitest::Look q = clearLook(ui, (float)z.w, (float)z.h);
+            const uiwords::Seen q = uiwords::look(ui, (float)z.w, (float)z.h, [&] { l.a.frame(ui, l.f, n, (float)z.w, (float)z.h, 0.1f); });
+            if (q.cut) { cut += q.cut; dots.insert(q.shortened); }
             ++looks;
-            if (!q.fine()) { ++bad; if (first.empty()) { first = what + " " + std::to_string(z.w) + " at " + std::to_string(scale) + ": "; for (wchar_t c : q.where) first += (char)c; } }
-            if (save_ && paint) uitest::writeBmp(ui, z.w, z.h, (std::string(dir) + "/phone_" + what + ".bmp").c_str());
+            if (!q.fine()) { ++bad; if (first.empty()) { first = what + (tongue == Lang::Russian ? " ru " : " en ") + std::to_string(z.w) + " at " + std::to_string(scale) + ": "; for (wchar_t c : q.where) first += (char)c; } }
+            if (save_ && paint) uipic::save(uipic::draw(ui, uipic::fitted(uipic::Picture(), z.w, z.h)), std::string(dir) + "/phone_" + what + (tongue == Lang::Russian ? "_ru" : "") + ".png");
         };
         for (int app = 0; app < kPhoneApps; ++app) {
             const std::string name = phoneAppName((PhoneApp)app);
@@ -294,13 +285,11 @@ static void screens(const char* dir) {
             }
         }
         // A letter in the pocket.
-        for (float wide : { 34.0f, 46.0f }) {
-            Life b; b.a.report("x", "y"); b.f.facts["cab.done"] = 1; for (int i = 0; i < 900 && b.a.m_banners.empty(); ++i) b.step(0.25f); b.run(1);
-            ui.begin(z.w, z.h, {}); b.a.banner(ui, 10, 10, wide * uitest::font(scale).advance);
-            const uitest::Look q = clearLook(ui, (float)z.w, (float)z.h); ++looks; bad += !q.fine() || q.lines.size() < 2;
-            if (paint) uitest::writeBmp(ui, z.w, z.h, (std::string(dir) + "/phone_banner.bmp").c_str());
-        }
+        Life b; b.a.report("x", "y"); b.f.facts["cab.done"] = 1; for (int i = 0; i < 900 && b.a.m_banners.empty(); ++i) b.step(0.25f); b.run(1);
+        const uiwords::Seen q = uiwords::look(ui, (float)z.w, (float)z.h, [&] { b.a.banner(ui); }); ++looks; bad += !q.fine() || q.lines.size() < 2;
     }
+    language() = Lang::English;
+    std::printf("      shortened %d times, %zu different:", cut, dots.size()); int n_ = 0; for (const std::wstring& w : dots) if ((w.size() < 24 || w[w.size() / 2] > 128) && n_++ < 60) { std::string u; for (wchar_t c : w) { if (c < 128) u += (char)c; else if (c < 0x800) { u += (char)(0xC0 | c >> 6); u += (char)(0x80 | (c & 63)); } } std::printf(" [%s]", u.c_str()); } std::printf("\n");
     check(wrongApp == 0, "strayed into another app", wrongApp);
     if (!first.empty()) std::printf("      %s\n", first.c_str());
     check(bad == 0, ("of " + std::to_string(looks) + " looks, with something cut, off or over").c_str(), bad);
@@ -308,7 +297,7 @@ static void screens(const char* dir) {
 
 static void hands() {
     std::printf("-- keys and mouse\n");
-    DevUI ui; uitest::prepare(ui, 1.3f);
+    DevUI ui; ui.initMeasured(1.3f);
     Life l; l.album = album();
     std::vector<JobMark> marks; l.a.trace = &marks;
     const auto go = [&](PhoneInput n) { ui.begin(1920, 1080, {}); marks.clear(); l.a.frame(ui, l.f, n, 1920, 1080, 0.1f); };
@@ -382,7 +371,7 @@ static void hands() {
 
 static void games() {
     std::printf("-- the games\n");
-    DevUI ui; uitest::prepare(ui, 1);
+    DevUI ui; ui.initMeasured(1);
     double ledge = 0, idle = 0, rounds = 0; int worst = 9999, most = 0;
     for (int run = 0; run < 20; ++run) {
         for (bool play : { true, false }) {                 // a player who looks up, and one who does not
@@ -432,6 +421,7 @@ static void facts() {
 }
 
 int main(int argc, char** argv) {
+    language() = Lang::English;
     const auto t0 = std::chrono::steady_clock::now();
     words(); facts(); games(); life(); trains(); hands();
     screens(argc > 2 && !std::strcmp(argv[1], "-pictures") ? argv[2] : nullptr);
