@@ -85,3 +85,11 @@ have no turbo to wait for and pull best at 70% of their revs, which takes about 
 off their sprint. `autoGear` lets an engine that lives above 7000 up there before it
 changes gear. Check with `tests/veh_handling.cpp`, `tests/car_tuning.cpp`: a very strong
 rear drive car needed a softer bar at the back to stay catchable.
+
+## The road under it
+
+`AudioMix::setRoad(speed, pos, inside)` every frame for the player's car: tyres on asphalt
+(with the speed) and torn air (with its square), one loop, `roadSample` in `Output.cpp`. It is
+what an electric car sounds like above sixty. From the seat it is about 4 dB quieter and only
+the low part is left. At full gas a V8 stands 12 dB over the road at eighty. Nothing in the
+air, nothing when it stands. Test: "the road" in `tests/engine_sound.cpp`, `-table` prints it.
