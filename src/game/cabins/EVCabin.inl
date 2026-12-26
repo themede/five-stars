@@ -1362,6 +1362,11 @@ void outside(Design& d) {
         const float y=lerpf(.262f,.930f,v);
         return at(s*(flank(y)-.024f-.030f*smooth((y-.80f)*7)),y,lerpf(.700f,.940f,u));
     });
+    // The last centimetres of both shut lines, up to the glass.
+    for(float s:{-1.f,1.f}) {
+        grid(shell,1,1,rough,X*s,[&](float u,float v){const float y=lerpf(.935f,.972f,v);return at(s*(1.722f-y),y,lerpf(-.310f,-.240f,u));});
+        grid(shell,1,1,rough,X*s,[&](float u,float v){const float y=lerpf(.945f,1.024f,v);return at(s*(1.740f-y),y,lerpf(-1.440f,-1.290f,u));});
+    }
     if(!close) grid(shell,1,2,rough,Y+Z,[&](float u,float v){
         return v<.75f?at(.70f*(2*u-1),lerpf(.420f,.985f,v*2),lerpf(-1.150f,-1.260f,v*2)):at(.52f*(2*u-1),1.060f,-1.860f);
     });

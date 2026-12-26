@@ -1534,10 +1534,11 @@ template<> struct OwnCabin<CarKind::HotHatch> {
         if(!d.close) return;
         Mesh& m=d.m.panel[PanelFrontBumper];
         const size_t start=m.verts.size();
-        for(float s:{-1.f,1.f}) hothatchCab::skin(m,10,3,hothatchCab::ink,[&](float u,float v){
-            const float x=lerpf(.050f,.835f,u),z=1.651f-.742f*std::max(0.f,x-.560f);
-            return Vec3(s*x,d.g+lerpf(.150f,.300f,v),z);
-        },s<0);
+        for(float s:{-1.f,1.f}) {
+            auto wall=[&](float x,float y){return Vec3(s*x,d.g+y,std::max(1.651f-.742f*std::max(0.f,x-.560f),1.478f));};
+            hothatchCab::skin(m,10,3,hothatchCab::ink,[&](float u,float v){return wall(lerpf(.050f,.835f,u),lerpf(.150f,.300f,v));},s<0);
+            hothatchCab::skin(m,4,6,hothatchCab::ink,[&](float u,float v){const float y=lerpf(.250f,.530f,v);return wall(lerpf(.760f,.875f-.120f*std::max(0.f,y-.420f),u),y);},s<0);
+        }
         cover(m,start,Cover::Polymer);
     }
 };

@@ -344,6 +344,8 @@ void outside(Design& d) {
         if(d.close) return (is(col,carbon) || is(col,graphite)) && p.y-g<.24f && p.z>1.6f;
         return is(col,carbon) && std::fabs(p.x)>.78f && std::fabs(n.x)>.6f && p.y-g>.186f;
     });
+    // The same at the tail: the source has its own diffuser with fins, behind the tray.
+    if(d.close) drop(m.panel[PanelRearBumper],[&](Vec3 col,Vec3 p,Vec3){return (is(col,carbon) || is(col,graphite)) && p.y-g<.29f;});
     // Sills: the source has its own, in the colour of the body, under the carbon boards.
     drop(m.shell,[&](Vec3 col,Vec3 p,Vec3){return (is(col,carbon)||is(col,graphite)) && p.y-g<.34f && std::fabs(p.x)>.70f && p.z<.72f && p.z>-1.05f;});
     // Three corners at the foot of each front pillar are shaded across it: as those round them.

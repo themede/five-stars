@@ -10,14 +10,14 @@ using dialPrint::stroke;
 using dialPrint::dialNumber;
 
 struct Skin { Vec3 col; Cover mat; };
-const Skin white   {{.500f,.515f,.522f},Cover::Polymer};    // the slab of the dash and its band in the doors
-const Skin stone   {{.215f,.223f,.229f},Cover::Polymer};    // the facet under it
-const Skin hide    {{.292f,.298f,.300f},Cover::Hide};       // seats
-const Skin airy    {{.276f,.282f,.285f},Cover::Perforated}; // their middle
-const Skin deck    {{.064f,.068f,.074f},Cover::Suede};      // under the windscreen, pillars, roof
-const Skin hard    {{.033f,.036f,.040f},Cover::Polymer};
-const Skin floorMat{{.058f,.060f,.064f},Cover::Suede};
-const Skin carpet  {{.024f,.025f,.028f},Cover::Suede};
+const Skin white   {{.590f,.605f,.612f},Cover::Polymer};    // the slab of the dash and its band in the doors
+const Skin stone   {{.285f,.294f,.301f},Cover::Polymer};    // the facet under it
+const Skin hide    {{.345f,.352f,.357f},Cover::Hide};       // seats
+const Skin airy    {{.318f,.325f,.330f},Cover::Perforated}; // their middle
+const Skin deck    {{.088f,.092f,.099f},Cover::Polymer};    // under the windscreen, pillars, roof
+const Skin hard    {{.044f,.047f,.052f},Cover::Polymer};
+const Skin floorMat{{.078f,.081f,.086f},Cover::Suede};
+const Skin carpet  {{.040f,.042f,.045f},Cover::Suede};
 const Skin grip    {{.021f,.023f,.026f},Cover::Hide};
 const Skin gloss   {{.0055f,.007f,.010f},Cover::Lacquer};
 const Skin satin   {{.47f,.51f,.57f},Cover::Brushed};
@@ -241,7 +241,7 @@ struct Cab {
     }
     void dashboard() {
         const Vec3 back=-Z;
-        across(c,deck,{{1.040f,1.303f},{.50f,1.254f},{.186f,1.236f},{.1855f,1.226f}},.012f,Y);
+        across(c,deck,{{1.052f,1.317f},{1.040f,1.303f},{.50f,1.254f},{.186f,1.236f},{.1855f,1.226f}},.012f,Y);
         across(c,gloss,{{.1858f,1.226f},{.1800f,1.226f}},.001f,Y);
         across(c,white,{{.1800f,1.226f},{.1795f,1.2345f},{.010f,1.206f},{0,1.194f},{.0005f,kLine1}},.0055f,Y-Z);
         across(c,white,{{.0005f,kLine0},{.002f,1.166f},{.014f,1.159f},{.034f,1.158f}},.004f,-Y-Z);
@@ -382,18 +382,29 @@ struct Cab {
         const float cx=-.121f;
         pen({L-.0005f,B},{L-.0005f,H},.0008f,{.022f,.027f,.033f},.0006f);
         const char* gate[]={"P","R","N","D"};
-        for(int i=0;i<4;++i) word(b,p(-.1910f,.1015f-.0190f*i,.0008f),q,gate[i],2.35f,i==0?dim:Vec3(.42f,.48f,.54f));
+        for(int i=0;i<4;++i) if(i!=2) word(b,p(-.1910f,.1015f-.0190f*i,.0008f),q,gate[i],2.35f,i==0?dim:Vec3(.42f,.48f,.54f));
+        {
+            // The three dots of the small alphabet cannot hold a slanted stroke.
+            auto dot=[](float x,float y){const float mm=.00235f;return P2{-.1910f+(x+.1f*y)*mm,.0635f+y*mm};};
+            const Vec3 col(.42f,.48f,.54f);
+            pen(dot(.5f,-4),dot(.5f,1),.0021f,col,.0008f);
+            pen(dot(2.8f,-4),dot(2.8f,1),.0021f,col,.0008f);
+            pen(dot(.6f,.7f),dot(2.7f,-3.7f),.0019f,col,.0009f);
+        }
         pen({-.1980f,.108f},{-.1980f,.034f},.0008f,{.030f,.036f,.043f},.0006f);
         word(b,p(cx-.0095f,.0560f,.0008f),q,"KM/H",1.45f,{.42f,.48f,.54f});
         // Power, from the middle of the bar to the right; the short piece is what comes back.
         pen({cx-.040f,.0385f},{cx+.044f,.0385f},.0007f,{.045f,.054f,.063f},.0006f);
         // The battery is drawn round its bar.
         const float by=.0215f;
-        for(float s:{-1.f,1.f}) pen({cx-.0415f,by+s*.0046f},{cx-.0055f,by+s*.0046f},.0008f,{.42f,.48f,.54f},.0008f);
-        pen({cx-.0415f,by-.0050f},{cx-.0415f,by+.0050f},.0008f,{.42f,.48f,.54f},.0008f);
-        pen({cx-.0055f,by-.0050f},{cx-.0055f,by+.0050f},.0008f,{.42f,.48f,.54f},.0008f);
-        pen({cx-.0040f,by-.0018f},{cx-.0040f,by+.0018f},.0012f,{.42f,.48f,.54f},.0008f);
-        word(b,p(cx+.0335f,by-.0024f,.0008f),q,"KM",1.30f,{.42f,.48f,.54f});
+        for(float s:{-1.f,1.f}) pen({cx-.0485f,by+s*.0046f},{cx-.0175f,by+s*.0046f},.0008f,{.42f,.48f,.54f},.0008f);
+        pen({cx-.0485f,by-.0050f},{cx-.0485f,by+.0050f},.0008f,{.42f,.48f,.54f},.0008f);
+        pen({cx-.0175f,by-.0050f},{cx-.0175f,by+.0050f},.0008f,{.42f,.48f,.54f},.0008f);
+        pen({cx-.0160f,by-.0018f},{cx-.0160f,by+.0018f},.0012f,{.42f,.48f,.54f},.0008f);
+        // The per cent sign keeps charge and range apart.
+        pen({cx+.0098f,by-.0030f},{cx+.0132f,by+.0030f},.0008f,{.42f,.48f,.54f},.0008f);
+        for(float s:{-1.f,1.f}) {const float x=cx+.0115f-s*.0019f,y0=by+s*.0021f;quad(x-.0008f,x+.0008f,y0-.0009f,y0+.0009f,{.42f,.48f,.54f},.0008f);}
+        word(b,p(cx+.0385f,by-.0024f,.0008f),q,"KM",1.30f,{.42f,.48f,.54f});
         // The road ahead, and this car on it from behind.
         for(float s:{-1.f,1.f}) {
             pen({cx+s*.0520f,-.0880f},{cx+s*.0150f,.0060f},.0013f,{.24f,.29f,.34f},.0006f);
@@ -435,7 +446,7 @@ struct Cab {
             chip(o,.0068f,.0068f,.0035f,app[i],.0008f);
             if(i==0) {pen({o.x-.0026f,o.y+.0024f},{o.x+.0026f,o.y-.0026f},.0020f,frost,.0014f);}
             if(i==1) for(int k=-1;k<=1;++k) pen({o.x+k*.0025f,o.y-.0032f},{o.x+k*.0025f,o.y+.0010f+.0016f*(k&1)},.0012f,frost,.0014f);
-            if(i==2) sweepArc(p(o.x,o.y,.0014f),f.n,f.u,f.v,.0028f,0,TWO_PI,16,.0002f,.0006f,frost,b);
+            if(i==2) {disc(b,p(o.x,o.y,.0014f),f.n,.0036f,frost,20);disc(b,p(o.x,o.y,.0017f),f.n,.0022f,app[i],16);}
             if(i==3) for(int k=0;k<4;++k) {const float a=HALF_PI*k+.6f;pen({o.x,o.y},{o.x+.0036f*std::cos(a),o.y+.0036f*std::sin(a)},.0016f,frost,.0014f);}
             if(i==4) {pen({o.x-.0032f,o.y},{o.x+.0032f,o.y},.0026f,frost,.0014f);disc(b,p(o.x+.0012f,o.y+.0016f,.0014f),f.n,.0014f,frost,10);}
         }
@@ -449,15 +460,15 @@ struct Cab {
         l.tank=100.f;
         l.texts.push_back({p(cx,.0850f,.0010f),q,L::Writes::Kmh,.690f,.0275f,{.95f,.98f,1.f},false});
         l.texts.push_back({p(-.1875f,.0215f,.0010f),q,L::Writes::Gear,.250f,.010f,{.30f,.80f,1.f},false});
-        l.texts.push_back({p(cx+.0070f,by,.0010f),q,L::Writes::Percent,.150f,.0062f,frost,false});
-        l.texts.push_back({p(cx+.0245f,by,.0010f),q,L::Writes::Range,.150f,.0062f,frost,false});
+        l.texts.push_back({p(cx-.0010f,by,.0010f),q,L::Writes::Percent,.150f,.0062f,frost,false});
+        l.texts.push_back({p(cx+.0280f,by,.0010f),q,L::Writes::Range,.150f,.0062f,frost,false});
         l.texts.push_back({p(.1720f,.1120f,.0020f),q,L::Writes::Clock,.150f,.0064f,frost,true});
         m.readout=l.texts[0].at;
         m.dial[0]=p(cx-.030f,.0385f);
         m.dial[1]=p(cx-.030f,by);
         l.bars.push_back({p(cx-.034f,.0385f,.0012f),p(cx+.042f,.0385f,.0012f),q,L::Reads::Kilowatts,0,kPeakKw,1e9f,18,{.0018f,.0021f,.001f},
                           {.90f,.95f,1.f},{1,.1f,.05f},{.026f,.031f,.037f},false});
-        l.bars.push_back({p(cx-.0390f,by,.0012f),p(cx-.0080f,by,.0012f),q,L::Reads::Fuel,0,1,1e9f,12,{.0012f,.0031f,.001f},
+        l.bars.push_back({p(cx-.0460f,by,.0012f),p(cx-.0200f,by,.0012f),q,L::Reads::Fuel,0,1,1e9f,10,{.0011f,.0031f,.001f},
                           {.12f,.72f,.30f},{1,.1f,.05f},{.020f,.024f,.028f},false});
         const L::Tells tells[]={L::Tells::Lights,L::Tells::Brake,L::Tells::Abs,L::Tells::Traction};
         for(int i=0;i<4;++i) l.lamps.push_back({p(cx-.0330f+.0220f*i,.1125f,.0010f),q,tells[i],.150f});
@@ -869,7 +880,7 @@ struct Cab {
     // ---- the doors: the same facets as the dash, turned along the car ----------------------
     static float belt(float z) {return z>.880f?lerpf(1.3540f,1.3130f,saturate((z-.940f)/.627f)):z>.147f?lerpf(1.422f,1.376f,(z-.147f)/.733f):
                                 z>-.136f?1.4205f:lerpf(1.419f,1.476f,saturate((-.136f-z)/.638f));}
-    static float glassX(float z) {return z>.880f?.946f:z>.147f?lerpf(.904f,.918f,(z-.147f)/.733f):z>-.136f?lerpf(.916f,.904f,(z+.136f)/.283f):.915f;}
+    static float glassX(float z) {return z>.880f?.924f:z>.147f?lerpf(.904f,.918f,(z-.147f)/.733f):z>-.136f?lerpf(.916f,.904f,(z+.136f)/.283f):.915f;}
     struct Leaf {
         Mesh* m;
         float s,front,rear;         // side, and the ends along the car
@@ -902,30 +913,41 @@ struct Cab {
             }
         };
         run(glass,deck,.007f,in+Y,[&](float z){const float y=belt(z),x=glassX(z);return Loop{{x-.002f,y-.010f},{x-.014f,y-.003f},{x-.052f,y-.022f},{.846f,1.252f},{.846f,1.2405f}};});
-        run(along,gloss,.001f,Y,[&](float){return Loop{{.846f,1.2405f},{.858f,1.2375f},{.846f,1.232f}};});
+        run(along,gloss,.001f,in,[&](float){return Loop{{.846f,1.2405f},{.858f,1.2375f},{.846f,1.232f}};});
         auto face=[&](float z){return .834f-.034f*band(z);};
         run(along,white,.0055f,in+Y,[&](float z){const float f=face(z);return Loop{{.846f,1.232f},{f+.004f,1.206f},{f,1.194f},{f,kLine1}};});
         run(along,white,.001f,-Y,[&](float z){const float f=face(z);return Loop{{f,kLine1},{f+.0020f,kLine1}};});
         run(along,white,.001f,Y,[&](float z){const float f=face(z);return Loop{{f+.0020f,kLine0},{f,kLine0}};});
         run(along,white,.004f,in-Y,[&](float z){const float f=face(z);return Loop{{f,kLine0},{f+.001f,1.166f},{f+.010f,1.159f},{f+.026f,1.158f}};});
         run(along,hard,.003f,in,[&](float z){const float f=face(z);return Loop{{f+.026f,1.158f},{f+.036f,1.151f},{std::max(f+.030f,.846f),1.140f}};});
-        // The light itself belongs to the car, not to the door: the lamps are one mesh.
-        // It is laid into the closed door and goes dark behind the edge when that opens.
-        for(size_t a=0;a+1<along.size();++a) patch(b,2,1,in,line,[&](float u,float v){
-            const float z=lerpf(along[a],along[a+1],u);
-            return V(lerpf(face(along[a]),face(along[a+1]),u)+.0009f,lerpf(kLine0-.0003f,kLine1+.0003f,v),z);
-        });
+        // The lamps are one mesh that stays with the car: a light in a front door would hang in
+        // the air when that opens. There the line is a paint far brighter than white instead.
+        const Skin lit{line*2.4f,Cover::Polymer};
+        for(size_t a=0;a+1<along.size();++a) {
+            auto strip=[&](float u,float v){return V(lerpf(face(along[a]),face(along[a+1]),u)+.0009f,lerpf(kLine0-.0003f,kLine1+.0003f,v),lerpf(along[a],along[a+1],u));};
+            if(k.speaker) sheet(t,2,1,lit,in,[&](int i,int j){return strip(i*.5f,float(j));});
+            else patch(b,2,1,in,line,strip);
+        }
         run(along,stone,.006f,in,[&](float z){const float f=face(z);return Loop{{std::max(f+.030f,.846f),1.140f},{.851f,1.134f},{.860f,1.040f},{.856f,1.012f}};});
         // The arm rest comes out of the stone facet: soft on top, an angular beam below.
         run(elbow,hide,.009f,in+Y,[&](float z){const float e=arm(z);return Loop{{.856f,1.012f},{.850f-.012f*e,1.004f},{.850f-.092f*e,.996f},{.850f-.106f*e,.982f},{.850f-.102f*e,.956f}};});
-        run(elbow,hard,.007f,in-Y,[&](float z){const float e=arm(z);return Loop{{.850f-.102f*e,.956f},{.850f-.084f*e,.938f},{.850f-.010f*e,.916f},{.850f,.900f},{.846f,.660f},{.838f,.622f},{.852f,.606f},{.866f,.604f}};});
+        run(elbow,hard,.007f,in-Y,[&](float z){const float e=arm(z);return Loop{{.850f-.102f*e,.956f},{.850f-.084f*e,.938f},{.850f-.010f*e,.916f},{.850f,.900f},{.846f,.660f},{.838f,.622f},{.852f,.606f},{.866f,.596f}};});
         // Ends of the door, for when it stands open.
         for(float e:{k.front,k.rear}) {
             std::vector<Vec3> p;
             const float f=face(e),y=belt(e);
             for(P2 q:Loop{{glassX(e)-.014f,y-.003f},{glassX(e)-.052f,y-.022f},{.846f,1.250f},{.846f,1.232f},{f+.004f,1.206f},{f,1.194f},{f+.001f,1.166f},{f+.026f,1.158f},{.851f,1.134f},{.860f,1.040f},{.850f,1.000f},{.850f,.900f},{.846f,.660f},{.838f,.622f},{.856f,.606f}})
                 p.push_back(V(q.x,q.y,e));
-            sheet(t,int(p.size())-1,1,hard,e==k.front?Z:-Z,[&](int i,int j){return j?Vec3(s*(p[i].y<g+.75f?.866f:p[i].y<g+1.f?.886f:.900f),p[i].y,p[i].z):p[i];});
+            // Out to the back of the steel, which leans out up to the crease.
+            auto steel=[](float y){return y<.625f?.866f:y<1.24f?.898f+.1374f*(y-.596f):lerpf(.984f,.905f,saturate((y-1.24f)/.13f));};
+            sheet(t,int(p.size())-1,1,hard,e==k.front?Z:-Z,[&](int i,int j){return j?Vec3(s*std::max(steel(p[i].y-g)-(k.speaker?0.f:.014f),std::fabs(p[i].x)),p[i].y,p[i].z):p[i];});
+        }
+        if(k.speaker) {
+            // The steel turns in under the sill; its back, and the two ends of that.
+            const float zs[]={-.006f,.985f};
+            const Loop p={{.850f,.608f},{.897f,.592f},{.815f,.4875f}};
+            sheet(t,2,1,hard,in+Y,[&](int i,int j){return V(p[i].x+(i==2?.016f*j:0),p[i].y,zs[j]);});
+            for(int j=0;j<2;++j) fan(t,hard,j?Z:-Z,{V(.850f,.650f,zs[j]),V(.898f,.650f,zs[j]),V(.908f,.598f,zs[j]),V(.824f+.016f*j,.4865f,zs[j]),V(.813f+.016f*j,.4875f,zs[j])});
         }
         const Frame lower{V(.8475f,0,0),Z,Y,in};
         // A deep pocket: one wall bent in towards the door at both ends, dark behind it.
@@ -974,7 +996,9 @@ struct Cab {
             const Vec3 n=normalize(Vec3(-s,-.09f,0));
             const Frame q{o,Z,normalize(cross(n,Z)*(-s)),n};
             slab(t,Frame{q.at(0,0,.0040f),q.u,q.v,q.n},{{-.032f,-.0105f},{.032f,-.0105f},{.026f,.0105f},{-.026f,.0105f}},.006f,.0018f,.003f,gloss);
-            glowQuad(b,q.n,q.at(-.0055f,-.0010f,.0046f),q.at(.0055f,-.0010f,.0046f),q.at(.0055f,.0010f,.0046f),q.at(-.0055f,.0010f,.0046f),line);
+            const size_t from=t.verts.size();
+            glowQuad(k.speaker?t:b,q.n,q.at(-.0055f,-.0010f,.0046f),q.at(.0055f,-.0010f,.0046f),q.at(.0055f,.0010f,.0046f),q.at(-.0055f,.0010f,.0046f),k.speaker?line*2.4f:line);
+            tag(t,from,hard);
         }
     }
     // The frame of the side glass, on the door it moves with.
@@ -987,11 +1011,11 @@ struct Cab {
             for(int a=0;a<k;++a) for(int e=0;e<n;++e) sheet(t,1,1,hard,in-Y*(n>1&&!e?.9f:0.f),[&](int i,int j){return row[a+j][e+i];});
         };
         // Behind the pane, next to the middle pillar.
-        post({{V(.903f,1.424f,.150f),V(.814f,1.726f,.072f)},{V(.884f,1.424f,.138f),V(.796f,1.724f,.060f)},{V(.882f,1.424f,.004f),V(.795f,1.724f,.004f)}});
+        post({{V(.907f,1.398f,.156f),V(.814f,1.726f,.072f)},{V(.890f,1.396f,.144f),V(.796f,1.724f,.060f)},{V(.888f,1.396f,.004f),V(.795f,1.724f,.004f)},{V(.900f,1.396f,-.016f),V(.808f,1.724f,-.014f)}});
         // Between the pane and the small triangle by the mirror.
         // It holds the mirror's arm, so it is thick; its foot is cut back to the glass.
-        post({{V(.930f,1.343f,.884f),V(.917f,1.376f,.878f),V(.864f,1.558f,.837f)},{V(.900f,1.318f,.906f),V(.858f,1.350f,.902f),V(.836f,1.548f,.856f)},
-              {V(.900f,1.308f,1.062f),V(.858f,1.346f,1.058f),V(.836f,1.506f,1.012f)},{V(.945f,1.330f,1.080f),V(.930f,1.360f,1.078f),V(.887f,1.512f,1.030f)}});
+        post({{V(.914f,1.340f,.884f),V(.903f,1.376f,.878f),V(.855f,1.558f,.837f)},{V(.900f,1.318f,.906f),V(.858f,1.350f,.902f),V(.836f,1.548f,.856f)},
+              {V(.900f,1.308f,1.062f),V(.858f,1.346f,1.058f),V(.836f,1.506f,1.012f)},{V(.924f,1.325f,1.080f),V(.910f,1.360f,1.078f),V(.873f,1.512f,1.030f)}});
     }
 
     // ---- what stays when everything opens: pillars, roof, floor ------------------------------
@@ -1015,18 +1039,22 @@ struct Cab {
                 const Vec3 up(0,.943f,.332f);
                 for(int i=0;i<4;++i) {
                     const Vec3 w=lerp(Vec3(.839f,1.318f,1.851f),Vec3(.661f,1.841f,.363f),when[i]),e=side[i];
-                    const Vec3 a=w-X*.026f-up*.004f,p=w-X*.018f-up*.026f,q=e-Vec3(.040f,.012f,.010f),r=e-Vec3(.014f,.026f,.004f),z=e-Vec3(-.002f,.020f,0);
+                    const Vec3 a=w-X*.026f-up*.004f,p=w-X*.018f-up*.026f,q=e-Vec3(.040f,.012f,.010f),r=e-Vec3(.018f,.028f,.004f),z=e-Vec3(.005f,.022f,0);
                     int k=0;
                     for(Vec3 v:{a,p,lerp(p,q,.5f)-Y*.010f,q,r,z}) row[k++].push_back(V(v.x,v.y,v.z));
                 }
                 facets(deck,in-Y*.8f-Z*.6f,row,3);
+                const Vec3 rail[]={{.646f,1.833f,.293f},{.656f,1.799f,.293f},{.7514f,1.7518f,.293f},{.792f,1.718f,.293f},{.820f,1.710f,.293f},{.820f,1.710f,.293f}};
+                std::vector<std::vector<Vec3>> turn;
+                for(int k=0;k<6;++k) turn.push_back({row[k].back(),V(rail[k].x,rail[k].y,rail[k].z)});
+                facets(deck,in-Y*.8f-Z*.6f,turn,1);
             }
             // The corner in front of the door, down from the triangle of glass to the dash.
             {
                 std::vector<std::vector<Vec3>> row(5);
                 for(float z:{.985f,1.250f,1.567f,1.838f}) {
                     const bool nose=z>1.6f;
-                    const float y=nose?1.316f:belt(z),x=nose?.836f:.946f,l=deckY(z);
+                    const float y=nose?1.316f:belt(z),x=nose?.836f:z<1.f?.931f:.946f,l=deckY(z);
                     row[0].push_back(V(x-.002f,y-.008f,z));
                     row[1].push_back(V(x-(nose?.004f:.014f),y-.003f,z));
                     row[2].push_back(V(nose?.826f:x-.052f,std::max(y-.022f,l+.004f),z));
@@ -1038,7 +1066,7 @@ struct Cab {
                 // Its end towards the door, and the wall of the footwell below.
                 sheet(c,4,1,hard,-Z,[&](int i,int j){const Vec3 p=row[i][0]-Y*.0015f;return j?Vec3(p.x,g+.860f,p.z):p;});
                 sheet(c,2,2,hard,in,[&](int i,int j){return V(.800f,lerpf(kFloor,1.16f,i*.5f),lerpf(.900f,1.170f,j*.5f));});
-                sheet(c,1,1,hard,-Z,[&](int i,int j){return V(i?.905f:.800f,j?1.16f:kFloor,.990f);});
+                sheet(c,1,1,hard,-Z,[&](int i,int j){return V(i?(j?.905f:.850f):.800f,j?1.16f:kFloor,.990f);});
             }
             // Middle pillar: hard below the glass, soft above, the belt comes out of it.
             {
@@ -1054,6 +1082,9 @@ struct Cab {
                 }
                 facets(hard,in,low,2);
                 facets(deck,in,high,3);
+                // The rubber the door shuts against.
+                const float lip[][2]={{.600f,.850f},{.640f,.878f},{1.235f,.960f},{1.330f,.918f},{1.400f,.893f}};
+                sheet(c,4,1,gloss,in+Z,[&](int i,int j){return V(lip[i][1]-(j?.000f:.012f),lip[i][0],j?.012f:-.070f);});
                 const Vec3 o=V(.853f,1.505f,-.092f),n=normalize(Vec3(-s*.955f,-.295f,0));
                 const Frame q{o+n*.012f,Z,normalize(Vec3(-s*.295f,.955f,0)),n};
                 slab(c,q,{{-.030f,-.036f},{.030f,-.036f},{.030f,.026f},{.018f,.040f},{-.018f,.040f},{-.030f,.026f}},.014f,.004f,.007f,hard);
@@ -1079,10 +1110,10 @@ struct Cab {
                 facets(deck,in-Y,row,2);
             }
             // Behind the rear glass, round to the back window.
-            facets(deck,in+Z,{{V(.915f,1.470f,-.772f),V(.875f,1.592f,-.759f)},{V(.893f,1.468f,-.786f),V(.850f,1.588f,-.772f)},
-                              {V(.846f,1.450f,-.985f),V(.790f,1.655f,-.965f)},{V(.700f,1.448f,-1.108f),V(.640f,1.680f,-1.085f)},{V(.640f,1.452f,-1.136f),V(.578f,1.662f,-1.136f)}},4);
-            fan(c,deck,in-Y+Z,{V(.850f,1.588f,-.772f),V(.790f,1.655f,-.965f),V(.838f,1.585f,-1.049f)});
-            sheet(c,2,1,deck,in-Y+Z,[&](int i,int j){return j?V(lerpf(.720f,.838f,i*.5f),lerpf(1.700f,1.560f,i*.5f),-1.049f):i==0?V(.640f,1.680f,-1.085f):i==1?V(.790f,1.655f,-.965f):V(.850f,1.588f,-.772f);});
+            facets(deck,in+Z,{{V(.902f,1.455f,-.774f),V(.861f,1.592f,-.762f)},{V(.886f,1.425f,-.788f),V(.846f,1.588f,-.774f)},
+                              {V(.846f,1.350f,-.985f),V(.790f,1.655f,-.965f)},{V(.700f,1.395f,-1.108f),V(.640f,1.680f,-1.085f)},{V(.640f,1.420f,-1.136f),V(.578f,1.662f,-1.136f)}},4);
+            fan(c,deck,in-Y+Z,{V(.846f,1.588f,-.774f),V(.790f,1.655f,-.965f),V(.838f,1.585f,-1.049f)});
+            sheet(c,2,1,deck,in-Y+Z,[&](int i,int j){return j?V(lerpf(.720f,.838f,i*.5f),lerpf(1.700f,1.560f,i*.5f),-1.049f):i==0?V(.640f,1.680f,-1.085f):i==1?V(.790f,1.655f,-.965f):V(.846f,1.588f,-.774f);});
             // Sill: a step with a bare metal plate where feet go over it.
             {
                 sheet(c,2,1,hard,in+Y,[&](int i,int j){const P2 p[]={{.772f,kFloor},{.780f,.594f},{.866f,.596f}};return V(p[i].x,p[i].y,j?kWall:.985f);});
@@ -1094,7 +1125,7 @@ struct Cab {
             slab(c,Frame{V(mx-.02f,kFloor+.009f,-.36f),X*s,Z,Y},{{-.290f,-.170f},{.300f,-.170f},{.300f,.120f},{-.290f,.120f}},.008f,.0025f,.018f,floorMat);
             // Sun visor: a thin blade that lies under the glass by the header.
             const Vec3 up(0,.943f,.332f),down=normalize(Vec3(0,-.332f,.943f));
-            const Vec3 o=V(.335f,1.8315f,.392f)-up*.010f;
+            const Vec3 o=V(.335f,1.8315f,.392f)-up*.021f;
             slab(c,Frame{o,X*s,down,up*-1.f},{{-.205f,0},{.205f,0},{.205f,.062f},{.192f,.078f},{-.192f,.078f},{-.205f,.062f}},.010f,.0035f,.008f,deck,0,true);
         }
         // Header, with a flat unit for the lamps and the microphone in the middle.
@@ -1119,10 +1150,10 @@ struct Cab {
         {
             const Vec3 up(0,.943f,.332f),down=normalize(Vec3(0,-.332f,.943f));
             const Vec3 o=at(0,1.8000f,.480f)-up*.004f;
-            slab(c,Frame{o-up*.0f,X,down,up*-1.f},{{-.070f,-.085f},{.070f,-.085f},{.058f,.110f},{-.058f,.110f}},.026f,.007f,.014f,hard);
+            slab(c,Frame{o-up*.030f,X,down,up*-1.f},{{-.070f,-.085f},{.070f,-.085f},{.058f,.110f},{-.058f,.110f}},.026f,.007f,.014f,hard);
             const Vec3 e=at(0,1.7450f,.420f);
             const size_t from=c.verts.size();
-            addCyl(c,o-up*.020f,e+Z*.012f,.0095f,hard.col,16);
+            addCyl(c,o-up*.028f,e+Z*.012f,.0095f,hard.col,16);
             tag(c,from,hard);
             const Quat q=Quat::rotY(.10f)*Quat::rotX(-.10f);
             const Frame f=facing(e,q);
@@ -1182,6 +1213,80 @@ void lightBar(Design& d) {
         }
     }
 }
+// The nose. A straight set of bars was laid over the bumper and stuck out past its corners;
+// the narrow intake behind them is the real one. The lower edge of the nose had one point
+// two centimetres too far back, a fold as soon as facets get their own light.
+void nose(Design& d) {
+    Mesh& b=d.m.panel[PanelFrontBumper];
+    Mesh kept;
+    std::vector<int> to(b.verts.size(),-1);
+    for(size_t k=0;k+2<b.idx.size();k+=3) {
+        bool bar=true;
+        for(int i=0;i<3;++i) {
+            const SimpleVertex& v=b.verts[b.idx[k+i]];
+            const float y=v.pos.y-d.g;
+            bar=bar && v.pos.z>2.600f && std::fabs(v.pos.x)<.680f && y>.510f && y<.642f && v.col.x<.02f;
+        }
+        if(!bar) for(int i=0;i<3;++i) {
+            int& n=to[b.idx[k+i]];
+            if(n<0) {n=int(kept.verts.size());kept.verts.push_back(b.verts[b.idx[k+i]]);}
+            kept.idx.push_back(uint32_t(n));
+        }
+    }
+    b.verts.swap(kept.verts);b.idx.swap(kept.idx);
+    auto mend=[&](Mesh& m){for(auto& v:m.verts)
+        if(std::fabs(std::fabs(v.pos.x)-.595f)<.002f && std::fabs(v.pos.y-d.g-.644f)<.0015f && std::fabs(v.pos.z-2.600f)<.002f) v.pos.z=2.6185f;};
+    mend(d.m.shell);
+    for(auto& p:d.m.panel) mend(p);
+    const Skin black{cityCar::carbon,Cover(0)};
+    if(d.close) {
+        std::vector<std::vector<Vec3>> bar;
+        for(float x:{-.516f,0.f,.516f}) bar.push_back({Vec3(x,d.g+.529f,2.470f),Vec3(x,d.g+.531f,2.562f),Vec3(x,d.g+.538f,2.565f),Vec3(x,d.g+.541f,2.470f)});
+        hull(b,black,bar,false,false);
+    } else for(float s:{-1.f,1.f}) {
+        // Thinned out, the slot under each corner lost its back.
+        const Vec3 p[]={{s*.595f,.676f,2.622f},{s*.958f,.674f,2.384f},{s*.954f,.645f,2.378f},{s*.595f,.644f,2.6175f}};
+        sheet(b,1,1,Skin{Vec3(1),Cover(0)},Vec3(s*.55f,-.2f,.8f),[&](int i,int j){const Vec3 q=p[j?3-i:i];return Vec3(q.x,d.g+q.y,q.z);});
+    }
+}
+// The donor's mirrors are eggs. The real ones are dark blocks with a few flat faces, wide
+// and low, drawn in towards the front, on a short arm out of the black triangle.
+void mirrors(Design& d) {
+    const Skin shell{cityCar::carbon,Cover(0)},glass{Vec3(.39f,.52f,.63f),Cover(0)};
+    for(float s:{-1.f,1.f}) {
+        Mesh& m=d.m.panel[s<0?PanelMirrorL:PanelMirrorR];
+        m=Mesh();
+        const float r=d.close?.007f:0;
+        const Loop shape=rounded({{.962f,1.384f},{1.168f,1.398f},{1.206f,1.436f},{1.196f,1.500f},{1.172f,1.512f},{.985f,1.512f},{.952f,1.470f}},r,true);
+        auto ring=[&](float kx,float ky,P2 c,float z){
+            std::vector<Vec3> p;
+            for(P2 q:shape) p.push_back(Vec3(s*(c.x+(q.x-c.x)*kx),d.g+c.y+(q.y-c.y)*ky,z));
+            return p;
+        };
+        const P2 mid{1.080f,1.448f},nose{1.040f,1.440f};
+        const auto lip=ring(.985f,.970f,mid,.930f),belt=ring(1,1,mid,.940f),brow=ring(.985f,.975f,mid,.988f);
+        hull(m,shell,{ring(.930f,.885f,mid,.940f),ring(.950f,.915f,mid,.930f)},false,false);
+        hull(m,shell,{ring(.950f,.915f,mid,.930f),lip,belt},false,false);
+        hull(m,shell,{belt,brow},false,false);
+        hull(m,shell,{brow,ring(.660f,.560f,nose,1.066f)},false,false);
+        hull(m,shell,{ring(.660f,.560f,nose,1.066f),ring(.600f,.480f,nose,1.072f)},false,true);
+        // A wide angle glass turned to the driver: the road behind, the sky above it.
+        const size_t from=m.verts.size();
+        fan(m,glass,-Z,ring(.935f,.892f,mid,.9385f));
+        const Vec3 aim=s<0?Vec3(.328f,-.028f,-.944f):Vec3(-.490f,-.026f,-.870f);
+        for(size_t i=from;i<m.verts.size();++i) {
+            const Vec3 p=m.verts[i].pos;
+            m.verts[i].nrm=normalize(aim+Vec3((p.x-s*mid.x)*1.3f,(p.y-d.g-mid.y)*2.6f,0));
+        }
+        std::vector<std::vector<Vec3>> arm;
+        struct Cut {float x,y0,y1,z0,z1;};
+        for(Cut a:{Cut{.868f,1.362f,1.390f,.952f,1.036f},Cut{.930f,1.370f,1.398f,.956f,1.030f},Cut{.990f,1.398f,1.424f,.958f,1.020f}}) {
+            arm.emplace_back();
+            for(P2 q:rounded({{a.z0,a.y0},{a.z1,a.y0},{a.z1,a.y1},{a.z0,a.y1}},.8f*r,true)) arm.back().push_back(Vec3(s*a.x,d.g+q.y,q.x));
+        }
+        hull(m,shell,arm,true,false);
+    }
+}
 // The traffic model lost its edges when it was thinned out: normals run on round every
 // corner, so flat steel looks crumpled. Every facet gets its own light back; only small
 // round things (mirrors, hubs) stay smooth. Same triangles, more points.
@@ -1235,6 +1340,8 @@ template<> struct OwnCabin<CarKind::Vector> {
     static void build(Design& d) { vectorCab::build(d); }
     static void body(Design& d) {
         vectorCab::lightBar(d);
+        vectorCab::mirrors(d);
+        vectorCab::nose(d);
         if(d.close) return;
         vectorCab::mendDoor(d);
         vectorCab::crisp(d.m.shell);
