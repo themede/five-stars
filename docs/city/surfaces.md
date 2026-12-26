@@ -59,6 +59,10 @@ close to grey, the tile brings the red.
 normal). A 2048 px tile takes 17 MB instead of 67, one with relief 34. `-rawtiles` turns
 it off, for a comparison.
 
+On Third Avenue (`-at -60,-700,0 -bench 300`, 1920 wide, RTX 5070, 2026-12-26) the game
+held 6251 MB at its peak before this change and 5803 MB after it, with ten more surfaces
+and the dirt (68 MB of it) on the card.
+
 ## Dirt
 
 A tile is clean. So is every surface in the shaders: nothing in `pbr.hlsli` or

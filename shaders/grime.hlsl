@@ -32,6 +32,9 @@ VSOut VSMain(VSIn i)
     return o;
 }
 
+// How far off each kind is drawn, metres. Beyond it a piece is thrown out before any noise.
+static const float kReach[7] = { 110.0, 110.0, 150.0, 80.0, 24.0, 60.0, 150.0 };
+
 float4 PSMain(VSOut i) : SV_Target
 {
     const int kind = (int)floor(i.what.x);
@@ -40,7 +43,9 @@ float4 PSMain(VSOut i) : SV_Target
     const float dist = distance(gCamPos.xyz, i.wpos), lies = i.at.z;
     // Noise runs on in the world, so two pieces side by side are one.
     const float2 p = abs(i.dir.x) + abs(i.dir.y) > 0.5 ? float2(dot(i.wpos.xz, float2(i.dir.y, -i.dir.x)), i.wpos.y) : i.wpos.xz;
-    float cover = 0.0, reach = 110.0;
+    const float reach = kReach[clamp(kind, 0, 6)];
+    clip(min(reach - dist, lies - 0.004));
+    float cover = 0.0;
     float3 left = 1.0;                                          // what the dirt lets through
     if (kind == 0)
     {
@@ -75,7 +80,6 @@ float4 PSMain(VSOut i) : SV_Target
         cover = saturate(smoothstep(0.32, 0.68, 0.42 * broad + 0.38 * thread + 0.20 * fine) * 0.95 + ends * (0.35 + 0.5 * thread))
               * fall * smoothstep(0.0, 0.07, e) * smoothstep(0.0, 0.03, q.y) * sqrt(lies) * 0.9;
         left = float3(0.40, 0.385, 0.36);
-        reach = 150.0;
     }
     else
     {
@@ -92,7 +96,6 @@ float4 PSMain(VSOut i) : SV_Target
             float drop = (1.0 - smoothstep(0.07, 0.13 + 0.12 * weatherHash(cell + 7.0), length(o))) * step(0.62, weatherHash(cell + 41.0)) * (1.0 - smoothstep(0.55, 0.95, r)) * saturate(1.4 - dist / 26.0);
             cover = saturate(blot * 0.85 + drop * 0.7) * lies;
             left = float3(0.36, 0.36, 0.375);
-            reach = 80.0;
         }
         else if (kind == 4)
         {
@@ -105,7 +108,6 @@ float4 PSMain(VSOut i) : SV_Target
                 cover = (1.0 - smoothstep(rim * 0.72, rim, length((frac(own * 4.6) - at) / 4.6))) * (1.0 - smoothstep(0.75, 1.0, r)) * lies;
             }
             left = h > 0.93 ? float3(1.18, 1.14, 1.12) : float3(0.50, 0.49, 0.48);
-            reach = 24.0;
         }
         else if (kind == 5)
         {
@@ -113,7 +115,6 @@ float4 PSMain(VSOut i) : SV_Target
             float inside = 1.0 - smoothstep(0.52, 0.56, edge), rim = inside * smoothstep(0.38, 0.53, edge);
             cover = inside * (0.30 + 0.45 * rim) * lies;
             left = float3(0.55, 0.52, 0.48);
-            reach = 60.0;
         }
         else
         {
@@ -125,7 +126,6 @@ float4 PSMain(VSOut i) : SV_Target
             float3 silt = seed < 0.4 ? float3(1.24, 1.19, 1.08) : float3(0.68, 0.65, 0.60);
             left = lerp(silt, float3(0.50, 0.46, 0.40), saturate(rings));
             cover = saturate(inside * 0.75 + rings) * (1.0 - smoothstep(0.86, 1.0, r)) * lies;
-            reach = 150.0;
         }
     }
     cover = saturate(cover * gDetailParams.w) * (1.0 - smoothstep(0.65 * reach, reach, dist));
