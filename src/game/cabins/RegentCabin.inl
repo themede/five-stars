@@ -189,8 +189,9 @@ struct Cab {
         // Upper pad: tucked under the glass, a soft roll towards the cabin.
         auto top=[&](float u,float v) {
             const float x=(2*u-1)*lerpf(end,.812f,smooth(v*1.5f)),q=sq(x/.8f);
-            const float z=lerpf(faceZ(end*(2*u-1))+.022f,.800f-.090f*q,v);
-            return at(x,lerpf(crown(x),1.112f-.036f*q,smooth(v))-.004f*sq(q)*(1-v),z);
+            const float side=smooth((std::fabs(x)-.6f)/.1f);     // the cowl comes down to the pad there
+            const float z=lerpf(faceZ(end*(2*u-1))+.022f,.790f-.095f*q-.024f*side,v);
+            return at(x,lerpf(crown(x),1.112f-.036f*q-.004f*side,smooth(v))-.004f*sq(q)*(1-v),z);
         };
         patch(c,72,12,Y,deep,top);
         auto roll=[&](float u,float v) {        // v 0 at the crown, 1 at the wood
@@ -899,7 +900,7 @@ struct Cab {
                 return at(s*(.700f+.060f*std::sin(a)),.318f+.050f*(1-std::cos(a))*0+.052f*std::sin(a),lerpf(-.46f,.93f,u));
             });
             // Side of the footwell in front of the door, and the kick panel.
-            patch(c,10,12,X*-s,hide,[&](float u,float v){return at(s*(.758f-.012f*u),lerpf(.30f,1.075f,v),lerpf(.560f,.99f,u));});
+            patch(c,10,12,X*-s,hide,[&](float u,float v){return at(s*(.758f-.012f*u),lerpf(.30f,1.048f,v),lerpf(.560f,.99f,u));});
             // Deep pile mats with a piped edge, front and rear.
             for(int row=0;row<2;++row) {
                 const Vec3 p=at(s*.405f,floor-.004f,row?-.600f:.300f);
@@ -959,6 +960,8 @@ struct Cab {
     std::vector<Vec3> roofPos;
     std::vector<uint32_t> roofIdx;
     void remember() {
+        // The lining of the source stands a hair above the metal of the roof: down with it.
+        for(auto& v:c.verts) if(lengthSq(v.col-lining)<1.e-7f) v.pos.y-=.004f*smooth((v.pos.y-g-1.40f)/.08f);
         for(const auto& v:c.verts) roofPos.push_back(v.pos);
         for(size_t i=0;i+2<c.idx.size();i+=3) if(lengthSq(c.verts[c.idx[i]].col-lining)<1.e-7f)
             for(int k=0;k<3;++k) roofIdx.push_back(c.idx[i+k]);
