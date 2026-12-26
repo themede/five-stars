@@ -16,7 +16,7 @@ const Vec3 flame(.560f,.135f,.030f), thread(.720f,.235f,.060f), welt(.030f,.030f
 const Vec3 satin(.340f,.350f,.365f), bright_(.620f,.640f,.665f), gloss(.010f,.011f,.013f);
 const Vec3 carpet(.040f,.040f,.043f), mat_(.054f,.054f,.057f), web(.062f,.062f,.065f);
 const Vec3 liner(.215f,.213f,.206f), pillar(.150f,.150f,.147f), grille(.024f,.025f,.027f);
-const Vec3 dialFace(.335f,.345f,.340f), dialInk(.006f,.007f,.009f), dialGrey(.10f,.11f,.115f);
+const Vec3 dialFace(.150f,.156f,.152f), dialInk(.006f,.007f,.009f), dialGrey(.10f,.11f,.115f);
 const Vec3 glow(.55f,.86f,.80f), white(.80f,.86f,.92f), needleRed(.86f,.030f,.008f);
 
 struct P2 { float x,y; };
@@ -257,6 +257,23 @@ struct Cabin {
             if(!tub) for(int k=0;k<3;++k) s.idx[kept++]=s.idx[i+k];
         }
         s.idx.resize(kept);
+        // The body turns its paint in round the side windows; from the seats that lip is a black seal.
+        SimpleVertex seal{};
+        for(auto& v:s.verts) if(lengthSq(v.col-Vec3(.012f,.016f,.021f))<1e-6f) {seal=v;break;}
+        for(size_t i=0;i<s.idx.size();i+=3) {
+            Vec3 mid,p[3];
+            for(int k=0;k<3;++k) {p[k]=s.verts[s.idx[i+k]].pos;mid+=p[k]/3.f;}
+            const float y=mid.y-g,ax=std::fabs(mid.x);
+            if(ax<.50f || ax>.90f || y<.93f || y>1.36f || mid.z<-1.36f || mid.z>.66f) continue;
+            const Vec3 n=normalizeSafe(cross(p[1]-p[0],p[2]-p[0]),Y);
+            if(dot(n,normalize(at(0,1.02f,clampf(mid.z,-.9f,.2f))-mid))<.10f) continue;
+            for(int k=0;k<3;++k) {
+                SimpleVertex v=s.verts[s.idx[i+k]];
+                v.col=seal.col;v.uv[0]=seal.uv[0];v.uv[1]=seal.uv[1];
+                s.idx[i+k]=uint32_t(s.verts.size());
+                s.verts.push_back(v);
+            }
+        }
     }
 
     // ---- dash ------------------------------------------------------------------------------
@@ -332,10 +349,10 @@ struct Cabin {
         }
         // Speaker in the middle of the slab, a light sensor beyond it.
         auto lid=[&](float x,float y,float h){return upper(x,y)+Y*h;};
-        const Outline cloth=rounded({{-.082f,.175f,.006f},{.082f,.175f,.006f},{.088f,.262f,.008f},{-.088f,.262f,.008f}});
+        const Outline cloth=rounded({{-.082f,.170f,.016f},{.082f,.170f,.016f},{.088f,.262f,.016f},{-.088f,.262f,.016f}});
         bezel(c,cloth,lid,.0024f,.0022f,hard,.0004f);
-        rings(c,cloth,lid,{{.0015f,.0012f},{.008f,.0026f}},grille,3);
-        for(int i=-13;i<=13;++i) skin(c,1,5,deep,[&](float u,float v){return lid(.0058f*i+.0013f*(2*u-1),lerpf(.180f,.258f,v),.0036f);},1);
+        rings(c,cloth,lid,{{.0010f,.0012f},{.004f,.0024f}},grille,3);
+        for(int i=-12;i<=12;++i) skin(c,1,5,deep,[&](float u,float v){return lid(.0062f*i+.0014f*(2*u-1),lerpf(.181f,.252f,v),.0036f);},1);
         pad(c,upper(0,.105f)+Y*.002f,{.011f,.0055f,.011f},.0052f,gloss);
         passenger();
         vents();
@@ -463,7 +480,7 @@ struct Cabin {
                     const float a=lerpf(sweep,-sweep,float(j)/(major*minor));
                     const bool whole=j%minor==0;
                     stroke(lit,n,ray(a,k.r-.0042f),ray(a,k.r-(whole?.0125f:.0085f)),whole?.0021f:.0009f,dialInk);
-                    if(whole) dialNumber(lit,p.q,ray(a,k.r-(speed?.0205f:.0195f),.0018f),j/minor*(speed?20:1),speed?.150f:.200f,dialInk);
+                    if(whole) dialNumber(lit,p.q,ray(a,k.r-(speed?.0212f:.0205f),.0018f),j/minor*(speed?20:1),speed?.154f:.235f,dialInk);
                 }
                 lcdLegend(lit,p(speed?-.0052f:-.0052f,.0205f,.0018f),p.q,speed?"MPH":"RPM",.98f,dialInk);
                 // The display window: road speed in one, the gear in the other.
@@ -481,8 +498,8 @@ struct Cabin {
                     const float a=lerpf(small,-small,j/8.f);
                     stroke(lit,n,ray(a,k.r-.0040f),ray(a,k.r-(j%4?.0075f:.0112f)),j%4?.0009f:.0018f,dialInk);
                 }
-                lcdLegend(lit,ray(small+.10f,k.r-.0165f,.0018f)-X*.0012f,p.q,fuel?"E":"C",1.02f,dialInk);
-                lcdLegend(lit,ray(-small-.10f,k.r-.0165f,.0018f)-X*.0018f,p.q,fuel?"F":"H",1.02f,dialInk);
+                lcdLegend(lit,ray(small+.10f,k.r-.0165f,.0018f)-X*.0012f,p.q,fuel?"E":"C",1.30f,dialInk);
+                lcdLegend(lit,ray(-small-.10f,k.r-.0165f,.0018f)-X*.0018f,p.q,fuel?"F":"H",1.30f,dialInk);
                 // Pump and thermometer, drawn.
                 const Vec3 o=p(0,-.0165f,.0018f),ux=X,uy=f.up();
                 if(fuel) {
@@ -705,7 +722,7 @@ struct Cabin {
         dialNumber(lit,f.q,f(-.0560f,.0165f,.0030f),104,.430f,white);
         disc(lit,f(-.0265f,.0076f,.0030f),f.out(),.0014f,white,10);
         dialNumber(lit,f.q,f(-.0160f,.0165f,.0030f),3,.430f,white);
-        say(.0060f,.0110f,"MHZ"+1*0,1.20f,pale);
+        say(.0040f,.0110f,"STEREO",.80f,pale);
         for(int i=0;i<=48;++i) stroke(lit,f.out(),f(-.0860f+.00358f*i,-.0050f,.0028f),f(-.0860f+.00358f*i,i%6?-.0082f:-.0112f,.0028f),.0008f,i%6?dim*2.f:pale);
         stroke(lit,f.out(),f(.0300f,-.0030f,.0031f),f(.0300f,-.0130f,.0031f),.0018f,Vec3(1,.36f,.06f));
         for(int i=0;i<6;++i) {
@@ -1142,26 +1159,28 @@ struct Cabin {
     }
     void quarter(float s) {
         // Fixed side trim from the door to the rear seat; its top follows the small window.
-        const float za=-.712f,zb=-1.330f,tail=-1.880f;
-        auto sill=[](float z){return .9660f+.0980f*smooth((-z-.660f)/.62f);};
+        const float za=-.712f,zb=-1.260f,tail=-1.880f;
+        auto sill=[](float z){return .9680f+.1020f*smooth((-z-.600f)/.60f);};
         auto wall=[&](float z,float t) {
             Vec3 q=lining(sill(z),t);
             const float in=smooth((-z-.92f)*3.6f);
             q.x-=in*.105f*smooth((t-.24f)*3.4f);
+            q.x=std::min(q.x,lerpf(.850f,.790f,smooth((-z-1.08f)*4)));       // under the skin of the roof pillar
+            q.x=lerpf(q.x,std::min(q.x,.628f),smooth((-z-1.165f)*40)*smooth((.740f-q.y)*25));     // and clear of the wheel
             return at(s*q.x,q.y,z);
         };
         const float cut[]={0,.375f,.5f,1.f};
         const Vec3 tone[]={padTop,leather,hard};
         for(int k=0;k<3;++k)
-            skin(c,k?26:38,k==1?4:14,tone[k],[&](float u,float v){return wall(lerpf(za,k?zb:tail,u),lerpf(cut[k],cut[k+1],v));},s);
+            skin(c,k>1?26:36,k==1?4:14,tone[k],[&](float u,float v){return wall(lerpf(za,k>1?zb:tail,u),lerpf(cut[k],cut[k+1],v));},s);
         skin(c,24,3,hard,[&](float u,float v){const Vec3 a=wall(za,u);return Vec3(lerpf(a.x,s*.868f,v),a.y,a.z+.002f*v);},s);
         // Rubber seal behind the gap of the door.
         skin(c,2,10,deep,[&](float u,float v){const float y=lerpf(.300f,.952f,v);return at(s*(liningX(.958f,y)+.020f),y,lerpf(-.686f,-.735f,u));},-s);
         // From the sill of the window up to the trim of the rear pillar.
         skin(c,20,4,pillar,[&](float u,float v) {
-            const float z=lerpf(-1.060f,tail,u);
+            const float z=lerpf(-1.112f,tail,u);
             const Vec3 a=wall(z,0)+Vec3(-s*.006f,-.004f,0);
-            return lerp(a,at(s*lerpf(.742f,.700f,smooth((-1.36f-z)*2.2f)),1.092f,z),v);
+            return lerp(a,at(s*lerpf(.742f,.700f,smooth((-1.36f-z)*2.2f)),1.122f-.030f*smooth((-1.112f-z)*5),z),v);
         },-s);
         // Armrest of the rear seat, belt with its guide, a lamp.
         auto arm=[&](float z,float u) {
@@ -1208,24 +1227,25 @@ struct Cabin {
             const float edge=.055f*smooth((std::fabs(x)-.715f)/.070f);
             return at(x,y0+std::max(tunnel,heel)+edge,z);
         };
-        skin(c,40,32,carpet,[&](float u,float v){return ground((2*u-1)*.800f,lerpf(.610f,-1.320f,v));},1);
+        skin(c,40,32,carpet,[&](float u,float v){return ground((2*u-1)*.800f,lerpf(.645f,-1.180f,v));},1);
         // Toe board and bulkhead, up to behind the dash.
         skin(c,30,14,carpet,[&](float u,float v) {
             const Vec3 p[]={{0,y0,.606f},{0,y0+.030f,.650f},{0,y0+.150f,.735f},{0,y0+.300f,.805f},{0,y0+.480f,.840f},{0,.935f,.850f}};
-            const Vec3 q=curve(p,v);
+            Vec3 q=curve(p,v);
             const float x=(2*u-1)*.815f;
+            q.y+=.056f*smooth((std::fabs(x)-.715f)/.070f)*saturate(1-v*5);
             return at(x,q.y,std::min(q.z,std::max(cowlZ(std::min(.8f,std::fabs(x)))-.004f,.640f)+.2f*(1-v)));
         },-1);
         for(float s:{-1.f,1.f}) {
             // Kick panel between the door and the bulkhead.
             skin(c,10,16,hard,[&](float u,float v){return at(s*(.800f-.018f*std::sin(PI*u)),lerpf(y0,.930f,v),lerpf(.600f,.870f,u));},s);
-            skin(c,10,16,hard,[&](float u,float v){return at(s*lerpf(.800f,.880f,u),lerpf(y0,.950f,v),.612f);},-s);
+            skin(c,10,16,hard,[&](float u,float v){return at(s*lerpf(.800f,.880f,u),lerpf(y0,.950f,v),.630f);},-s);
             key(c,box(.690f,.560f,.036f,.052f,.010f),[&](float x,float y,float h){return at(s*(.788f-h),y,x);},.006f,.003f,hard,2);
             // Sill with a scuff plate.
             skin(c,40,8,hard,[&](float u,float v) {
                 const Vec3 p[]={{.772f,.236f,0},{.784f,.276f,0},{.802f,.290f,0},{.850f,.290f,0},{.878f,.262f,0}};
                 const Vec3 q=curve(p,v);
-                return at(s*q.x,q.y,lerpf(.612f,-.716f,u));
+                return at(s*q.x,q.y,lerpf(.634f,-.716f,u));
             },-s);
             key(metal,box(-.050f,.826f,.420f,.014f,.006f),[&](float x,float y,float h){return at(s*y,.2895f+h,x);},.0022f,.0012f,satin,2);
             for(int i=0;i<3;++i) stroke(c,Y,at(s*(.8185f+.0070f*i),.2922f,-.44f),at(s*(.8185f+.0070f*i),.2922f,.34f),.0022f,deep);
