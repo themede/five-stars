@@ -3765,7 +3765,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     size_t folkCamView = (size_t)-1; uint32_t folkCamKey = 0;
     // `-ridercam`: "ahead,aside,eye,look,which,kind[,fov]" metres from a car of the traffic, and along with it:
     // kind 0 any, 1 a cab, 2 a van or a lorry, 3 a bus, 4 anything but these,
-    // 10 and up a working vehicle, 10 + WagonKind. The same one for every view of that kind.
+    // 10 and up a working vehicle, 10 + WagonKind, one at its work if there is one. The same one for every view of that kind.
     const bool riderCam = hasFlag(L"-ridercam");
     std::map<int, uint32_t> riderCamOf;
     std::vector<float> riderMs;                    // for `-ridercost`: finding and posing them, one a frame
@@ -8648,7 +8648,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     struct Seen { uint32_t id; Vec3 pos; float yaw; };
                     std::vector<Seen> all;
                     if (kind == 3) for (size_t i = 1; i < fleet.poses().size(); ++i) all.push_back({ (uint32_t)i, fleet.poses()[i].pos, fleet.poses()[i].yaw });
-                    else if (kind >= 10) { for (const ServiceUnit& u : service.units()) if (u.out() && (int)u.kind == kind - 10) all.push_back({ (uint32_t)(&u - service.units().data()), u.state.pos, u.state.yaw }); }
+                    else if (kind >= 10) { for (int busy = 1; busy >= 0 && all.empty(); --busy) for (const ServiceUnit& u : service.units()) if (u.out() && (int)u.kind == kind - 10 && (u.working || !busy)) all.push_back({ (uint32_t)(&u - service.units().data()), u.state.pos, u.state.yaw }); }
                     else for (int i = 0; i < traffic.count(); ++i) {
                         const TrafficCar& tc = traffic.car(i);
                         if (tc.model < 0 || tc.wrecked()) continue;
@@ -8958,7 +8958,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (const float close = flagValue(L"-policenear", 0.0f); close > 0.0f && !police.figures().empty()) {
                         const auto& men = police.figures();
                         std::vector<const PoliceFigure*> near_;
-                        for (const PoliceFigure& p : men) near_.push_back(&p);
+                        for (const PoliceFigure& p : men) if (p.mounted) near_.push_back(&p);            // the horse first, if there is one
+                        if (near_.empty()) for (const PoliceFigure& p : men) near_.push_back(&p);
                         std::sort(near_.begin(), near_.end(), [&](const PoliceFigure* a, const PoliceFigure* b) { return lengthXZ(a->body.pos - lf.player) < lengthXZ(b->body.pos - lf.player); });
                         const PoliceFigure& p = *near_[camViewAt % near_.size()];
                         const float a = p.body.yaw + .35f;
