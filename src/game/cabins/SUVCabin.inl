@@ -1113,10 +1113,48 @@ void Room::build() {
         {cream,int(C::Lacquer)},{shadow,int(C::Polymer)}
     };
 }
+
+// The car in traffic had the shared dashboard, deeper than this car has room for: it stood out
+// over the bonnet in front of the upright windscreen. Plain boxes where the near car has its parts.
+void distant(Design& d) {
+    auto drop=[](Mesh& m,std::initializer_list<Vec3> colours) {
+        size_t kept=0;
+        for(size_t i=0;i<m.idx.size();i+=3) {
+            bool out=false;
+            for(Vec3 k:colours) out|=lengthSq(m.verts[m.idx[i]].col-k)<1e-6f;
+            if(!out) for(int k=0;k<3;++k) m.idx[kept++]=m.idx[i+k];
+        }
+        m.idx.resize(kept);
+    };
+    drop(d.m.cabin,{d.leather,graphite});
+    drop(d.m.metal,{silver});
+    Mesh &c=d.m.cabin,&painted=d.m.shell;
+    auto box=[&](Mesh& m,float x,float y,float z,Vec3 h,Vec3 col,float lean=0){addBox(m,{x,d.g+y,z},h,Quat::rotX(lean),col);};
+    box(painted,0,.930f,.625f,{.880f,.345f,.012f},enamel);
+    box(painted,0,1.105f,.535f,{.870f,.012f,.080f},enamel);
+    box(c,0,1.108f,.458f,{.855f,.020f,.026f},crash);
+    box(c,0,.988f,.458f,{.855f,.020f,.024f},crash);
+    box(c,d.cab.wheelHub.x,1.196f,.520f,{.158f,.074f,.060f},plastic,.36f);
+    box(painted,0,.655f,-.027f,{.878f,.053f,.259f},enamel);
+    for(int i=-1;i<=1;++i) {
+        const float x=.405f*i,half=i?.236f:.156f;
+        box(c,x,.760f,.042f,{half,.047f,.230f},vinyl,-.060f);
+        box(c,x,1.032f,-.296f,{half,.205f,.044f},vinyl,-.215f);
+        box(c,.3945f*i,.843f,-.900f,{.193f,.044f,.215f},vinyl,-.045f);
+        box(c,.3945f*i,1.085f,-1.150f,{.193f,.190f,.040f},vinyl,-.150f);
+        if(!i) continue;
+        box(c,.665f*i,.915f,-1.870f,{.168f,.036f,.530f},vinyl);
+        box(c,.818f*i,1.092f,-1.870f,{.032f,.115f,.530f},vinyl);
+        box(d.m.metal,.512f*i,.865f,-1.870f,{.006f,.014f,.526f},alloy);
+        box(d.m.metal,.520f*i,.730f,-1.400f,{.011f,.130f,.011f},alloy);
+        box(d.m.metal,.520f*i,.730f,-2.340f,{.011f,.130f,.011f},alloy);
+    }
+    box(painted,0,.697f,-.925f,{.592f,.098f,.225f},enamel);
+}
 } // namespace suvCab
 
 template<> struct OwnCabin<CarKind::SUV> {
     static constexpr Own kind = Own::Whole;
     static void build(Design& d) { suvCab::Room(d).build(); }
-    static void body(Design&) {}
+    static void body(Design& d) { if(!d.close) suvCab::distant(d); }
 };
