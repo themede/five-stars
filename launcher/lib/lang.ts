@@ -35,7 +35,8 @@ const en = {
   "Настроено по частям в меню игры": "Set piece by piece in the game's menu", "Своё": "Custom",
   "{} из {}": "{} of {}", "Остановить": "Stop", "Игра запущена": "Game is running",
   "Ищем сборку": "Looking for the game", "Установить": "Install", "Обновить до {}": "Update to {}",
-  "Своя сборка": "Your own build", "Файл не найден. Выберите его заново на вкладке «Файлы».": "File not found. Choose it again under “Files”.",
+  "Все изменения": "All changes", "Для разработчика": "For developers",
+  "Своя сборка": "Your own build", "Файл не найден. Выберите его заново: «Файлы», «Для разработчика».": "File not found. Choose it again under “Files”, “For developers”.",
   "Версия {}": "Version {}", "Обновление весит {}": "The update is {}", "Обновлений нет": "Up to date",
   "Не удалось проверить обновления": "Could not check for updates",
   "Скачать {}, на диске займёт {}": "{} to download, {} on disk",
@@ -74,7 +75,7 @@ const en = {
   "Доступна версия {}. ": "Version {} is available. ", "По этому адресу сборка не найдена. ": "No build was found at this address. ", "Лаунчер {}": "Launcher {}",
   "{} ГБ": "{} GB", "{} МБ": "{} MB", "ещё {} мин": "{} min left", "ещё {} с": "{} s left",
   "Скачиваем игру": "Downloading the game", "Проверяем архив": "Checking the archive", "Распаковываем": "Unpacking", "Проверяем файлы": "Checking files",
-  "Готовой сборки пока нет. Можно указать свою на вкладке «Файлы».": "There is no build yet. You can choose your own under “Files”.",
+  "Готовой сборки пока нет. Она появится здесь, когда выйдет.": "There is no build yet. It will show up here once it is out.",
   "Связь прервалась. Нажмите ещё раз: загрузка продолжится с того же места.": "The connection dropped. Press again: the download goes on from the same place.",
   "Файл пришёл повреждённым, поэтому ничего не менялось. Попробуйте ещё раз.": "The file arrived damaged, so nothing was changed. Try again.",
   "На диске не хватает места. Освободите его или выберите другую папку.": "Not enough disk space. Free some or choose another folder.",
@@ -113,5 +114,6 @@ export function note(text: string) {
   const [english, russian] = text.split(" | ");
   return now === "ru" && russian ? russian : english;
 }
+export const locale = () => (now === "ru" ? "ru-RU" : "en-US");
 /** 1.5 or 1,5 */
 export const decimal = (s: string) => (now === "ru" ? s.replace(".", ",") : s);
