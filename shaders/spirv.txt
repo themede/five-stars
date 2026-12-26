@@ -65,6 +65,15 @@ grass.hlsl    PSScatter         ps
 grass.hlsl    VSScatterPre      vs
 grass.hlsl    PSScatterPre      ps
 grass.hlsl    VSScatterShadow   vs
+hedge.hlsl    VSHedgeLeaf       vs
+hedge.hlsl    PSHedgeLeaf       ps
+hedge.hlsl    VSHedgeLeafPre    vs
+hedge.hlsl    PSHedgeLeafPre    ps
+hedge.hlsl    VSHedgeHull       vs
+hedge.hlsl    PSHedgeHull       ps
+hedge.hlsl    VSHedgeHullPre    vs
+hedge.hlsl    PSHedgeHullPre    ps
+hedge.hlsl    VSHedgeHullShadow vs
 road.hlsl     VSRoad            vs
 road.hlsl     PSRoad            ps
 road.hlsl     PSRoadPre         ps

@@ -1,0 +1,60 @@
+# The living ground of Hamilton Green (stream `green`)
+
+The park used to be a flat green rectangle with paths laid on it and boxes for hedges. Now the lawn is
+grown: soil and grass creep over the paving, the hedges have leaves, the blades move with the wind and
+the leaves lie under the tree they fell from.
+
+## What is where
+
+| | File |
+|---|---|
+| what a park tells about itself: paths, paved discs, hedges, trees | `src/world/NyGreenPlan.h` (pure data) |
+| who fills it in | `src/world/NyPark.cpp`, into `NyDetail::greens`; loose hedges into `NyDetail::hedges` |
+| who makes it live | `src/world/NyGreen.*`: owns the ground, the grass and the hedges of one park |
+| ground: masks, edge, soil, litter, painted leaves | `src/world/Terrain.*`, `shaders/terrain.hlsl` |
+| blades, tufts, clover, twigs, leaves, edging stones | `src/world/Grass.*`, `shaders/grass.hlsl` |
+| hedges | `src/world/Hedge.*`, `shaders/hedge.hlsl` |
+
+`CityTerrain` and `GrassField` are the ones the first city has always had. New York could not use them
+because they were tied to the middle of the world and to one flat city. `TerrainSettings::overlay` with
+`originX`, `originZ` lays the same ground over somebody else's paving, anywhere. With `overlay` off and
+the origin at 0 they do what they did.
+
+## How the edge works
+
+- The masks hold, for every point, the distance to the paving **plus how far the soil has grown over it**
+  (7 to 36 cm, from two noises). It is never less than 7.5 cm over the paving, so no gap can open.
+- The paving goes on being drawn underneath. The ground lies 6 mm over it near an edge and the pixel
+  shader cuts it (`terHold`): tongues of soil, then crumbs, then single grains of 4 mm. The prepass cuts
+  by the same function, or the two would disagree. Never where there is no paving under it.
+- Grass stops at a line of its own (`creep`): in places it hangs over the slabs, in places it is trodden
+  back and bare earth shows. Benches, lamps and gates wear the ground round them; short cuts are trodden
+  between the paths.
+- A row of small stones runs along the paths (`layEdging`). Most are level, some have sunk or lean, some
+  are gone. They stop at crossings.
+
+## Hedges
+
+A dark lumpy hull with leaves standing out of it, all made in the vertex shader from one line per two
+metres of hedge; no meshes are kept. 13,000 leaves for two metres close by, fewer and larger with the
+distance, none past 78 m, where the hull alone has the same colour. Only the hull casts shadows. The old
+box stays inside as a thin core with stems, for collisions and for the far view.
+
+The clipped hedges in front of the landmarks (`Site::hedge`) are the same thing: a hedge needs only the
+wind and the noise that the park has loaded.
+
+## The time of the year
+
+`NyGreen::setDay`: leaves come down in October and lie through the winter, thin out by the summer; the
+grass goes a little to straw. A leaf has the colour its tree turns (`seasonCrown`), or is already brown.
+Close by the leaves are small meshes, farther they are painted on the ground.
+
+## To look and to measure
+
+```
+tools\green\shoot.ps1   -Out build_look\now -Sky dry,rain,snow -Views path,edge,hedge -Hours 13,17.6
+tools\green\measure.ps1 -Views path,lawn -Kinds old,new
+```
+
+`-oldground` turns all of it off (the flat lawn comes back), `-noveg` leaves the ground without plants.
+`-bench` writes the sizes and the counts of the green into `bench.txt`.
