@@ -238,6 +238,7 @@ void NewYorkRender::release() {
     for (Moving& m : m_moving) drop(m.mesh);
     m_moving.clear();
     m_chunks.clear();
+    m_signs.clear();
 }
 
 void bakeNyGround(const std::vector<NyRect>& cuts, SimpleMeshData& sheet) {
@@ -346,6 +347,17 @@ bool NewYorkRender::create(Renderer& gfx, const NewYork& city, const RoadNet& ne
         m_chunks.push_back(std::move(c));
     }
     detail.parts.clear();
+    {
+        // Before the triangles leave for the card. A room's own glow stays in its room.
+        std::vector<Vec3> known;
+        for (const CityLamp& l : city.lamps()) known.push_back(l.pos);
+        for (const CityLamp& l : detail.lamps) known.push_back(l.pos);
+        for (const Chunk& c : m_chunks) {
+            if (!c.lit) m_signs.gather(c.glow, known);
+            m_signs.gatherWindows(c.glass);
+        }
+        m_signs.finish();
+    }
     m_stats = Stats{};
     m_stats.chunks = (int)m_chunks.size();
     for (Chunk& c : m_chunks) {
@@ -578,6 +590,33 @@ void NewYorkRender::addShopLight(Renderer& gfx, const Vec3& eye, float lampDim) 
         if (n->state == 2 && a < d) { d = a; best = n.get(); }
     }
     if (best) best->render.addShopLight(gfx, eye, lampDim);
+}
+
+int NewYorkRender::addSignLights(Renderer& gfx, const Vec3& eye, const Vec3& ahead, float lampDim, int most) const {
+    if (lampDim < 0.02f || most <= 0) return 0;
+    static thread_local std::vector<SignLightPick> picks;
+    // A ray that bounces finds the windows by itself: they are large, and it is their light it brings.
+    m_signs.pick(eye, ahead, (size_t)most, !gfx.rays().bounce || !gfx.raysOn(), picks);
+    int n = 0;
+    for (const SignLightPick& k : picks) {
+        const SignLight& s = k.lamp;
+        PunctualLight l;
+        const float top = std::max(std::max(s.light.x, s.light.y), std::max(s.light.z, 1e-5f));
+        l.position = s.pos + s.out * 0.12f;
+        l.direction = s.out;
+        l.color = s.light * (1.0f / top);
+        // An eye in coloured light takes much of the colour for white. The picture has no such eye.
+        const float grey = 0.2126f * l.color.x + 0.7152f * l.color.y + 0.0722f * l.color.z;
+        l.color = lerp(l.color, Vec3(grey, grey, grey), s.window ? 0.0f : 0.45f);
+        l.intensity = top * (s.window ? SignLights::kWindow : SignLights::kGlow) * lampDim * k.share;
+        l.range = SignLights::reach(s);
+        l.sourceRadius = s.radius;
+        l.outerDeg = 89.0f; l.innerDeg = 12.0f;
+        l.castsShadow = false;                       // rays give it one; a map each would cost more than the light
+        if (!gfx.addLight(l)) break;
+        ++n;
+    }
+    return n;
 }
 
 } // namespace pm

@@ -30,7 +30,7 @@ const wchar_t* settingsPageName(SettingsPage p);
 enum class Opt : int {
     // display
     WindowSize = 0, VSync, Exposure, Fov, AntiAliasing, Msaa, ShadowDistance, LampShadows, AmbientOcclusion,
-    Reflections, DepthOfField, MotionBlur, Bloom, Grain,
+    Reflections, Rays, LampHaze, DepthOfField, MotionBlur, Bloom, Grain,
     // game
     Difficulty, Traffic, People, Units, ClockRuns, DayLength, Autosave, Hints, Notices, StreetTalk,
     // on the screen

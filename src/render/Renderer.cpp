@@ -299,7 +299,7 @@ bool Renderer::reloadShaders() {
     if (!m_ssao.reloadShaders())   { m_lastError = m_ssao.lastError();   return false; }
     if (!m_rtfx.reloadShaders())   { m_lastError = m_rtfx.lastError();   return false; }
 
-    Program skin, ground, grime, shSkin, shStatic, line, sky, particle, preSkin, preStatic, water;
+    Program skin, ground, grime, shSkin, shStatic, line, sky, particle, preSkin, preStatic, water, lampAir;
     if (!compileProgram(L"skinned.hlsl", "VSMain", "PSMain", skinLayout, 8, skin))       return false;
     if (!compileProgram(L"ground.hlsl",  "VSMain", "PSMain", simpleLayout, 5, ground))   return false;
     if (!compileProgram(L"grime.hlsl",   "VSMain", "PSMain", simpleLayout, 5, grime))    return false;
@@ -307,6 +307,7 @@ bool Renderer::reloadShaders() {
     if (!compileProgram(L"shadow.hlsl",  "VSStatic","PSMain", simpleLayout, 5, shStatic))return false;
     if (!compileProgram(L"line.hlsl",    "VSMain", "PSMain", lineLayout, 2, line))       return false;
     if (!compileProgram(L"sky.hlsl",     "VSMain", "PSMain", nullptr, 0, sky))           return false;
+    if (!compileProgram(L"lamphaze.hlsl", "VSMain", "PSMain", nullptr, 0, lampAir))      return false;
     if (!compileProgram(L"weather.hlsl", "VSMain", "PSMain", particleLayout, 3, particle))return false;
     if (!compileProgram(L"prepass.hlsl", "VSSkin",  "PSMain", skinLayout, 8, preSkin))   return false;
     if (!compileProgram(L"prepass.hlsl", "VSStatic","PSMain", simpleLayout, 5, preStatic))return false;
@@ -320,6 +321,7 @@ bool Renderer::reloadShaders() {
     m_progShadowStatic.release(); m_progShadowStatic = shStatic;
     m_progLine.release();         m_progLine = line;
     m_progSky.release();          m_progSky = sky;
+    m_progLampHaze.release();     m_progLampHaze = lampAir;
     m_progPrepassSkin.release();   m_progPrepassSkin = preSkin;
     m_progPrepassStatic.release(); m_progPrepassStatic = preStatic;
     m_progWater.release();         m_progWater = water;
@@ -457,7 +459,7 @@ void Renderer::shutdown() {
     for (ModuleProgram& m : m_modules) { m.scene.release(); m.prepass.release(); m.shadow.release(); }
     m_modules.clear();
     m_progSkin.release(); m_progGround.release(); m_progGrime.release(); m_progShadowSkin.release();
-    m_progShadowStatic.release(); m_progLine.release(); m_progSky.release();
+    m_progShadowStatic.release(); m_progLine.release(); m_progSky.release(); m_progLampHaze.release();
     m_progPrepassSkin.release(); m_progPrepassStatic.release();
     m_progParticle.release(); m_progWater.release();
     releaseObj(m_cbFrame); releaseObj(m_cbObject); releaseObj(m_cbBones);
@@ -825,6 +827,7 @@ void Renderer::addStaticRay(const GpuMesh& mesh, const Mat4& world, const Vec3& 
     if (m_surface && m_surface->valid()) { r.tex[0] = rayTexture(m_surface->albedo()); r.tex[1] = rayTexture(m_surface->orm()); }
     if ((int)maps & 8) r.emissive = m_night;             // a tower's windows light up by themselves
     if ((int)maps & 32) r.flags |= gpu::RayLeaf;
+    if (r.emissive > 1.5f && !(m_surface && m_surface->valid())) r.flags |= gpu::RayLamp;
     m_rayScene.add(d);
 }
 
@@ -1098,6 +1101,21 @@ void Renderer::drawSky() {
     m_gpu.setProgram(m_progSky.prog);
     m_gpu.setTopology(gpu::Topology::Triangles);
     m_gpu.draw(3);
+    m_gpu.setDepth(kDepthDefault);
+    setSolid();
+}
+
+void Renderer::drawLampHaze() {
+    if (!lampHaze || !m_lightCount || !m_progLampHaze.prog) return;
+    m_gpu.setDepth(kDepthOff);
+    m_gpu.setBlend(gpu::Blend::Additive);
+    setNoCull();
+    m_gpu.setTexture(11, m_ssao.geometrySRV());
+    m_gpu.setProgram(m_progLampHaze.prog);
+    m_gpu.setTopology(gpu::Topology::Triangles);
+    m_gpu.draw(3);
+    m_gpu.setTexture(11, nullptr);
+    m_gpu.setBlend(gpu::Blend::Opaque);
     m_gpu.setDepth(kDepthDefault);
     setSolid();
 }

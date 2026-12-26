@@ -106,7 +106,7 @@ struct ParticleVertex {
 // The nearest few of them cast shadows too - spots through an atlas tile,
 // points through a cube map; the rest cast only light, which at night is still
 // most of what they are there for.
-constexpr int kMaxLights = 32;
+constexpr int kMaxLights = 64;      // PM_MAX_LIGHTS in pbr.hlsli
 // Spot lights that get a shadow map, and the tile grid of the atlas they share.
 // Point lights are deliberately left unshadowed: they need a cube map each,
 // which is six more passes per light for a source that is usually small and low.
@@ -290,6 +290,9 @@ public:
 
     void beginScenePass();
     void drawSky();
+    // The light of the lamps in the haze between them and the eye. After everything solid, before the rain.
+    void drawLampHaze();
+    bool lampHaze = true;
 
     // ---- ray traced light (RtEffects.h, gpu/RayScene.h) ----
     // False on a card without ray queries. The switches below then do nothing.
@@ -546,7 +549,7 @@ private:
     gpu::Texture* m_streetWater = nullptr;               // world/StreetWater owns it
     std::vector<uint8_t> m_frameBytes, m_weatherBytes;   // b0 and b3, for the compute passes
 
-    Program m_progSkin, m_progGround, m_progGrime, m_progShadowSkin, m_progShadowStatic, m_progLine, m_progSky;
+    Program m_progSkin, m_progGround, m_progGrime, m_progShadowSkin, m_progShadowStatic, m_progLine, m_progSky, m_progLampHaze;
     Program m_progWater;
     Program m_progPrepassSkin, m_progPrepassStatic;
     Program m_progParticle;

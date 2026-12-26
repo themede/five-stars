@@ -2795,6 +2795,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
     }
     const bool rtCycle = hasFlag(L"-rtcycle");
+    bool signLightOff = hasFlag(L"-nosignlight");      // for pictures: signs that light nothing, as before
     int rtCycleFrame = 0;
     int shotFrame = 0;
     const int sequenceEvery = std::max(1, (int)flagValue(L"-sequence", 2.0f));
@@ -2811,6 +2812,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const bool greenCost = hasFlag(L"-greencost");
     const int greenParts[4] = { 0, NyGreen::Ground, NyGreen::Ground | NyGreen::Grass, NyGreen::All };
     std::vector<float> greenMs[4][2];                  // card, frame
+    // `-bench <n> -lightcost`: five kinds of light in turn within one run, 40 frames each, the first
+    // 16 of them left out: other programs on the card weigh on all of them alike.
+    const bool lightCost = benchFrames > 0 && hasFlag(L"-lightcost");
+    std::vector<float> lightMs[5][2];                  // before, signs alone, now, rays low, rays high; card, frame
     uint64_t peakDriverUsage = 0;
     LARGE_INTEGER benchPrev = {};
     std::vector<float> benchMs;
@@ -3635,6 +3640,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     auto applyCamView = [&](std::string camText) {
         const bool heroView = !camText.empty() && camText[0] == '~';
         if (heroView) camText.erase(0, 1);
+        // "...#high": this view with that ray tracing preset, so one run shows them side by side.
+        if (const size_t h = camText.find('#'); h != std::string::npos) {
+            const std::string name = camText.substr(h + 1);
+            const int p = rtPresetFromName(std::wstring(name.begin(), name.end()).c_str());
+            if (p >= 0) applyRtPreset((RtPreset)p, gfx.rays());
+            camText.erase(h);
+        }
         if (const size_t h = camText.find('@'); h != std::string::npos)
             viewHour = clampf((float)std::atof(camText.c_str() + h + 1), 0.0f, 23.99f);
         float c[7] = { 0, 0, 0, 0, 0, 0, 0 };
@@ -3724,6 +3736,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             printf("ray tracing: this graphics card has no ray queries, drawing without\n");
     }
     if (hasFlag(L"-nodof")) gfx.post().dof = false;
+    if (hasFlag(L"-nolamphaze")) gfx.lampHaze = false;
     // Keep the next block in focus during play. Leave close-up modes alone.
     if (!villageDemo && !showPortrait && !faceCam && !inspect) {
         gfx.post().focusRange = 54.f;
@@ -3999,10 +4012,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::wstring startAgain;
     uint32_t settingsSeen = settings.revision();
     float quarrel = 0.0f, healthWas = heroHealth;         // seconds since blows or shots, counting down
+    int raysOpt = hasFlag(L"-rt") || hasFlag(L"-rtfx") ? settings.pick(Opt::Rays) : (int)RtPreset::Off;
     const auto applySettings = [&] {
         settingsSeen = settings.revision();
         settings.applyImage(gfx.post(), gfx.ao());
         gfx.setPointShadows(settings.on(Opt::LampShadows));
+        gfx.lampHaze = settings.on(Opt::LampHaze) && !hasFlag(L"-nolamphaze");
+        // The launcher or the command line may have chosen the rays: that holds until the player does.
+        if (settings.pick(Opt::Rays) != raysOpt) {
+            if (settings.pick(Opt::Rays) > 0 && !gfx.raysAvailable()) {      // the switch goes back by itself, with a word why
+                settings.set(Opt::Rays, 0);
+                settingsSeen = settings.revision();
+                journal.say(ToastKind::Info, L"", L"This graphics card cannot trace rays");
+            }
+            raysOpt = settings.pick(Opt::Rays);
+            applyRtPreset((RtPreset)raysOpt, gfx.rays());
+        }
         settings.applyDifficulty(wanted.cfg, fate.cfg);
         settings.applyMinimap(minimap.settings);
         traffic.cfg.maxCars = settings.share(Opt::Traffic, kTrafficCars);
@@ -8950,7 +8975,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 for (size_t k = 0; k < nycMoverIds[i].size(); ++k) nycRender.place(nycMoverIds[i][k], nycMovers[i]->models[k].at);
             }
             nycFirst = false;
-            nycRender.addShopLight(gfx, cam.position(), lampDim);
+            // The signs come last (below, after the traffic): they take what room is left.
+            if (signLightOff) nycRender.addShopLight(gfx, cam.position(), lampDim);
             roads.setSignalView(cam.position(), 260.0f);
         }
 
@@ -9000,6 +9026,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 gfx.addLight(p);
             }
         }
+
+        if (newYork && !signLightOff && !interiors.indoors())
+            nycRender.addSignLights(gfx, cam.position(), cam.forward(), lampDim, std::min(28, kMaxLights - gfx.lightCount()));
 
         // ---- render --------------------------------------------------------
         gfx.setSurfaceArray(wear.any() ? &wear : nullptr);
@@ -9502,6 +9531,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
         water.renderSurface(gfx, cam.position());
         water.render(gfx);
+        gfx.drawLampHaze();
 
         // Rain / snow / hail / dust / splashes, simulated around the camera.
         weather.render(gfx, cam.position());
@@ -10302,6 +10332,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 g[0].push_back((float)gfx.device()->lastGpuMs());
                 g[1].push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) / (float)freq.QuadPart);
             }
+            if (lightCost) {
+                if (benchSeen >= 120 && benchSeen % 40 >= 16) {
+                    std::vector<float> (&g)[2] = lightMs[(benchSeen / 40) % 5];
+                    g[0].push_back((float)gfx.device()->lastGpuMs());
+                    g[1].push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) / (float)freq.QuadPart);
+                }
+                const int next = ((benchSeen + 1) / 40) % 5;
+                signLightOff = next == 0; gfx.lampHaze = next > 1;
+                if ((benchSeen + 1) % 40 == 0) applyRtPreset(next == 3 ? RtPreset::Low : next == 4 ? RtPreset::High : RtPreset::Off, gfx.rays());
+            }
             // `-dirtcost` with PM_GFX_PROFILE=1: the dirt of New York off and on by turns, on the card.
             static const bool dirtCost = hasFlag(L"-dirtcost");
             static std::vector<float> dirtMs[2];
@@ -10350,6 +10390,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     fprintf(bf, "city_draws %d, of them for having many kinds %d; all passes %d, on the processor %.3f ms, lower quarter %.3f\n", nycRender.stats().draws, nycRender.stats().asBases,
                             nycRender.stats().passDraws, cityMs.empty() ? 0.0f : cityMs[cityMs.size() / 2], cityMs.empty() ? 0.0f : cityMs[cityMs.size() / 4]);
                     if (green.ready()) fprintf(bf, "%s\n", green.report().c_str());
+                    for (int i = 0; lightCost && i < 5; ++i) for (int k = 0; k < 2; ++k) {
+                        std::vector<float>& v = lightMs[i][k];
+                        if (v.empty()) continue;
+                        std::sort(v.begin(), v.end());
+                        static const char* const kinds[5] = { "before", "signs", "now", "rays_low", "rays_high" };
+                        fprintf(bf, "light_%s_%s_ms %.3f (quarter %.3f, tenth %.3f, %d frames)\n", kinds[i], k ? "frame" : "card", v[v.size() / 2], v[v.size() / 4], v[v.size() / 10], (int)v.size());
+                    }
                     if (greenCost && !greenMs[0][0].empty() && !greenMs[3][0].empty()) {
                         auto mid = [](std::vector<float>& v) { std::sort(v.begin(), v.end()); return v[v.size() / 2]; };
                         for (int k = 0; k < 2; ++k) {
