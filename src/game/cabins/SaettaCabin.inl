@@ -478,7 +478,7 @@ void Room::stack() {
     skin(c,88,3,true,sky,[&](float u,float v){return outline(u,0,lerpf(reach(u),.008f,v));},
          [&](float u,float v){return outline(u,.05f,lerpf(reach(u),.008f,v));});
     skin(c,88,2,true,frameBlack,[&](float u,float v){return lerp(outline(u,0,.010f),pod.at(0,0,.010f),v);},[&](float,float){return pod.at(0,0,-.2f);});
-    sew(c,56,thread,[&](float t){return outline(.02f+.46f*t,.0120f,reach(.02f+.46f*t)-.008f);},[&](float t){return normalize(pod.y+pod.n*.2f);});
+    sew(c,56,thread,[&](float t){return outline(.02f+.46f*t,.0132f,reach(.02f+.46f*t)-.008f);},[&](float t){return normalize(pod.y+pod.n*.2f);});
     // Dials: oil pressure, oil temperature, volts.
     const char* names[]={"BAR","OIL","V"};
     for(int i=0;i<3;++i) {
