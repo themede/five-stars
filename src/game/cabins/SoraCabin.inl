@@ -1164,7 +1164,7 @@ void shell(CarBody::CityModel& m,Mesh& c,Mesh& glassPane) {
     }
     // ---- rear bulkhead: a wall with an upright window, the engine is behind it
     auto wallZ=[](float y){ return y>.880f?-.5050f+.150f*(y-.880f):-.5050f; };
-    auto wallX=[](float y){ static const float w[]={.7400f,.7360f,.7240f,.6900f,.6480f,.5960f,.5400f,.4700f}; return table(w,(y-.860f)/.330f); };
+    auto wallX=[](float y){ static const float w[]={.7450f,.7210f,.6890f,.6540f,.6160f,.5740f,.5290f,.4760f}; return table(w,(y-.860f)/.330f); };
     {
         const int n=72;
         const Vec3 o(0,1.0420f,0);
@@ -1273,7 +1273,7 @@ void pedals(Mesh& c,Vec3 brake,Vec3 gas) {
 // and through the window of the bulkhead.
 void engineLid(Mesh& c) {
     auto glassEdge=[](float t) {        // the lower half of the glass, from side to side
-        static const std::vector<Vec3> p={{.6900f,.9150f,-.6000f},{.6920f,.9080f,-.7200f},{.6680f,.9060f,-.8700f},{.6150f,.9080f,-1.0000f},{.5250f,.9150f,-1.0800f},{.3800f,.9220f,-1.1200f},{.2000f,.9300f,-1.1420f},{0,.9330f,-1.1500f}};
+        static const std::vector<Vec3> p={{.6980f,.9240f,-.5380f},{.6900f,.9150f,-.6000f},{.6920f,.9080f,-.7200f},{.6680f,.9060f,-.8700f},{.6150f,.9080f,-1.0000f},{.5250f,.9150f,-1.0800f},{.3800f,.9220f,-1.1200f},{.2000f,.9300f,-1.1420f},{0,.9330f,-1.1500f}};
         const float s=std::fabs(2*t-1);
         Vec3 q=spline(p,1-s);
         q.x*=t<.5f?-1.f:1.f;
@@ -1286,9 +1286,12 @@ void engineLid(Mesh& c) {
         const float w=.6090f*std::pow(std::max(0.f,1-std::pow(saturate((-.60f-z)/.56f),3.2f)),.42f)+.02f;
         return Vec3((2*u-1)*w,y,z);
     });
-    surf(c,30,3,Y-Z,satin,[&](float u,float v){return Vec3((2*u-1)*lerpf(.745f,.70f,v),lerpf(.9000f,y-.14f,v),lerpf(-.5385f,-.5400f,v));});
+    surf(c,30,3,Y-Z,satin,[&](float u,float v){return Vec3((2*u-1)*lerpf(.7180f,.70f,v),lerpf(.9000f,y-.14f,v),lerpf(-.5385f,-.5400f,v));});
     // The glass does not reach the sheet metal all round: a gutter lies under the gap.
     surf(c,60,2,Y,hollow,[&](float u,float v){const Vec3 a=glassEdge(u);return Vec3(a.x*lerpf(.94f,1.13f,v),lerpf(.8700f,.8480f,v),lerpf(-.80f+(a.z+.80f)*.94f,-.80f+(a.z+.80f)*1.36f,v));});
+    // Black ducts behind the air intakes: without them one looks in at the seats.
+    static const std::vector<Vec3> duct={{.8440f,0,-.4250f},{.7900f,0,-.4330f},{.7680f,0,-.4800f},{.7450f,0,-.5700f},{.6700f,0,-.6500f},{.6000f,0,-.7600f},{.5400f,0,-.9000f}};
+    for(float s:{-1.f,1.f}) surf(c,18,1,X*s,hollow,[&](float u,float v){Vec3 q=spline(duct,u);q.x*=s;q.y=lerpf(.3000f,.8200f,v);return q;});
     // A raised lid with two grids and ribs between, bolted at the corners.
     slab(c,{Vec3(0,y,-.8000f),Quat::rotX(HALF_PI)},.4600f,.2150f,.0400f,-.010f,.0240f,.0120f,hard,.0060f,8);
     for(float s:{-1.f,1.f}) {
@@ -1353,6 +1356,8 @@ void blacken(Mesh& m,float g) {
 void paintRoof(Design& d) {
     blacken(d.m.shell,d.g);
     for(int i:{PanelDoorL,PanelDoorR}) blacken(d.m.panel[i],d.g);
+    // Seen from the street the seats are the same black leather as from inside.
+    if(!d.close) for(auto& v:d.m.cabin.verts) if(v.col.x>4*v.col.y) v.col=hide;
 }
 } // namespace soraCab
 
