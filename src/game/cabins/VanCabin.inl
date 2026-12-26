@@ -823,8 +823,8 @@ void floorAndSides(Cab& k) {
         const float a=-.150f,b=.560f;
         auto sill=[&](float z,bool deep) {
             auto P=[&](float x,float h){return k.at(s*x,h,z);};
-            return deep?Line{{P(.795f,.5105f),0,&tread},{P(.808f,.512f),.008f},{P(.815f,.415f),.022f},{P(.905f,.412f),.022f},{P(.918f,.545f),.02f},{P(.965f,.575f),0,&enamel}}:
-                        Line{{P(.795f,.5105f),0,&tread},{P(.808f,.512f),.008f},{P(.830f,.512f),.002f},{P(.880f,.512f),.01f},{P(.918f,.545f),.02f},{P(.965f,.575f),0,&enamel}};
+            return deep?Line{{P(.795f,.5105f),0,&tread},{P(.808f,.512f),.008f},{P(.815f,.415f),.022f},{P(.905f,.412f),.022f},{P(.918f,.545f),.02f},{P(.962f,.574f),.004f,&enamel},{P(.978f,.603f),0}}:
+                        Line{{P(.795f,.5105f),0,&tread},{P(.808f,.512f),.008f},{P(.830f,.512f),.002f},{P(.880f,.512f),.01f},{P(.918f,.545f),.02f},{P(.962f,.574f),.004f,&enamel},{P(.978f,.603f),0}};
         };
         loft(k.c,{-.35f,a},-s,false,4,[&](float z){return sill(z,false);});
         loft(k.c,{a,b},-s,false,4,[&](float z){return sill(z,true);});
@@ -1029,8 +1029,8 @@ void pillars(Cab& k) {
         auto P=[&](float x,float h){return k.at(x,std::max(h,1.936f),z);};
         auto R=[&](float x,float in){return P(x,roofAt(x,z)-in);};
         const Vec3 side=P(.840f,std::min(2.02f,roofAt(.840f,z)-.030f));
-        return Line{{k.at(.858f,1.925f,z),0,&lining},{side,.03f},{R(.765f,.044f),.07f},{R(.60f,.046f),.10f},{R(.30f,.036f),.10f},{R(0,.034f),0},
-            {R(-.30f,.036f),.10f},{R(-.60f,.046f),.10f},{R(-.765f,.044f),.07f},{Vec3(-side.x,side.y,side.z),.03f},{k.at(-.858f,1.925f,z),0}};
+        return Line{{k.at(.851f,1.898f,z),0,&lining},{side,.03f},{R(.765f,.044f),.07f},{R(.60f,.046f),.10f},{R(.30f,.036f),.10f},{R(0,.034f),0},
+            {R(-.30f,.036f),.10f},{R(-.60f,.046f),.10f},{R(-.765f,.044f),.07f},{Vec3(-side.x,side.y,side.z),.03f},{k.at(-.851f,1.898f,z),0}};
     };
     loft(k.c,steps(-.560f,.200f,18),-1,false,5,roofLine);
     { // the back of the shelf
@@ -1102,9 +1102,9 @@ void seat(Cab& k,Vec3 hip,float hw,int places) {
     const float side=places==1?.030f:.016f;
     auto backRelief=[&](float x,float v){return side*bolster(x)*(1-.55f*smooth((v-.55f)*3))+.020f*std::exp(-sq((v-.24f)*4.4f))-.006f*sq(std::sin(v*PI*3))*(1-bolster(x))-(places==2?.016f*std::exp(-sq(x*16)):0.f);};
     auto panRelief=[&](float x,float v){return side*.75f*bolster(x)-.006f*(1-bolster(x))*std::sin(PI*v)-.005f*sq(std::sin(v*PI*2.5f))*(1-bolster(x))-(places==2?.014f*std::exp(-sq(x*16)):0.f);};
-    const Vec3 bo=hip+Vec3(0,-.050f,-.102f),po=hip+Vec3(0,-.062f,-.135f);
+    const Vec3 bo=hip+Vec3(0,-.050f,-.102f),po=hip+Vec3(0,-.064f,-.160f);
     auto tint=[&](float x,float v){return bolster(x)<.5f && v>.03f && v<.955f?blue:tweed;};
-    const float H=.665f,L=.515f;
+    const float H=.665f,L=.540f;
     // Seams: one line of points each, (x, v, lift), turned into places by the pillow.
     std::vector<std::vector<Vec3>> bs,ps;
     for(int p=0;p<places;p++) for(float s:{-1.f,1.f}) {
@@ -1253,13 +1253,13 @@ void loadSpace(Cab& k) {
     const float za=-.400f,zb=-2.690f;
     // Bare painted steel: skin, hoops, rails.
     const float hs[]={deckH-.02f,.66f,.73f,.80f,1.0f,1.20f,1.40f,1.60f,1.80f,1.90f,2.0f,2.1f,2.18f,2.235f};
-    static const float jamb[][2]={{.56f,.810f},{1.2f,.813f},{1.6f,.812f},{1.8f,.806f},{1.9f,.790f},{2.0f,.750f},{2.1f,.690f},{2.2f,.590f}};
+    static const float jamb[][2]={{.56f,.810f},{1.2f,.813f},{1.6f,.812f},{1.8f,.804f},{1.9f,.770f},{2.0f,.715f},{2.1f,.610f},{2.2f,.445f}};
     auto shell=[&](float z,float in) {
         std::vector<Vec3> r;
         const bool last=z<-2.72f;
         for(float h:hs) r.push_back(k.at(last?table(jamb,8,h):wallX(h,z)-.012f-in,std::min(h,roofH(z)-(last?.155f:.090f)),z));
         const float top=roofH(z)-.012f-in;
-        if(last) { for(float x:{.46f,.34f,.20f}) r.push_back(k.at(x,top-.25f*x*x,z)); r.push_back(k.at(0,top,z)); }
+        if(last) { for(float x:{.36f,.26f,.16f}) r.push_back(k.at(x,top-.25f*x*x,z)); r.push_back(k.at(0,top,z)); }
         else {
         r.push_back(k.at(.690f,top-.030f,z)); r.push_back(k.at(.520f,top-.012f,z)); r.push_back(k.at(.26f,top-.003f,z)); r.push_back(k.at(0,top,z));
         }
@@ -1279,7 +1279,7 @@ void loadSpace(Cab& k) {
         }
     };
     for(float z:{-1.215f,-1.640f,-2.060f,-2.470f}) hoop({{z+.050f,.0f},{z+.034f,.034f},{z+.028f,.038f},{z-.028f,.038f},{z-.034f,.034f},{z-.050f,.0f}});
-    hoop({{-2.735f,.090f},{-2.695f,.052f},{-2.680f,.050f},{-2.672f,.045f},{-2.660f,.0f}});
+    hoop({{-2.755f,.092f},{-2.695f,.052f},{-2.680f,.050f},{-2.672f,.045f},{-2.660f,.0f}});
     for(float s:{-1.f,1.f}) {
         const Vec3 in=X*-s;
         // Rail at the height of the belt line, slotted for the straps, and one under the roof.
@@ -1316,6 +1316,17 @@ void loadSpace(Cab& k) {
         }
         for(float z:{-.553f,-1.431f,-2.295f}) boss(c,k.at(s*.669f,2.304f,z),Quat::rotX(-HALF_PI),.054f,.098f,.016f,{{.008f,0},{.006f,.030f},{0,.037f}},sheet,true,4); // under the feet of the rack
         for(float z:{-1.60f,-1.824f,-2.05f}) boss(c,k.at(s*.735f,deckH+.2155f,z),up90,.095f,.020f,.012f,{{.004f,-.001f},{-.004f,.006f}},sheet,true,4);
+        // A skirting where the floor meets the wall.
+        for(int e=0;e<2;e++) loft(c,e?std::vector<float>{-2.735f,-2.55f,-2.330f}:std::vector<float>{-1.320f,-1.0f,-.70f,-.375f},s,false,3,[&](float z) {
+            const float x=wallX(.62f,z)-.010f;
+            return Line{{k.at(s*(x+.006f),.648f,z),0,&sheet},{k.at(s*(x-.012f),.640f,z),.004f},{k.at(s*(x-.034f),deckH+.002f,z),.012f},{k.at(s*(x-.060f),deckH+.0012f,z),0}};
+        });
+        { // the floor runs on into the corner behind the partition
+            const float X0=wallX(.60f)-.004f,x1=std::min(.895f,X0-.025f),x2=.810f;
+            auto front=[&](float x){return (x>x1?lerpf(-.395f,-.352f,saturate((x-x1)/(X0-x1))):x>x2?lerpf(wallZ,-.395f,smooth((x-x2)/(x1-x2))):wallZ)-.024f;};
+            const auto xs=steps(.780f,.985f,14);
+            for(size_t i=0;i+1<xs.size();i++) quad(c,k.at(s*xs[i],deckH,wallZ-.030f),k.at(s*xs[i+1],deckH,wallZ-.030f),k.at(s*xs[i+1],deckH,front(xs[i+1])),k.at(s*xs[i],deckH,front(xs[i])),plyB,Y);
+        }
         // Boards on the lower half of the walls, between the hoops.
         struct Bay { float a,b,h; };
         for(const Bay& o:{Bay{-1.175f,-.575f,.610f},Bay{-1.600f,-1.258f,.830f},Bay{-2.020f,-1.682f,.830f},Bay{-2.430f,-2.102f,.830f},Bay{-2.650f,-2.515f,.610f}}) {
@@ -1382,7 +1393,7 @@ void rearDoors(Cab& k) {
         return k.at(x*w,h,table(t,10,h)+.040f+.050f*std::pow(std::fabs(x)/.80f,4.f)+lift);
     };
     for(float s:{-1.f,1.f}) {
-        const auto hs=std::vector<float>{.560f,.640f,.655f,1.050f,1.065f,1.215f,1.40f,1.60f,1.80f,1.925f,2.02f,2.12f,2.20f,2.235f};
+        const auto hs=std::vector<float>{.520f,.560f,.640f,.655f,1.050f,1.065f,1.215f,1.40f,1.60f,1.80f,1.925f,2.02f,2.12f,2.20f,2.235f};
         const auto xs=std::vector<float>{.008f,.045f,.070f,.082f,.20f,.35f,.50f,.62f,.715f,.727f,.770f,.800f,.812f,.818f};
         auto lift=[&](float x,float h){ // a flange round the edge, a pressed field low down
             float z=0;
@@ -1398,7 +1409,7 @@ void rearDoors(Cab& k) {
             auto P=[&](size_t a,size_t b){return in(s*xs[a],hs[b],lift(xs[a],hs[b]));};
             quad(w,P(i,j),P(i+1,j),P(i+1,j+1),P(i,j+1),sheet,Z);
         }
-        hem(w,outline(k.d.m.glass[GlassRear],X,Y,72,[&](Vec3 p){return p.x*s>.02f;}),X,Y,Z,{{-.014f,.004f,&soot},{-.011f,.018f,&soot},{.004f,.022f,&soot},{.009f,.040f,&sheet},{.034f,.040f,&sheet},{.044f,.020f,&sheet}});
+        hem(w,outline(k.d.m.glass[GlassRear],X,Y,72,[&](Vec3 p){return p.x*s>.02f;}),X,Y,Z,{{-.014f,.004f,&soot},{-.011f,.018f,&soot},{.004f,.022f,&soot},{.009f,.040f,&sheet},{.034f,.040f,&sheet},{.044f,.020f,&sheet},{.074f,.012f,&sheet}});
         // Board in the pressed field, rod of the lock, latches.
         { // a board in the pressed field, bent like the door
             const auto bx=steps(.092f,.708f,12);
