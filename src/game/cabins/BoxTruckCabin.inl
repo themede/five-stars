@@ -331,7 +331,7 @@ void backWall(const Cab& k) {
     for(int i=0;i<n;++i) {
         const Vec3 p=around(.607f,.203f,.045f,i,6);
         const float y=1.586f+p.y;
-        seal.push_back(at(p.x*(1.058f-.31f*(p.y+.03f)),y,.327f+.3234f*(y-1.37f)));
+        seal.push_back(at(p.x/.607f*(.670f-.31f*(y-1.41f)),y,.328f+.3234f*(y-1.37f)));       // along the edge of the lining
     }
     tube(c,seal,.0125f,tread,8,true);
     for(int i=0;i<5;++i) {
@@ -703,14 +703,14 @@ void smallDial(const Cab& k,const Panel& f,Vec3 p,float r,const char* name,const
     for(int i=0;i<=8;++i) stroke(b,f.n,c+ray(i/8.f)*(r*.96f),c+ray(i/8.f)*(r*(i%4?.84f:.74f)),i%4?.0009f:.0016f,white);
     for(int i=0;i<6;++i) stroke(b,f.n,c+ray(lerpf(zone0,zone1,i/6.f))*(r*1.02f),c+ray(lerpf(zone0,zone1,(i+1)/6.f))*(r*1.02f),.0019f,scarlet);
     if(lo) {
-        lcdLegend(b,c+ray(0)*(r*.62f)-x*.001f+f.up*.001f,f.q,lo,.92f,white);
-        lcdLegend(b,c+ray(1)*(r*.62f)-x*.0022f+f.up*.001f,f.q,hi,.92f,white);
+        lcdLegend(b,c+ray(0)*(r*.62f)-x*.0012f+f.up*.0015f,f.q,lo,1.04f,white);       // points under a millimetre are not drawn
+        lcdLegend(b,c+ray(1)*(r*.62f)-x*.0020f+f.up*.0015f,f.q,hi,1.04f,white);
     } else {
         dialNumber(b,f.q,c+ray(.03f)*(r*.58f),n0,.100f,white);
         dialNumber(b,f.q,c+ray(.97f)*(r*.58f),n1,.100f,white);
     }
     const int letters=int(std::char_traits<char>::length(name));
-    lcdLegend(b,e-f.up*(.50f*r)-x*(.0018f*letters-.0004f),f.q,name,.90f,white);
+    lcdLegend(b,e-f.up*(.50f*r)-x*(.00208f*letters-.0005f),f.q,name,1.04f,white*.85f);
     disc(k.c,c+f.n*.0036f,f.n,.0042f,pitch,20);
 }
 void instruments(const Cab& k) {
@@ -745,8 +745,8 @@ void instruments(const Cab& k) {
     big(tach,.0590f,5,10,redline,.26f,.50f,1);
     big(speed,.0590f,10,4,2.f,0,0,10);
     lcdLegend(b,tach+f.up*.0190f-x*.0095f+f.n*.0006f,f.q,"RPM",1.45f,dim*3.f);
-    dialNumber(b,f.q,tach-f.up*.0215f+f.n*.0006f-x*.0125f,1000,.075f,dim*3.f);
-    lcdLegend(b,tach-f.up*.0205f+f.n*.0006f+x*.0010f,f.q,"R/MIN",.80f,dim*3.f);
+    dialNumber(b,f.q,tach-f.up*.0205f+f.n*.0006f,1000,.085f,dim*3.f);
+    lcdLegend(b,tach-f.up*.0275f+f.n*.0006f-x*.0098f,f.q,"R/MIN",1.03f,dim*3.f);
     lcdLegend(b,speed+f.up*.0190f-x*.0085f+f.n*.0006f,f.q,"MPH",1.45f,dim*3.f);
     hand(k,f,tach,R::Rpm,0,5000,sweep,.0510f,1.f);
     hand(k,f,speed,R::Mph,0,100,sweep,.0510f,1.f);
@@ -1094,7 +1094,7 @@ void controls(const Cab& k) {
         lcdLegend(b,f(-.0120f,y+.0100f,.0060f),f.q,"FM",1.55f,mint);
         for(int i=0;i<4;++i) dialNumber(b,f.q,f(.0190f+.0095f*i+(i==3?.0035f:0),y+.0068f,.0060f),i==0?1:i==1?0:i==2?2:7,.185f,mint);
         disc(b,f(.0425f,y+.0030f,.0060f),f.n,.0010f,mint,8);
-        lcdLegend(b,f(.0640f,y+.0085f,.0060f),f.q,"STEREO",.85f,mint*.6f);
+        lcdLegend(b,f(.0640f,y+.0085f,.0060f),f.q,"STEREO",1.02f,mint*.6f);
         for(int i=0;i<5;++i) {
             plate(c,f(-.0070f+.0230f*i,y-.0150f,.0080f),f.q,.0100f,.0052f,.004f,.0018f,.0010f,crash,2);
             dialNumber(b,f.q,f(-.0070f+.0230f*i,y-.0150f,.0086f),i+1,.080f,white*.7f);
