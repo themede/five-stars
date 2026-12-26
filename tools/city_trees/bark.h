@@ -66,22 +66,22 @@ static BarkTexel paintElm(float x, float y) {
     t.r = .93f + .05f * grit; return t;
 }
 static BarkTexel paintLocust(float x, float y) {
+    // Long plates with furrows between them that open and close, broken across here and there,
+    // one edge of a plate lifting off. Never a net: a furrow runs up the stem, a break does not.
     BarkTexel t;
-    float wx = pf(x * 4, y * 6, 4, 6, 201, 3) * .06f + pf(x * 18, y * 30, 18, 30, 203, 2) * .009f, wy = pf(x * 4, y * 5, 4, 5, 205, 2) * .05f;
-    Cell c = pw((x + wx) * 7, (y + wy) * 5, 7, 5, 211, .95f); float e = c.f2 - c.f1;
-    Cell c2 = pw((x + wx) * 12, (y + wy) * 7, 12, 7, 213, .95f);
-    float fine = pf(x * 40, y * 30, 40, 30, 215, 4), grit = pf(x * 110, y * 160, 110, 160, 217, 2), lines = pf(x * 16, y * 190, 16, 190, 219, 2);
-    float crack = 1 - sst(.015f, .10f, e), crack2 = (1 - sst(.01f, .06f, c2.f2 - c2.f1)) * sst(.35f, .75f, idf(c.id, 5));
-    float side = saturate(((x + wx) * 7 - c.cx) * 1.6f + .4f);                    // plates curl away along one side
-    float curl = sst(.34f, .06f, e) * side;
-    t.h = .0042f * idf(c.id, 3) + .0055f * curl + .0011f * fine + .0004f * grit + .0005f * lines - .0075f * crack - .0030f * crack2;
-    Vec3 base = mixv(Vec3(.405f, .370f, .325f), Vec3(.330f, .295f, .255f), idf(c.id, 2));
-    t.c = base * (1 + .20f * fine + .14f * grit + .10f * lines); t.c = mixv(t.c, Vec3(.50f, .475f, .435f), curl * .38f);
-    t.c = mixv(t.c, Vec3(.165f, .120f, .092f), saturate(crack + .7f * crack2) * .88f);
-    t.c = mixv(t.c, Vec3(.42f, .285f, .195f), sst(.16f, .05f, e) * (1 - crack) * (1 - side) * .50f);
-    Cell l = pw(x * 34, y * 110, 34, 110, 221, 1); float le = (idf(l.id, 1) > .72f ? 1 : 0) * sst(.36f, .16f, l.f1); t.c = mixv(t.c, Vec3(.52f, .46f, .38f), le * .45f); t.h += .0006f * le;
-    float li = sst(.20f, .34f, pf(x * 9, y * 14, 9, 14, 223, 4)); t.c = mixv(t.c, Vec3(.52f, .55f, .47f), li * .30f);
-    t.r = .86f + .07f * fine; return t;
+    float w = pf(x * 4, y * 3, 4, 3, 201, 3), w2 = pf(x * 17, y * 13, 17, 13, 203, 3), fine = pf(x * 44, y * 26, 44, 26, 215, 4), grit = pf(x * 110, y * 160, 110, 160, 217, 2), lines = pf(x * 60, y * 9, 60, 9, 219, 3);
+    float a = pn(x * 11 + 1.3f * w + .22f * w2, y * 3 + .25f * w2, 11, 3, 207), b = pn(x * 23 + 1.1f * w + .30f * w2, y * 7 + .3f * w2, 23, 7, 209);
+    float open = saturate(.55f + 1.5f * pn(x * 6, y * 5, 6, 5, 211));
+    float fa = (1 - sst(.03f, .20f, std::fabs(a))) * mixf(.35f, 1.f, open), fb = (1 - sst(.02f, .13f, std::fabs(b))) * .42f * saturate(1.2f - open), fur = std::max(fa, fb);
+    Cell c = pw(x * 8 + .8f * w + .16f * w2, y * 7 + .5f * w + .30f * w2, 8, 7, 213, .95f); float brk = (1 - sst(.01f, .07f, c.f2 - c.f1)) * sst(.30f, .8f, idf(c.id, 5)) * (1 - fur) * .55f;
+    float curl = sst(.34f, .14f, a) * sst(.05f, .15f, a) * open;
+    t.h = .0095f * std::pow(1 - fur, .8f) + .0022f * idf(c.id, 3) + .0034f * curl + .0012f * fine + .0008f * lines + .0004f * grit - .0030f * brk;
+    Vec3 base = mixv(Vec3(.420f, .385f, .340f), Vec3(.350f, .315f, .272f), saturate(.5f + .8f * w + .3f * (idf(c.id, 2) - .5f)));
+    t.c = base * (1 + .20f * fine + .14f * grit + .12f * lines); t.c = mixv(t.c, Vec3(.50f, .475f, .435f), curl * .34f);
+    t.c = mixv(t.c, Vec3(.195f, .150f, .118f), saturate(fur * .92f + brk) * .80f);
+    t.c = mixv(t.c, Vec3(.40f, .285f, .205f), sst(.35f, .7f, fur) * (1 - sst(.75f, .95f, fur)) * .30f);      // reddish where it has just opened
+    float li = sst(.18f, .34f, pf(x * 9, y * 14, 9, 14, 223, 4)) * (1 - fur); t.c = mixv(t.c, Vec3(.52f, .55f, .47f), li * .32f);
+    t.r = .88f + .06f * fine; return t;
 }
 static BarkTexel paintGinkgo(float x, float y) {
     BarkTexel t;

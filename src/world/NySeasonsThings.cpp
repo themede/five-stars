@@ -1,5 +1,6 @@
 // What a hand holds in every season. See NySeasonsThings.h for the frames.
 #include "NySeasonsThings.h"
+#include "NySeasonsLeaves.h"
 #include "NySeasonsKit.h"
 #include <cmath>
 #include <functional>
@@ -360,10 +361,12 @@ void autumn(const std::function<Kit(SeasonThing, float)>& on) {
     { Kit k = on(T::PumpkinHeld, 45); pumpkin(k, Vec3(0, -.12f, .17f), .17f, 0, rng); }
     {   // An armful about to be thrown.
         Kit k = on(T::LeafArmful, 35);
-        heap(k, k[S::Plaster], Vec3(0, -.08f, .20f), .22f, .18f, .17f, kLeafy[1], rng, 8, 3, .4f);
-        for (int i = 0; i < 26; ++i)
-            fleck(k, k[S::Plaster], Vec3(pick(rng, -.24f, .24f), pick(rng, -.06f, .14f), .20f + pick(rng, -.18f, .20f)),
-                  Vec3(pick(rng, -1, 1), 1, pick(rng, -1, 1)), .075f, rnd(rng) * 6, kLeafy[i % 6], true);
+        k.ball(k[S::Plaster], 0, 0, .20f, .17f, .10f, .13f, kLeafy[1] * .5f, 6, 10);
+        for (int i = 0; i < 64; ++i) {
+            const Vec3 d = normalizeSafe(Vec3(pick(rng, -1, 1), pick(rng, -.7f, 1), pick(rng, -1, 1)), Vec3(0, 1, 0));
+            const float far_ = pick(rng, .95f, 1.35f);
+            cutLeaf(k, Vec3(d.x * .18f, d.y * .11f, .20f + d.z * .14f) * 1.0f + d * (.05f * (far_ - 1.0f)), d + Vec3(pick(rng, -.7f, .7f), pick(rng, -.4f, .7f), pick(rng, -.7f, .7f)), .066f * pick(rng, .75f, 1.2f), kLeafy[i % 6] * pick(rng, .7f, 1.1f), rng);
+        }
     }
     {
         Kit k = on(T::PlateFull, 30);

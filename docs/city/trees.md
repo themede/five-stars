@@ -1,0 +1,86 @@
+# Street trees and fallen leaves
+
+How the trees along the streets are made, how they turn in autumn, and what lies under them.
+
+## Bake first
+
+The pack is not in git (about 150 MB). It is grown by our own tool, nothing is downloaded:
+
+    tools\city_trees\build.bat gen
+    build_trees\city_trees_gen.exe assets\city\trees2
+
+A minute and a half. `-mesh` after the folder grows the meshes again and keeps the pictures (15 s).
+The game takes `assets/city/trees2`; a folder without it shows the older `assets/city/trees`, whose
+crowns turn in one colour, and no leaves lie about. `-firsttrees` asks for the older pack on purpose.
+
+## The kinds
+
+`TreeKind` (`src/world/TreeKinds.h`), each with its own outline, bark, leaf and autumn:
+
+| kind | outline | leaf | falls |
+| --- | --- | --- | --- |
+| plane | wide, a few heavy boughs, patched bark | five points, large | yellow to brown |
+| elm | a vase: forks low, boughs run up and out | small, toothed | yellow |
+| honey locust | flat and airy, much sky in it | many small leaflets | gold, early |
+| pin oak | a cone, the lowest boughs hang | deep lobes | red to brown, late |
+| pear | a narrow egg | round, glossy | orange, red, purple, last of all |
+| ginkgo | young, by the avenues | a fan | clear yellow |
+
+`treeKindOf` picks by how tall and wide the city planted the tree, then by its seed. The plan of the
+seasons and the renderer ask the same function, so the leaves under a tree are its own.
+
+## How one grows
+
+`tools/city_trees/species.h` says where the boughs go: `limb()` forks and forks again, each piece as
+thick as what it still has to carry. At the ends hang masses of leaves (`Clump`), and twigs grow
+towards points inside them (`grow.h`). So the sky shows between the masses, not evenly through a ball.
+The trunk widens into roots, has knots and leans a little; the bark has relief in the mesh.
+
+`city_trees_gen <folder> -look elm` draws a kind in six seconds without the game (`look.h`);
+`-turn .7` in autumn, `-bare .5` half bare, `-lod 2` from afar.
+
+## Autumn, leaf by leaf
+
+The data picture of a twig keeps a number for every leaf on it. `tree.hlsl` holds that number against
+how far the crown has turned (`seasonCrown`): the leaf is green, on its way, or down. One crown has
+green, gold and brown in it at once and thins out by single leaves; some twigs fall whole.
+Colours per kind and stage are in `treeFall`. Against the sun the light comes through in the colour of
+the leaf.
+
+## What lies on the ground
+
+`NySeasonsLeaves.*`. A fallen leaf is the picture the crown wears, bent as it dries. Where they lie
+thick there is a smooth low bank with a picture of leaves several deep (slice `kLeafBed`); its rim is
+under the ground, so it has no edge.
+
+| thing | where |
+| --- | --- |
+| carpet | under a tree: a bank in its pit, patches further out, a line where the kerb stopped them |
+| drift | in the gutter against the kerb, and against walls |
+| heap | raked together, some with a rake in them |
+| sacks | paper sacks by the kerb, shut or open |
+| foot | caught in the bark at the foot of the stem |
+
+They are drawn by `CityTrees::drawLying` with the shader of the trees, so they get wet, snowed on and
+lit from behind like the ones still up. They throw no shadow.
+
+## What it costs
+
+NUMBERS
+
+`tools\city_trees\measure.ps1` measures it: with trees and without by turns within one start.
+
+## Look and test
+
+`tools\city_trees\shoot.ps1 -Out build_look\x -Sets autumn,rain,summer,bare` photographs fixed places.
+`tests/ny_leaves.cpp`: leaves lie on the ground and are the size of leaves, banks have no edge, a crown
+loses what the calendar says. `ny_leaves list 455 -641 80` prints what lies within 80 m of a place.
+
+## Traps
+
+- `kBedGain` stands in `NySeasonsLeaves.cpp` and as 2.5 in `tree.hlsl`.
+- `kGroupOf` in `CityTrees.cpp` keeps the order of `TreeKind`; `kLeafCells` and `kLeafBed` are checked
+  against the pictures when the tool is built.
+- The scene repeats the dither of the prepass. What is drawn in one must be drawn in the other, in the
+  same order, or holes appear.
+- The park has its own fallen leaves (`Grass`, `NyGreen`).

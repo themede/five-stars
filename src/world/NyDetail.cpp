@@ -6,7 +6,7 @@ namespace pm {
 
 bool NyPart::empty() const { return tris() == 0; }
 size_t NyPart::tris() const {
-    size_t n = glass.idx.size() + paint.idx.size() + glow.idx.size();
+    size_t n = glass.idx.size() + paint.idx.size() + glow.idx.size() + leaves.idx.size();
     for (const SimpleMeshData& m : skin) n += m.idx.size();
     return n / 3;
 }
@@ -19,6 +19,10 @@ void NyPart::bounds(Vec3& lo, Vec3& hi) const {
     };
     for (const SimpleMeshData& m : skin) grow(m);
     grow(glass); grow(paint); grow(glow);
+    for (const FallenVert& v : leaves.verts) {
+        const Vec3 p(v.pos[0], v.pos[1], v.pos[2]);
+        lo = minV(lo, p); hi = maxV(hi, p);
+    }
 }
 
 NyPart& NyPatches::at(const Vec3& p) {

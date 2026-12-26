@@ -11,7 +11,9 @@ struct GV { float pos[3]; int8_t nrm[4]; int8_t tan[4]; float uv[2]; uint8_t a[4
 #pragma pack(pop)
 static_assert(sizeof(GV) == 36, "vertex");
 struct Part { std::vector<GV> v; std::vector<uint32_t> i; };
-enum { gPlane = 0, gElm, gLocust, gGinkgo, gHedge, gBush, gTuft, gFlower, gBeach, gReed, gGroups };
+enum { gPlane = 0, gElm, gLocust, gGinkgo, gHedge, gBush, gTuft, gFlower, gBeach, gReed, gOak, gPear, gGroups };      // the last two are trees again: the numbers are in the file
+static TreeKind kindOfGroup(int g) { return g == gElm ? TreeKind::Elm : g == gLocust ? TreeKind::Locust : g == gGinkgo ? TreeKind::Ginkgo : g == gOak ? TreeKind::Oak : g == gPear ? TreeKind::Pear : TreeKind::Plane; }
+static bool isTree(int g) { return g <= gGinkgo || g == gOak || g == gPear; }
 struct MeshB { std::string name; int group = 0; float height = 1, radius = 1, trunk = 0; Part bark[3], leaf[3]; };
 
 static int8_t s8(float x) { return (int8_t)clampf(x * 127 + (x < 0 ? -.5f : .5f), -127, 127); }
@@ -37,7 +39,10 @@ struct Species {
     Vec3 boxLo, boxHi; int attract; float step, infl, kill; Vec3 tropism; float gnarl;
     float cardLen, cardAspect; float perTip, perSide; float upBias, rndBias, droop; float leafR; float shell;
     std::function<void(std::vector<Node>&, Rng&, const Species&)> scaffold;
+    // Leaves in masses: how many, how big, how flat, how far apart; and what share grows between them.
+    int clumps = 0; float clumpR = 1, clumpFlat = .6f, clumpGap = 1.4f, loose = .1f;
 };
+struct Clump { Vec3 c; float r, h; };
 static int addNode(std::vector<Node>& N, int par, const Vec3& p, int limb, bool scaf) { Node n; n.p = p; n.par = par; n.limb = limb; n.scaf = scaf; n.d = par >= 0 ? normalizeSafe(p - N[par].p, Vec3(0, 1, 0)) : Vec3(0, 1, 0); if (par >= 0) n.root = N[par].root + length(p - N[par].p); N.push_back(n); int id = (int)N.size() - 1; if (par >= 0) N[par].kid.push_back(id); return id; }
 static int shootFrom(std::vector<Node>& N, Rng& g, int from, Vec3 dir, float len, float step, Vec3 pull, float gn, int limb) {
     int cur = from; float s = 0; Vec3 w(g.r(0, 99), g.r(0, 99), g.r(0, 99));
@@ -45,10 +50,23 @@ static int shootFrom(std::vector<Node>& N, Rng& g, int from, Vec3 dir, float len
     return cur;
 }
 
-static std::vector<Node> grow(const Species& S, uint32_t seed) {
+static std::vector<Node> grow(const Species& S, uint32_t seed, std::vector<Clump>& K) {
     Rng g(seed); std::vector<Node> N; S.scaffold(N, g, S);
-    std::vector<Vec3> A; float lump = g.r(0, 50);
-    for (int k = 0; k < S.attract * 60 && (int)A.size() < S.attract; ++k) {
+    std::vector<Vec3> A; float lump = g.r(0, 50); auto inBox = [&] { return Vec3(g.r(S.boxLo.x, S.boxHi.x), g.r(S.boxLo.y, S.boxHi.y), g.r(S.boxLo.z, S.boxHi.z)); };
+    // The masses: towards the outside, never closer than the gap, each within reach of a limb.
+    for (int k = 0; k < S.clumps * 400 && (int)K.size() < S.clumps; ++k) {
+        const Vec3 p = inBox(); const float e = S.env(p, 0); if (e < .10f || g.f() > mixf(1.f, saturate(1.25f - e), .85f)) continue; Clump c; c.r = S.clumpR * g.r(.70f, 1.25f); c.h = c.r * S.clumpFlat * g.r(.85f, 1.15f); c.c = p;
+        bool ok = true; for (const Clump& o : K) { Vec3 d = o.c - p; d.y /= std::max(.45f, S.clumpFlat); if (length(d) < S.clumpGap * (o.r + c.r) * .5f / S.clumpR) { ok = false; break; } } if (!ok) continue;
+        float near = 1e9f; for (const Node& n : N) near = std::min(near, lengthSq(n.p - p)); if (near > sqr(S.infl * .85f)) continue; K.push_back(c);
+    }
+    if (!K.empty()) {
+        std::vector<float> w; float all = 0; for (const Clump& c : K) { all += c.r * c.r * c.h; w.push_back(all); }
+        for (int k = 0; k < S.attract * 40 && (int)A.size() < S.attract; ++k) {
+            Vec3 p; if (g.f() < S.loose) p = inBox(); else { const Clump& c = K[std::lower_bound(w.begin(), w.end(), g.f() * all * .9999f) - w.begin()]; const Vec3 q = g.dir() * std::cbrt(g.r(.05f, 1.f)); const float y = q.y < 0 ? q.y * .55f : q.y; p = c.c + Vec3(q.x * c.r, y * c.h, q.z * c.r) * (1 + .22f * noise3(q * 1.7f + c.c)); }
+            if (S.env(p, 0) < -.10f || p.y < S.clear * .92f) continue; float d = 1e9f; for (const Clump& c : K) d = std::min(d, sqr((p.x - c.c.x) / c.r) + sqr((p.y - c.c.y) / c.h) + sqr((p.z - c.c.z) / c.r)); if (d < 2.6f) A.push_back(p);
+        }
+    }
+    else for (int k = 0; k < S.attract * 60 && (int)A.size() < S.attract; ++k) {
         Vec3 p(g.r(S.boxLo.x, S.boxHi.x), g.r(S.boxLo.y, S.boxHi.y), g.r(S.boxLo.z, S.boxHi.z));
         float e = S.env(p, noise3(p * .55f + Vec3(lump, 3, lump * .7f))); if (e <= 0) continue; if (g.f() > mixf(1.f, saturate(1.15f - e), S.shell)) continue; A.push_back(p);
     }
@@ -66,7 +84,7 @@ static std::vector<Node> grow(const Species& S, uint32_t seed) {
         if (!made) break;
     }
     // smooth what the colonisation left jagged
-    for (int k = 0; k < 2; ++k) { std::vector<Vec3> q(N.size()); for (size_t n = 0; n < N.size(); ++n) { q[n] = N[n].p; if (N[n].scaf || N[n].par < 0 || N[n].kid.empty()) continue; Vec3 m(0, 0, 0); for (int c : N[n].kid) m += N[c].p; m = m * (1.f / N[n].kid.size()); q[n] = N[n].p * .5f + (N[N[n].par].p + m) * .25f; } for (size_t n = 0; n < N.size(); ++n) N[n].p = q[n]; }
+    for (int k = 0; k < (S.clumps ? 4 : 2); ++k) { std::vector<Vec3> q(N.size()); for (size_t n = 0; n < N.size(); ++n) { q[n] = N[n].p; if ((N[n].scaf && !S.clumps) || N[n].par < 0 || N[n].kid.empty()) continue; Vec3 m(0, 0, 0); for (int c : N[n].kid) m += N[c].p; m = m * (1.f / N[n].kid.size()); q[n] = N[n].p * .5f + (N[N[n].par].p + m) * .25f; } for (size_t n = 0; n < N.size(); ++n) N[n].p = q[n]; }
     for (size_t n = 1; n < N.size(); ++n) N[n].d = normalizeSafe(N[n].p - N[N[n].par].p, N[n].d);
     for (int n = (int)N.size() - 1; n >= 0; --n) { float t = 0; for (int c : N[n].kid) t = std::max(t, N[c].tip + length(N[c].p - N[n].p)); N[n].tip = t; }
     // pipe model, exponent solved so the trunk comes out at the asked radius
@@ -76,7 +94,7 @@ static std::vector<Node> grow(const Species& S, uint32_t seed) {
 }
 
 // ------------------------------------------------------------- leaf cards ---
-struct Card { Vec3 p, d, n; float len, w, sway, phase, rnd, hue, ao, crown; int var; int slice; };
+struct Card { Vec3 mass; float massR = 0, massH = 1; Vec3 p, d, n; float len, w, sway, phase, rnd, hue, ao, crown; int var; int slice; };
 struct Grid { Vec3 lo, sz; int n = 26; std::vector<float> d; float cell;
     void build(const std::vector<Card>& C, float leafArea) { lo = Vec3(1e9f, 1e9f, 1e9f); Vec3 hi = lo * -1; for (const Card& c : C) { lo = minV(lo, c.p); hi = maxV(hi, c.p); } lo = lo - Vec3(.6f, .6f, .6f); hi = hi + Vec3(.6f, .6f, .6f); sz = hi - lo; float m = std::max(sz.x, std::max(sz.y, sz.z)); sz = Vec3(m, m, m); cell = m / n; d.assign(n * n * n, 0); for (const Card& c : C) { Vec3 q = c.p + c.d * (c.len * .5f); int x = (int)((q.x - lo.x) / cell), y = (int)((q.y - lo.y) / cell), z = (int)((q.z - lo.z) / cell); if (x >= 0 && y >= 0 && z >= 0 && x < n && y < n && z < n) d[(z * n + y) * n + x] += c.len * c.w * leafArea / (cell * cell * cell); } }
     float at(const Vec3& p) const { int x = (int)((p.x - lo.x) / cell), y = (int)((p.y - lo.y) / cell), z = (int)((p.z - lo.z) / cell); if (x < 0 || y < 0 || z < 0 || x >= n || y >= n || z >= n) return 0; return d[(z * n + y) * n + x]; }
@@ -86,6 +104,7 @@ struct Grid { Vec3 lo, sz; int n = 26; std::vector<float> d; float cell;
 static void emitCard(Part& P, const Card& c, int nl, int nw, float bend, float fold, float scale, float bentMix, const Vec3& centre, const Vec3& crownR, float u0, float u1, float v0, float v1) {
     float L = c.len * scale, W = c.w * scale; Vec3 w = normalize(cross(c.d, c.n)), n = normalize(cross(w, c.d)); uint32_t base = (uint32_t)P.v.size();
     Vec3 radial = c.p + c.d * (c.len * .5f) - centre; radial = Vec3(radial.x / crownR.x, radial.y / crownR.y, radial.z / crownR.z); radial = normalizeSafe(radial, Vec3(0, 1, 0));
+    if (c.massR > 0) { Vec3 m = c.p + c.d * (c.len * .5f) - c.mass; m = Vec3(m.x / c.massR, m.y / c.massH, m.z / c.massR); const float l = length(m); m = normalizeSafe(Vec3(m.x / c.massR, m.y / c.massH, m.z / c.massR), radial); radial = normalize(radial * mixf(.75f, .45f, saturate(l)) + m * saturate(l * 1.2f)); }
     VA a; a.slice = c.slice; a.sway = c.sway; a.phase = c.phase; a.rnd = c.rnd; a.hue = c.hue; a.crown = c.crown;
     for (int j = 0; j <= nl; ++j) for (int i = 0; i <= nw; ++i) {
         float t = j / (float)nl, s = i / (float)nw * 2 - 1; float ang = bend * t; Vec3 dd = c.d * std::cos(ang) - n * std::sin(ang), nn = n * std::cos(ang) + c.d * std::sin(ang);
@@ -134,7 +153,7 @@ static void litter(Part& P, Rng& g, int n, float rad, const std::vector<int>& ce
 
 // ------------------------------------------------------------------- tree ---
 static MeshB buildTree(const Species& S, uint32_t seed, int ivy, bool mulchRing) {
-    MeshB M; M.name = S.name; M.group = S.group; Rng g(seed * 77 + 5); std::vector<Node> N = grow(S, seed);
+    MeshB M; M.name = S.name; M.group = S.group; Rng g(seed * 77 + 5); std::vector<Clump> K; std::vector<Node> N = grow(S, seed, K);
     Vec3 lo(1e9f, 1e9f, 1e9f), hi(-1e9f, -1e9f, -1e9f); for (Node& n : N) if (n.p.y > S.clear) { lo = minV(lo, n.p); hi = maxV(hi, n.p); } Vec3 cen((lo.x + hi.x) * .5f, mixf(lo.y, hi.y, .42f), (lo.z + hi.z) * .5f), cr((hi.x - lo.x) * .5f + .4f, (hi.y - lo.y) * .55f + .3f, (hi.z - lo.z) * .5f + .4f);
     auto swayOf = [&](const Node& n) { return saturate((n.root - N[0].root - S.clear) / (S.H * .75f)) * saturate(1.15f - n.r * 5); };
     auto phaseOf = [&](const Node& n) { return hashf(n.limb, 3, (int)seed); };
@@ -142,37 +161,43 @@ static MeshB buildTree(const Species& S, uint32_t seed, int ivy, bool mulchRing)
     // ---- cards
     std::vector<Card> C;
     auto place = [&](const Node& n, Vec3 d, float sz) {
-        Card c; c.p = n.p - n.d * .02f; Vec3 rad = normalizeSafe(Vec3((n.p.x - cen.x) / cr.x, (n.p.y - cen.y) / cr.y, (n.p.z - cen.z) / cr.z), Vec3(0, 1, 0)); c.d = normalize(d + Vec3(0, -S.droop, 0) + rad * .25f); Vec3 pref = normalize(Vec3(0, S.upBias, 0) + rad * .55f + g.dir() * S.rndBias); if (std::fabs(dot(pref, c.d)) > .95f) pref = perp(c.d); c.n = normalize(cross(normalize(cross(c.d, pref)), c.d)); if (dot(c.n, pref) < 0) c.n = c.n * -1.f;
-        c.len = S.cardLen * sz * g.r(.80f, 1.18f); c.w = c.len * S.cardAspect; c.sway = swayOf(n); c.phase = phaseOf(n); c.rnd = g.f(); c.hue = saturate(.5f + .26f * g.g() + .10f * noise3(n.p * .8f + Vec3(seed * 1.f, 0, 0))); c.var = (int)(g.next() & 1); c.slice = S.leafSlice; c.ao = 1; c.crown = 1; C.push_back(c);
+        Card c; c.p = n.p - n.d * .02f; const float back = S.clumps && n.kid.empty() ? g.r(.10f, .42f) : 0.f; Vec3 rad = normalizeSafe(Vec3((n.p.x - cen.x) / cr.x, (n.p.y - cen.y) / cr.y, (n.p.z - cen.z) / cr.z), Vec3(0, 1, 0)); c.d = normalize(d + Vec3(0, -S.droop, 0) + rad * .25f); Vec3 pref = normalize(Vec3(0, S.upBias, 0) + rad * .55f + g.dir() * S.rndBias); if (std::fabs(dot(pref, c.d)) > .95f) pref = perp(c.d); c.n = normalize(cross(normalize(cross(c.d, pref)), c.d)); if (dot(c.n, pref) < 0) c.n = c.n * -1.f;
+        c.len = S.cardLen * sz * g.r(.80f, 1.18f); c.p = c.p - c.d * (c.len * back); c.w = c.len * S.cardAspect; c.sway = swayOf(n); c.phase = phaseOf(n); c.rnd = g.f(); c.hue = saturate(.5f + .26f * g.g() + .10f * noise3(n.p * .8f + Vec3(seed * 1.f, 0, 0))); c.var = (int)(g.next() & 1); c.slice = S.leafSlice; c.ao = 1; c.crown = 1;
+        float best = 1e9f; for (const Clump& m : K) { Vec3 q = c.p - m.c; const float e = sqr(q.x / m.r) + sqr(q.y / m.h) + sqr(q.z / m.r); if (e < best) { best = e; c.mass = m.c; c.massR = m.r; c.massH = m.h; } } if (best > 2.6f) c.massR = 0;
+        C.push_back(c);
     };
     for (size_t k = 0; k < N.size(); ++k) {
-        const Node& n = N[k]; if (n.p.y < S.clear || n.r > S.leafR) continue; float depth = S.env(n.p, 0); if (depth > .80f && g.f() < .45f) continue;
-        if (n.kid.empty()) { int c = (int)(S.perTip + g.f()); for (int j = 0; j < c; ++j) { Vec3 sd = normalize(n.d + g.dir() * (j ? .85f : .25f)); place(n, sd, j ? .85f : 1.f); } }
+        const Node& n = N[k]; if (n.p.y < S.clear || n.r > S.leafR) continue; float depth = S.env(n.p, 0); if (K.empty() && depth > .80f && g.f() < .45f) continue;
+        if (n.kid.empty()) { int c = (int)(S.perTip + g.f()); for (int j = 0; j < c; ++j) { Vec3 sd = normalize(n.d + g.dir() * (S.clumps ? j ? 1.25f : .55f : j ? .85f : .25f)); place(n, sd, j ? .85f : 1.f); } }
         else if (g.f() < S.perSide) { Vec3 sd = cross(n.d, g.dir()); sd = normalizeSafe(sd, perp(n.d)); place(n, normalize(n.d * .45f + sd), .88f); }
     }
     Grid G; G.build(C, .42f); float mxy = 0, mr = 0;
     for (Card& c : C) { Vec3 q = c.p + c.d * (c.len * .55f); c.ao = saturate(.10f + 1.12f * G.sky(q)); Vec3 e((q.x - cen.x) / cr.x, (q.y - cen.y) / cr.y, (q.z - cen.z) / cr.z); c.crown = saturate(length(e)); mxy = std::max(mxy, q.y + c.len * .3f); mr = std::max(mr, std::sqrt(q.x * q.x + q.z * q.z)); }
+    // How wide it is, on the average all round: one long bough does not make a wide tree.
+    { float far[16] = {}, sum = 0; for (const Card& c : C) { Vec3 q = c.p + c.d * (c.len * .55f); float& f = far[(int)((std::atan2(q.z, q.x) / (2 * kPi) + 1) * 16) & 15]; f = std::max(f, std::sqrt(q.x * q.x + q.z * q.z)); } for (float f : far) sum += f; if (S.clumps) mr = sum / 16; }
     M.height = mxy; M.radius = mr; M.trunk = S.trunkR;
     // ---- chains
     std::vector<std::vector<int>> chains; std::vector<std::pair<int, int>> todo = { { 0, -1 } };
     while (!todo.empty()) { auto q = todo.back(); todo.pop_back(); std::vector<int> ch; if (q.second >= 0) ch.push_back(q.second); int cur = q.first; for (;;) { ch.push_back(cur); if (N[cur].kid.empty()) break; int best = -1; for (int c : N[cur].kid) if (best < 0 || N[c].r * (1 + .25f * dot(N[c].d, N[cur].d)) > N[best].r * (1 + .25f * dot(N[best].d, N[cur].d))) best = c; for (int c : N[cur].kid) if (c != best) todo.push_back({ c, cur }); cur = best; } chains.push_back(ch); }
     float flare = .85f + .25f * hashf((int)seed, 1, 1), lobeA[7]; int lobes = 5 + (seed & 1); for (int k = 0; k < 7; ++k) lobeA[k] = (k + .6f * hashf((int)seed, k, 4)) / lobes;
-    auto trunkShape = [&](float u, float s, float r) { float a = 2 * kPi * u, fl = std::exp(-std::max(0.f, s) / (S.trunkR * 1.05f + .03f)), lb = 0; for (int k = 0; k < lobes; ++k) { float d = fr(u - lobeA[k] + .5f) - .5f; lb = std::max(lb, std::exp(-sqr(d * lobes * 1.9f))); } Vec3 q(std::cos(a) * 1.3f, s * .9f, std::sin(a) * 1.3f); float flute = .045f * std::sin(a * 3 + seed + s * .35f) + .03f * std::sin(a * 5 + seed * 2.f - s * .2f); (void)r; return 1 + flare * fl * (.30f + .95f * lb) + flute * saturate(1.2f - s * .12f) + .055f * noise3(q * 1.6f + Vec3(seed * 2.f, 0, 0)) + .025f * noise3(q * 5.f + Vec3(0, 0, seed * 3.f)); };
+    struct Knot { float u, s, r, h; }; std::vector<Knot> knots; { Rng q(seed * 13 + 1); const int n = S.trunkR > .1f ? 5 + (int)(q.f() * 4) : 0; for (int k = 0; k < n; ++k) knots.push_back({ q.f(), mixf(.55f, S.clear + .3f, q.f()), q.r(.055f, .105f), q.r(.06f, .16f) }); }
+    auto knotted = [&](float u, float s) { float b = 0; for (const Knot& k : knots) { const float x = (fr(u - k.u + .5f) - .5f) * 2 * kPi * S.trunkR / k.r, y = (s - k.s) / (k.r * 1.25f), d = std::sqrt(x * x + y * y); if (d < 3) b += k.h * (std::exp(-d * d) - .75f * std::exp(-d * d * 7)); } return b; };
+    auto trunkShape = [&](float u, float s, float r) { float a = 2 * kPi * u, fl = std::exp(-std::max(0.f, s) / (S.trunkR * .80f + .03f)), lb = 0; for (int k = 0; k < lobes; ++k) { float d = fr(u - lobeA[k] + .5f) - .5f; lb = std::max(lb, std::exp(-sqr(d * lobes * (2.6f - 1.2f * saturate(s * 1.5f))))); } Vec3 q(std::cos(a) * 1.3f, s * .9f, std::sin(a) * 1.3f); float flute = .045f * std::sin(a * 3 + seed + s * .35f) + .03f * std::sin(a * 5 + seed * 2.f - s * .2f); (void)r; return 1 + flare * fl * (.16f + 1.05f * lb) + flute * saturate(1.2f - s * .12f) + .055f * noise3(q * 1.6f + Vec3(seed * 2.f, 0, 0)) + .025f * noise3(q * 5.f + Vec3(0, 0, seed * 3.f)) + knotted(u, s); };
     for (int L = 0; L < 3; ++L) {
         for (size_t ci = 0; ci < chains.size(); ++ci) {
-            const std::vector<int>& ch = chains[ci]; float rs = ci == 0 ? S.trunkR : N[ch[std::min<size_t>(1, ch.size() - 1)]].r; float cut = L == 0 ? .0062f : L == 1 ? .012f : .034f; if (rs < cut) continue;
+            const std::vector<int>& ch = chains[ci]; float rs = ci == 0 ? S.trunkR : N[ch[std::min<size_t>(1, ch.size() - 1)]].r; float cut = L == 0 ? .0072f : L == 1 ? .012f : .034f; if (rs < cut) continue;
             std::vector<Ring> R; std::vector<float> sw; float s = 0, spc = L == 0 ? 1.f : L == 1 ? 1.8f : 3.4f;
             // resample through the nodes
             for (size_t k = 0; k + 1 < ch.size(); ++k) {
                 const Node &a = N[ch[k]], &b = N[ch[k + 1]]; float ra = k == 0 && ci ? std::min(rs * 1.15f, a.r) : a.r, rb = b.r, sl = length(b.p - a.p); Vec3 pa = k ? N[ch[k - 1]].p : a.p * 2 - b.p, pd = k + 2 < ch.size() ? N[ch[k + 2]].p : b.p * 2 - a.p;
-                float want = ci == 0 && s < 1.8f ? (L == 0 ? .055f : L == 1 ? .12f : .35f) : clampf(std::max(ra * 1.3f, .10f) * spc, .05f, .9f); int sub = std::max(1, (int)(sl / want + .5f)); if (!R.empty() && k + 2 < ch.size() && sl + (s - R.back().s) < want * .7f) { s += sl; continue; }
-                for (int j = R.empty() ? 0 : 1; j <= sub; ++j) { float t = j / (float)sub; auto cr4 = [&](float A0, float B0, float C0, float D0) { float m1 = (C0 - A0) * .5f, m2 = (D0 - B0) * .5f, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * B0 + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * C0 + (t3 - t2) * m2; }; Ring q; q.p = Vec3(cr4(pa.x, a.p.x, b.p.x, pd.x), cr4(pa.y, a.p.y, b.p.y, pd.y), cr4(pa.z, a.p.z, b.p.z, pd.z)); q.r = mixf(ra, rb, t); q.s = s + sl * t; q.node = ch[k]; if (ci) { float rp = N[ch[0]].r; q.r *= 1 + .75f * std::exp(-q.s / std::max(.01f, rp * 1.15f)); q.r = std::min(q.r, rp * .95f + q.s * 2); } R.push_back(q); sw.push_back(mixf(swayOf(a), swayOf(b), t)); }
+                float want = ci == 0 && s < S.clear + .3f ? (L == 0 ? .055f : L == 1 ? .12f : .35f) : clampf(std::max(ra * 1.3f, .10f) * spc, .05f, .9f); int sub = std::max(1, (int)(sl / want + .5f)); if (!R.empty() && k + 2 < ch.size() && sl + (s - R.back().s) < want * .7f) { s += sl; continue; }
+                for (int j = R.empty() ? 0 : 1; j <= sub; ++j) { float t = j / (float)sub; auto cr4 = [&](float A0, float B0, float C0, float D0) { float m1 = (C0 - A0) * .5f, m2 = (D0 - B0) * .5f, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * B0 + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * C0 + (t3 - t2) * m2; }; Ring q; q.p = Vec3(cr4(pa.x, a.p.x, b.p.x, pd.x), cr4(pa.y, a.p.y, b.p.y, pd.y), cr4(pa.z, a.p.z, b.p.z, pd.z)); q.r = mixf(ra, rb, t); q.s = s + sl * t; q.node = ch[k]; if (ci) { float rp = N[ch[0]].r, thin = saturate(1.15f - rs / std::max(rp, .001f)); q.r *= 1 + .80f * thin * std::exp(-q.s / std::max(.01f, rp * 1.15f)); q.r = std::min(q.r, rp * mixf(.68f, .92f, thin) + q.s * mixf(.7f, 2.f, thin)); }      /* a collar, but never out through the far side of the bough it leaves */ R.push_back(q); sw.push_back(mixf(swayOf(a), swayOf(b), t)); }
                 s += sl;
             }
             // no shoulder where the pipe model drops a whole limb at one node
             { float win = ci == 0 ? .85f : rs * 5; std::vector<float> rr(R.size()); for (size_t k = 0; k < R.size(); ++k) { float s0 = 0, w0 = 0; for (size_t j = 0; j < R.size(); ++j) { float w = std::max(0.f, 1 - std::fabs(R[j].s - R[k].s) / win); if (ci == 0 && R[j].s < .6f) w *= .3f; s0 += R[j].r * w; w0 += w; } rr[k] = w0 > 0 ? s0 / w0 : R[k].r; } for (size_t k = 0; k < R.size(); ++k) if (ci == 0 || R[k].s > rs * 3) R[k].r = rr[k]; }
             if (R.size() < 2) continue; R.back().r = std::min(R.back().r, .003f); int segs = L == 0 ? (ci == 0 ? 36 : rs > .14f ? 18 : rs > .07f ? 12 : rs > .03f ? 8 : rs > .016f ? 5 : 3) : L == 1 ? (ci == 0 ? 18 : rs > .10f ? 9 : rs > .04f ? 6 : 4) : (ci == 0 ? 8 : rs > .08f ? 5 : 3);
-            if (ci == 0) { R[0].p.y = -.18f; }
+            if (ci == 0) { R[0].p.y = -.18f; if (S.trunkR > .1f) for (Ring& q : R) q.r *= mixf(1.06f, .86f, sst(0, S.clear * 1.1f, q.s)); }
             VA a; a.slice = S.barkSlice; a.phase = phaseOf(N[ch[std::min<size_t>(1, ch.size() - 1)]]); a.hue = .5f; float ao1 = 0, ao0 = 0; { Vec3 q = N[ch[0]].p; ao0 = ci == 0 ? .85f : G.sky(q); ao1 = G.sky(N[ch.back()].p); } a.crown = ci == 0 ? 1.f : 0.f;
             size_t from = M.bark[L].v.size(); loft(M.bark[L], R, segs, a, ci == 0 ? std::function<float(float, float, float)>(trunkShape) : nullptr, std::max(.25f, ao0), std::max(.30f, ao1), rs > .1f ? 1.f : 1.f, sw);
             for (size_t v = from; v < M.bark[L].v.size(); ++v) { GV& q = M.bark[L].v[v]; Vec3 p(q.pos[0], q.pos[1], q.pos[2]); if (ci == 0) { float k = p.y < S.clear ? mixf(.55f, .92f, sst(-.05f, .35f, p.y)) : mixf(.92f, G.sky(p), saturate((p.y - S.clear) * .6f)); q.nrm[3] = s8(saturate(k)); } }
@@ -186,33 +211,13 @@ static MeshB buildTree(const Species& S, uint32_t seed, int ivy, bool mulchRing)
                 for (int j = 0; j < nl; ++j) for (int i = 0; i < nw; ++i) { uint32_t w = b + j * (nw + 1) + i, e = w + nw + 1; for (uint32_t z : { w, w + 1, e + 1, w, e + 1, e }) M.leaf[L].i.push_back(z); } }
         }
         if (mulchRing && L < 2) { mulch(M.bark[L], 1.02f, .075f, L == 0 ? 7 : 3, L == 0 ? 40 : 16, seed); }
-        if (mulchRing && L == 0) { Rng q(seed + 3); std::vector<int> cells = S.group == gPlane ? std::vector<int>{ 0, 1, 2, 3, 2, 3, 15, 12, 13 } : S.group == gElm ? std::vector<int>{ 4, 5, 6, 5, 6, 12 } : std::vector<int>{ 10, 11, 11, 12, 6 }; litter(M.leaf[0], q, 70, 2.6f, cells, S.group == gPlane ? .155f : S.group == gElm ? .095f : .16f, .35f); }
+        if (mulchRing && L == 0) { Rng q(seed + 3); const LeafCells& c = leafCells(kindOfGroup(S.group)); std::vector<int> cells(c.cell, c.cell + 3); litter(M.leaf[0], q, 60, 2.6f, cells, c.size, .35f); }
     }
     return M;
 }
 
 // ---------------------------------------------------------------- species ---
-static Species planeSp() {
-    Species S; S.group = gPlane; S.name = "plane"; S.H = 11.5f; S.trunkR = .30f; S.barkSlice = bPlane; S.leafSlice = sPlane; S.clear = 3.1f;
-    S.env = [](const Vec3& p, float n) { float ex = p.x / 4.0f, ey = (p.y - 7.1f) / 4.35f, ez = p.z / 4.0f; float d = 1 - std::sqrt(ex * ex + ey * ey + ez * ez) + .22f * n; return p.y < 3.25f ? -1.f : d; };
-    S.boxLo = Vec3(-4.6f, 3.2f, -4.6f); S.boxHi = Vec3(4.6f, 11.8f, 4.6f); S.attract = 2100; S.step = .23f; S.infl = 1.9f; S.kill = .40f; S.tropism = Vec3(0, -.12f, 0); S.gnarl = .16f; S.cardLen = .88f; S.cardAspect = .5f; S.perTip = 1.9f; S.perSide = .62f; S.upBias = .55f; S.rndBias = .80f; S.droop = .28f; S.leafR = .012f; S.shell = .55f;
-    S.scaffold = [](std::vector<Node>& N, Rng& g, const Species& S) { int c = addNode(N, -1, Vec3(0, 0, 0), 0, true); Vec3 d = normalize(Vec3(g.r(-.06f, .06f), 1, g.r(-.06f, .06f))); std::vector<int> tr = { c }; while (N[c].p.y < 6.6f) { d = normalize(d + Vec3(g.r(-.06f, .06f), .10f, g.r(-.06f, .06f)) * (N[c].p.y < 2.4f ? .5f : 1.3f)); c = addNode(N, c, N[c].p + d * .25f, 0, true); tr.push_back(c); } float az = g.r(0, 6.28f); int limb = 1; for (float h = 2.9f; h < 6.4f; h += g.r(.36f, .56f)) { int at = 0; for (int k : tr) if (N[k].p.y <= h) at = k; az += 2.39996f + g.r(-.35f, .35f); float t = (h - 2.9f) / 3.5f, el = mixf(.42f, .95f, t) + g.r(-.1f, .12f); Vec3 dir(std::cos(az) * std::cos(el), std::sin(el), std::sin(az) * std::cos(el)); shootFrom(N, g, at, dir, mixf(2.6f, 1.5f, t) * g.r(.85f, 1.15f), .25f, Vec3(0, .16f, 0), .13f, limb++); } (void)S; };
-    return S;
-}
-static Species elmSp() {
-    Species S; S.group = gElm; S.name = "elm"; S.H = 12.5f; S.trunkR = .33f; S.barkSlice = bElm; S.leafSlice = sElm; S.clear = 3.2f;
-    S.env = [](const Vec3& p, float n) { float y = p.y, R = y < 9.2f ? mixf(1.0f, 4.35f, sst(3.2f, 9.6f, y)) : 4.35f * std::sqrt(std::max(0.f, 1 - sqr((y - 9.2f) / 3.5f))); float r = std::sqrt(p.x * p.x + p.z * p.z); return y < 3.6f ? -1.f : (R - r) / std::max(R, .5f) * 1.1f + .25f * n; };
-    S.boxLo = Vec3(-4.9f, 3.6f, -4.9f); S.boxHi = Vec3(4.9f, 12.9f, 4.9f); S.attract = 2100; S.step = .23f; S.infl = 1.9f; S.kill = .41f; S.tropism = Vec3(0, -.30f, 0); S.gnarl = .14f; S.cardLen = .86f; S.cardAspect = .5f; S.perTip = 2.0f; S.perSide = .66f; S.upBias = .65f; S.rndBias = .70f; S.droop = .48f; S.leafR = .012f; S.shell = .50f;
-    S.scaffold = [](std::vector<Node>& N, Rng& g, const Species&) { int c = addNode(N, -1, Vec3(0, 0, 0), 0, true); Vec3 d = normalize(Vec3(g.r(-.05f, .05f), 1, g.r(-.05f, .05f))); while (N[c].p.y < 3.1f) { d = normalize(d + Vec3(g.r(-.03f, .03f), .05f, g.r(-.03f, .03f))); c = addNode(N, c, N[c].p + d * .25f, 0, true); } float az = g.r(0, 6.28f); int n = 5; int from = c; for (int k = 0; k < n; ++k) { az += 2 * kPi / n + g.r(-.3f, .3f); float el = g.r(1.02f, 1.24f); Vec3 dir(std::cos(az) * std::cos(el), std::sin(el), std::sin(az) * std::cos(el)); int e = shootFrom(N, g, from, dir, g.r(2.0f, 2.7f), .25f, Vec3(std::cos(az) * .03f, .03f, std::sin(az) * .03f), .09f, k + 1); for (int j = 0; j < 2; ++j) { float a2 = az + (j ? .55f : -.5f) + g.r(-.15f, .15f), el2 = g.r(.85f, 1.1f); Vec3 d2(std::cos(a2) * std::cos(el2), std::sin(el2), std::sin(a2) * std::cos(el2)); shootFrom(N, g, e, d2, g.r(2.0f, 3.0f), .25f, Vec3(std::cos(a2) * .14f, -.03f, std::sin(a2) * .14f), .10f, (k + 1) * 10 + j); } } };
-    return S;
-}
-static Species locustSp() {
-    Species S; S.group = gLocust; S.name = "locust"; S.H = 10.2f; S.trunkR = .24f; S.barkSlice = bLocust; S.leafSlice = sLocust; S.clear = 3.0f;
-    S.env = [](const Vec3& p, float n) { float ex = p.x / 4.2f, ey = (p.y - 6.9f) / 3.3f, ez = p.z / 4.2f; return p.y < 3.6f ? -1.f : 1 - std::sqrt(ex * ex + ey * ey + ez * ez) + .34f * n; };
-    S.boxLo = Vec3(-4.8f, 3.6f, -4.8f); S.boxHi = Vec3(4.8f, 10.6f, 4.8f); S.attract = 1500; S.step = .24f; S.infl = 2.1f; S.kill = .47f; S.tropism = Vec3(0, -.05f, 0); S.gnarl = .26f; S.cardLen = .84f; S.cardAspect = .5f; S.perTip = 2.2f; S.perSide = .75f; S.upBias = .9f; S.rndBias = .75f; S.droop = .22f; S.leafR = .012f; S.shell = .35f;
-    S.scaffold = [](std::vector<Node>& N, Rng& g, const Species&) { int c = addNode(N, -1, Vec3(0, 0, 0), 0, true); Vec3 d = normalize(Vec3(g.r(-.10f, .10f), 1, g.r(-.10f, .10f))); std::vector<int> tr = { c }; while (N[c].p.y < 4.6f) { d = normalize(d + Vec3(g.r(-.09f, .09f), .08f, g.r(-.09f, .09f))); c = addNode(N, c, N[c].p + d * .25f, 0, true); tr.push_back(c); } float az = g.r(0, 6.28f); for (int k = 0; k < 7; ++k) { float h = 2.8f + k * .28f; int at = 0; for (int q : tr) if (N[q].p.y <= h) at = q; az += 2.39996f + g.r(-.3f, .3f); float el = g.r(.55f, .95f); Vec3 dir(std::cos(az) * std::cos(el), std::sin(el), std::sin(az) * std::cos(el)); shootFrom(N, g, at, dir, g.r(2.0f, 3.2f), .25f, Vec3(0, .02f, 0), .20f, k + 1); } };
-    return S;
-}
+// the big street trees are in species.h
 static Species ginkgoSp() {
     Species S; S.group = gGinkgo; S.name = "ginkgo"; S.H = 4.6f; S.trunkR = .046f; S.barkSlice = bGinkgo; S.leafSlice = sGinkgo; S.clear = 1.45f;
     S.env = [](const Vec3& p, float n) { float t = saturate((p.y - 1.5f) / 3.1f), R = mixf(1.02f, .16f, std::pow(t, 1.15f)) * sst(-.10f, .16f, t); float r = std::sqrt(p.x * p.x + p.z * p.z); return p.y < 1.5f || p.y > 4.6f ? -1.f : (R - r) / std::max(.2f, R) + .25f * n; };
@@ -232,7 +237,7 @@ static void youngExtras(MeshB& M, uint32_t seed, bool grille) {
             if (L == 0) { for (int r = 0; r < 4; ++r) { float rad = .22f + r * .11f; int n = 20 + r * 6; for (int k = 0; k < n; ++k) { float a = 2 * kPi * k / n; boxB(P, Vec3(std::sin(a) * rad, y, std::cos(a) * rad), Vec3(kPi * rad / n * 1.04f, h, .013f), Quat::rotY(a), bIron, .95f); } } for (int k = 0; k < 16; ++k) { float a = 2 * kPi * (k + .5f) / 16, len = .5f * (std::min(.585f / std::max(std::fabs(std::sin(a)), std::fabs(std::cos(a))), .80f) - .20f); boxB(P, Vec3(std::sin(a), 0, std::cos(a)) * (.20f + len) + Vec3(0, y - .002f, 0), Vec3(.011f, h * .9f, len), Quat::rotY(a), bIron, .95f); } }
             uint32_t b = (uint32_t)P.v.size(); VA v; v.slice = bMulch; v.stat = 1; for (int k = 0; k < 4; ++k) { float x = (k & 1) ? .57f : -.57f, z = (k & 2) ? .57f : -.57f; P.v.push_back(mk(Vec3(x, .006f, z), Vec3(0, 1, 0), Vec3(1, 0, 0), -1, x / kTileU, z / kTileV, .45f, v)); } tri(P, b, b + 1, b + 3); tri(P, b, b + 3, b + 2);
         } else mulch(P, .46f, .05f, L ? 3 : 5, L ? 14 : 28, seed);
-        if (L == 0) litter(M.leaf[0], g, 14, .8f, { 8, 9, 9 }, .085f, .1f);
+        if (L == 0) litter(M.leaf[0], g, 14, .8f, { 6, 7, 6 }, .085f, .1f);
     }
 }
 

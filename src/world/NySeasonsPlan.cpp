@@ -144,14 +144,15 @@ void Survey::read(const NewYork& c, const NyDetail& detail) {
         }
         return best;
     };
+    const auto kindOf = [](const NyTree& t) { return (int8_t)treeKindOf(seasonPaint((uint32_t)t.seed), t.height, t.radius, (uint32_t)t.seed); };
     for (const auto& e : all) {
         const NyBlock& b = *e.first;
         for (const CityLamp& l : b.lamps)
             if (l.pos.y > 3.0f && l.pos.y < 9.0f) posts.push_back({ Vec3(l.pos.x, 0, l.pos.z), l.pos.y, near_(l.pos, &b) });
         for (const NyTree& t : b.trees)
-            trees.push_back({ t.pos, t.height, t.radius, mix((uint32_t)t.seed, 9), near_(t.pos, &b), b.zone == NyZone::Park });
+            trees.push_back({ t.pos, t.height, t.radius, mix((uint32_t)t.seed, 9), near_(t.pos, &b), b.zone == NyZone::Park, kindOf(t) });
     }
-    for (const NyTree& t : detail.trees) trees.push_back({ t.pos, t.height, t.radius, mix((uint32_t)t.seed, 9), -1, true });
+    for (const NyTree& t : detail.trees) trees.push_back({ t.pos, t.height, t.radius, mix((uint32_t)t.seed, 9), -1, true, kindOf(t) });
     for (const KingsHouse& h : c.kingsHouses()) {
         if (h.kind != NyZone::Frame) continue;
         Yard y;
@@ -355,9 +356,11 @@ void Planner::grant(const Survey& s, const NyDetail& d, std::vector<SeasonPlace>
     for (const Wish& w : m_wishes) {
         if (w.hit || left[(size_t)w.group] <= 0) continue;
         const SeasonMake& m = seasonMake(w.p.item);
-        // Snow on a thing, and the lights of the great tree, lie on what is already there.
+        // Snow on a thing, and the lights of the great tree, lie on what is already there; so do
+        // leaves under a tree, and nobody goes round them to put something down.
         const bool loose =
-            m.layer == SeasonLayer::Cap || m.layer == SeasonLayer::Frost || w.p.item == SeasonItem::GreatLights || w.p.item == SeasonItem::NestBox;
+            m.layer == SeasonLayer::Cap || m.layer == SeasonLayer::Frost || w.p.item == SeasonItem::GreatLights || w.p.item == SeasonItem::NestBox ||
+            w.p.item == SeasonItem::LeafCarpet || w.p.item == SeasonItem::CrownLeaves;
         if (loose) { --left[(size_t)w.group]; out.push_back(w.p); continue; }
         if (!free_(w.room, w.p.set, m.stands, false, m.layer == SeasonLayer::Ridge) || (w.walks && !free_(w.way, w.p.set, false, true))) continue;
         --left[(size_t)w.group];

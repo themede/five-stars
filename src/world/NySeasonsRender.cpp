@@ -1,5 +1,6 @@
 // See NySeasonsRender.h.
 #include "NySeasonsRender.h"
+#include "CityTrees.h"
 #include "../render/Renderer.h"
 #include <algorithm>
 #include <cmath>
@@ -10,6 +11,10 @@ NySeasonsRender::~NySeasonsRender() { release(); }
 
 void NySeasonsRender::drop(Up& u) {
     for (GpuMesh& m : u.mesh) m.release();
+    if (u.leafVb) u.leafVb->release();
+    if (u.leafIb) u.leafIb->release();
+    u.leafVb = u.leafIb = nullptr;
+    u.leafCount = 0;
 }
 void NySeasonsRender::release() {
     for (Up& u : m_up) drop(u);
@@ -29,6 +34,12 @@ bool NySeasonsRender::send(Renderer& gfx, Up& u, const SeasonPatch& p) {
     up(kPaint, p.part.paint);
     up(kGlass, p.part.glass);
     up(kGlow, p.part.glow);
+    if (const NyLeaves& l = p.part.leaves; !l.idx.empty()) {
+        u.leafVb = gfx.device()->createBuffer(l.verts.size() * sizeof(FallenVert), gpu::BufVertex, l.verts.data());
+        u.leafIb = gfx.device()->createBuffer(l.idx.size() * sizeof(uint32_t), gpu::BufIndex, l.idx.data());
+        good = good && u.leafVb && u.leafIb;
+        u.leafCount = u.leafVb && u.leafIb ? (uint32_t)l.idx.size() : 0;
+    }
     u.id = p.id; u.version = p.version;
     u.lo = p.lo; u.hi = p.hi;
     u.range = p.range; u.layer = p.layer;
@@ -118,6 +129,17 @@ void NySeasonsRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float
         // Bulbs burn by day as well, faintly: a string of dead ones looks like a string of dirt.
         stuff(.35f, .35f + 22.0f * lampDim);
         each(kGlow);
+    }
+    // A leaf on the ground throws no shadow that would be missed, and no ray looks for one.
+    if (m_trees && (gfx.pass() == RenderPass::Prepass || gfx.pass() == RenderPass::Scene)) {
+        std::vector<CityTrees::Lying> some;
+        for (int l = 0; l < kSeasonLayers; ++l) {
+            some.clear();
+            for (const Up* u : m_seen)
+                if (u->leafCount && (int)u->layer == l) { some.push_back({ u->leafVb, u->leafIb, u->leafCount }); tris += u->leafCount / 3; ++draws; }
+            const float far_ = seasonRange((SeasonLayer)l);
+            m_trees->drawLying(gfx, some, far_ * .70f, far_ * .97f);
+        }
     }
     if (!depthOnly) { m_stats.drawn = (int)m_seen.size(); m_stats.draws = draws; m_stats.tris = tris; }
 }
