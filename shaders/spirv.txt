@@ -9,6 +9,7 @@ street_skin.hlsl VSMain         vs
 street_skin.hlsl PSMain         ps
 ground.hlsl   VSMain            vs
 ground.hlsl   PSMain            ps
+ground.hlsl   PSVehicle         ps
 grime.hlsl    VSMain            vs
 grime.hlsl    PSMain            ps
 shadow.hlsl   VSSkin            vs

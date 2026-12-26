@@ -93,6 +93,8 @@ const std::vector<OptDef>& table() {
         range(Opt::MouseSpeed, P::Controls, "mouse", L"Mouse speed", L"How far the view turns for a move of the hand.", L"%.0f%%", 20, 300, 10, 100),
         range(Opt::AimSpeed, P::Controls, "mouseaim", L"Mouse speed, aiming", L"On top of the mouse speed, while you aim.", L"%.0f%%", 20, 200, 10, 100),
         flag(Opt::InvertY, P::Controls, "inverty", L"Turn up and down over", L"Pull the mouse back to look up.", false),
+        flag(Opt::SteerHelp, P::Controls, "steerhelp", L"Counter-steer help", L"Turns the wheel into a slide for you as the tail comes round.", true),
+        flag(Opt::Rumble, P::Controls, "rumble", L"Gamepad vibration", L"The pad shakes with the road, the kerbs and the tyres.", true),
 
         choice(Opt::Language, P::Access, "language", L"Language", L"Of the menus and of what the game tells you.", kLanguages, 0),
         choice(Opt::TextSize, P::Access, "text", L"Text size", L"Every word on the screen, and the plates around them.", kText, 1),
@@ -132,6 +134,7 @@ const KeyDef kKeys[] = {
     { "radioback", L"Previous station", 'X', KeyGroup::Drive },
     { "garage", L"Garage: leave or take a car", '8', KeyGroup::Drive },
     { "tocar", L"Walk to your car", 'P', KeyGroup::Drive },
+    { "parts", L"Parts for the car", '7', KeyGroup::Drive },
 
     { "map", L"Map", 'V', KeyGroup::City },
     { "jobs", L"Work: the board", '9', KeyGroup::City },

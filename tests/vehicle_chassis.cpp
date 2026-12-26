@@ -830,9 +830,30 @@ static void testCrateLid() {
           under.position().y - under.spec.cgHeight);
 }
 
+static void testCommercial(CarKind kind) {
+    Vehicle car;
+    car.init(kind);
+    car.place(Vec3(),0.f);
+    auto start=drive(car,10.f,1.f/120,[](Vehicle& v,CarInput& in,float) {
+        in.throttle=.88f;
+        autoShift(v,in);
+    });
+    std::printf("[%s] delivery run\n",carName(kind));
+    check(start.sane && car.speedKmh()>35.f,"pulls away under load, km/h",car.speedKmh());
+    check(car.out().gear>1 && car.out().gear<=8,"upshifted",car.out().gear);
+    check(std::fabs(car.position().x)<.55f,"tracks straight",car.position().x);
+    auto stop=drive(car,6.f,1.f/120,[](Vehicle&,CarInput& in,float) { in.brake=1.f; });
+    check(stop.sane && std::fabs(car.speedKmh())<1.f,"stops, km/h",car.speedKmh());
+    check(car.up().y>.97f,"settles level after braking",car.up().y);
+}
+
 int main() {
     testRest(CarKind::Hatchback);
     testRest(CarKind::Van);
+    for(auto kind:{CarKind::BoxTruck,CarKind::CityBus}) {
+        testRest(kind);
+        testCommercial(kind);
+    }
     testAcceleration(CarKind::Hatchback, 7.0f, 14.0f);
     testAcceleration(CarKind::Sports, 3.5f, 7.5f);
     testAcceleration(CarKind::EV, 6.0f, 11.0f);   // 140 kW under 1.9 t: no supercar

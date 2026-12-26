@@ -95,11 +95,11 @@ SeatRig chairFor(const HumanRig& rig, const Vec3& at, const Quat& rot,
 }
 
 Cockpit cockpitFor(float cgHeight, float groundClearance, float bodyWidth,
-                   bool driverOnLeft) {
+                   bool driverOnLeft, float cabForward) {
     // Same cabin points the vehicle locators publish as seat_driver /
     // steering_wheel / pedal_*. A seated pose and a name lookup cannot drift.
     const VehicleCabinLocal loc = vehicleCabinLocal(cgHeight, groundClearance,
-                                                    bodyWidth, driverOnLeft);
+                                                    bodyWidth, driverOnLeft, cabForward);
     Cockpit c;
     c.hip = loc.hip;
     c.wheelHub = loc.wheelHub;
@@ -120,26 +120,21 @@ void SeatedPose::reset() {
     m_headYaw.reset(0.0f);
     m_breathe = 0.0f;
     m_hang[0] = m_hang[1] = 0.0f;
+    m_hands.reset();
 }
 
 Vec3 SeatedPose::gripPoint(const SeatRig& s, bool leftHand) const {
-    // The wrists sit near nine and three. Each palm extends up the rim
-    // towards ten and two. Steering is added here and subtracted in the mesh
-    // transform, so hands and rim turn together by construction.
-    //
-    // Only up to a point: past about 60 degrees a real driver slides a hand or
-    // re-grips rather than following the rim all the way round, and an arm that
-    // follows it anyway simply cannot reach - the IK then quietly stops on the
-    // shoulder's limit and the hand floats off the wheel. Clamping here is that
-    // slide, and it keeps the hands on the rim at full lock.
-    // The hand on its way down stops earlier on a planned body: below that the
-    // rim is in the driver's lap.
-    const float down = m_rig ? lerpf(1.05f, 0.40f, bodyOwnShape(*m_rig)) : 1.05f;
-    const float a = (leftHand ? 1.53f : -1.53f) + clampf(s.steerAngle, leftHand ? -1.05f : -down,
-                                                         leftHand ? down : 1.05f);
-    const Vec3 up = rotate(s.wheelRot, Vec3(0, 1, 0));
-    const Vec3 side = rotate(s.wheelRot, Vec3(1, 0, 0));
-    return s.wheelHub + (up * std::cos(a) + side * std::sin(a)) * s.wheelRadius;
+    // The wrists sit near nine and three. Each palm extends up the rim towards
+    // ten and two. Which way round is WheelHands' business; the rim frame has +X
+    // to the driver's left, so its angles run the other way.
+    const int i = leftHand ? 0 : 1;
+    const float a = -m_hands.angle(i), off = m_hands.off(i);
+    const Vec3 radial = rotate(s.wheelRot, Vec3(std::sin(a), std::cos(a), 0));
+    const Vec3 grip = s.wheelHub + radial * s.wheelRadius;
+    if (off <= 0.0f) return grip;
+    // Off the rim towards the driver and a little outside it: clear of the
+    // spokes, of the thumb's side and of the stalks behind.
+    return grip + rotate(s.wheelRot, Vec3(0, 0, 1)) * (0.062f * off) + radial * (0.018f * off);
 }
 
 void SeatedPose::update(const SeatRig& s, float dt, Pose& pose) {
@@ -326,6 +321,23 @@ void SeatedPose::update(const SeatRig& s, float dt, Pose& pose) {
         pose.computeWorld(sk);
         return;
     }
+    // Below its low limit the rim is in the lap of a body with a shape of its own.
+    WheelHands::Limits lim;
+    lim.low = lerpf(0.80f, 0.45f, own);
+    // Short arms let go before they are straight: the top of the rim is the far end of it.
+    for (int i = 0; s.grip && i < 2; ++i) {
+        const float reach = 0.975f * (sk.boneLength(rig.lowerarm[i]) + sk.boneLength(rig.hand[i]));
+        const auto far = [&](float at) {
+            const float a = i == 0 ? at : -at;
+            const Vec3 p = s.wheelHub + rotate(s.wheelRot, Vec3(std::sin(a), std::cos(a), 0)) * s.wheelRadius;
+            return length(p - pose.worldPos[rig.upperarm[i]]) - 0.055f * rig.handScale - reach;
+        };
+        float lo = lim.top, hi = 1.10f;
+        if (far(lo) <= 0.0f) continue;
+        for (int n = 0; n < 8; ++n) { const float mid = 0.5f * (lo + hi); (far(mid) > 0.0f ? lo : hi) = mid; }
+        lim.top = hi;
+    }
+    m_hands.update(s.steerAngle, dt, lim);
     for (int i = 0; i < 2; ++i) {
         const Vec3 grip = gripPoint(s, i == 0);
         // Elbows hang down and out, never up: that single choice is the
@@ -334,20 +346,37 @@ void SeatedPose::update(const SeatRig& s, float dt, Pose& pose) {
         const float L1 = sk.boneLength(rig.lowerarm[i]);
         const float L2 = sk.boneLength(rig.hand[i]);
         // The hand wraps the rim: the bone points along the rim's tangent.
-        const Vec3 radial = normalizeSafe(grip - s.wheelHub, up);
         const Vec3 axis = rotate(s.wheelRot, Vec3(0, 0, 1));
+        const Vec3 spoke = grip - s.wheelHub;
+        const Vec3 radial = normalizeSafe(spoke - axis * dot(spoke, axis), up);
         const Vec3 tangent = normalizeSafe(cross(axis, radial), fwd);
         if (s.grip) {
             // Up the rim lies the thumb, the palm on the outside of it and a little
-            // on the driver's side, and the fingers close round the far side.
-            const float out = (i == 0) ? -1.0f : 1.0f, kTilt = 0.60f, k = rig.handScale;
-            const Vec3 z = tangent * -1.0f;
-            const Vec3 x = (radial * std::cos(kTilt) + axis * std::sin(kTilt)) * out;
-            const Vec3 y = cross(z, x);
-            const Vec3 wrist = grip + x * (out * 0.036f * k) + y * (0.083f * k);
-            twoBoneIK(pose, sk, rig.upperarm[i], rig.lowerarm[i], wrist, pole, L1, L2,
-                      ikMinReach(L1, L2), 0.99f, -1.0f, &z);
-            pose.localRot[rig.hand[i]] = conjugate(pose.worldRot[rig.lowerarm[i]]) * quatFromBasis(x, y, z);
+            // on the driver's side, and the fingers close round the far side. How far
+            // round the tube the palm sits, and how much across it, is what the
+            // forearm asks for: near the top it comes from below, lower down from
+            // behind. A first solve finds the elbow, the second one the hand.
+            const float out = (i == 0) ? -1.0f : 1.0f, k = rig.handScale;
+            const Vec3 along = tangent * -out;               // up, either hand
+            const auto hold = [&](float tilt, float across, Quat& hand) {
+                Vec3 z = along;
+                const Vec3 x = (radial * std::cos(tilt) + axis * std::sin(tilt)) * out;
+                Vec3 y = cross(z, x);
+                const Vec3 y0 = y;
+                y = y0 * std::cos(across) + z * std::sin(across);
+                z = z * std::cos(across) - y0 * std::sin(across);
+                hand = quatFromBasis(x, y, z);
+                const Vec3 wrist = grip + x * (out * 0.036f * k) + y * (0.083f * k);
+                twoBoneIK(pose, sk, rig.upperarm[i], rig.lowerarm[i], wrist, pole, L1, L2,
+                          ikMinReach(L1, L2), 0.99f, -1.0f, &z);
+            };
+            Quat hand;
+            hold(0.60f, 0.0f, hand);
+            const Vec3 elbow = pose.worldPos[rig.upperarm[i]] + rotate(pose.worldRot[rig.upperarm[i]], Vec3(0, -L1, 0));
+            const Vec3 fore = normalizeSafe(elbow - grip, axis);
+            const float tilt = clampf(std::atan2(-dot(fore, radial), dot(fore, axis)), 0.05f, 1.15f);
+            hold(tilt, clampf(std::asin(clampf(dot(fore, along), -1.0f, 1.0f)), -0.42f, 0.42f), hand);
+            pose.localRot[rig.hand[i]] = conjugate(pose.worldRot[rig.lowerarm[i]]) * hand;
             continue;
         }
         const Quat handWorld = boneLook(tangent * ((i == 0) ? 1.0f : -1.0f), axis);

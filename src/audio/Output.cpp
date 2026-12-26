@@ -1,4 +1,5 @@
 #include "Output.h"
+#include "EngineVoice.h"
 #include <cmath>
 #include <cstring>
 
@@ -437,6 +438,25 @@ Stereo skidSample(const MixVoice& v, AudioVoiceDSP& d, float dt) {
     return widen(mono, d.hp * 0.06f, v.pan);
 }
 
+// A car rolling: the tread hums low and broad and wavers with the joints of the road,
+// the air is a hush above it that comes in gusts. Through closed glass only the hum
+// and the bottom of the hush are left.
+Stereo roadSample(const MixVoice& v, AudioVoiceDSP& d, float dt) {
+    const float fs = (float)AudioOut::sampleRate();
+    auto cut = [&](float hz) { return 1.0f - std::exp(-TWO_PI * hz / fs); };
+    (void)dt;
+    const float w = white(d.rng), w2 = white(d.rng), in = v.drive;
+    onePole(d.lp, w, cut(v.tone * lerpf(1.0f, 0.45f, in)));
+    onePole(d.lp2, d.lp, cut(70.0f));
+    d.slow += (white(d.rng) - d.slow) * 0.0012f;
+    const float tread = (d.lp - d.lp2) * (1.0f + 5.0f * d.slow) * lerpf(2.6f, 3.6f, in);
+    onePole(d.lpB, w2, cut(lerpf(2600.0f, 750.0f, in)));
+    onePole(d.hpB, d.lpB, cut(320.0f));
+    d.slow2 += (white(d.rng) - d.slow2) * 0.0003f;
+    const float air = (d.lpB - d.hpB) * (1.0f + 9.0f * d.slow2) * lerpf(1.35f, 2.2f, in);
+    return widen(lerpf(tread, air, v.air), air * 0.22f * v.air, v.pan);
+}
+
 Stereo voiceSample(const MixVoice& v, AudioVoiceDSP& d,
                    const AudioMix& mix, float t, float dt) {
     Stereo s;
@@ -447,6 +467,7 @@ Stereo voiceSample(const MixVoice& v, AudioVoiceDSP& d,
         case MixBus::Rain:   s = rainSample(v, d, mix, dt); break;
         case MixBus::Splash: s = hissLoop(v, d, dt); break;
         case MixBus::Skid:   s = skidSample(v, d, dt); break;
+        case MixBus::Road:   s = roadSample(v, d, dt); break;
         default: break;
         }
     } else {
@@ -507,6 +528,7 @@ void AudioOut::reset() {
     m_stream = 0.0f;
     m_lpL = m_lpR = 0.0f;
     m_peak = 0.0f;
+    m_engGain = m_engPan = 0.0f;
 }
 
 namespace {
@@ -555,6 +577,9 @@ AudioVoiceDSP* grabShot(AudioVoiceDSP* shots, int n, uint32_t id, float stream, 
     return &shots[worst];
 }
 
+// How loud the player's engine stands in the mix against everything else.
+constexpr float kOwnEngine = 2.4f;
+
 } // namespace
 
 void AudioOut::render(short* dst, int frames, const AudioMix& mix) {
@@ -569,8 +594,16 @@ void AudioOut::render(short* dst, int frames, const AudioMix& mix) {
     for (int i = 0; i < (int)MixBus::Count; ++i) m_loop[i].live = false;
     for (int i = 0; i < 20; ++i) m_shot[i].live = false;
 
+    // The player's engine plays itself, a stretch at a time. Its level and side glide
+    // from block to block: a car seen every frame from another place must not tick.
+    EngineVoice* own = mix.engineVoice();
+    const float ownTo = own ? kOwnEngine * mix.engineArrive() * mix.master() : 0.0f;
+    if (m_engGain < 1.0e-4f && ownTo < 1.0e-3f) own = nullptr;
+    float ownL[kBufSamples], ownR[kBufSamples];
+
     AudioVoiceDSP* dsp[16] = {};
     for (int v = 0; v < n; ++v) {
+        if (vs[v].loop && vs[v].bus == MixBus::Engine && mix.engineVoice()) continue;
         if (vs[v].loop) dsp[v] = grabLoop(m_loop, vs[v].bus);
         else            dsp[v] = grabShot(m_shot, 20, vs[v].id, m_stream, vs[v].age);
     }
@@ -591,6 +624,19 @@ void AudioOut::render(short* dst, int frames, const AudioMix& mix) {
         m_lpR += (R - m_lpR) * cut;
         L = lerpf(L, m_lpL, muff);
         R = lerpf(R, m_lpR, muff);
+
+        // After the wall: the voice has one of its own, and a footstep behind a shed is
+        // no reason for the engine to go dull.
+        if (own) {
+            const int at = i % kBufSamples;
+            if (at == 0) own->render(ownL, ownR, std::min(kBufSamples, frames - i));
+            m_engGain += (ownTo - m_engGain) * 0.004f;
+            m_engPan += (mix.enginePan() - m_engPan) * 0.004f;
+            float gL, gR;
+            panGain(m_engPan, gL, gR);
+            L += ownL[at] * gL * m_engGain;
+            R += ownR[at] * gR * m_engGain;
+        }
 
         L *= m_gain;
         R *= m_gain;

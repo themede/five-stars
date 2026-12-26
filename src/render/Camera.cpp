@@ -279,6 +279,7 @@ void ThirdPersonCamera::keepAboveFloor() {
 
 void ThirdPersonCamera::update(const CharacterState& cs, float mdx, float mdy, float wheel, float dt) {
     dt = clampf(dt, 1.0f / 480.0f, 1.0f / 15.0f);
+    m_rolled = false;
 
     applyLook(mdx, mdy, cs, dt);
 
@@ -324,6 +325,20 @@ void ThirdPersonCamera::update(const CharacterState& cs, float mdx, float mdy, f
     if (m_fixedOn) applyFixedView();
 }
 
+void ThirdPersonCamera::nudge(const Vec3& by, float yaw, float pitch, float roll) {
+    m_pos += m_right * by.x + m_up * by.y + m_fwd * by.z;
+    m_fwd = normalize(m_fwd + m_right * std::tan(yaw) - m_up * std::tan(pitch));
+    m_right = normalizeSafe(cross(Vec3(0, 1, 0), m_fwd), Vec3(1, 0, 0));
+    m_up = cross(m_fwd, m_right);
+    if (std::fabs(roll) > 1e-5f) {
+        const Vec3 r = m_right * std::cos(roll) - m_up * std::sin(roll);
+        m_right = r;
+        m_up = cross(m_fwd, m_right);
+        m_rolled = true;
+    }
+    if (!m_fixedOn) keepAboveFloor();
+}
+
 void ThirdPersonCamera::applyFixedView() {
     m_pos = m_fixedEye;
     m_fwd = normalizeSafe(m_fixedTarget - m_fixedEye, Vec3(0, 0, 1));
@@ -352,7 +367,8 @@ void ThirdPersonCamera::snap(const CharacterState& cs) {
 
 Mat4 ThirdPersonCamera::view() const {
     Vec3 up(0, 1, 0);
-    if (m_fixedOn && m_roll != 0.0f) {
+    if (m_rolled) up = m_up;                 // nudge() had the last word
+    else if (m_fixedOn && m_roll != 0.0f) {
         const Vec3 r = normalizeSafe(cross(up, m_fwd), Vec3(1, 0, 0));
         up = cross(m_fwd, r) * std::cos(m_roll) - r * std::sin(m_roll);
     }

@@ -63,6 +63,9 @@ cbuffer CBCamera : register(b9)
     float4 gGrade2;       // x elapsed time
     float4 gSsr;          // x max roughness, y thickness, z first step, w intensity
     float4 gTaa;          // xy this frame's jitter in uv, z history feedback
+    // The car the camera rides with: a box in the world that moves by itself.
+    row_major float4x4 gRideNow;    // rows: its axes, w half its size; then its middle, w 1 when there is one
+    row_major float4x4 gRideWas;    // the same a frame ago
 };
 
 // Last frame's resolved image, in the same linear radiance the scene is in.
@@ -383,6 +386,21 @@ float3 rayThroughPixel(float2 uv)
 }
 
 
+// Is this point of the world part of the car, and where was it a frame ago. Everything
+// else is taken to stand still.
+bool onRide(float3 world, out float3 at)
+{
+    float3 d = world - gRideNow[3].xyz;
+    at = float3(dot(d, gRideNow[0].xyz), dot(d, gRideNow[1].xyz), dot(d, gRideNow[2].xyz));
+    return gRideNow[3].w > 0.5 && all(abs(at) < float3(gRideNow[0].w, gRideNow[1].w, gRideNow[2].w));
+}
+float3 whereBefore(float3 world)
+{
+    float3 at;
+    if (!onRide(world, at)) return world;
+    return gRideWas[3].xyz + gRideWas[0].xyz * at.x + gRideWas[1].xyz * at.y + gRideWas[2].xyz * at.z;
+}
+
 // =============================================================================
 //  Temporal antialiasing.
 //
@@ -467,7 +485,7 @@ float4 PSTaa(VSOut i) : SV_Target
     float4 g = gGeometry.SampleLevel(gLinear, i.uv, 0);
     float  depth = (g.w > 0.0) ? g.w : 5000.0;
     float3 world = gCamPosT.xyz + rayThroughPixel(i.uv) * depth;
-    float4 prev = mul(float4(world, 1.0), gPrevViewProj);
+    float4 prev = mul(float4(whereBefore(world), 1.0), gPrevViewProj);
     if (prev.w <= 1e-5) return float4(here, 1.0);
 
     float2 pndc = prev.xy / prev.w;
@@ -530,7 +548,9 @@ float4 PSTaa(VSOut i) : SV_Target
 // Reprojection blur: where this pixel was last frame decides the direction and
 // the length of the streak. It only knows about the CAMERA moving, because
 // nothing here stores per object velocity - which is honest for a camera that
-// swings around a character, and wrong for a car crossing the frame.
+// swings around a character, and wrong for a car crossing the frame. The one car
+// that matters most, the player's, is told apart by its box (gRideNow): it stays
+// sharp while the street runs past, and the street does not pick up its paint.
 #define MB_TAPS 9
 
 float4 PSMotionBlur(VSOut i) : SV_Target
@@ -540,7 +560,9 @@ float4 PSMotionBlur(VSOut i) : SV_Target
     if (g.w <= 0.0) return float4(here, 1.0);     // sky: nothing to reproject
 
     float3 world = gCamPosT.xyz + rayThroughPixel(i.uv) * g.w;
-    float4 prev = mul(float4(world, 1.0), gPrevViewProj);
+    float3 at;
+    const bool ride = gRideNow[3].w > 0.5, mine = onRide(world, at);
+    float4 prev = mul(float4(whereBefore(world), 1.0), gPrevViewProj);
     if (prev.w <= 1e-5) return float4(here, 1.0);
 
     float2 pndc = prev.xy / prev.w;
@@ -554,6 +576,19 @@ float4 PSMotionBlur(VSOut i) : SV_Target
     velocity *= min(len, 0.04) / len;
 
     float3 sum = here;
+    [branch] if (ride && !mine)
+    {
+        float n = 1.0;
+        [unroll] for (int k = 1; k < MB_TAPS; ++k)
+        {
+            float2 uv = i.uv + velocity * ((float)k / (float)(MB_TAPS - 1) - 0.5);
+            float  z = gGeometry.SampleLevel(gLinear, uv, 0).w;
+            if (z > 0.0 && onRide(gCamPosT.xyz + rayThroughPixel(uv) * z, at)) continue;
+            sum += gSrc.SampleLevel(gLinear, uv, 0).rgb;
+            n += 1.0;
+        }
+        return float4(sum / n, 1.0);
+    }
     [unroll] for (int s = 1; s < MB_TAPS; ++s)
     {
         float t = (float)s / (float)(MB_TAPS - 1) - 0.5;

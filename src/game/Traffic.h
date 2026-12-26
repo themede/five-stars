@@ -94,6 +94,7 @@ struct TrafficImpact {
     // OBSTACLE has to move along -normal to stop overlapping. The traffic car
     // has already taken whatever share its rail lets it take.
     bool  soft   = false;
+    bool  shared = false;       // soft, and the other one took its part of the speed: `mass` is what is left to answer for
     float depth  = 0.0f;
 };
 
@@ -189,6 +190,7 @@ struct TrafficCar {
                                 // corner swings its tail at whoever is on the kerb
     float damage = 0.0f;        // 0..1, how hard it was hit
     float wreckAge = 0.0f;      // seconds since the crash
+    bool  stray = false;        // parked until somebody drove into it: a wreck with nobody inside and no lane
 
     Vec3  forward() const { return Vec3(std::sin(yaw), 0.0f, std::cos(yaw)); }
     Vec3  right()   const { return Vec3(std::cos(yaw), 0.0f, -std::sin(yaw)); }
@@ -348,6 +350,9 @@ public:
     // A city with cars of its own: picks one for a newcomer and gives its size (the seed, the
     // car to fill in), and draws it (metres from the eye, for a shadow or a prepass).
     std::function<ChassisSpec(uint32_t, TrafficCar&)> dress;
+    // A parked car that is about to be hit: from here on it is a body among the others. Of
+    // `as` count the kind, model, look, paint, pos and yaw.
+    void stray(const TrafficCar& as, const ChassisSpec& sp);
     std::function<void(Renderer&, const TrafficCar&, float, bool)> drawOwn;
     // Headlights and tail lights, for once the sun is down. `dim` is the same
     // 0..1 the street lamps come up with, and the budget is shared with them -
@@ -441,15 +446,13 @@ private:
 
     // ---- rendering (TrafficRender.cpp) -------------------------------------
     // One set of meshes per kind of car, built from the same ChassisSpec the
-    // player's car is built from. The body is ONE mesh - shell, panels and glass
-    // merged - because a traffic car is never taken apart: it is twenty five
-    // cars' worth of draw calls that matters here, not one car's worth of doors.
+    // player's car is built from. Merge fixed panels and windows by material.
     struct KindMesh {
-        GpuMesh body, wheel, chrome, cabin, clear;
+        GpuMesh body, wheel, chrome, cabin, clear, lamps[4];
         GpuMesh assetWheel[WheelCount];
         Vec3    wheelLocal[WheelCount];
-        Vec3    lampLocal[4];            // front L/R, then rear L/R
         float   cgHeight = 0.5f;
+        float   dualOffset = 0.f;
         bool    useAsset = false;
         bool    useAssetWheels = false;
         // The same car in two pieces, for when its right front door is open.
@@ -458,7 +461,6 @@ private:
         Windscreen screen;
     };
     KindMesh m_mesh[(int)CarKind::Count];
-    GpuMesh  m_lampMesh;                 // one lens, drawn per lamp
     float    m_night = 0.0f;
     std::string m_assetRoot;
     const SurfaceTexture* m_paintSurf  = nullptr;

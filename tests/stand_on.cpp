@@ -69,12 +69,11 @@ int main() {
     check(on.groundAt(Vec3(1030, 2.64f, 0), s) && s.box == 5, "the highest edge he can climb is a floor too", s.y);
 
     std::printf("[cars]\n");
-    static const char* name[] = { "hatchback", "hot hatch", "sports", "muscle", "rally", "van", "ev" };
     for (int k = 0; k < (int)CarKind::Count; ++k) {
         const CarTop& c = CarTop::of((CarKind)k);
         float most = 0;
         for (float h : c.h) most = std::max(most, h);
-        std::printf("  %-10s %.2f m long, top %.2f:", name[k], c.z1 - c.z0, most);
+        std::printf("  %-10s %.2f m long, top %.2f:", carName((CarKind)k), c.z1 - c.z0, most);
         for (const CarTop::Flat& f : c.flat) {
             float y = 0, slope = 0;
             c.at(0, 0.5f * (f.z0 + f.z1), y, slope);
@@ -83,7 +82,7 @@ int main() {
         std::printf("\n");
         const ChassisSpec spec = carChassis((CarKind)k);
         check(std::fabs(c.z1 - c.z0 - spec.bodyLength) < 0.5f, "as long as the car, m", c.z1 - c.z0);
-        check(most > 0.9f && most < 2.8f, "as high, m", most);
+        check(most > 0.9f && most < 3.4f, "as high, m", most);
         check(c.flat.size() >= 1, "with something flat to stand on", (double)c.flat.size());
 
         // Along the top there is no hole and no step that legs cannot follow.

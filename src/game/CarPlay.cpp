@@ -3,6 +3,7 @@
 #include "RouteDriver.h"
 #include "../world/Highway.h"
 #include "CarBody.h"
+#include "CarCockpit.h"
 #include "CarAsset.h"
 #include "../world/Water.h"
 #include "../world/StreetWater.h"
@@ -27,7 +28,9 @@ bool CarPlay::init(Renderer& gfx, CarKind kind, const Vec3& groundPos, float yaw
         m_namedFor = kind;
         if (!m_crash->make(&gfx, m_named, kind, m_error, m_paint, m_assetRoot, groundPos, yaw)) return false;
     } else {
-        m_car.init(kind);
+        m_stock = carSetup(kind);
+        const CarSetup now = tunedSetup(m_stock, parts[(int)kind].on);
+        m_car.init(now.pt, now.ch, true);
         m_car.place(groundPos, yaw);
     }
     buildMeshes(gfx);
@@ -76,10 +79,10 @@ void CarPlay::buildMeshes(Renderer& gfx) {
 
     if (!m_useAsset) {
         CarBody::CityModel model;
-        CarBody::buildCityModel(m_kind,m_car.spec,paint,true,model);
+        CarBody::buildCityModel(m_kind,m_car.spec,paint,true,model,m_assetRoot);
         if (m_crash) {
             // Its seats are the shell's. Of the old cabin only the dash is wanted.
-            const Vec3 hub = cockpitFor(m_car.spec.cgHeight, m_car.spec.groundClearance, m_car.spec.bodyWidth).wheelHub;
+            const Vec3 hub = cockpitFor(m_car.spec.cgHeight, m_car.spec.cabinClearance(), m_car.spec.bodyWidth, true, m_car.spec.cabForward).wheelHub;
             std::vector<uint32_t> dash;
             for (size_t t = 0; t + 2 < model.cabin.idx.size(); t += 3) {
                 bool ahead = true;
@@ -92,16 +95,37 @@ void CarPlay::buildMeshes(Renderer& gfx) {
             model.cabin.idx.swap(dash);
         }
         m_interiorMesh = gfx.createSimpleMesh(model.cabin.verts,model.cabin.idx);
+        if (!m_crash && !model.fixedGlass.idx.empty())
+            m_fixedGlass = gfx.createSimpleMesh(model.fixedGlass.verts,model.fixedGlass.idx);
         m_displayMesh = gfx.createSimpleMesh(model.glow.verts,model.glow.idx);
         m_needleMesh = gfx.createSimpleMesh(model.needle.verts,model.needle.idx);
         for (int i=0;i<2;++i) m_dial[i] = model.dial[i];
+        m_readout=model.readout;
+        m_live=m_crash?CabinLive():std::move(model.live);
+        if(!m_crash && !model.lever.idx.empty())
+            m_gearLever=gfx.createSimpleMesh(model.lever.verts,model.lever.idx);
+        if (!m_crash && !model.steering.idx.empty()) {
+            m_steerMesh=gfx.createSimpleMesh(model.steering.verts,model.steering.idx);
+            m_importedSteering=true;
+        }
+        for(int code=0;code<CarBody::kDashGlyphs;++code) {
+            CarBody::buildDashGlyph(code,d);
+            m_glyph[code]=gfx.createSimpleMesh(d.verts,d.idx);
+        }
+
         // The new car has its own body, and only wants the dash and the rim.
         if (!m_crash) {
         m_shell.create(gfx,model.shell,Vec3());
         m_chrome.create(gfx,model.metal,Vec3());
-
         for (int i = 0; i < PanelCount; ++i) {
             pivot = m_dmg.panelGeom(i).pivot;
+            if (i==PanelDoorL || i==PanelDoorR) {
+                // The front wing can shorten a door on a short wheelbase.
+                // Hinge at the actual leading edge of its outer skin.
+                pivot.z = model.panel[i].verts.front().pos.z;
+                for (const auto& v : model.panel[i].verts) pivot.z=std::max(pivot.z,v.pos.z);
+                pivot.x = (i==PanelDoorL ? -.49f : .49f)*m_car.spec.bodyWidth;
+            }
             m_panelMesh[i].create(gfx,model.panel[i],pivot);
         }
         for (int i = 0; i < GlassCount; ++i) {
@@ -116,16 +140,20 @@ void CarPlay::buildMeshes(Renderer& gfx) {
         }
     }
     if (!m_assetWheels && !m_crash) {
-        CarBody::buildCityWheel(m_car.spec.tyre.radius, m_car.spec.tyre.width, true, d);
+        CarBody::buildCityWheel(m_car.spec.tyre.radius, m_car.spec.tyre.width, true, d, m_kind);
         m_wheelMesh = gfx.createSimpleMesh(d.verts, d.idx);
+        CarBody::buildCityCaliper(m_car.spec.tyre.radius, m_car.spec.tyre.width, m_kind, d);
+        m_caliperMesh = gfx.createSimpleMesh(d.verts, d.idx);
+    }
+    if (!m_steerMesh.indexCount) {
+        CarBody::buildSteeringWheel(m_pit.wheelRadius,d,m_kind);
+        m_steerMesh = gfx.createSimpleMesh(d.verts, d.idx);
     }
     if (m_crash) {
         SimpleMeshData step;
         MeshBuilder::buildBox(Vec3(0.15f, 0.02f, 0.19f), Vec3(0.10f, 0.10f, 0.11f), step);
         m_tread = gfx.createSimpleMesh(step.verts, step.idx);
     }
-    CarBody::buildSteeringWheel(m_pit.wheelRadius, d);
-    m_steerMesh = gfx.createSimpleMesh(d.verts, d.idx);
 }
 
 void CarPlay::releaseMeshes() {
@@ -137,11 +165,17 @@ void CarPlay::releaseMeshes() {
     m_assetBody.release();
     for (int i = 0; i < WheelCount; ++i) m_assetWheel[i].release();
     m_wheelMesh.release();
+    m_caliperMesh.release();
     m_steerMesh.release();
-    m_interiorMesh.release();
     m_tread.release();
+    m_gearLever.release();
+    m_importedSteering=false;
+    m_live=CabinLive();
+    m_interiorMesh.release();
+    m_fixedGlass.release();
     m_displayMesh.release();
     m_needleMesh.release();
+    for(auto& glyph:m_glyph) glyph.release();
     m_useAsset = false;
     m_assetWheels = false;
 }
@@ -163,9 +197,16 @@ void CarPlay::repair() {
     refreshMeshes();
 }
 
+void CarPlay::fitParts() {
+    if (m_crash) return;
+    m_car.retune(tunedSetup(m_stock, partsHere().on));
+    m_baseDrag = m_car.spec.dragArea;
+    m_car.spec.dragArea = m_baseDrag * m_dmg.dragScale();
+}
+
 void CarPlay::rebuildCockpit() {
     const ChassisSpec& s = m_car.spec;
-    m_pit = cockpitFor(s.cgHeight, s.groundClearance, s.bodyWidth);
+    m_pit = cockpitFor(s.cgHeight, s.cabinClearance(), s.bodyWidth, true, s.cabForward);
     m_cabinShift = Vec3();
     if (m_crash) {
         // Behind the rim this body has, and under its roof: a tall man sitting
@@ -204,7 +245,7 @@ static float rimSteerNorm(const Vehicle& car) {
 static float rimAngle(const Vehicle& car) { return rimSteerNorm(car) * kRimLock; }
 
 Mat4 CarPlay::steeringMatrix() const {
-    const Quat rot = m_car.rotation() * m_pit.wheelRot * Quat::rotZ(-rimAngle(m_car));
+    const Quat rot = m_car.rotation() * m_pit.wheelRot * SeatedPose::rimTurn(rimAngle(m_car));
     const Vec3 pos = m_car.position() + rotate(m_car.rotation(), m_pit.wheelHub);
     return matFromQuatPos(rot, pos);
 }
@@ -233,7 +274,9 @@ void CarPlay::setKind(CarKind k) {
     m_paint = carPaint(k);
     if (m_crash) m_crash->make(m_gfx, k == m_namedFor ? m_named : std::string(), k, m_error, m_paint, m_assetRoot, Vec3(p.x, 0.0f, p.z), yaw);
     else {
-        m_car.init(k);
+        m_stock = carSetup(k);
+        const CarSetup now = tunedSetup(m_stock, parts[(int)k].on);
+        m_car.init(now.pt, now.ch, true);
         m_car.place(Vec3(p.x, 0.0f, p.z), yaw);
     }
     if (m_gfx) buildMeshes(*m_gfx);
@@ -244,6 +287,12 @@ void CarPlay::setKind(CarKind k) {
 void CarPlay::setOwn(CarKind k, const CarSetup& s, const Vec3& ground, float yaw, const Vec3& paint,
                      std::function<void(Renderer&, const CarPlay&, bool)> look) {
     m_walk.stop();
+    // Until now it stood in the road for the others: this frame it is still among the things in the way, and no door
+    // would open for a car standing inside itself.
+    m_movers.erase(std::remove_if(m_movers.begin(), m_movers.end(), [&](const MovingHull& m) {
+        const Vec3 q = rotate(conjugate(m.rot), ground - m.center);
+        return std::fabs(q.x) < m.half.x && std::fabs(q.z) < m.half.z;
+    }), m_movers.end());
     if (m_crash) {                             // the crash engine has bodies of its own: the nearest of them, in this paint
         setKind(k);
         m_crash->place(ground, yaw);
@@ -253,6 +302,9 @@ void CarPlay::setOwn(CarKind k, const CarSetup& s, const Vec3& ground, float yaw
     m_kind = k;
     m_customPaint = true;
     m_paint = paint;
+    m_stock = s;
+    m_curbParts = TuneSet();
+    if (!look) parts[(int)k] = TuneSet();      // somebody else's: nobody has put anything into it
     m_car.init(s.pt, s.ch, true);
     m_car.place(ground, yaw);
     if (m_gfx) buildMeshes(*m_gfx);
@@ -260,6 +312,10 @@ void CarPlay::setOwn(CarKind k, const CarSetup& s, const Vec3& ground, float yaw
     repair();
     m_loc.evaluate(m_car);
     m_look = std::move(look);
+}
+void CarPlay::breakGlass(uint8_t panes) {
+    static const int pane[4] = { GlassWindscreen, GlassRear, GlassSideL, GlassSideR };
+    for (int i = 0; i < 4; ++i) if (panes >> i & 1) m_dmg.glassGone(pane[i]);
 }
 void CarPlay::setBlocks(const std::vector<SolidBox>* b) { m_blocks = b; if (m_crash) m_crash->setBlocks(b); else m_car.setBlocks(b); }
 void CarPlay::setBarriers(IBarrier* b) { if (m_crash) m_crash->setBarriers(b); else m_car.setBarriers(b); }
@@ -421,7 +477,7 @@ void CarPlay::update(float dt, const CarInput& in, float grip, const Vec3& wind)
         const float open = m_entry.doorAngle();
         m_crash->door(true, m_leftDoor ? open : 0.0f);
         m_crash->door(false, m_leftDoor ? 0.0f : open);
-        m_crash->rim(m_pit.wheelRot * Quat::rotZ(-rimAngle(m_car)));
+        m_crash->rim(m_pit.wheelRot * SeatedPose::rimTurn(rimAngle(m_car)));
         m_crash->lights(m_lightsOn, m_brakeLight > 0.25f);
         if (m_gfx) m_crash->upload(*m_gfx);
     } else {
@@ -654,7 +710,7 @@ int CarPlay::collectLights(PunctualLight* out, int maxOut) const {
         p.castsShadow = lg.head;
         out[n++] = p;
     }
-    return n;
+    return n + exhaust.lights(out + n, maxOut - n);
 }
 
 void CarPlay::refreshMeshes() {
@@ -704,10 +760,6 @@ bool CarPlay::takeBlast(const Vec3& worldCenter, float energy, float radius) {
     return true;
 }
 
-void CarPlay::autoGear(CarInput& in) const {
-    shiftForDriver(m_car, in);
-}
-
 // ========================== rubber and smoke ================================
 // `WheelState::skid` is already the answer to "is this patch past its limit",
 // so neither of these is a driving effect bolted on top - they are the tyre
@@ -746,46 +798,54 @@ void CarPlay::updateEffects(float dt) {
         // ---- smoke ----
         // Rate follows how hard the tyre is being abused, so a gentle slide
         // wisps and a burnout boils.
-        if (w.skid < 0.55f || m_smoke.size() > 220 || wet > 0.45f) continue;
-        m_smokeTimer[i] += dt * (w.skid - 0.4f) * 34.0f;
+        if (w.skid < 0.55f || wet > 0.45f) continue;
+        // More of them and thinner the faster it goes, each somewhere along the way of
+        // this frame: a trail and not a string of balls.
+        const float going = length(m_car.velocity()), thin = 1.0f / (1.0f + 0.05f * going);
+        m_smokeTimer[i] += dt * std::max(w.skid - 0.4f, std::min(0.02f * going, 0.35f)) * (46.0f + 7.0f * std::min(going, 28.0f));
         while (m_smokeTimer[i] >= 1.0f) {
             m_smokeTimer[i] -= 1.0f;
-            Puff puff;
-            puff.pos = p + Vec3((rnd01() - 0.5f) * 0.18f, 0.04f, (rnd01() - 0.5f) * 0.18f);
+            CarExhaust::Puff puff;
+            puff.pos = p - m_car.velocity() * (dt * rnd01()) + Vec3((rnd01() - 0.5f) * 0.18f, 0.05f, (rnd01() - 0.5f) * 0.18f);
             // Thrown backwards out of the contact patch, then it rises.
-            puff.vel = m_car.velocity() * -0.12f +
-                       Vec3((rnd01() - 0.5f) * 0.9f, 0.55f + rnd01() * 0.5f,
-                            (rnd01() - 0.5f) * 0.9f);
-            puff.life = 1.3f + rnd01() * 0.8f;
-            puff.age = 0.0f;
+            puff.vel = m_car.velocity() * (going > 3.0f ? 0.18f * rnd01() : -0.10f) + Vec3((rnd01() - 0.5f) * 1.1f, 0.25f + rnd01() * 0.5f, (rnd01() - 0.5f) * 1.1f);
+            puff.col = Vec3(0.60f, 0.61f, 0.645f) * (0.90f + 0.16f * rnd01());
+            puff.life = 1.4f + rnd01() * 1.5f;
+            puff.from = 0.12f + 0.010f * std::min(going, 25.0f); puff.to = 0.80f + 0.80f * rnd01();
+            puff.alpha = 0.30f * thin * saturate((w.skid - 0.45f) * 2.2f);
+            puff.rise = 0.45f; puff.windy = 0.45f;
             puff.rnd = rnd01();
-            m_smoke.push_back(puff);
+            exhaust.puff(puff);
         }
     }
 
     // Steam out of a burst radiator, then oil smoke, then whatever is burning.
-    // The same puff the tyres make: it is already "something hot rising into
-    // the wind", and all that differs is where it starts and how fast it comes.
+    // White from the water, grey from the oil, black from what burns.
     const float boil = m_dmg.smokeRate();
-    if (boil > 0.01f && m_smoke.size() < 260) {
+    if (boil > 0.01f) {
+        const bool fire = m_dmg.onFire();
+        const float steam = saturate((0.45f - m_dmg.radiator()) / 0.45f), oil = saturate((0.60f - m_dmg.engineHealth()) / 0.60f);
+        const Vec3 colour = fire ? Vec3(0.045f, 0.042f, 0.040f) : (Vec3(0.88f, 0.89f, 0.91f) * steam + Vec3(0.20f, 0.20f, 0.21f) * oil) / std::max(steam + oil, 0.01f);
         m_engineSmoke += dt * boil * (m_dmg.onFire() ? 30.0f : 10.0f);
         const Quat q = m_car.rotation();
         const Vec3 vent = m_dmg.panelGeom(PanelHood).center + Vec3(0.0f, 0.05f, 0.0f);
         while (m_engineSmoke >= 1.0f) {
             m_engineSmoke -= 1.0f;
-            Puff puff;
-            puff.pos = m_car.position() + rotate(q, vent) +
-                       Vec3((rnd01() - 0.5f) * 0.5f, 0.0f, (rnd01() - 0.5f) * 0.4f);
+            CarExhaust::Puff puff;
+            puff.pos = m_car.position() + rotate(q, vent) + Vec3((rnd01() - 0.5f) * 0.5f, 0.0f, (rnd01() - 0.5f) * 0.4f);
             // It leaves with the car and then goes straight up, which is what
             // makes a smoking car look like it is still moving under its own
             // steam rather than trailing a smoke machine.
             puff.vel = m_car.velocity() * 0.28f +
                        Vec3((rnd01() - 0.5f) * 0.5f, 1.1f + rnd01() * 1.5f,
                             (rnd01() - 0.5f) * 0.5f);
+            puff.col = colour * (0.9f + 0.2f * rnd01());
             puff.life = 1.8f + rnd01() * 1.7f;
-            puff.age = 0.0f;
+            puff.from = 0.16f; puff.to = 0.9f + 0.6f * rnd01() + (fire ? 0.5f : 0.0f);
+            puff.alpha = fire ? 0.62f : 0.42f;
+            puff.rise = 0.9f; puff.drag = 1.3f; puff.windy = 0.5f;
             puff.rnd = rnd01();
-            m_smoke.push_back(puff);
+            exhaust.puff(puff);
         }
     } else {
         m_engineSmoke = 0.0f;
@@ -794,18 +854,15 @@ void CarPlay::updateEffects(float dt) {
     for (size_t i = 0; i < m_marks.size(); ++i)
         m_marks[i].life = std::max(m_marks[i].life - dt / 16.0f, 0.0f);
 
-    for (size_t i = 0; i < m_smoke.size();) {
-        Puff& s = m_smoke[i];
-        s.age += dt;
-        if (s.age >= s.life) {
-            s = m_smoke.back();
-            m_smoke.pop_back();
-            continue;
-        }
-        s.vel = dampV(s.vel, Vec3(0.0f, 0.35f, 0.0f) + m_wind * 0.30f, 1.6f, dt);
-        s.pos += s.vel * dt;
-        ++i;
-    }
+    // What comes out at the back. The engine's own count of bangs lights the flames.
+    const Engine& eng = m_car.pt().engine();
+    const EngineAudio& heard = eng.audio();
+    ExhaustEngine e;
+    e.id = 1; e.kind = m_kind;
+    e.pos = m_car.position(); e.vel = m_car.velocity(); e.rot = m_car.rotation(); e.cg = m_car.spec.cgHeight;
+    e.revs = heard.rpmNorm; e.throttle = std::max(heard.throttle, 0.0f); e.load = heard.load; e.boost = heard.boost;
+    e.coolant = eng.coolantC(); e.firing = eng.running(); e.cranking = eng.cranking(); e.pops = heard.pops;
+    exhaust.feed(e);
 }
 
 void CarPlay::drawEffects(Renderer& gfx) {
@@ -829,22 +886,7 @@ void CarPlay::drawEffects(Renderer& gfx) {
         gfx.lineFlush(true);
     }
 
-    if (m_smoke.empty()) return;
-    m_particles.clear();
-    m_particles.reserve(m_smoke.size());
-    for (size_t i = 0; i < m_smoke.size(); ++i) {
-        const Puff& s = m_smoke[i];
-        const float t = saturate(s.age / std::max(s.life, 0.01f));
-        ParticleVertex p;
-        p.pos = s.pos;
-        p.vel = s.vel * 0.04f;
-        p.size = lerpf(0.16f, 0.85f, t);        // it expands as it cools
-        p.alpha = (1.0f - t) * (1.0f - t) * 0.55f;
-        p.kind = 3.0f;                          // dust: the weather shader's puff
-        p.rnd = s.rnd;
-        m_particles.push_back(p);
-    }
-    gfx.drawParticles(m_particles);
+    exhaust.draw(gfx);
 }
 
 // ================================ player ====================================
@@ -1130,7 +1172,543 @@ CharacterState CarPlay::cameraState() const {
 }
 
 // ================================ render ====================================
-void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
+// The hands, digits and lamps of a cabin that describes its own, CabinLive.h.
+void CarPlay::drawLive(Renderer& gfx, const Mat4& body, float clockHours) const {
+    using R = CabinLive::Reads;
+    using W = CabinLive::Writes;
+    using T = CabinLive::Tells;
+    const Engine& engine = m_car.pt().engine();
+    const float kmh = std::fabs(m_car.speedKmh()), rpm = m_car.out().engineRpm;
+    const float fuel = 1.f - saturate(engine.fuelUsedL() / std::max(1.f, m_live.tank));
+    auto read = [&](R what) {
+        switch (what) {
+        case R::Kmh:        return kmh;
+        case R::Mph:        return kmh / 1.609344f;
+        case R::Rpm:        return rpm;
+        case R::Coolant:    return engine.coolantC();
+        case R::Fuel:       return fuel;
+        case R::Boost:      return engine.boostBar() / std::max(.01f, engine.spec().boostMax);
+        case R::Kilowatts:  return std::max(0.f, engine.powerOutKW());
+        case R::Horsepower: return std::max(0.f, engine.powerOutKW()) / .74569987f;
+        case R::Throttle:   return engine.throttle();
+        case R::Brake:      return m_brakeLight;
+        default:            return 0.f;
+        }
+    };
+    for (const auto& h : m_live.hands) {
+        float angle;
+        if (h.reads == R::Hour12)      angle = CarBody::clockHandAngle(clockHours, 12.f);
+        else if (h.reads == R::Minute) angle = CarBody::clockHandAngle(clockHours, 1.f);
+        else angle = lerpf(h.sweepFrom, h.sweepTo, saturate((read(h.reads) - h.lo) / (h.hi - h.lo)));
+        gfx.drawStatic(m_needleMesh, matScale(Vec3(h.width, h.length, 1)) * matFromQuatPos(h.rot * Quat::rotZ(angle), h.at) * body, h.tint, false);
+    }
+    auto glyph = [&](int code, const Vec3& at, const Quat& rot, float size, const Vec3& tint) {
+        gfx.drawStatic(m_glyph[code], matScale(Vec3(size)) * matFromQuatPos(rot, at) * body, tint, false);
+    };
+    for (const auto& t : m_live.texts) {
+        // The driver faces +Z, so his right is +X; digits are laid from the right.
+        auto place = [&](float x) { return t.at + rotate(t.rot, Vec3(x, 0, 0)); };
+        if (t.writes == W::Gear) {
+            const int gear = m_car.out().gear;
+            glyph(gear < 0 ? 11 : gear == 0 ? 10 : std::min(gear, 9), t.at, t.rot, t.size, gear < 0 ? Vec3(1.f, .44f, .06f) : t.tint);
+            continue;
+        }
+        if (t.writes == W::Clock) {
+            const int minutes = int(std::fmod(clockHours + 24.f, 24.f) * 60.f);
+            for (int i = 0; i < 4; ++i) {
+                const int v = i < 2 ? minutes / 60 : minutes % 60;
+                glyph(i % 2 ? v % 10 : v / 10, place(((float)i - 1.5f) * t.pitch + (i < 2 ? -.18f : .18f) * t.pitch), t.rot, t.size, t.tint);
+            }
+            continue;
+        }
+        const float shown = t.writes == W::Kmh ? kmh : t.writes == W::Mph ? kmh / 1.609344f : t.writes == W::Rpm ? std::floor(rpm / 50.f) * 50.f :
+                            t.writes == W::Coolant ? engine.coolantC() : t.writes == W::Percent ? fuel * 100.f : fuel * 420.f;
+        int v = std::clamp(int(shown + .5f), 0, 9999), n = v > 999 ? 4 : v > 99 ? 3 : v > 9 ? 2 : 1;
+        for (int i = 0; i < n; ++i, v /= 10) glyph(v % 10, place((.5f * (float)(n - 1) - (float)i) * t.pitch), t.rot, t.size, t.tint);
+    }
+    for (const auto& l : m_live.lamps) {
+        const bool lit = l.tells == T::Lights ? m_lightsOn : l.tells == T::Brake ? m_brakeLight > .15f :
+                         l.tells == T::Abs ? m_car.absWorking() : m_car.tcsWorking() || m_car.escWorking();
+        if (!lit) continue;
+        const Vec3 tint = l.tells == T::Lights ? Vec3(.1f, 1, .45f) : l.tells == T::Brake ? Vec3(1, .04f, .01f) : Vec3(1.f, .44f, .06f);
+        glyph(12 + int(l.tells), l.at, l.rot, l.size, tint);
+    }
+    for (const auto& b : m_live.bars) {
+        const float value = read(b.reads);
+        const Mat4 frame = b.onWheel ? steeringMatrix() : body;
+        for (int i = 0; i < b.count; ++i) {
+            const float t = b.count > 1 ? (float)i / (float)(b.count - 1) : 0.f;
+            const float at = lerpf(b.lo, b.hi, ((float)i + .5f) / (float)b.count);
+            const Vec3 tint = value < at ? b.off : at >= b.warnAt ? b.warn : b.tint;
+            // The bar glyph is one wide, one high, from its left end.
+            const Vec3 p = lerp(b.from, b.to, t) - rotate(b.rot, Vec3(b.size.x, 0, 0));
+            gfx.drawStatic(m_glyph[CarBody::kRpmBar], matScale(Vec3(2 * b.size.x, 2 * b.size.y, 1)) * matFromQuatPos(b.rot, p) * frame, tint, false);
+        }
+    }
+}
+
+void CarPlay::drawInstruments(Renderer& gfx, const Mat4& body, float clockHours) const {
+    if (m_live.on) { drawLive(gfx, body, clockHours); return; }
+    const Vec3 white(1,1,1);
+    const int speed=std::min(999,int(std::fabs(m_car.speedKmh())+.5f));
+    const int gear=m_car.out().gear;
+    const int digits=speed>99?3:speed>9?2:1;
+    const Vec3 icy(.62f,.92f,1.f), amber(1.f,.44f,.06f);
+    const float rpm=saturate(m_car.out().engineRpm/std::max(1.f,m_car.pt().engine().spec().redlineRpm));
+    if(m_importedSteering && m_kind==CarKind::Shiden) {
+        namespace scale=CarBody::shiden;
+        const float ground=-m_car.spec.cgHeight;
+        const Quat q=Quat::rotX(scale::rake);
+        const Vec3 scarlet(1.f,.036f,.010f),lcd(.64f,1.f,.66f);
+        auto hand=[&](int index,float angle,float size){
+            auto tr=matFromQuatPos(q*Quat::rotZ(angle),scale::pivot(ground,index));
+            gfx.drawStatic(m_needleMesh,matScale(Vec3(.65f+.35f*size,size,1))*tr*body,scarlet,false);
+        };
+        auto angle=[](float t){return scale::sweep*(1-2*saturate(t));};
+        hand(0,angle(std::fabs(m_car.speedKmh())/scale::speedMax),.833f);
+        hand(1,angle(m_car.out().engineRpm/scale::rpmMax),1);
+        float temp=saturate((m_car.pt().engine().coolantC()-40.f)/90.f);
+        float used=saturate(m_car.pt().engine().fuelUsedL()/scale::tankLiters);
+        hand(2,scale::auxSweep*(1-2*temp),.715f);
+        hand(3,PI+scale::auxSweep*(1-2*used),.715f);
+        auto digit=[&](int code,Quat rot,Vec3 p,float size,Vec3 tint){
+            gfx.drawStatic(m_glyph[code],matScale(Vec3(size))*matFromQuatPos(rot,p)*body,tint,false);
+        };
+        for(int i=0,v=speed;i<digits;i++,v/=10)
+            digit(v%10,q,m_readout+Vec3(.010f*(.5f*(digits-1)-i),0,0),.24f,lcd);
+        digit(gear<0?11:gear==0?10:std::min(gear,9),q,scale::window(m_dial[1]),.29f,gear<0?amber:white);
+        auto icon=[&](int code,float x,Vec3 tint) {
+            digit(code,q,m_dial[1]+rotate(q,Vec3(x,-.011f,0)),.16f,tint);
+        };
+        if(m_lightsOn)icon(12,-.026f,{.1f,1,.45f});
+        if(m_brakeLight>.15f)icon(13,-.014f,scarlet);
+        if(m_car.absWorking())icon(14,.014f,amber);
+        if(m_car.tcsWorking() || m_car.escWorking())icon(15,.026f,amber);
+        const int minutes=int(std::fmod(clockHours+24.f,24.f)*60);
+        const Quat panel=scale::fascia();
+        for(int i=0;i<4;i++) {
+            int value=i<2?minutes/60:minutes%60;
+            float x=(i-1.5f)*.012f+(i<2?-.002f:.002f);
+            digit(i%2?value%10:value/10,panel,scale::clock(ground)+rotate(panel,Vec3(x,0,0)),.28f,lcd);
+        }
+        return;
+    }
+    if(m_importedSteering && m_kind==CarKind::Kairo) {
+        namespace scale=CarBody::kairo;
+        const float g=-m_car.spec.cgHeight;
+        const auto& engine=m_car.pt().engine();
+        const Quat q=Quat::rotX(scale::rake);
+        const Vec3 pointer(1.f,.038f,.009f),lcd(.64f,1.f,.81f),orange(1,.176f,.038f);
+        auto needle=[&](int index,float value,float size) {
+            float angle=(index<2?scale::sweep:scale::auxSweep)*(1-2*saturate(value));
+            auto tr=matFromQuatPos(q*Quat::rotZ(angle),scale::pivot(g,index));
+            gfx.drawStatic(m_needleMesh,matScale(Vec3(.5f+.5f*size,size,1))*tr*body,pointer,false);
+        };
+        needle(0,m_car.out().engineRpm/scale::rpmMax,1);
+        needle(1,std::fabs(m_car.speedKmh())/scale::speedMax,.70f);
+        // The simulated turbo provides manifold boost but no oil pressure.
+        needle(2,engine.boostBar()/std::max(.01f,engine.spec().boostMax),.35f);
+        needle(3,(engine.coolantC()-40.f)/90.f,.409f);
+        needle(4,1-engine.fuelUsedL()/scale::tankLiters,.391f);
+        auto digit=[&](int code,Quat rot,Vec3 p,float size,Vec3 tint) {
+            gfx.drawStatic(m_glyph[code],matScale(Vec3(size))*matFromQuatPos(rot,p)*body,tint,false);
+        };
+        for(int i=0,v=speed;i<digits;i++,v/=10)
+            digit(v%10,q,m_readout+Vec3(.009f*(.5f*(digits-1)-i),0,0),.227f,lcd);
+        digit(gear<0?11:gear==0?10:std::min(9,gear),q,scale::window(m_dial[0]),.268f,gear<0?amber:lcd);
+        auto icon=[&](int code,float x,Vec3 tint) {
+            digit(code,q,m_dial[0]+rotate(q,Vec3(x,-.012f,0)),.156f,tint);
+        };
+        if(m_lightsOn)icon(12,-.026f,{.1f,1,.45f});
+        if(m_brakeLight>.15f)icon(13,-.014f,pointer);
+        if(m_car.absWorking())icon(14,.014f,amber);
+        if(m_car.tcsWorking() || m_car.escWorking())icon(15,.026f,amber);
+        const int minutes=int(std::fmod(clockHours+24.f,24.f)*60);
+        const Quat stack=scale::stackRot();
+        for(int i=0;i<4;i++) {
+            int value=i<2?minutes/60:minutes%60;
+            float x=(i-1.5f)*.010f+(i<2?-.002f:.002f);
+            digit(i%2?value%10:value/10,stack,scale::clock(g)+rotate(stack,Vec3(x,0,0)),.239f,orange);
+        }
+        return;
+    }
+    if(m_importedSteering && m_kind==CarKind::Comet) {
+        namespace scale=CarBody::comet;
+        const float ground=-m_car.spec.cgHeight;
+        const Quat q=Quat::rotX(scale::rake);
+        const Vec3 orange(1,.09f,.024f),ivory(.92f,.85f,.68f);
+        auto hand=[&](Vec3 p,float angle,float size,Vec3 tint) {
+            auto tr=matFromQuatPos(q*Quat::rotZ(angle),p);
+            gfx.drawStatic(m_needleMesh,matScale(Vec3(.52f+.48f*size,size,1))*tr*body,tint,false);
+        };
+        auto angle=[](float value){return scale::sweep*(1-2*saturate(value));};
+        hand(m_dial[0],angle(std::fabs(m_car.speedKmh())/scale::speedMax),1,orange);
+        hand(m_dial[1],angle(m_car.out().engineRpm/scale::rpmMax),1,orange);
+        float temp=saturate((m_car.pt().engine().coolantC()-40.f)/90.f);
+        float fuel=1.f-saturate(m_car.pt().engine().fuelUsedL()/scale::tankLiters);
+        hand(scale::pivot(ground,0),1.012f*(1-2*temp),.566f,orange);
+        hand(scale::pivot(ground,3),1.012f*(1-2*fuel),.566f,orange);
+        Vec3 clock=scale::clock(ground);
+        hand(clock,CarBody::clockHandAngle(clockHours,12.f),.52f,ivory);
+        hand(clock+rotate(q,Vec3(0,0,-.0008f)),CarBody::clockHandAngle(clockHours,1.f),.85f,ivory);
+        auto digit=[&](int code,Vec3 p,float size,Vec3 tint){
+            gfx.drawStatic(m_glyph[code],matScale(Vec3(size))*matFromQuatPos(q,p)*body,tint,false);
+        };
+        for(int i=0,v=speed;i<digits;i++,v/=10)
+            digit(v%10,m_readout+Vec3(.010f*(.5f*(digits-1)-i),0,0),.24f,ivory);
+        digit(gear<0?11:gear==0?10:std::min(gear,9),scale::window(m_dial[1]),.267f,gear<0?amber:ivory);
+        auto icon=[&](int code,int dial,float x,Vec3 tint){
+            digit(code,m_dial[dial]+rotate(q,Vec3(x,-.012f,0)),.15f,tint);
+        };
+        if(m_lightsOn)icon(12,0,-.0175f,{.1f,1,.45f});
+        if(m_brakeLight>.15f)icon(13,0,.0175f,orange);
+        if(m_car.absWorking())icon(14,1,-.0175f,amber);
+        if(m_car.tcsWorking() || m_car.escWorking())icon(15,1,.0175f,amber);
+        return;
+    }
+    if(m_importedSteering && m_kind==CarKind::Stallion) {
+        namespace scale=CarBody::stallion;
+        const float ground=-m_car.spec.cgHeight;
+        const Quat q=Quat::rotX(scale::rake);
+        const Vec3 pointer(1,.044f,.012f);
+        auto hand=[&](Vec3 p,Quat tilt,float angle,float size) {
+            auto tr=matFromQuatPos(tilt*Quat::rotZ(angle),p);
+            gfx.drawStatic(m_needleMesh,matScale(Vec3(.52f+.48f*size,size,1))*tr*body,pointer,false);
+        };
+        auto angle=[](float value){return scale::sweep*(1-2*saturate(value));};
+        hand(m_dial[1],q,angle(m_car.out().engineRpm/scale::rpmMax),1);
+        hand(m_dial[0],q,angle(std::fabs(m_car.speedKmh())/scale::speedMax),1);
+        const float temp=m_car.pt().engine().coolantC();
+        const float hp=std::max(0.f,m_car.pt().engine().powerOutKW()/.74569987f);
+        const Quat aux=Quat::rotX(scale::auxRake);
+        hand(scale::aux(ground,0),aux,1.045f*(1-2*saturate((temp-40)/90)),.382f);
+        hand(scale::aux(ground,1),aux,1.045f*(1-2*saturate(hp/800)),.382f);
+        auto digit=[&](int code,Quat tilt,Vec3 p,float size,Vec3 tint){
+            gfx.drawStatic(m_glyph[code],matScale(Vec3(size))*matFromQuatPos(tilt,p)*body,tint,false);
+        };
+        for(int i=0,v=speed;i<digits;i++,v/=10)
+            digit(v%10,q,m_readout+Vec3(.013f*(.5f*(digits-1)-i),0,0),.343f,white);
+        digit(gear<0?11:gear==0?10:std::min(9,gear),q,scale::gear(m_readout),.324f,gear<0?amber:white);
+        auto icon=[&](int code,float x,Vec3 tint){
+            digit(code,q,m_readout+rotate(q,Vec3(x,.024f,0)),.159f,tint);
+        };
+        if(m_lightsOn)icon(12,-.018f,{.1f,1,.45f});
+        if(m_brakeLight>.15f)icon(13,-.006f,pointer);
+        if(m_car.absWorking())icon(14,.006f,amber);
+        if(m_car.tcsWorking() || m_car.escWorking())icon(15,.018f,amber);
+        const Quat tilt=Quat::rotX(scale::screenRake);
+        auto screen=[&](float x,float y){return scale::screen(ground)+rotate(tilt,Vec3(x,y,-.001f));};
+        const int minutes=int(std::fmod(clockHours+24.f,24.f)*60);
+        for(int i=0;i<4;i++){
+            const int v=i<2?minutes/60:minutes%60;
+            digit(i%2?v%10:v/10,tilt,screen(.051f+.008f*i+(i>1?.004f:0),.042f),.187f,icy);
+        }
+        for(int j=0;j<2;j++){
+            int v=std::min(999,int(std::max(0.f,j?temp:hp)+.5f));
+            for(int i=0;i<3;i++,v/=10) {
+                digit(v%10,tilt,screen((j?.058f:-.043f)-.014f*i,-.006f),.362f,white);
+                if(v<10)break;
+            }
+        }
+        if(rpm>.001f)gfx.drawStatic(m_glyph[CarBody::kRpmBar],
+            matScale(Vec3(.156f*rpm,.0058f,1))*matFromQuatPos(tilt,screen(-.066f,-.041f))*body,rpm>.94f?pointer:icy,false);
+        return;
+    }
+    if(m_importedSteering && m_kind==CarKind::Falke) {
+        namespace scale=CarBody::falke;
+        const Quat q=Quat::rotX(scale::rake);
+        const Vec3 yellow(1.f,.69f,.017f);
+        auto pointer=[&](Vec3 pivot,float value) {
+            const float a=scale::sweep*(1.f-2.f*saturate(value));
+            gfx.drawStatic(m_needleMesh,matFromQuatPos(q*Quat::rotZ(a),pivot)*body,{1,.06f,.01f},false);
+        };
+        pointer(m_dial[0],std::fabs(m_car.speedKmh())/scale::speedMax);
+        pointer(m_dial[1],m_car.out().engineRpm/scale::rpmMax);
+        auto digit=[&](int code,Vec3 p,float size,Vec3 tint){
+            gfx.drawStatic(m_glyph[code],matScale(Vec3(size))*matFromQuatPos(q,p)*body,tint,false);
+        };
+        for(int v=speed,i=0;i<digits;i++,v/=10)
+            digit(v%10,m_readout+Vec3(.013f*(.5f*(digits-1)-i),0,0),.35f,white);
+        digit(gear<0?11:gear==0?10:std::min(gear,9),scale::gear(m_readout),.347f,yellow);
+        auto icon=[&](int id,float x,Vec3 color) {
+            digit(id,m_readout+rotate(q,Vec3(x,.029f,0)),.181f,color);
+        };
+        if(m_lightsOn) icon(12,-.017f,{.13f,1,.5f});
+        if(m_brakeLight>.15f) icon(13,-.005f,{1,.04f,.01f});
+        if(m_car.absWorking()) icon(14,.005f,amber);
+        if(m_car.tcsWorking() || m_car.escWorking()) icon(15,.017f,amber);
+        const Quat tilt=Quat::rotX(scale::screenRake);
+        auto bar=[&](float value,float y,Vec3 color) {
+            if(value<.001f)return;
+            Vec3 p=scale::screen(-m_car.spec.cgHeight)+rotate(tilt,Vec3(.025f,y,-.001f));
+            gfx.drawStatic(m_glyph[CarBody::kRpmBar],matScale(Vec3(.076f*value,.005f,1))*matFromQuatPos(tilt,p)*body,color,false);
+        };
+        bar(rpm,.001f,rpm>.95f?Vec3(1,.04f,.01f):yellow);
+        bar(saturate(m_car.out().boostBar/2.f),-.031f,icy);
+        return;
+    }
+    if(m_importedSteering && m_kind==CarKind::Luft75) {
+        namespace dial=CarBody::luft75;
+        const Quat tilt=Quat::rotX(dial::rake);
+        const Vec3 vermilion(1,.096f,.016f);
+        auto point=[&](Vec3 p,float x,float y,float z=0.f){return p+rotate(tilt,Vec3(x,y,z));};
+        auto hand=[&](Vec3 p,float angle,float length,Vec3 color) {
+            auto tr=matFromQuatPos(tilt*Quat::rotZ(angle),p);
+            gfx.drawStatic(m_needleMesh,matScale(Vec3(.55f+.45f*length,length,1))*tr*body,color,false);
+        };
+        auto angle=[](float v){return dial::sweep*(1.f-2.f*saturate(v));};
+        hand(m_dial[1],angle(m_car.out().engineRpm/dial::rpmMax),1,vermilion);
+        hand(m_dial[0],angle(std::fabs(m_car.speedKmh())/dial::speedMax),.824f,vermilion);
+        const Vec3 clock=dial::gauge(m_dial[1],2);
+        hand(clock,CarBody::clockHandAngle(clockHours,12.f),.36f,white);
+        hand(point(clock,0,0,-.0009f),CarBody::clockHandAngle(clockHours,1.f),.57f,white);
+        float temperature=saturate((m_car.pt().engine().coolantC()-40.f)/90.f);
+        hand(point(dial::gauge(m_dial[1],-1),-.007f,0),2.23f-temperature*1.32f,.54f,vermilion);
+        auto digit=[&](int code,Vec3 p,float size,Vec3 color) {
+            auto tr=matScale(Vec3(size))*matFromQuatPos(tilt,p);
+            gfx.drawStatic(m_glyph[code],tr*body,color,false);
+        };
+        for(int i=0,v=speed;i<digits;i++,v/=10)
+            digit(v%10,m_readout+Vec3(.009f*(.5f*(digits-1)-i),0,0),.229f,white);
+        digit(gear<0?11:gear==0?10:std::min(9,gear),dial::gear(m_dial[1]),.283f,gear<0?amber:white);
+        Vec3 lamps=dial::gauge(m_dial[1],-1);
+        if(m_lightsOn) digit(12,point(lamps,-.007f,.022f),.18f,{.15f,1,.42f});
+        if(m_brakeLight>.15f) digit(13,point(lamps,.007f,.022f),.18f,vermilion);
+        if(m_car.absWorking()) digit(14,point(lamps,-.007f,-.023f),.18f,amber);
+        if(m_car.tcsWorking()||m_car.escWorking()) digit(15,point(lamps,.007f,-.023f),.18f,amber);
+        return;
+    }
+    if(m_importedSteering && m_kind==CarKind::Monarque) {
+        namespace scale=CarBody::monarque;
+        const Quat q=Quat::rotX(scale::rake);
+        auto pointer=[&](Vec3 pivot,Quat tilt,float angle,float length,float width,Vec3 color){
+            const auto tr=matFromQuatPos(tilt*Quat::rotZ(angle),pivot);
+            gfx.drawStatic(m_needleMesh,matScale(Vec3(width,length,1))*tr*body,color,false);
+        };
+        auto gauge=[&](Vec3 center,float value,float size) {
+            pointer(center,q,scale::sweep*(1-2*saturate(value)),size,size,{.92f,.038f,.009f});
+        };
+        gauge(m_dial[1],m_car.out().engineRpm/scale::rpmMax,1.f);
+        gauge(m_dial[0],std::fabs(m_car.speedKmh())/scale::speedMax,.746f);
+        // The original scale is graduated in metric horsepower (PS).
+        gauge(m_dial[0]-Vec3(2*scale::spacing,0,0),m_car.pt().engine().powerOutKW()/(.73549875f*scale::psMax),.746f);
+        auto digit=[&](int code,Vec3 p,float size,Vec3 color){
+            gfx.drawStatic(m_glyph[code],matScale(Vec3(size))*matFromQuatPos(q,p)*body,color,false);
+        };
+        for(int i=0,v=speed;i<digits;i++,v/=10)
+            digit(v%10,m_readout+Vec3(.010f*(.5f*(digits-1)-i),0,0),.257f,white);
+        digit(gear<0?11:gear==0?10:std::min(9,gear),scale::gear(m_dial[1]),.347f,gear<0?amber:white);
+        auto indicator=[&](int code,float x,Vec3 color) {
+            digit(code,m_dial[1]+rotate(q,Vec3(x,-.055f,0)),.188f,color);
+        };
+        if(m_lightsOn) indicator(12,-.021f,{.12f,1,.45f});
+        if(m_brakeLight>.15f) indicator(13,-.007f,{1,.04f,.008f});
+        if(m_car.absWorking()) indicator(14,.007f,amber);
+        if(m_car.tcsWorking()||m_car.escWorking()) indicator(15,.021f,amber);
+        const Vec3 clock=scale::clock(-m_car.spec.cgHeight);
+        const Quat slope=Quat::rotX(scale::consoleTilt);
+        pointer(clock,slope,CarBody::clockHandAngle(clockHours,12.f),.32f,.88f,white);
+        pointer(clock+rotate(slope,Vec3(0,0,-.001f)),slope,CarBody::clockHandAngle(clockHours,1.f),.44f,.57f,white);
+        return;
+    }
+    if(m_importedSteering && m_kind==CarKind::Meridian) {
+        const Quat rake=Quat::rotX(CarBody::kMeridianRake);
+        auto point=[&](float x,float y) { return m_dial[1]+rotate(rake,Vec3(x,y,0)); };
+        auto digit=[&](int code,Vec3 p,float size,Vec3 tint) {
+            gfx.drawStatic(m_glyph[code],matScale(Vec3(size))*matFromQuatPos(rake,p)*body,tint,false);
+        };
+        float angle=CarBody::kMeridianSweep*(1-2*rpm);
+        gfx.drawStatic(m_needleMesh,matFromQuatPos(rake*Quat::rotZ(angle),point(0,-.085f))*body,white,false);
+        for(int v=speed,i=0;i<digits;i++,v/=10)
+            digit(v%10,m_readout+Vec3(.017f*(.5f*(digits-1)-i),0,0),.43f,white);
+        digit(gear<0?11:gear==0?10:std::min(9,gear),m_dial[0],.69f,gear<0?amber:white);
+        const float boost=saturate(m_car.out().boostBar/2.f);
+        if(boost>.001f) {
+            auto bar=matScale(Vec3(.049f*boost,.004f,1))*matFromQuatPos(rake,point(-.088f,-.008f));
+            gfx.drawStatic(m_glyph[CarBody::kRpmBar],bar*body,icy,false);
+        }
+        if(m_lightsOn) digit(12,point(-.084f,-.027f),.21f,{.14f,1,.48f});
+        if(m_brakeLight>.15f) digit(13,point(-.071f,-.027f),.21f,{1,.08f,.025f});
+        if(m_car.absWorking()) digit(14,point(-.058f,-.027f),.21f,amber);
+        if(m_car.tcsWorking()||m_car.escWorking()) digit(15,point(-.045f,-.027f),.21f,amber);
+        const Quat slant=Quat::rotX(CarBody::kMeridianConsoleTilt);
+        const Vec3 console=CarBody::meridianConsole(-m_car.spec.cgHeight);
+        int engine=std::clamp(int(m_car.out().engineRpm+.5f),0,9999);
+        for(int i=0;i<4 && (!i || engine);i++,engine/=10) {
+            const auto p=console+rotate(slant,Vec3(.042f-i*.0135f,.041f,-.017f));
+            auto display=matScale(Vec3(.35f))*matFromQuatPos(slant,p);
+            gfx.drawStatic(m_glyph[engine%10],display*body,rpm>.94f?amber:white,false);
+        }
+        if(rpm>.001f) {
+            const auto p=console+rotate(slant,Vec3(-.05f,.022f,-.017f));
+            auto fill=matScale(Vec3(.10f*rpm,.004f,1))*matFromQuatPos(slant,p);
+            gfx.drawStatic(m_glyph[CarBody::kRpmBar],fill*body,rpm>.93f?amber:icy,false);
+        }
+        const Mat4 wheel=steeringMatrix();
+        for(int i=0;i<CarBody::kMeridianLeds && rpm*CarBody::kMeridianLeds>=i+.8f;i++) {
+            Vec3 p=CarBody::meridianLed(i)+Vec3(.0038f,0,.0012f);
+            auto light=matScale(Vec3(.0076f,.004f,1))*matFromQuatPos(Quat::rotY(PI),p);
+            gfx.drawStatic(m_glyph[CarBody::kRpmBar],light*wheel,i<5?Vec3(.1f,1,.27f):i<9?amber:Vec3(1,.03f,.008f),false);
+        }
+        return;
+    }
+    if(m_importedSteering && m_kind==CarKind::Fiamma) {
+        const Quat rake=Quat::rotX(CarBody::kFiammaRake);
+        const float angle=CarBody::kFiammaSweep*(1-2*saturate(m_car.out().engineRpm/CarBody::kFiammaMaxRpm));
+        gfx.drawStatic(m_needleMesh,matFromQuatPos(rake*Quat::rotZ(angle),m_dial[1])*body,white,false);
+        auto point=[&](float x,float y){return m_dial[1]+rotate(rake,Vec3(x,y,0));};
+        auto digit=[&](int code,Vec3 p,float size,Vec3 tint) {
+            gfx.drawStatic(m_glyph[code],matScale(Vec3(size))*matFromQuatPos(rake,p)*body,tint,false);
+        };
+        for(int v=speed,i=0;i<digits;++i,v/=10)
+            digit(v%10,m_readout+Vec3(.018f*(.5f*(digits-1)-i),0,0),.46f,white);
+        digit(gear<0?11:gear==0?10:std::min(gear,9),m_dial[0],.485f,gear<0?amber:white);
+        auto bar=[&](float value,float y,Vec3 tint) {
+            if(value<.001f)return;
+            Mat4 matrix=matScale(Vec3(.056f*value,.0045f,1))*matFromQuatPos(rake,point(-.123f,y));
+            gfx.drawStatic(m_glyph[CarBody::kRpmBar],matrix*body,tint,false);
+        };
+        bar(rpm,.009f,rpm>.94f?Vec3(1,.025f,.008f):amber);
+        bar(saturate(m_car.out().boostBar/2.f),-.018f,icy);
+        if(m_lightsOn) digit(12,point(-.115f,-.034f),.202f,{.14f,1,.48f});
+        if(m_brakeLight>.15f) digit(13,point(-.101f,-.034f),.202f,{1,.08f,.025f});
+        if(m_car.absWorking()) digit(14,point(-.087f,-.034f),.202f,amber);
+        if(m_car.tcsWorking() || m_car.escWorking()) digit(15,point(-.073f,-.034f),.202f,amber);
+        const Mat4 wheel=steeringMatrix();
+        for(int i=0;i<CarBody::kFiammaLeds && rpm>=(i+.8f)/CarBody::kFiammaLeds;i++) {
+            Vec3 p=CarBody::fiammaLed(i)+Vec3(.00345f,0,.001f);
+            Mat4 light=matScale(Vec3(.0069f,.004f,1))*matFromQuatPos(Quat::rotY(PI),p);
+            gfx.drawStatic(m_glyph[CarBody::kRpmBar],light*wheel,i<7?Vec3(1,.033f,.006f):icy,false);
+        }
+        return;
+    }
+    if(m_importedSteering && m_kind==CarKind::Tempesta) {
+        const Quat rake=Quat::rotX(CarBody::kTempestaRake);
+        float angle=CarBody::kTempestaSweep*(1-2*saturate(m_car.out().engineRpm/CarBody::kTempestaMaxRpm));
+        gfx.drawStatic(m_needleMesh,matFromQuatPos(rake*Quat::rotZ(angle),m_dial[1])*body,white,false);
+        auto display=[&](int code,Vec3 pos,float size,Vec3 tint) {
+            auto glyph=matScale(Vec3(size))*matFromQuatPos(rake,pos);
+            gfx.drawStatic(m_glyph[code],glyph*body,tint,false);
+        };
+        for(int v=speed,i=0;i<digits;++i,v/=10)
+            display(v%10,m_readout+Vec3(.020f*(.5f*(digits-1)-i),0,0),.53f,white);
+        display(gear<0?11:gear==0?10:std::min(gear,9),m_dial[0],.55f,gear<0?amber:white);
+        const Vec3 origin=m_dial[1]+rotate(rake,Vec3(.074f,.004f,0));
+        if(rpm>.002f) {
+            Mat4 fill=matScale(Vec3(.057f*rpm,.005f,1))*matFromQuatPos(rake,origin);
+            gfx.drawStatic(m_glyph[CarBody::kRpmBar],fill*body,rpm>.94f?Vec3(1,.04f,0):Vec3(.55f,1,.045f),false);
+        }
+        auto warning=[&](int code,int slot,Vec3 tint) {
+            display(code,origin+rotate(rake,Vec3(.005f+slot*.015f,-.024f,0)),.22f,tint);
+        };
+        if(m_lightsOn) warning(12,0,{.14f,1,.48f});
+        if(m_brakeLight>.15f) warning(13,1,{1,.08f,.025f});
+        if(m_car.absWorking()) warning(14,2,amber);
+        if(m_car.tcsWorking() || m_car.escWorking()) warning(15,3,amber);
+        return;
+    }
+    if(m_importedSteering && (m_kind==CarKind::Flux || m_kind==CarKind::Riviera)) {
+        const bool classic=m_kind==CarKind::Riviera;
+        const Quat rake=Quat::rotX(classic?CarBody::kRivieraRake:CarBody::kFluxRake);
+        const float sweep=classic?CarBody::kRivieraSweep:CarBody::kFluxSweep;
+        const auto limit=CarBody::gaugeScale(m_kind);
+        const float values[]={float(speed)/limit.speed,m_car.out().engineRpm/limit.rpm};
+        const Vec3 blue(.09f,.65f,1.f);
+        for(int i=0;i<2;++i) {
+            const float angle=sweep*(1-2*saturate(values[i]));
+            auto matrix=matFromQuatPos(rake*Quat::rotZ(angle),m_dial[i]);
+            gfx.drawStatic(m_needleMesh,matrix*body,classic?Vec3(1,.087f,.008f):i?blue:white,false);
+        }
+        auto digit=[&](Vec3 p,int code,float size,Vec3 tint) {
+            gfx.drawStatic(m_glyph[code],matScale(Vec3(size))*matFromQuatPos(rake,p)*body,tint,false);
+        };
+        if(classic) {
+            auto point=[&](float x,float y){return m_readout+rotate(rake,{x,y,0});};
+            for(int v=speed,i=0;i<digits;++i,v/=10)
+                digit(point(.0135f*(.5f*(digits-1)-i),0),v%10,.346f,amber);
+            digit(point(0,.056f),gear<0?11:gear==0?10:std::min(gear,9),.36f,amber);
+            if(m_lightsOn) digit(point(-.008f,.032f),12,.21f,{.14f,1,.48f});
+            if(m_brakeLight>.15f) digit(point(.008f,.032f),13,.21f,{1,.08f,.025f});
+            if(m_car.absWorking()) digit(point(-.008f,.077f),14,.21f,amber);
+            if(m_car.tcsWorking() || m_car.escWorking()) digit(point(.008f,.077f),15,.21f,amber);
+            return;
+        }
+        for(int v=speed,i=0;i<digits;++i,v/=10)
+            digit(m_readout+Vec3(.018f*(.5f*(digits-1)-i),0,0),v%10,.46f,white);
+        digit(m_dial[1],gear<0?11:gear==0?10:std::min(gear,9),.43f,gear<0?amber:icy);
+        const Vec3 lights=m_readout+Vec3(-.105f,-.007f,-.01f);
+        if(m_lightsOn) digit(lights,12,.36f,{.14f,1,.48f});
+        if(m_brakeLight>.15f) digit(lights+Vec3(.024f,0,0),13,.34f,{1,.08f,.025f});
+        if(m_car.absWorking()) digit(lights+Vec3(0,-.018f,-.005f),14,.29f,amber);
+        if(m_car.tcsWorking() || m_car.escWorking()) digit(lights+Vec3(.024f,-.018f,-.005f),15,.29f,amber);
+        return;
+    }
+    if(m_importedSteering && m_kind==CarKind::Vortice) {
+        const Quat rake=Quat::rotX(CarBody::kVorticeRake);
+        float angle=CarBody::kVorticeSweep*(1-2*saturate(m_car.out().engineRpm/CarBody::kVorticeMaxRpm));
+        gfx.drawStatic(m_needleMesh,matFromQuatPos(rake*Quat::rotZ(angle),m_dial[1])*body,white,false);
+        auto display=[&](int code,Vec3 pos,float size,Vec3 tint) {
+            Mat4 glyph=matScale(Vec3(size))*matFromQuatPos(rake,pos);
+            gfx.drawStatic(m_glyph[code],glyph*body,tint,false);
+        };
+        for(int v=speed,i=0;i<digits;++i,v/=10)
+            display(v%10,m_dial[0]+Vec3(.022f*(.5f*(digits-1)-i),0,0),.57f,white);
+        display(gear<0?11:gear==0?10:std::min(gear,9),m_readout,.53f,gear<0?amber:white);
+        if(rpm>.002f) {
+            Vec3 pos=m_readout+rotate(rake,Vec3(.075f,.010f,0));
+            Mat4 fill=matScale(Vec3(.068f*rpm,.006f,1))*matFromQuatPos(rake,pos);
+            gfx.drawStatic(m_glyph[CarBody::kRpmBar],fill*body,rpm>.94f?Vec3(1,.04f,0):amber,false);
+            const Quat screen=Quat::rotX(CarBody::kVorticeScreenRake);
+            Vec3 start=CarBody::vorticeScreen(-m_car.spec.cgHeight)+rotate(screen,Vec3(-.062f,-.034f,-.002f));
+            Mat4 revs=matScale(Vec3(.124f*rpm,.005f,1))*matFromQuatPos(screen,start);
+            gfx.drawStatic(m_glyph[CarBody::kRpmBar],revs*body,rpm>.94f?Vec3(1,.04f,0):amber,false);
+        }
+        auto warning=[&](int code,int slot,Vec3 tint) {
+            display(code,m_readout+rotate(rake,Vec3(.081f+.018f*slot,-.014f,0)),.23f,tint);
+        };
+        if(m_lightsOn) warning(12,0,{.14f,1,.48f});
+        if(m_brakeLight>.15f) warning(13,1,{1,.08f,.025f});
+        if(m_car.absWorking()) warning(14,2,amber);
+        if(m_car.tcsWorking() || m_car.escWorking()) warning(15,3,amber);
+        return;
+    }
+    auto scale=CarBody::gaugeScale(m_kind);
+    const auto& cockpit=cockpitStyle(m_kind);
+    float lcd=cockpit.display;
+    float readings[] = { m_car.speedKmh()/scale.speed, m_car.out().engineRpm/scale.rpm };
+    for (int i=0;i<2;++i) {
+        float angle = (.766f-1.532f*saturate(readings[i]))*PI;
+        float size=(i?cockpit.tachRadius:cockpit.speedRadius)/.085f;
+        Mat4 pivot = matScale(Vec3(size))*matFromQuatPos(Quat::rotZ(angle),m_dial[i]);
+        if(cockpit.digital()) {
+            float value=saturate(readings[i]);
+            if(value<=.001f)continue;
+            Vec3 origin=m_dial[i]-Vec3(.066f,0,0);
+            Mat4 fill=matScale(Vec3(.132f*value,.007f,1.f))*matTranslate(origin);
+            gfx.drawStatic(m_glyph[CarBody::kRpmBar],fill*body,cockpit.light,false);
+            continue;
+        }
+        gfx.drawStatic(m_needleMesh,pivot*body,white,false);
+    }
+    if(rpm>.002f) {
+        Mat4 bar=matScale(Vec3(.234f*rpm*lcd,.007f*lcd,1.f))*matTranslate(m_readout+Vec3(-.117f,.062f,0)*lcd);
+        Vec3 colour=rpm>.94f?Vec3(1,.065f,.014f):rpm>.78f?amber:icy;
+        gfx.drawStatic(m_glyph[CarBody::kRpmBar],bar*body,colour,false);
+    }
+    auto draw=[&](int code,float x,float y,float scale,Vec3 tint) {
+        Mat4 glyph=matScale(Vec3(scale*lcd))*matTranslate(m_readout+Vec3(x,y,0)*lcd);
+        gfx.drawStatic(m_glyph[code],glyph*body,tint,false);
+    };
+    for(int v=speed,i=0;i<digits;++i,v/=10)
+        draw(v%10,-.043f+.038f*(.5f*(digits-1)-i),.012f,1.f,icy);
+    draw(gear<0?11:gear==0?10:std::min(gear,9),.082f,.009f,.76f,gear<0?amber:white);
+    if(m_lightsOn) draw(12,-.094f,-.052f,.44f,{.14f,1,.48f});
+    if(m_brakeLight>.15f) draw(13,-.061f,-.052f,.42f,{1,.08f,.025f});
+    if(m_car.absWorking()) draw(14,.059f,-.052f,.38f,amber);
+    if(m_car.tcsWorking() || m_car.escWorking()) draw(15,.098f,-.052f,.38f,amber);
+}
+
+void CarPlay::draw(Renderer& gfx, bool shadowPass, float clockHours) const {
     if (m_look) { m_look(gfx, *this, shadowPass); return; }
     const Mat4 body = m_car.bodyMatrix();
     if (m_crash) {
@@ -1157,15 +1735,16 @@ void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
             }
             gfx.drawStatic(m_tread, matTranslate(at) * body, Vec3(1, 1, 1), shadowPass);
         }
-        drawCabin(gfx, shadowPass, matTranslate(m_cabinShift) * body);
+        drawCabin(gfx, shadowPass, matTranslate(m_cabinShift) * body, clockHours);
         return;
     }
 
     if (!shadowPass) {
         Material paint;
-        paint.roughness = 0.34f;
-        paint.clearCoat = true;
+        paint.roughness = 0.22f;
         paint.metallic = m_useAsset ? 0.f : .19f;
+        paint.vehicleFinish = !m_useAsset;
+        paint.clearCoat = true;
         paint.reflectance = 0.52f;
         gfx.setMaterial(paint);
         // Preserve factory lacquer. The generic painted-metal scan includes
@@ -1190,9 +1769,10 @@ void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
         gfx.drawStatic(m_chrome.gpu(), body, Vec3(1, 1, 1), shadowPass);
         if (!shadowPass) {
             Material paint;
-            paint.roughness = 0.34f;
-            paint.clearCoat = true;
+            paint.roughness = 0.22f;
             paint.metallic = .19f;
+            paint.vehicleFinish = true;
+            paint.clearCoat = true;
             paint.reflectance = 0.52f;
             gfx.setMaterial(paint);
             gfx.setSurface(nullptr);
@@ -1225,20 +1805,14 @@ void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
         }
     }
 
-    if (!m_useAsset && !shadowPass) {
-        Material glass;
-        glass.roughness = 0.11f;
-        glass.reflectance = 0.65f;   // a pane of glass, not a chrome dome
-        gfx.setMaterial(glass);
-        gfx.setSurface(nullptr);     // paint must not ride the glass
-    }
-    for (int i = 0; i < GlassCount && !m_useAsset; ++i) {
-        if (m_dmg.glass(i).shattered || !m_paneMesh[i].valid()) continue;
+    if (!shadowPass) gfx.queueGlass(m_fixedGlass, body);
+    for (int i = 0; i < GlassCount && !m_useAsset && !shadowPass; ++i) {
+        if (m_dmg.glass(i).shattered) continue;
         bool side = i==GlassSideL || i==GlassSideR;
         int door = i==GlassSideL ? PanelDoorL : PanelDoorR;
         if (side && m_dmg.panel(door).state==PanelState::Detached) continue;
-        gfx.drawStatic(m_paneMesh[i].gpu(), side ? panelMatrix(door) : body, Vec3(1, 1, 1), shadowPass);
-        if (!shadowPass) gfx.queueGlass(m_clearMesh[i], side ? panelMatrix(door) : body);
+        if (m_paneMesh[i].valid()) gfx.drawStatic(m_paneMesh[i].gpu(), side ? panelMatrix(door) : body, Vec3(1, 1, 1), shadowPass);
+        gfx.queueGlass(m_clearMesh[i], side ? panelMatrix(door) : body);
     }
 
     // The lamps. A lit one is emissive and is what the bloom bleeds from; a
@@ -1247,22 +1821,27 @@ void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
     for (int i = 0; i < LampCount; ++i) {
         if (!m_lampMesh[i].valid()) continue;
         const LampGeom& lg = m_dmg.lampGeom(i);
+        int bumper = lg.head ? PanelFrontBumper : PanelRearBumper;
+        if (m_dmg.panel(bumper).state == PanelState::Detached) continue;
         const float lit = lampOutput(m_dmg, i, m_lightsOn, m_brakeLight);
         if (!shadowPass) {
             Material m;
             m.roughness = m_dmg.lamp(i).broken ? 0.75f : 0.14f;
             m.reflectance = 0.6f;
-            m.emissive = lit * (lg.head ? 45.0f : 14.0f);
+            m.vehicleFinish = true;
+            float running = m_dmg.lamp(i).broken ? 0.f : lg.head ? (vehicleFamily(m_kind)==CarKind::Sports?2.f:1.04f) : .21f;
+            m.emissive = std::max(running, lit * (lg.head ? 24.0f : 9.0f));
             gfx.setMaterial(m);
         }
         const Vec3 tint = m_dmg.lamp(i).broken ? Vec3(0.16f, 0.16f, 0.17f)
                                                : lerp(Vec3(1, 1, 1), lg.color, 0.6f);
-        gfx.drawStatic(m_lampMesh[i].gpu(), body, tint, shadowPass);
+        gfx.drawStatic(m_lampMesh[i].gpu(), panelMatrix(bumper), tint, shadowPass);
     }
 
     if (!shadowPass) {
         Material rubber;
         rubber.roughness = 0.88f;
+        rubber.vehicleFinish = !m_assetWheels;
         rubber.reflectance = 0.35f;
         gfx.setMaterial(rubber);
         // Kenney wheels already have a rim and a tyre. The rubber scan
@@ -1301,9 +1880,21 @@ void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
         if (infl <= 0.995f)
             w = matScale(Vec3(lerpf(1.22f, 1.0f, infl), squash, squash)) * w;
         gfx.drawStatic(*mesh, w, Vec3(1, 1, 1), shadowPass);
+        // Each rear suspension corner carries a pair of tyres on a common hub.
+        if(commercialCab(m_kind) && !wheelIsFront(i) && !m_assetWheels) {
+            const float shift=(wheelIsLeft(i)?1.f:-1.f)*(m_car.spec.tyre.width+.016f);
+            gfx.drawStatic(*mesh,matTranslate(Vec3(shift,0,0))*w,Vec3(1),shadowPass);
+        }
+        if (m_caliperMesh.indexCount && !shadowPass) {
+            // The caliper rides the upright. Cancel only wheel spin, keeping
+            // steering, suspension travel, camber and body roll.
+            const WheelState& wheel = m_car.wheel(i);
+            Mat4 mount = matFromQuatPos(wheel.rot * Quat::rotX(-wheel.spin), wheel.pos);
+            gfx.drawStatic(m_caliperMesh, mount, Vec3(1), false);
+        }
     }
 
-    drawCabin(gfx, shadowPass, body);
+    drawCabin(gfx, shadowPass, body, clockHours);
 }
 
 // The crash engine's car brings its own windscreen, as built.
@@ -1360,28 +1951,43 @@ void CarPlay::queueRain(CarRain& layer, const Vec3& eye, const Renderer& gfx) co
     }
 }
 
-void CarPlay::drawCabin(Renderer& gfx, bool shadowPass, const Mat4& body) const {
+void CarPlay::drawCabin(Renderer& gfx, bool shadowPass, const Mat4& body, float clockHours) const {
     if (m_interiorMesh.indexCount) {
         const Vec3 white(1,1,1);
         if (!shadowPass) {
             Material cabin = Materials::polymer();
             cabin.roughness = .66f;
+            cabin.vehicleFinish = true;
             gfx.setSurface(nullptr);
             gfx.setMaterial(cabin);
         }
         gfx.drawStatic(m_interiorMesh,body,white,shadowPass);
+        if(m_gearLever.indexCount) {
+            const int gear=m_car.out().gear;
+            const float ground=-m_car.spec.cgHeight;
+            Vec3 slot;
+            if(m_live.on)
+                slot=m_live.leverAt+m_live.leverSlot[std::clamp(gear+1,0,11)];
+            else if(m_kind==CarKind::Shiden)
+                slot=CarBody::shiden::boot(ground)+CarBody::shiden::slot(gear);
+            else if(m_kind==CarKind::Kairo)
+                slot=CarBody::kairo::boot(ground)+CarBody::kairo::slot(gear);
+            else if(m_kind==CarKind::Comet)
+                slot=CarBody::comet::gate(ground)+CarBody::comet::selector(gear);
+            else if(m_kind==CarKind::Luft75)
+                slot=CarBody::luft75::boot(ground)+CarBody::luft75::slot(gear);
+            else if(m_kind==CarKind::Stallion)
+                slot=CarBody::stallion::gate(ground)+CarBody::stallion::selector(gear);
+            else slot=CarBody::rivieraGate(ground)+CarBody::rivieraSlot(gear);
+            gfx.drawStatic(m_gearLever,matTranslate(slot)*body,white,shadowPass);
+        }
         if (!shadowPass) {
             Material instrument;
             instrument.roughness = .29f;
             instrument.emissive = 1.6f;
             gfx.setMaterial(instrument);
             gfx.drawStatic(m_displayMesh,body,white,false);
-            float readings[] = { std::fabs(m_car.speed())*3.6f/240.f, m_car.out().engineRpm/8000.f };
-            for (int i=0;i<2;++i) {
-                float angle = (.766f-1.532f*saturate(readings[i]))*PI;
-                Mat4 pivot = matFromQuatPos(Quat::rotZ(angle),m_dial[i]);
-                gfx.drawStatic(m_needleMesh,pivot*body,white,false);
-            }
+            drawInstruments(gfx,body,clockHours);
         }
     }
     // The rim turns with the steering, and the driver's hands are placed on the
@@ -1390,6 +1996,7 @@ void CarPlay::drawCabin(Renderer& gfx, bool shadowPass, const Mat4& body) const 
         Material trim;
         trim.roughness = 0.62f;
         trim.reflectance = 0.40f;
+        trim.vehicleFinish = true;
         gfx.setMaterial(trim);
         gfx.setSurface(nullptr);
     }

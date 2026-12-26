@@ -24,7 +24,8 @@
 #include <cstdint>
 #include <memory>
 #include <vector>
-#include "Drivetrain.h"
+#include "Fleet.h"
+#include "Tyre.h"
 
 namespace pm {
 
@@ -56,22 +57,6 @@ struct SuspensionSpec {
     float antiRollFront = 0.45f;  // roll bar rate, as a fraction of the corner rate
     float antiRollRear  = 0.28f;
     float bumpStopRate  = 14.0f;  // multiplier on the rate past `travel`
-};
-
-// ------------------------------------------------------------------ tyre ----
-struct TyreSpec {
-    float radius     = 0.32f;
-    float width      = 0.21f;
-    float inertia    = 0.90f;   // kg m^2 per wheel, rim + tyre + brake disc
-    float mu         = 1.05f;   // peak friction at the nominal corner load
-    float loadSens   = 0.22f;   // mu lost per unit of load above nominal. This
-                                // single number is why a car understeers when
-                                // the outside front is overloaded in a corner.
-    float Blong = 10.0f, Clong = 1.50f;   // peaks near 17% slip ratio
-    float Blat  = 11.0f, Clat  = 1.42f;   // peaks near 9 degrees of slip angle
-    float relaxLat   = 0.45f;   // relaxation length, m: lateral force needs
-                                // rolling distance to build, not just time
-    float rollResist = 0.014f;
 };
 
 // ------------------------------------------------------------------ axle ----
@@ -111,6 +96,7 @@ struct ChassisSpec {
     float trackRear   = 1.53f;
     float frontWeight = 0.60f;   // static load fraction on the front axle
     float cgHeight    = 0.52f;   // centre of mass above the ground at rest
+    float cabForward  = 0.f;     // move the entire driving position and entrance together
 
     float bodyLength  = 4.32f;   // the collision box, and what the roll and
     float bodyWidth   = 1.80f;   // pitch inertias are computed from
@@ -140,9 +126,23 @@ struct ChassisSpec {
     bool  tcs = true;             // cut drive on a spinning one
     bool  esc = true;             // yaw error -> a brake on one corner
     float absSlip = 0.18f;        // |slip ratio| that trips ABS
+    float absFine = 0.0f;         // how finely it holds the wheel there: 0 the factory's, 1 a racing one
     float tcsSlip = 0.20f;        // slip ratio that trips TCS
     float escYaw   = 0.18f;       // rad/s of yaw error before ESC bites
     float escBrake = 0.40f;       // extra brake, as a fraction of brakeTorque
+    // How far the rear axle may travel sideways, rad, before ESC takes the drive
+    // away and brakes the outside front. A yaw rate alone does not know a car
+    // that goes slowly round while it slides ever more sideways.
+    float escSlip  = 0.20f;
+    // ... and how much further while the driver holds the slide on opposite lock.
+    float escFree  = 0.45f;
+    // How far the tail hangs out before the player's counter-steer aid takes lock
+    // off (game/DriveInput.h), rad: the car's temper. Physics does not look at it.
+    float tailFree = 0.13f;
+
+    // Hands off the rim (CarInput::hands), the front tyres turn it: rad/s at the
+    // road wheels when they pull with all they have.
+    float selfAlign = 1.25f;
 
     float dragArea       = 0.68f; // Cd * A, m^2
     float downforceFront = 0.05f; // Cl * A at the front axle
@@ -156,6 +156,15 @@ struct ChassisSpec {
 
     SuspensionSpec sus;
     TyreSpec       tyre;
+    CarKind kind = CarKind::Hatchback;  // body-specific fixtures and damage volumes
+
+    // Floor of the cabin relative to the underside of the vehicle. Raising
+    // the seats to the window line must not raise the collision box.
+    float cabinClearance() const {
+        if(kind==CarKind::Regent || kind==CarKind::Summit) return groundClearance+.132f;
+        if(kind==CarKind::Vector) return groundClearance+.114f;
+        return groundClearance + (kind==CarKind::Hatchback?.134f:kind==CarKind::SUV?.168f:0.f);
+    }
 };
 
 ChassisSpec carChassis(CarKind k);
@@ -170,6 +179,11 @@ CarSetup carSetup(CarKind k);
 // ---------------------------------------------------------------- input -----
 struct CarInput {
     float steer     = 0.0f;   // -1 left .. +1 right
+    // How firmly the rim is held: 1 it goes where `steer` says, 0 the road has it.
+    float hands     = 1.0f;
+    // `steer` is a share of the whole lock at any speed: the driver has thought
+    // of the speed. Off: the lock shrinks with it (ChassisSpec::steerFalloff).
+    bool  wholeLock = false;
     float throttle  = 0.0f;
     float brake     = 0.0f;
     float handbrake = 0.0f;
@@ -307,6 +321,9 @@ class Vehicle {
 public:
     void init(CarKind k);
     void init(const PowertrainSpec& pt, const ChassisSpec& ch, bool running = true);
+    // Other parts in the same car, where it stands and as it runs: gear, revs, heat,
+    // damage and speed stay. For the same kind of car only.
+    void retune(const CarSetup& s);
     // Any vehicle, from what it is made of (VehicleDef.h): one to six axles,
     // each with its own tyres, springs, brakes and drive. False if this chassis
     // cannot carry it. The def of one of the game's own cars gives that car, to
@@ -415,6 +432,17 @@ public:
     float speed() const;        // signed, along the facing, m/s
     float speedKmh() const;     // absolute
     float driftAngle() const;   // radians between facing and travel
+    // The same at an axle, turning included: which way its ground goes by, from
+    // straight ahead, + to the right. What a front wheel left alone points along,
+    // and how far the rear has stepped out.
+    float axleSlip(int a) const;
+    // Sideways, m/s^2: what the tyres hold on this road, and where it would tip.
+    float gripAccel() const { return spec.tyre.mu * m_grip * 9.81f; }
+    float tipAccel() const { return 9.81f * 0.25f * (spec.trackFront + spec.trackRear) / std::max(spec.cgHeight, 0.1f); }
+    // How hard the road turns the rim, of what it can, + to the right.
+    float rimPull() const { return m_rimPull; }
+    // The parking brake put it into a slide, and it is still in it.
+    bool  slideMeant() const { return m_slideMeant > 0.0f; }
     float steerAngle() const { return m_steer * spec.steerMax; }
     float skid() const;         // worst wheel, 0..1
     bool  airborne() const;
@@ -526,6 +554,7 @@ private:
     void  touchGround(float dt);
     float airPressure(float dt, float pedal);
     void  updateSteering(float dt, const CarInput& in);
+    float roadOnRim() const;
     void  trailWheel(float dt, int i);
     float parkingBrake(const CarInput& in) const { return std::max(saturate(in.handbrake), m_faults.parking); }
     void  updateAids(float dt, const CarInput& in);
@@ -575,6 +604,10 @@ private:
     Vec3  m_inertia = Vec3(1, 1, 1);
 
     float m_steer = 0.0f;            // -1..1, filtered input
+    float m_rimPull = 0.0f;
+    float m_slideMeant = 0.0f;       // s
+    float m_escCut = 0.0f;           // 0..1 of the drive the ESC has taken away
+    float m_sideG = 0.0f;            // sideways acceleration, m/s^2, a tenth of a second old
     float m_groundY = 0.0f;
     GroundHeightFn m_heightFn = nullptr;
     void* m_heightUser = nullptr;
@@ -600,7 +633,7 @@ private:
     // Per-corner hold 0..1: 0 = the pedal is what the driver asked, 1 = the
     // aid has dumped it. ABS dumps brake, TCS dumps drive, ESC adds brake.
     Vec3  m_stick[kMaxWheels];       // how far a parked tyre has wound up, along and across, m
-    float m_absHold[kMaxWheels] = {};
+    float m_absHold[kMaxWheels] = {}, m_absRace[kMaxWheels] = {};
     float m_tcsCut[kMaxWheels]  = {};
     float m_escBrake[kMaxWheels]= {};
     bool  m_absLit = false, m_tcsLit = false, m_escLit = false;

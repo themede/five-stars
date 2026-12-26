@@ -19,6 +19,8 @@ const HintDef kHints[] = {
       [](const PlayFeed& f) { return f.travel == Travel::Car; }, nullptr },
     { "seat", L"From the driver's seat", L"{view} changes between the seat and the view from behind. {crouch} and {radioback} turn the radio.", 1,
       [](const PlayFeed& f) { return f.travel == Travel::Car && f.speedKmh > 20.0f; }, nullptr },
+    { "parts", L"A better car", L"{parts} in a car that stands still shows its parts: what each would change, and what it costs.", 1,
+      [](const PlayFeed& f) { return f.travel == Travel::Car && f.speedKmh < 1.0f; }, nullptr },
     { "hurtcar", L"That was hard", L"A hurt car pulls to one side and runs hot. Leave it before it burns.", 6,
       [](const PlayFeed& f) { return f.travel == Travel::Car && f.carHurt; }, nullptr },
     { "busstop", L"A bus stop", L"Wait here: the bus opens its doors for a few seconds, and {use} takes you aboard.", 4,

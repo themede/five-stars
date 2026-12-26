@@ -88,6 +88,10 @@ public:
     }
     void clearFixedView() { m_fixedOn = false; m_roll = 0.0f; }
     void setRoll(float rad) { m_roll = rad; }        // of a fixed view: a camera held askew
+    // The last word on this frame's lens, after update(): metres in its own axes
+    // (right, up, ahead), radians to the right, down and clockwise. The next
+    // update() starts without it. Nothing else here rolls.
+    void nudge(const Vec3& by, float yaw, float pitch, float roll);
     bool fixedView() const { return m_fixedOn; }
 
     Mat4 view() const;
@@ -156,6 +160,7 @@ private:
     float m_dist = 3.6f, m_distBase = 3.4f, m_occlude = 3.6f;
     float m_fov = 1.05f;
     Vec3  m_pos, m_fwd, m_right, m_up;
+    bool  m_rolled = false;                   // m_up is not the world's: nudge()
     Spring3 m_focus;
     Spring1 m_fovSpring;
     float m_idleTime = 0.0f;

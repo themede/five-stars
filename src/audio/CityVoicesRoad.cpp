@@ -24,6 +24,8 @@ constexpr EngineSort kEngine[(int)CityEngine::Count] = {
     { 4, 780.0f, 2500.0f, 520.0f, 0.60f, 5,  88.0f, 0.50f, 0.55f, 0.20f, 0.95f, 1.10f },     // Van
     { 6, 560.0f, 1650.0f, 430.0f, 0.68f, 8,  56.0f, 0.60f, 0.80f, 0.16f, 1.45f, 1.35f },     // Lorry
     { 6, 600.0f, 1850.0f, 400.0f, 0.58f, 5,  64.0f, 0.42f, 0.55f, 0.14f, 1.30f, 1.45f },     // Bus
+    { 8, 950.0f, 5200.0f, 560.0f, 0.70f, 6, 128.0f, 0.95f, 0.00f, 0.08f, 1.10f, 1.10f },     // Sport: many small cylinders, turning fast
+    { 1, 300.0f, 9000.0f, 210.0f, 1.00f, 1, 150.0f, 0.10f, 0.00f, 0.00f, 0.03f, 1.05f },     // Electric: the tyres, and hardly anything else
 };
 
 // ---- a vehicle: engine and tyres ------------------------------------------------

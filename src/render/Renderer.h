@@ -146,6 +146,7 @@ struct Material {
     float   metallic      = 0.0f;
     float   ao            = 1.0f;
     float   reflectance   = 0.5f;   // dielectric F0 knob, 0.5 = the usual 4%
+    bool    vehicleFinish = false;  // a car's mesh, which names its own finishes: PSVehicle
     bool    clearCoat     = false;  // lacquer over the paint: a car, not a toy
     Detail  detail        = Detail::Concrete;
     float   detailStrength = 0.0f;  // 0 = flat, 1 = the map's full relief
@@ -584,6 +585,7 @@ private:
     gpu::Texture* m_streetWater = nullptr;               // world/StreetWater owns it
     std::vector<uint8_t> m_frameBytes, m_weatherBytes;   // b0 and b3, for the compute passes
 
+    Program m_progVehicle;
     Program m_progSkin, m_progGround, m_progGrime, m_progShadowSkin, m_progShadowStatic, m_progLine, m_progSky, m_progLampHaze;
     Program m_progWater;
     Program m_progPrepassSkin, m_progPrepassStatic;

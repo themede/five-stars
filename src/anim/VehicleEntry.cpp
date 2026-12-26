@@ -16,6 +16,9 @@ namespace pm {
 
 namespace {
 
+constexpr float kLimbPace = 6.9f;     // m/s, the most a hand, a knee or a foot goes at
+constexpr float kLimbPush = 250.0f;   // m/s2, and the most it is set going with
+constexpr float kHipPace = 3.9f;      // m/s, the most hips are thrown at
 constexpr float kPalm = 0.080f;       // wrist to the middle of the grip, reference body
 const Vec3 kUp(0.0f, 1.0f, 0.0f);
 
@@ -237,15 +240,27 @@ Doorway doorwayFor(const Vec3& origin, const Quat& bodyRot,
     return d;
 }
 
+// Where a door is held from the seat. The pull of a lorry's door is lower and
+// further off than an arm goes: the rail of it is taken higher up and nearer.
+static Vec3 doorHold(const Doorway& d, const Vec3& hip, const HumanRig& rig) {
+    const Vec3 sh = hip + rotate(d.bodyRot, Vec3(d.leftSide ? -0.17f : 0.17f, 0.43f, -0.02f) * rig.trunkScale);
+    const float reach = rig.upperArmLen + rig.forearmLen + 0.04f;
+    const Vec3 slide = kUp * std::max(0.0f, std::min(sh.y - 0.12f - d.handleInner.y, 0.32f)) + rotate(d.bodyRot, Vec3(0, 0, -0.20f));
+    float s = 0.0f;
+    while (s < 1.0f && length(d.handleInner + slide * s - sh) > reach) s += 0.05f;
+    return d.handleInner + slide * std::min(s, 1.0f);
+}
+
 float reachableOpening(const Doorway& d, const Vec3* hip, const HumanRig* rig) {
-    const float r = std::max(lengthXZ(d.handleInner - d.hinge), 0.10f);
+    const Vec3 hold = hip && rig ? doorHold(d, *hip, *rig) : d.handleInner;
+    const float r = std::max(lengthXZ(hold - d.hinge), 0.10f);
     float a = clampf(std::asin(std::min(0.56f / r, 1.0f)), 0.70f, 1.10f);
     if (!hip || !rig) return a;
     // A shoulder over the seat, an arm, and as far as one leans out for a door.
     const Vec3 sh = *hip + rotate(d.bodyRot, Vec3(d.leftSide ? -0.17f : 0.17f, 0.43f, -0.02f) * rig->trunkScale);
     const float reach = rig->upperArmLen + rig->forearmLen + 0.21f * rig->trunkScale;
     const Vec3 axis = normalizeSafe(d.hingeAxis, kUp);
-    while (a > 0.26f && length(d.hinge + rotate(Quat::axisAngle(axis, a), d.handleInner - d.hinge) - sh) > reach) a -= 0.02f;
+    while (a > 0.26f && length(d.hinge + rotate(Quat::axisAngle(axis, a), hold - d.hinge) - sh) > reach) a -= 0.02f;
     return a;
 }
 
@@ -291,6 +306,8 @@ void VehicleEntry::start(const Doorway& d, const Pose* from) {
     m_finished = m_turnBack = m_holdDoor = false;
     m_fade = 0.0f;
     m_duck = m_lean = 0.0f;
+    m_hipKnown = false;
+    m_paced = 0;
     if (!from || (int)from->worldPos.size() < m_rig->skel.count()) return;
     copyPose(*from, m_from);
     m_fade = 0.24f;
@@ -454,8 +471,9 @@ void VehicleEntry::evaluateIn(const Doorway& d, const Frame& f, const SeatRig& s
         const float open = std::max(m_startDoor, d.openAngle);
         const Vec3 sat = seated.worldPos[rig.pelvis];
         const float near_ = std::min(open, reachableOpening(d, &sat, &rig));
-        // ... and not on the foot that is still out.
-        const float past = std::atan2(rig.footScale * 0.16f + 0.24f, std::max(hinge.z - beside - 0.20f, 0.05f));
+        // ... and not on the foot that is still out: it follows that foot in.
+        const float toes = std::max(rig.footScale * 0.16f + f.in(b.foot[O].at).x - 0.01f, 0.0f);
+        const float past = std::atan2(toes, std::max(hinge.z - beside - 0.20f, 0.05f));
         const float along = lerpf(open, std::min(open, std::max(near_, past)), ramp(t, 1.62f, 2.14f));
         m_door = m_holdDoor ? along : along * (1.0f - ramp5(t, c.seat + 0.02f, c.in - 0.04f));
     }
@@ -465,7 +483,7 @@ void VehicleEntry::evaluateIn(const Doorway& d, const Frame& f, const SeatRig& s
         b.hand = doorPointAt(d, d.handleOuter, m_door);
     } else {
         b.armW = ramp(t, 1.40f, 1.74f) * (1.0f - ramp(t, c.in - 0.10f, c.in + 0.10f));
-        b.hand = doorPointAt(d, d.handleInner, m_door);
+        b.hand = doorPointAt(d, doorHold(d, seated.worldPos[rig.pelvis], rig), m_door);
     }
     b.rimW = s.wheel ? ramp(t, 1.44f, 1.86f) : 0.0f;
 }
@@ -551,7 +569,7 @@ void VehicleEntry::evaluateOut(const Doorway& d, const Frame& f, const SeatRig& 
                 b.armW *= 1.0f - ramp(t, gone - 0.03f, gone + 0.24f);
             } else b.armW = 0.0f;
             b.armW = lerpf(m_startArm, b.armW, ramp(t, m_t0, m_t0 + 0.2f));
-            b.hand = doorPointAt(d, d.handleInner, m_door);
+            b.hand = doorPointAt(d, doorHold(d, sat, rig), m_door);
         } else {
             // Thrown shut by its edge, and let go of before it lands.
             const Vec3 edge = f.at(grip.x - 0.05f, grip.y + 0.06f, rear + 0.03f);
@@ -600,6 +618,12 @@ void VehicleEntry::solve(const Doorway& d, const Frame& f, const Body& b, const 
             if (b.footSeat[i] > 0.5f) continue;
             if (gap > 0.0f) pelvis += normalizeSafe(to, kUp * -1.0f) * gap;
         }
+
+    // The foot still in the car held the hips back, and lets go of them in a frame:
+    // they come after it at the pace of hips.
+    if (m_hipKnown) pelvis = m_hipWas + clampLength(pelvis - m_hipWas, kHipPace * m_dt);
+    m_hipWas = pelvis;
+    m_hipKnown = true;
 
     // ---- trunk ---------------------------------------------------------------
     m_own.resetToBind(sk);
@@ -784,6 +808,26 @@ void VehicleEntry::slide(const Doorway& d, const SeatRig& a, const Pose& pa, con
     m_yaw = quatYawOf(b.bodyRot);
 }
 
+// How many times faster than a body can the joints went since the last frame,
+// seen from the car.
+float VehicleEntry::limbPace(const Doorway& d, const Pose& p, bool keep) {
+    const HumanRig& r = *m_rig;
+    const int joint[kPaced] = { r.pelvis, r.head, r.lowerarm[0], r.lowerarm[1], r.hand[0], r.hand[1], r.calf[0], r.calf[1], r.foot[0], r.foot[1] };
+    const Quat in = conjugate(d.bodyRot);
+    float most = 0.0f;
+    for (int i = 0; i < kPaced; ++i) {
+        const Vec3 at = rotate(in, p.worldPos[joint[i]] - d.hinge);
+        const Vec3 vel = m_paced > 0 ? (at - m_pacedAt[i]) * (1.0f / m_dt) : Vec3();
+        const float pace = length(vel);
+        if (m_paced > 0) most = std::max(most, pace / kLimbPace);
+        // Only what is set going: slower time does not stop anything sooner.
+        if (m_paced > 1 && pace > length(m_pacedVel[i])) most = std::max(most, length(vel - m_pacedVel[i]) / (kLimbPush * m_dt));
+        if (keep) { m_pacedAt[i] = at; m_pacedVel[i] = vel; }
+    }
+    if (keep) m_paced = std::min(m_paced + 1, 2);
+    return most;
+}
+
 // ---------------------------------------------------------------------- a frame
 void VehicleEntry::update(float dt, const Doorway& d, const SeatRig& s,
                           const Pose& seated, Pose& out, const EntryVia& via) {
@@ -857,11 +901,30 @@ void VehicleEntry::update(float dt, const Doorway& d, const SeatRig& s,
         }
     }
 
+    // The move is written for a middling body and a car of a usual height. Where a
+    // leg has further to go or folds up tighter, it takes the time a leg needs:
+    // the move waits for whatever would be thrown faster than a body throws it.
     const Frame f(d, sat.worldPos[m_rig->pelvis]);
-    Body b;
-    if (m_entering) evaluateIn(d, f, seat, sat, b);
-    else            evaluateOut(d, f, seat, sat, b);
-    solve(d, f, b, sat, out);
+    const float before = m_t - dt, duck = m_duck, lean = m_lean;
+    const Vec3 hipWas = m_hipWas;
+    const bool hipKnown = m_hipKnown;
+    float step = dt;
+    for (int pass = 0;; ++pass) {
+        Body b;
+        if (m_entering) evaluateIn(d, f, seat, sat, b);
+        else            evaluateOut(d, f, seat, sat, b);
+        solve(d, f, b, sat, out);
+        const float over = limbPace(d, out, false);
+        if (over <= 1.0f || pass == 3) break;
+        step *= std::max(0.94f / over, 0.4f);
+        m_t = before + step;
+        m_duck = duck;
+        m_lean = lean;
+        m_hipWas = hipWas;
+        m_hipKnown = hipKnown;
+        m_finished = false;
+    }
+    limbPace(d, out, true);
     if (m_finished) {
         m_stage = EntryStage::None;
         m_armW = 0.0f;

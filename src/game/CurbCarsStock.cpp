@@ -28,16 +28,25 @@ GpuMesh put(Renderer& gfx, const SimpleMeshData& m) { return m.idx.empty() ? Gpu
 
 // ================================ materials ==================================
 // The same numbers as the player's car and the old traffic: they stand side by side.
+// The game's own cars name their finishes in the mesh (PSVehicle), the invented ones do not.
+static bool ours() { return !nyCarsTheirOwn(); }
 Material CurbCarStock::paintwork(float damage) {
     Material m;
-    m.roughness = lerpf(.38f, .72f, damage);
+    m.vehicleFinish = ours();
+    m.roughness = lerpf(ours() ? .24f : .38f, .72f, damage);
+    if (ours()) m.metallic = .19f;
     m.clearCoat = damage < .45f;
     m.reflectance = .52f;
     return m;
 }
-Material CurbCarStock::plastics() { Material m; m.roughness = .66f; m.reflectance = .38f; return m; }
-Material CurbCarStock::chrome() { Material m; m.roughness = .16f; m.metallic = 1; m.reflectance = .90f; return m; }
-Material CurbCarStock::farOff() { Material m; m.roughness = .45f; m.reflectance = .5f; return m; }
+Material CurbCarStock::plastics() { Material m; m.vehicleFinish = ours(); m.roughness = ours() ? .78f : .66f; m.reflectance = .38f; return m; }
+Material CurbCarStock::chrome() {
+    Material m;
+    m.vehicleFinish = ours();
+    m.roughness = ours() ? .30f : .16f; m.metallic = ours() ? .35f : 1.0f; m.reflectance = ours() ? .6f : .90f;
+    return m;
+}
+Material CurbCarStock::farOff() { Material m; m.vehicleFinish = ours(); m.metallic = ours() ? .10f : 0.0f; m.roughness = ours() ? .32f : .45f; m.reflectance = .5f; return m; }
 
 // ================================ the thread =================================
 void CurbCarStock::create() {
@@ -220,10 +229,11 @@ int CurbCarStock::draw(Renderer& gfx, const CurbPose& p, int lod, float away, Cu
     }
     if (p.merged) return n;
     static const Vec3 kLamp[kNyCarLamps] = { Vec3(1, .96f, .88f), Vec3(1, .13f, .07f), Vec3(1, .13f, .07f), Vec3(1, .55f, .06f), Vec3(1, .55f, .06f) };
-    static const float kGlow[kNyCarLamps] = { 34, 4.5f, 20, 26, 26 };
+    static const float kTheirs[kNyCarLamps] = { 34, 4.5f, 20, 26, 26 }, kOurs[kNyCarLamps] = { 22, 2.6f, 8.5f, 13, 13 };
+    const float* kGlow = ours() ? kOurs : kTheirs;
     for (int i = 0; i < kNyCarLamps; ++i) if (p.lit >> i & 1) {
         Material m;
-        m.roughness = .16f; m.reflectance = .6f; m.emissive = kGlow[i];
+        m.roughness = .16f; m.reflectance = .6f; m.emissive = kGlow[i]; m.vehicleFinish = ours();
         gfx.setMaterial(m);
         one(g->lit[i], world, kLamp[i]);
     }

@@ -46,7 +46,7 @@ const char* carModelName(CarKind k) {
                                "sedan", "executive", "estate", "suv", "pickup", "taxi", "police",
                                "minibus", "boxtruck" };
     const int i = (int)k;
-    return (i >= 0 && i < (int)CarKind::Count) ? n[i] : "sedan";
+    return (i >= 0 && i < (int)(sizeof n / sizeof n[0])) ? n[i] : "sedan";
 }
 
 // ================================ look =======================================

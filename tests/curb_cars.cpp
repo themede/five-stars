@@ -209,6 +209,16 @@ static void hands(const Town& t) {
     int bad = 0;
     for (const NewYork::Solid& s : solids) bad += s.half.x > 4 || s.half.z > 4 || s.half.y > 1.7f || s.half.x < .4f || s.half.z < .4f || s.center.y - s.half.y < -.2f;
     check(solids.size() > 10 && bad == 0, "boxes within thirty metres, all of a car's size", (double)solids.size());
+    {   // Asked again the list is the same, and a car that is taken leaves no box behind.
+        const size_t first = solids.size();
+        curb.solidsNear(f.eye, 30, solids);
+        CurbFound q;
+        int gone = -1;
+        for (const CurbPlace& c : curb.places()) if (lengthXZ(c.at - f.eye) < 20 && curb.find(c.at, 1.2f, q) && curb.take(q.place)) { gone = q.place; break; }
+        std::vector<NewYork::Solid> after = solids;
+        curb.solidsNear(f.eye, 30, after);
+        check(solids.size() == first && gone >= 0 && after.size() == first - 2, "the list of boxes does not grow, a taken car is out of it", (double)after.size());
+    }
     int most = 0;
     for (int i = 0; i < (int)curb.places().size(); i += 37) {        // wherever he goes: the pool of boxes is shared with the houses
         CurbFeed g = f;

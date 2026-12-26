@@ -122,7 +122,7 @@ void CabRide::init(HumanRig* rig, CarKind kind, const Ground* ground) {
 
 Doorway CabRide::doorway() const {
     const CarBody::CityDoor g = CarBody::cityDoor(m_kind, m_spec, false);
-    const Cockpit pit = cockpitFor(m_spec.cgHeight, m_spec.groundClearance, m_spec.bodyWidth);
+    const Cockpit pit = cockpitFor(m_spec.cgHeight, m_spec.cabinClearance(), m_spec.bodyWidth, true, m_spec.cabForward);
     const Quat q = Quat::rotY(m_yawCar);
     auto W = [&](const Vec3& p) { return m_at + rotate(q, p); };
     Doorway d;
@@ -174,7 +174,7 @@ void CabRide::update(float dt) {
     m_last = m_at;
     m_moved = true;
     if (!m_rig || (!holds() && m_entry.doorAngle() <= 0.0f)) return;
-    const Cockpit k = cockpitFor(m_spec.cgHeight, m_spec.groundClearance, m_spec.bodyWidth);
+    const Cockpit k = cockpitFor(m_spec.cgHeight, m_spec.cabinClearance(), m_spec.bodyWidth, true, m_spec.cabForward);
     const Quat q = Quat::rotY(m_yawCar);
     auto W = [&](const Vec3& p) { return m_at + rotate(q, p); };
     SeatRig s;

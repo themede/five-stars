@@ -13,13 +13,11 @@
 //  Then the second thoughts: the key pressed again at any moment of it, a door
 //  that is not there, the seat beside the wheel, and the way there on foot.
 //
-//  Build:
-//    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\vehicle_entry.cpp
-//        src\anim\VehicleEntry.cpp src\anim\Seated.cpp src\anim\Skeleton.cpp
-//        src\game\DoorWalk.cpp src\game\CarBody.cpp src\vehicle\Chassis.cpp
-//        src\vehicle\VehicleFile.cpp src\vehicle\VehicleDef.cpp src\vehicle\Drivetrain.cpp
-//        src\vehicle\Engine.cpp src\vehicle\Locators.cpp
-//        /Fobuild\tobj\ /Fe:build\vehicle_entry.exe
+//  Build: against the objects of the game (build.bat first), all but main's,
+//    with the two stand-ins for GpuMesh and Renderer below left out:
+//    cl /nologo /std:c++17 /EHsc /W4 /O2 tests\vehicle_entry.cpp
+//        /Fe:build\vehicle_entry.exe build\CMakeFiles\person.dir\src\**\*.obj
+//    -v tells which joint, at which moment.
 // =============================================================================
 #include <algorithm>
 #include <cmath>
@@ -86,6 +84,7 @@ static Car carOf(CarKind kind, bool left, const VehicleDef* def = nullptr) {
     s.pedal[0] = W(k.pedal[0]);
     s.pedal[1] = W(k.pedal[1]);
     s.elbows = true;
+    s.grip = true;          // the player has fingers
     c.beside = s;
     c.beside.hip = W(Vec3(-k.hip.x, k.hip.y, k.hip.z));
     c.beside.pedal[0] = W(Vec3(-k.hip.x - 0.11f, k.pedal[0].y + 0.06f, k.pedal[0].z - 0.06f));
@@ -327,10 +326,9 @@ int main(int argc, char** argv) {
         std::printf("%d pull %.2f %.2f %.2f hinge %.2f %.2f %.2f len %.2f open %.2f roof %.2f sill %.2f floor %.2f\n", k, p.x, p.y, p.z, h.x, h.y, h.z, c.door.doorLen, c.door.openAngle, c.door.roofY, c.door.sill.y, c.door.floorY);
     }
     g_talk = argc > 1 && !std::strcmp(argv[1], "-v");
-    const char* names[] = { "hatchback", "hot hatch", "sports", "muscle", "rally", "van", "ev" };
 
     for (int k = 0; k < (int)CarKind::Count; ++k) {
-        std::printf("[%s: three heights, both doors, 60 Hz]\n", names[k]);
+        std::printf("[%s: three heights, both doors, 60 Hz]\n", carName((CarKind)k));
         Worst w;
         bool ended = true;
         for (float h : { 1.55f, 1.79f, 1.96f })
@@ -363,7 +361,7 @@ int main(int argc, char** argv) {
         std::printf("[%.0f Hz]\n", hz);
         Worst w;
         bool ended = true;
-        for (int k = 0; k < (int)CarKind::Count; ++k) w.add(both(carOf((CarKind)k, true), 1.79f, 1.0f / hz, false, names[k], &ended));
+        for (int k = 0; k < (int)CarKind::Count; ++k) w.add(both(carOf((CarKind)k, true), 1.79f, 1.0f / hz, false, carName((CarKind)k), &ended));
         judge(w, 1.0f / hz);
         check(ended, "in the seat, then beside the car, the door shut", ended);
     }
@@ -443,6 +441,18 @@ int main(int argc, char** argv) {
         }
         check(worstTime < 8.0f, "there from anywhere round the car, s", worstTime);
         check(worstNear > 0.12f, "and never through it, m from the paint", worstNear);
+
+        // Somebody who already leans on it: at every side, from a hand inside its box to a hand off it.
+        float slow = 0, deep = 1e9f;
+        for (float off = -0.20f; off < 0.21f; off += 0.05f)
+            for (float u = -0.9f; u < 0.91f; u += 0.3f)
+                for (const Vec3& p : { W(u * half.x, half.z + off), W(u * half.x, -half.z - off), W(half.x + off, u * half.z), W(-half.x - off, u * half.z) }) {
+                    const float t = walk(p, c.door.standSpot, near_);
+                    slow = t < 0 ? 99.0f : std::max(slow, t);
+                    deep = std::min(deep, near_ - std::min(off, 0.0f));
+                }
+        check(slow < 8.0f, "there from right beside it too, s", slow);
+        check(deep > -0.03f, "and out of it first, m", deep);
 
         check(s.doorRoom(c.door) >= c.door.openAngle - 0.01f, "a door in the open opens all the way", s.doorRoom(c.door));
         // Another car 0.35 m off that side.

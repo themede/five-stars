@@ -131,18 +131,25 @@ static float sideSlope(void*, float x, float) { return g_grade * x; }
 // slalom, to the numbers printed on the day the axles became six.
 static void testCars() {
     std::printf("the seven cars, from their kind and from their def, against what they did before\n");
-    struct Was { CarKind k; float t100, stop; };
+    // The hatch, the muscle car, the rally car and the van have their numbers from
+    // the day they were given springs of their own (docs/vehicle/HANDLING.md);
+    // none moved by a whole per cent.
+    // The roadster got a new body, and its sheet with it; its def is still
+    // the car it was (skeletonSheet), so it has a line for each.
+    struct Was { CarKind k; float t100, stop; int only = -1; };
     const Was was[] = {
-        { CarKind::Hatchback, 10.8916f, 42.5491028f },
+        { CarKind::Hatchback, 10.8666f, 42.3979950f },
         { CarKind::HotHatch, 7.54164f, 41.7439117f },
-        { CarKind::Sports, 5.10834f, 39.2445068f },
-        { CarKind::Muscle, 7.15831f, 42.7624359f },
-        { CarKind::Rally, 6.57499f, 41.1278152f },
-        { CarKind::Van, 9.24161f, 47.0163116f },
+        { CarKind::Sports, 6.14999f, 39.9545212f, 0 },
+        { CarKind::Sports, 5.10834f, 39.2445068f, 1 },
+        { CarKind::Muscle, 7.16664f, 42.8483582f },
+        { CarKind::Rally, 6.57499f, 40.8944778f },
+        { CarKind::Van, 9.33328f, 47.0075531f },
         { CarKind::EV, 9.03328f, 41.0095673f },
     };
     double worst = 0.0;
     for (const Was& w : was) for (int def = 0; def < 2; ++def) {
+        if (w.only >= 0 && w.only != def) continue;
         Vehicle v;
         if (def) v.init(vehicleDefOf(w.k)); else v.init(w.k);
         v.place(Vec3(), 0.0f);

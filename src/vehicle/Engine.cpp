@@ -70,6 +70,7 @@ EngineSpec engineSpec(EngineKind k) {
 
     case EngineKind::V6Turbo:
         s.name = "3.0 V6 twin turbo";
+        s.cylinders = 6; s.layout = EngineLayout::V;
         s.idleRpm = 760.0f;   s.peakTorqueRpm = 3000.0f; s.peakPowerRpm = 6000.0f;
         s.redlineRpm = 6700.0f; s.limiterRpm = 7000.0f;
         s.peakTorque = 230.0f; s.inertia = 0.26f;
@@ -82,6 +83,7 @@ EngineSpec engineSpec(EngineKind k) {
 
     case EngineKind::V8Muscle:
         s.name = "6.2 V8";
+        s.cylinders = 8; s.layout = EngineLayout::CrossV8;
         s.idleRpm = 700.0f;   s.stallRpm = 280.0f;
         s.peakTorqueRpm = 4600.0f; s.peakPowerRpm = 5900.0f;
         s.redlineRpm = 6100.0f; s.limiterRpm = 6400.0f;
@@ -129,6 +131,7 @@ EngineSpec engineSpec(EngineKind k) {
         // stall, no heat model worth the name and no fuel - an EV's energy is
         // metered in kWh somewhere else, so fuelUsed() stays at zero here.
         s.name = "permanent magnet motor";
+        s.cylinders = 0; s.layout = EngineLayout::None;
         s.idleRpm = 0.0f;     s.stallRpm = 0.0f;
         s.peakTorqueRpm = 4200.0f; s.peakPowerRpm = 4200.0f;
         s.redlineRpm = 13000.0f; s.limiterRpm = 15000.0f;
@@ -147,6 +150,30 @@ EngineSpec engineSpec(EngineKind k) {
     default: break;
     }
     return s;
+}
+
+// --------------------------------------------------------------- layout -----
+const char* engineLayoutName(EngineLayout l) {
+    static const char* const n[] = { "inline", "v", "cross_v8", "v_twin", "none" };
+    static_assert(sizeof n / sizeof n[0] == (size_t)EngineLayout::Count, "a name for each");
+    return (size_t)l < (size_t)EngineLayout::Count ? n[(size_t)l] : "?";
+}
+
+EngineFiring engineFiring(const EngineSpec& s) {
+    EngineFiring f;
+    if (s.layout == EngineLayout::None) return f;
+    f.count = std::min(std::max(s.cylinders, 1), kMaxCylinders);
+    for (int i = 0; i < f.count; ++i) {
+        f.at[i] = 720.0f * (float)i / (float)f.count;
+        f.bank[i] = s.layout == EngineLayout::V ? (uint8_t)(i & 1) : (uint8_t)0;
+    }
+    if (s.layout == EngineLayout::VTwin && f.count == 2) { f.at[1] = 315.0f; f.bank[1] = 1; }
+    if (s.layout == EngineLayout::CrossV8 && f.count == 8) {
+        // 1-8-7-2-6-5-4-3, odd ones on the left.
+        static const uint8_t side[8] = { 0, 1, 0, 1, 1, 0, 1, 0 };
+        for (int i = 0; i < 8; ++i) f.bank[i] = side[i];
+    }
+    return f;
 }
 
 // --------------------------------------------------------------- setup ------
@@ -169,6 +196,12 @@ void Engine::init(const EngineSpec& s, bool running) {
     m_seized = m_saving = false;
     m_bearing = m_coolant;
     m_audio = EngineAudio();
+}
+
+void Engine::retune(const EngineSpec& s) {
+    m_spec  = s;
+    m_curve = s.curve.empty() ? makeCurve(s) : s.curve;
+    m_boost = std::min(m_boost, s.boostMax);
 }
 
 void Engine::mend() {
@@ -362,8 +395,10 @@ void Engine::updateTurbo(float dt, float pedal) {
     // Dump valve: the driver lifted with pressure still in the pipes, and
     // nothing is holding that pressure in (no anti-lag).
     if (m_spec.antiLag < 0.15f &&
-        m_pedal - pedal > 0.25f && before > 0.25f * m_spec.boostMax)
+        m_pedal - pedal > 0.25f && before > 0.25f * m_spec.boostMax) {
         m_audio.blowoff = true;
+        ++m_audio.dumps;
+    }
 }
 
 // ------------------------------------------------------------ thermal -------
@@ -431,7 +466,8 @@ void Engine::updateLimiter(float dt) {
     } else if (m_running && rpm() >= m_spec.limiterRpm) {
         m_cutTimer = m_spec.cutTime;
         m_audio.limiter = true;
-        m_audio.backfire = petrol;
+        m_audio.backfire = petrol && m_spec.overrunPop > 0.0f;
+        m_audio.pops += m_audio.backfire;
     }
 }
 
@@ -454,6 +490,7 @@ void Engine::prepare(float dt, float pedal) {
     const bool  ev   = m_spec.kind == EngineKind::Electric;
     const bool  fed  = m_care.fed && !m_saving;
     const bool  fires= m_running && m_ignition && m_cutTimer <= 0.0f && fed;
+    m_audio.firing = fires;
 
     // Losses. Both fade out near zero speed so a stopped engine sits still
     // instead of buzzing against the integrator.
@@ -561,16 +598,22 @@ void Engine::postStep(float dt, float load) {
         m_fuelFlow = 0.0f;
     }
 
-    // Unburnt fuel popping in a hot exhaust: closed throttle, high revs, and
-    // the wheels are driving the engine rather than the other way round.
+    // Unburnt fuel popping in a hot exhaust: closed throttle and high revs. The
+    // wheels need not drive the engine: lifting is when the box changes up, and
+    // with the clutch open it spits just as well.
     if (m_running && m_spec.overrunPop > 0.0f && m_cutTimer <= 0.0f &&
-        m_throttle < 0.08f && r > 0.5f * m_spec.limiterRpm && load < -15.0f) {
-        if (rnd01() < m_spec.overrunPop * dt * 4.0f) m_audio.backfire = true;
+        m_throttle < 0.08f && r > 0.5f * m_spec.limiterRpm) {
+        if (rnd01() < m_spec.overrunPop * dt * 4.0f) {
+            m_audio.backfire = true;
+            ++m_audio.pops;
+        }
     }
 
     m_audio.rpm      = r;
     m_audio.rpmNorm  = invlerp(m_spec.idleRpm, m_spec.limiterRpm, r);
     m_audio.load     = m_loadNorm;
+    m_audio.throttle = m_throttle;
+    m_audio.drag     = saturate(-load / cap);
     m_audio.boost    = m_spec.boostMax > 0.0f ? saturate(m_boost / m_spec.boostMax) : 0.0f;
     m_audio.cranking = cranking();
 }

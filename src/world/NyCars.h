@@ -21,7 +21,7 @@ namespace pm {
 enum class NyCarId : int {
     Pip = 0, Minnow, Wisp, Errand, Halden, Civility, Cordelia, Baronet, Homestead, Outfield, Evensong, Quillon, Razorbill, Cormorant,
     Promenade, Skylight, Moonliner, Tamarack, Escarpment, Drover, Haymaker, Stevedore, Packhorse, Longshore, Tallboy, Breadbox,
-    Lollop, Fareway, Embassy, Requiem, Trestle, Count
+    Lollop, Fareway, Embassy, Requiem, Trestle, Spare, Count
 };
 constexpr int kNyCars = (int)NyCarId::Count;
 constexpr int kNyCarLods = 3;
@@ -42,6 +42,11 @@ struct NyCarInfo {
     float belt = 0, cabF = 0, cabR = 0;  // for boxes round it: height of the lower one, and from where to where the upper one stands
 };
 const NyCarInfo& nyCarInfo(NyCarId id);
+// The game puts its own cars in place of these (game/StreetFleet): then both questions,
+// nyCarInfo() and makeNyCar(), are answered by them. Before anything has asked.
+struct NyCarModel;
+void setNyCars(const NyCarInfo& (*info)(NyCarId), NyCarModel (*make)(NyCarId, int lod, int look));
+bool nyCarsTheirOwn();                   // nobody has
 
 enum class NyCarPane : int { Screen = 0, Rear, Left, Right, Count };
 enum class NyCarLamp : int { Head = 0, Tail, Stop, TurnLeft, TurnRight, Count };

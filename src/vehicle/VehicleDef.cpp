@@ -25,7 +25,8 @@ int VehicleDef::firstOf(PartKind k, int side) const {
 }
 
 Vec3 VehicleDef::wheelAt(int station) const {
-    const AxleDef& a = axles[(size_t)(station / 2)];
+    const AxleDef& a = axleAt(station);
+    if (a.single) return Vec3(0.0f, a.tyreRadius, a.z);
     return Vec3((station & 1) ? 0.5f * a.track : -0.5f * a.track, a.tyreRadius, a.z);
 }
 
@@ -63,12 +64,13 @@ const char* partKindName(PartKind k) {
         "hood", "trunk", "tailgate", "door", "slide_door", "roll_door",
         "bumper_front", "bumper_rear", "fender", "mirror", "grille", "side_skirt", "underrun_bar",
         "windscreen", "rear_window", "side_window", "head_lamp", "tail_lamp", "indicator",
-        "seat", "steer_wheel", "hitch", "fifth_wheel", "axle", "landing_gear", "spoiler" };
+        "seat", "steer_wheel", "hitch", "fifth_wheel", "axle", "landing_gear", "spoiler",
+        "fork", "swing_arm", "handlebar", "footpeg", "fairing", "exhaust", "chain" };
     return nameIn(n, k);
 }
 
 const char* vehicleClassName(VehicleClass c) {
-    static const char* const n[] = { "car", "suv", "pickup", "van", "truck", "tractor", "bus", "trailer" };
+    static const char* const n[] = { "car", "suv", "pickup", "van", "truck", "tractor", "bus", "trailer", "motorcycle" };
     return nameIn(n, c);
 }
 
@@ -89,13 +91,16 @@ const char* holdKindName(HoldKind k) {
 }
 
 const char* suspensionKindName(SuspensionKind k) {
-    static const char* const n[] = { "strut", "wishbone", "twist_beam", "solid_leaf", "solid_air", "bogie" };
+    static const char* const n[] = { "strut", "wishbone", "twist_beam", "solid_leaf", "solid_air", "bogie", "fork", "swing_arm" };
     return nameIn(n, k);
 }
 
 const char* powertrainName(CarKind k) {
-    static const char* const n[] = { "hatch", "hot_hatch", "sports", "muscle", "rally", "van", "ev" };
-    return nameIn(n, k);
+    static const char* const n[] = { "hatch", "hot_hatch", "sports", "muscle", "rally", "van", "ev",
+                                     "sedan", "wagon", "suv_diesel", "delivery_truck", "commuter_bus" };
+    static_assert(sizeof n / sizeof n[0] == (size_t)kOriginalCars, "a name for each");
+    if (const FleetVariant* v = fleetVariant(k)) return v->file;
+    return (size_t)k < (size_t)kOriginalCars ? n[(size_t)k] : "?";
 }
 
 // The sides of a part one sees from outside with everything shut.
@@ -154,15 +159,15 @@ std::vector<VehicleSlot> vehicleSlots(const VehicleDef& d) {
         out.push_back(s);
     }
     for (int w = 0; w < d.wheelCount(); ++w) {
-        const AxleDef& a = d.axles[(size_t)(w / 2)];
+        const AxleDef& a = d.axleAt(w);
         VehicleSlot s;
         s.name = "wheel_" + std::to_string(w);
         s.wheel = w;
         s.origin = d.wheelAt(w);
-        if (!(w & 1)) s.rot = Quat::rotY(PI);
+        if (!a.single && !(w & 1)) s.rot = Quat::rotY(PI);
         s.hi = Vec3(0.5f * a.tyreWidth * (a.dual ? 2.15f : 1.0f), a.tyreRadius, a.tyreRadius);
         s.lo = s.hi * -1.0f;
-        s.shut = SlotRight;
+        s.shut = a.single ? SlotLeft | SlotRight : SlotRight;
         out.push_back(s);
     }
     return out;
@@ -177,7 +182,7 @@ Vec3 vehicleInertia(const VehicleDef& d) {
     double M = 0.0;
     Vec3 c;
     for (const PartDef& p : d.parts) { M += p.mass; c += p.center * p.mass; }
-    for (int s = 0; s < d.wheelCount(); ++s) { M += d.axles[(size_t)s / 2].wheelMass; c += d.wheelAt(s) * d.axles[(size_t)s / 2].wheelMass; }
+    for (int s = 0; s < d.wheelCount(); ++s) { M += d.axleAt(s).wheelMass; c += d.wheelAt(s) * d.axleAt(s).wheelMass; }
     const int hold = d.cargo > 0.0f ? d.cargoPart() : -1;
     if (hold >= 0) { M += d.cargo; c += d.cargoCentre() * d.cargo; }
     if (M <= 0.0) return Vec3();
@@ -207,7 +212,7 @@ Vec3 vehicleInertia(const VehicleDef& d) {
         }
         I += Vec3(s.y + s.z, s.x + s.z, s.x + s.y) * p.mass;
     }
-    for (int s = 0; s < d.wheelCount(); ++s) point(d.wheelAt(s), d.axles[(size_t)s / 2].wheelMass);
+    for (int s = 0; s < d.wheelCount(); ++s) point(d.wheelAt(s), d.axleAt(s).wheelMass);
     return I;
 }
 
@@ -216,7 +221,7 @@ Vec3 partsCentre(const VehicleDef& d, float* kg) {
     double m = 0.0, x = 0.0, y = 0.0, z = 0.0;
     auto put = [&](const Vec3& p, float w) { m += w; x += (double)w * p.x; y += (double)w * p.y; z += (double)w * p.z; };
     for (const PartDef& p : d.parts) put(p.center, p.mass);
-    for (int w = 0; w < d.wheelCount(); ++w) put(d.wheelAt(w), d.axles[(size_t)(w / 2)].wheelMass);
+    for (int w = 0; w < d.wheelCount(); ++w) put(d.wheelAt(w), d.axleAt(w).wheelMass);
     if (kg) *kg = (float)m;
     if (m <= 0.0) return Vec3();
     return Vec3((float)(x / m), (float)(y / m), (float)(z / m));
@@ -366,9 +371,11 @@ std::vector<std::string> checkVehicleDef(const VehicleDef& d) {
         if (!std::isfinite(a.z + a.track + a.tyreRadius + a.tyreWidth + a.steerShare + a.brakeShare + a.load + a.ratedLoad + a.wheelMass)) {
             say(fmt("axle %d: a number that is not a number", (int)i)); usable = false; continue;
         }
+        if (a.single != d.axles[0].single) { say("single wheels and pairs on one vehicle"); usable = false; }
+        if (a.single && a.dual) say(fmt("axle %d: a single wheel and a double one", (int)i));
         if (i && a.z >= d.axles[i - 1].z) say("axles must run front to back");
         else if (i && d.axles[i - 1].z - a.z < a.tyreRadius + d.axles[i - 1].tyreRadius) say(fmt("axle %d: its tyres stand in the ones ahead", (int)i));
-        if (!(a.tyreRadius > 0.1f && a.tyreWidth > 0.05f && a.track > 0.5f && a.wheelMass > 0.0f)) { say(fmt("axle %d has no wheels", (int)i)); usable = false; }
+        if (!(a.tyreRadius > 0.1f && a.tyreWidth > 0.05f && (a.single || a.track > 0.5f) && a.wheelMass > 0.0f)) { say(fmt("axle %d has no wheels", (int)i)); usable = false; }
     }
     if (!(d.steerLock > 0.0f && d.steerLock < 1.2f) || !(d.brakeDelay >= 0.0f && d.brakeDelay < 1.0f)) say("no such steering lock or brake delay");
     if (!usable) return bad;      // what follows measures between parts
@@ -414,6 +421,18 @@ std::vector<std::string> checkVehicleDef(const VehicleDef& d) {
             if (!driven) say("an engine and no driven axle");
             if (!steered) say("no steered axle");
             if (d.firstOf(PartKind::Engine) < 0) say("a powertrain and no engine part");
+            const MotorDrive& m = d.motor;
+            if (m.litres > 0.0f && d.diesel.litres > 0.0f) say("a diesel and a motorcycle's engine");
+            if (m.litres > 0.0f && !(std::isfinite(m.litres + m.torque + m.limiterRpm) && m.cylinders >= 1 && m.cylinders <= kMaxCylinders && m.torque > 0.0f && m.torqueRpm > 1000.0f &&
+                                     m.powerRpm > m.torqueRpm && m.limiterRpm >= m.powerRpm && m.gears >= 1 && m.gears <= kMaxGears && m.topGear > 0.0f && m.firstGear >= m.topGear && m.finalDrive > 0.0f))
+                say("its engine's figures do not make an engine and a box");
+            if (m.litres > 0.0f && m.variatorRpm != 0.0f && !(m.variatorRpm > 1000.0f && m.variatorRpm < m.limiterRpm && m.variatorTop > 0.0f && m.variatorTop < m.topGear && m.gears == 1))
+                say("its belt drive's figures do not make one");
+            const RideDef& r = d.ride;
+            if (d.singleTrack() && !(r.rake > 0.1f && r.rake < 0.9f && r.trail > 0.0f && r.trail < 0.3f && r.dragArea > 0.0f && r.leanMax > 0.2f && r.leanMax < 1.05f && r.mu[0] > 0.2f && r.mu[1] > 0.2f &&
+                                     r.camber[0] >= 0.0f && r.camber[1] >= 0.0f && r.brakes > 0.0f && r.rider > 20.0f && r.hz[0] > 0.8f && r.hz[1] > 0.8f && r.travel[0] > 0.03f && r.travel[1] > 0.03f &&
+                                     finite(r.hip) && finite(r.grip) && finite(r.peg) && finite(r.knee)))
+                say("nobody could ride it: its rake, lean, grip, springs or rider");
             const DieselDrive& e = d.diesel;
             if (e.litres > 0.0f && !(std::isfinite(e.litres + e.engineBrakeKW) && e.torque > 0.0f && e.powerKW > 0.0f && e.engineBrakeKW >= 0.0f && e.torqueFrom > 0.0f &&
                                      e.torqueTo > e.torqueFrom && e.ratedRpm > e.torqueTo && e.gears >= 1 && e.gears <= kMaxGears && e.topGear > 0.0f && e.firstGear >= e.topGear && e.finalDrive > 0.0f))
@@ -472,7 +491,7 @@ std::vector<std::string> checkVehicleDef(const VehicleDef& d) {
         }
         if (solidPart(p.kind))
             for (int w = 0; w < d.wheelCount(); ++w) {
-                const AxleDef& a = d.axles[(size_t)(w / 2)];
+                const AxleDef& a = d.axleAt(w);
                 // The square inside the tyre: what is in that is in the wheel.
                 const Obb tyre(d.wheelAt(w), Vec3(a.tyreWidth * (a.dual ? 1.075f : 0.5f), 0.7f * a.tyreRadius, 0.7f * a.tyreRadius));
                 if (gapBetween(o, tyre) < -0.02f) say(p.name + fmt(": in the way of wheel %d", w));
@@ -501,16 +520,20 @@ std::vector<std::string> checkVehicleDef(const VehicleDef& d) {
         }
     }
     for (int w = 0; w < d.wheelCount(); ++w) {
-        const AxleDef& a = d.axles[(size_t)(w / 2)];
-        const float out = 0.5f * a.track + a.tyreWidth * (a.dual ? 1.075f : 0.5f);
+        const AxleDef& a = d.axleAt(w);
+        const int axle = d.singleTrack() ? w : w / 2;
+        const float out = (a.single ? 0.0f : 0.5f * a.track) + a.tyreWidth * (a.dual ? 1.075f : 0.5f);
         hi.x = std::max(hi.x, out);
         lo.x = std::min(lo.x, -out);
-        if (w & 1) continue;
-        if (out > 0.5f * d.width + kOutside) say(fmt("axle %d: its tyres stick out of the side, %.2f m", w / 2, out));
-        if (a.z + a.tyreRadius > d.zFront || a.z - a.tyreRadius < zBack) say(fmt("axle %d: past the end of the vehicle", w / 2));
+        if (!a.single && (w & 1)) continue;
+        if (out > 0.5f * d.width + kOutside) say(fmt("axle %d: its tyres stick out of the side, %.2f m", axle, out));
+        if (a.z + a.tyreRadius > d.zFront || a.z - a.tyreRadius < zBack) say(fmt("axle %d: past the end of the vehicle", axle));
         const Obb root(d.parts[0]);
+        // A motorcycle's wheels hang on its fork and arm, out past the frame,
+        // and are the ends of it.
+        if (a.single) { hi.z = std::max(hi.z, a.z + a.tyreRadius); lo.z = std::min(lo.z, a.z - a.tyreRadius); continue; }
         if (a.z > d.parts[0].center.z + root.reach(Vec3(0, 0, 1)) || a.z < d.parts[0].center.z - root.reach(Vec3(0, 0, 1)))
-            say(fmt("axle %d: nothing of ", w / 2) + d.parts[0].name + " above it to hang on");
+            say(fmt("axle %d: nothing of ", axle) + d.parts[0].name + " above it to hang on");
     }
     if (hi.z < d.zFront - kShort || lo.z > zBack + kShort) say(fmt("%.2f m long, its parts only %.2f", d.length, hi.z - lo.z));
     if (hi.y < d.height - kShort) say(fmt("%.2f m high, its parts only %.2f", d.height, hi.y));
@@ -597,7 +620,7 @@ struct Maker {
             if (mine) { s.push_back(&p); m0 += p.mass; continue; }
             rest += p.mass; ry += (double)p.mass * p.center.y; rz += (double)p.mass * p.center.z;
         }
-        for (const AxleDef& a : d.axles) { const double m = 2.0 * a.wheelMass; rest += m; ry += m * a.tyreRadius; rz += m * a.z; }
+        for (const AxleDef& a : d.axles) { const double m = (a.single ? 1.0 : 2.0) * a.wheelMass; rest += m; ry += m * a.tyreRadius; rz += m * a.z; }
         const double M = d.mass - rest;
         if (s.empty() || M <= 0.0) return;      // checkVehicleDef will say so
         const double ty = (d.mass * (double)d.cg.y - ry) / M, tz = (d.mass * (double)d.cg.z - rz) / M;
@@ -651,8 +674,23 @@ const char* sideName(const char* stem, int side, char* buf, size_t n) {
 // The seven cars, from the numbers they already drive on. Their lattice was
 // there first (phys/CarLattice, tuned against crash tests), so the bulkhead,
 // the pillars, the belt, the bonnet and the engine are where it has them.
+// The sheet the skeletons are cut from: the car's own, but for the roadster. Its
+// new body moved its wheels and its weight to fit the shape (0.56 of 890 kg over
+// the nose, the engine behind the seats), and no set of parts adds up to that.
+// Its skeleton stays the car that could be built until those figures are.
+ChassisSpec skeletonSheet(CarKind kind) {
+    ChassisSpec c = carChassis(kind);
+    if (kind == CarKind::Sports) {
+        c.frontWeight = 0.40f;
+        c.wheelbase = 2.30f; c.trackFront = 1.45f; c.trackRear = 1.47f;
+        c.bodyLength = 3.80f; c.bodyWidth = 1.72f; c.bodyHeight = 1.14f;
+        c.tyre.radius = 0.29f; c.tyre.width = 0.195f;
+    }
+    return c;
+}
+
 VehicleDef vehicleDefOf(CarKind kind) {
-    const ChassisSpec c = carChassis(kind);
+    const ChassisSpec c = skeletonSheet(kind);
     Maker B;
     VehicleDef& d = B.d;
     d.name = powertrainName(kind);
@@ -1365,20 +1403,23 @@ namespace {
 VehicleDef pickup() { return bodyOnFrame(true); }
 VehicleDef suv() { return bodyOnFrame(false); }
 struct Listed { const char* name; VehicleDef (*make)(); };
+// The cars that have a skeleton of their own here. The rest of the fleet is
+// bodies on a ChassisSpec so far.
+constexpr int kCarDefs = (int)CarKind::EV + 1;
 const Listed kLadder[] = { { "pickup", pickup }, { "suv", suv }, { "box_truck", boxTruck }, { "tipper", tipper },
                            { "tractor", tractor }, { "semi_trailer", semiTrailer }, { "bus", cityBus } };
 } // namespace
 
 std::vector<std::string> vehicleNames() {
     std::vector<std::string> n;
-    for (int k = 0; k < (int)CarKind::Count; ++k) n.push_back(powertrainName((CarKind)k));
+    for (int k = 0; k < kCarDefs; ++k) n.push_back(powertrainName((CarKind)k));
     for (const Listed& l : kLadder) n.push_back(l.name);
     return n;
 }
 
 VehicleDef vehicleDef(const std::string& name) {
     for (const Listed& l : kLadder) if (name == l.name) return l.make();
-    for (int k = 0; k < (int)CarKind::Count; ++k)
+    for (int k = 0; k < kCarDefs; ++k)
         if (name == powertrainName((CarKind)k)) return vehicleDefOf((CarKind)k);
     VehicleDef none;
     none.name = name;

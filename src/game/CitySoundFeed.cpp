@@ -1,5 +1,6 @@
 #include "CitySoundFeed.h"
 #include "CityFleet.h"
+#include "StreetFleet.h"
 #include "CityService.h"
 #include "Crowd.h"
 #include "Traffic.h"
@@ -9,6 +10,20 @@
 #include "../world/Weather.h"
 
 namespace pm {
+
+// Whose engine it is among the few the street knows.
+static CityEngine heardAs(CarKind k) {
+    switch (k) {
+    case CarKind::Hatchback: return CityEngine::Small;
+    case CarKind::Muscle: case CarKind::Wagon: case CarKind::Stallion: case CarKind::Comet: return CityEngine::Eight;
+    case CarKind::Van: case CarKind::SUV: case CarKind::Summit: return CityEngine::Van;
+    case CarKind::BoxTruck: return CityEngine::Lorry;
+    case CarKind::CityBus: return CityEngine::Bus;
+    case CarKind::EV: case CarKind::Flux: case CarKind::Vector: return CityEngine::Electric;
+    case CarKind::HotHatch: case CarKind::Rally: case CarKind::Sedan: case CarKind::Regent: return CityEngine::Cab;
+    default: return CityEngine::Sport;
+    }
+}
 
 void CitySoundFeed::init(const NewYork& city, const NyDetail& detail) {
     sound.init(city);                    // first: it clears the rooms
@@ -38,8 +53,7 @@ void CitySoundFeed::update(const Moment& m, const Traffic& traffic, const CityFl
         CityCar c;
         c.id = i; c.pos = tc.pos;
         c.vel = tc.wrecked() ? tc.vel : tc.forward() * tc.speed;
-        c.engine = tc.kind == CarKind::Hatchback ? CityEngine::Small : tc.kind == CarKind::Muscle ? CityEngine::Eight
-                 : tc.kind == CarKind::Van ? CityEngine::Van : CityEngine::Cab;
+        c.engine = heardAs(tc.model >= 0 && streetFleetOn() ? streetFleetKind((NyCarId)tc.model) : tc.kind);
         c.effort = saturate(0.15f + tc.accel / 3.0f);
         c.honking = tc.horn > 0; c.reversing = tc.speed < -0.3f;
         m_cars.push_back(c);

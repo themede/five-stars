@@ -118,6 +118,7 @@ struct HandCue {
     float speed   = 0.0f;                // m/s over the ground
     bool  seated  = false;               // in a vehicle
     bool  wheel   = false;               // ... and holding its wheel
+    float loose[2] = { 0.0f, 0.0f };     // ... this hand is letting go of it: WheelHands::open()
     bool  swimming = false;
     bool  climbing = false;              // palms on a ledge
     bool  falling  = false;              // thrown off the feet, or in the air

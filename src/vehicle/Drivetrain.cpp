@@ -1,4 +1,6 @@
 #include "Drivetrain.h"
+#include "Fleet.h"
+#include <algorithm>
 #include <initializer_list>
 
 namespace pm {
@@ -73,12 +75,73 @@ GearboxSpec gearboxSpec(GearboxKind k) {
 // ------------------------------------------------------------- car specs ----
 const char* carName(CarKind k) {
     static const char* names[] = { "Hatchback", "HotHatch", "Sports", "Muscle",
-                                   "Rally", "Van", "EV" };
+                                   "Rally", "Van", "EV", "Sedan", "Wagon", "SUV",
+                                   "Box Truck", "City Bus" };
+    static_assert(sizeof(names)/sizeof(names[0]) == kOriginalCars);
+    if(const auto* v=fleetVariant(k)) return v->name;
     int i = (int)k;
-    return (i >= 0 && i < (int)CarKind::Count) ? names[i] : "?";
+    return (i >= 0 && i < kOriginalCars) ? names[i] : "?";
+}
+
+namespace {
+// The engine a car of the fleet has instead of its base's.
+struct OwnEngine { CarKind kind; const char* name; int cylinders; EngineLayout layout; float limiter; bool breathes; float pop; };     // pop: how gladly it spits on the overrun
+constexpr OwnEngine kOwnEngines[] = {
+    { CarKind::Vortice,  "6.5 V12 hybrid",        12, EngineLayout::V,       8700.f, true, 0.8f },
+    { CarKind::Arco,     "6.5 V12",               12, EngineLayout::V,       8350.f, true, 0.9f },
+    { CarKind::Cuneo,    "5.2 V12",               12, EngineLayout::V,       7300.f, true, 0.8f },
+    { CarKind::Saetta,   "5.2 V10",               10, EngineLayout::V,       8500.f, true, 0.8f },
+    { CarKind::Tempesta, "5.2 V10",               10, EngineLayout::V,       8700.f, true, 1.0f },
+    { CarKind::Riviera,  "4.9 flat 12",           12, EngineLayout::V,       7300.f, true, 0.4f },
+    { CarKind::Fiamma,   "6.5 V12",               12, EngineLayout::V,      10200.f, true, 0.9f },
+    { CarKind::Meridian, "4.0 V8 twin turbo",      8, EngineLayout::V,       8300.f, false, 1.2f },
+    { CarKind::Monarque, "8.0 W16, four turbos",  16, EngineLayout::V,       6900.f, false, 0.5f },
+    { CarKind::Luft75,   "3.3 flat six turbo",     6, EngineLayout::V,       6900.f, false, 0.9f },
+    { CarKind::Falke,    "4.0 V8 twin turbo",      8, EngineLayout::CrossV8, 7200.f, false, 1.4f },
+    { CarKind::Stallion, "5.0 V8",                 8, EngineLayout::CrossV8, 7400.f, true, 0.9f },
+    { CarKind::Comet,    "7.0 V8",                 8, EngineLayout::CrossV8, 5900.f, true, 0.7f },
+    { CarKind::Kairo,    "1.3 twin rotor turbo",   6, EngineLayout::Inline,  8300.f, false, 2.0f },
+    { CarKind::Shiden,   "2.6 straight six turbo", 6, EngineLayout::Inline,  7600.f, false, 1.2f },
+    { CarKind::Sora,     "3.0 V6",                 6, EngineLayout::V,       8200.f, true, 0.4f },
+    { CarKind::Regent,   "6.7 V12",    12, EngineLayout::V,       5950.f, true, 0.0f },
+};
+// The same power at other revs: the gears are changed with them, so the car pulls and
+// tops out as it did, and only the driver's right foot and ear know the difference. One
+// that breathes by itself answers at once, and has to be wound up instead: its best pull
+// comes late.
+void giveEngine(PowertrainSpec& p, const OwnEngine& o) {
+    EngineSpec& e = p.engine;
+    const float r = o.limiter / e.limiterRpm;
+    e.name = o.name; e.cylinders = o.cylinders; e.layout = o.layout; e.overrunPop = o.pop;
+    if (o.breathes && e.boostMax > 0) {
+        const float was = e.peakPowerRpm;
+        e.peakTorqueRpm = .70f * e.limiterRpm; e.peakPowerRpm = .93f * e.limiterRpm;
+        e.peakTorque *= (1 + e.boostMax * e.boostTorque) * was / e.peakPowerRpm; e.boostMax = 0;     // the curve is as full there as it was
+    }
+    for (float* v : { &e.peakTorqueRpm, &e.peakPowerRpm, &e.redlineRpm, &e.limiterRpm, &e.spoolRpm, &e.spoolFullRpm, &e.cutResume }) *v *= r;
+    for (float* v : { &e.peakTorque, &e.frictionNm, &e.pumpingNm }) *v /= r;
+    e.frictionPerRad /= r * r; e.inertia /= r * r;
+    p.gearbox.finalDrive *= r; p.gearbox.upshiftRpm *= r;
+    p.gearbox.downshiftRpm = std::max(p.gearbox.downshiftRpm * r, 1.3f * e.idleRpm);
+}
 }
 
 PowertrainSpec carSpec(CarKind k) {
+    if(const auto* v=fleetVariant(k)) {
+        PowertrainSpec p=carSpec(k==CarKind::Regent ? CarKind::Muscle : v->base);
+        p.engine.peakTorque*=v->torqueScale;
+        if(v->frontSplit>0) {
+            p.layout=DriveLayout::AWD;
+            p.frontSplit=v->frontSplit;
+            p.frontDiff.kind=DiffKind::LSD;
+        }
+        if(v->base==CarKind::Sports && v->torqueScale>1.05f) {
+            p.gearbox=gearboxSpec(GearboxKind::DSG7);
+            p.gearbox.finalDrive=3.46f/v->torqueScale+.56f;
+        }
+        for(const OwnEngine& o:kOwnEngines) if(o.kind==k) giveEngine(p,o);
+        return p;
+    }
     PowertrainSpec p;
     switch (k) {
     case CarKind::Hatchback:
@@ -89,6 +152,7 @@ PowertrainSpec carSpec(CarKind k) {
 
     case CarKind::HotHatch:
         p.engine  = engineSpec(EngineKind::HotHatch);
+        p.engine.overrunPop = 1.0f;
         p.gearbox = gearboxSpec(GearboxKind::DSG7);
         p.layout  = DriveLayout::FWD;
         p.frontDiff.kind = DiffKind::LSD;
@@ -96,6 +160,7 @@ PowertrainSpec carSpec(CarKind k) {
 
     case CarKind::Sports:
         p.engine  = engineSpec(EngineKind::V6Turbo);
+        p.engine.overrunPop = 0.9f;
         p.gearbox = gearboxSpec(GearboxKind::Manual6);
         p.gearbox.finalDrive = 3.55f;
         p.layout  = DriveLayout::RWD;
@@ -116,7 +181,7 @@ PowertrainSpec carSpec(CarKind k) {
         p.engine  = engineSpec(EngineKind::HotHatch);
         p.engine.name = "2.0 turbo, anti lag";
         p.engine.boostMax = 1.45f; p.engine.spoolTime = 0.28f;
-        p.engine.antiLag = 1.0f;
+        p.engine.antiLag = 1.0f; p.engine.overrunPop = 2.6f;
         p.engine.limiterRpm = 7200.0f; p.engine.redlineRpm = 7000.0f;
         p.gearbox = gearboxSpec(GearboxKind::Close6);
         p.layout  = DriveLayout::AWD;
@@ -134,6 +199,47 @@ PowertrainSpec carSpec(CarKind k) {
         p.clutch.capacity = 1.8f;
         break;
 
+    case CarKind::BoxTruck:
+    case CarKind::CityBus: {
+        const bool bus=k==CarKind::CityBus;
+        p.engine=engineSpec(EngineKind::Diesel);
+        p.engine.name=bus?"Transit diesel":"Delivery diesel";
+        p.engine.peakTorque=bus?428.f:344.f;
+        p.engine.throttleLag=bus?3.45f:5.20f;
+        p.engine.inertia=bus?.61f:.46f;
+        p.gearbox=gearboxSpec(GearboxKind::Auto8);
+        p.gearbox.finalDrive=bus?6.10f:5.25f;
+        p.gearbox.upshiftRpm=bus?3500.f:3850.f;
+        p.gearbox.downshiftRpm=1350.f;
+        p.coupling=CouplingKind::Converter;
+        p.layout=DriveLayout::RWD;
+        p.rearDiff.kind=DiffKind::LSD;
+        break;
+    }
+    case CarKind::Sedan:
+    case CarKind::SUV:
+        p.engine = engineSpec(k == CarKind::SUV ? EngineKind::Diesel : EngineKind::InlineFour);
+        p.gearbox = gearboxSpec(GearboxKind::Auto8);
+        p.coupling = CouplingKind::Converter;
+        p.layout = k == CarKind::SUV ? DriveLayout::AWD : DriveLayout::FWD;
+        p.engine.overrunPop = 0.0f;              // both are quiet people's cars
+        if (k == CarKind::SUV) {
+            p.gearbox.finalDrive = 3.85f;
+            p.gearbox.upshiftRpm = 4050.f;
+            p.gearbox.downshiftRpm = 1300.f;
+            p.frontSplit = 0.45f;
+            p.rearDiff.kind = DiffKind::LSD;
+        }
+        break;
+
+    case CarKind::Wagon:
+        p.engine = engineSpec(EngineKind::HotHatch);
+        p.engine.overrunPop = 1.1f;
+        p.gearbox = gearboxSpec(GearboxKind::DSG7);
+        p.layout = DriveLayout::AWD;
+        p.frontSplit = 0.6f;
+        break;
+
     case CarKind::EV:
         p.engine   = engineSpec(EngineKind::Electric);
         p.gearbox  = gearboxSpec(GearboxKind::Single);
@@ -144,6 +250,64 @@ PowertrainSpec carSpec(CarKind k) {
 
     default: break;
     }
+    return p;
+}
+
+// ----------------------------------------------------------- motorcycles ----
+PowertrainSpec motorPowertrain(const MotorDrive& m) {
+    PowertrainSpec p;
+    EngineSpec& e = p.engine;
+    e = engineSpec(EngineKind::Motorcycle);    // a 600 four; the rest goes by the size
+    const float size = m.litres / 0.6f;
+    e.name = "motorcycle engine";
+    e.cylinders = m.cylinders; e.layout = m.layout;
+    e.peakTorque = m.torque;
+    e.peakTorqueRpm = m.torqueRpm; e.peakPowerRpm = m.powerRpm;
+    e.limiterRpm = m.limiterRpm; e.redlineRpm = 0.96f * m.limiterRpm;
+    e.idleRpm = clampf(0.1f * m.limiterRpm, 900.0f, 1400.0f);
+    e.stallRpm = 0.46f * e.idleRpm;
+    e.starterRpm = 0.63f * e.idleRpm; e.starterTorque *= size;
+    // A few big pistons need a heavier wheel to get from one stroke to the next.
+    // The kind's own crank is a car's idea of a light one: in first gear it would
+    // weigh as much as the rider. A 600's whole turning mass is 0.014 kg m^2.
+    e.inertia = 0.014f * size * std::sqrt(m.litres / (float)std::max(m.cylinders, 1) / 0.15f);
+    e.frictionNm *= size; e.pumpingNm *= size; e.idleFlow *= size;
+    e.frictionPerRad *= size;
+    // The plate's torque is what leaves the crank, its own losses come on top.
+    // A big twin is out of breath well before its limiter, the others are not.
+    const float top = m.layout == EngineLayout::VTwin ? 0.86f : 0.93f, end = m.layout == EngineLayout::VTwin ? 0.68f : 0.80f;
+    auto loss = [&](float rpm) { return e.frictionNm + e.frictionPerRad * rpmToRad(rpm); };
+    e.peakTorque = m.torque + loss(m.torqueRpm);
+    auto at = [&](float rpm, float share) { e.curve.pts.push_back({ rpm, (share * m.torque + loss(rpm)) / e.peakTorque }); };
+    at(0.0f, 0.36f);
+    at(e.idleRpm, 0.55f);
+    at(lerpf(e.idleRpm, m.torqueRpm, 0.55f), 0.88f);
+    at(m.torqueRpm, 1.0f);
+    at(m.powerRpm, top);
+    at(m.limiterRpm, end);
+    at(1.14f * m.limiterRpm, 0.35f);
+
+    GearboxSpec& g = p.gearbox;
+    g = gearboxSpec(GearboxKind::Bike6);
+    g.name = "motorcycle box";
+    g.gearCount = std::min(std::max(m.gears, 1), kMaxGears);
+    for (int i = 0; i <= kMaxGears; ++i) g.ratios[i] = 0.0f;
+    // Even steps of road speed per rpm: the ratios run evenly the other way up.
+    for (int i = 1; i <= g.gearCount; ++i) {
+        const float t = (float)(i - 1) / (float)std::max(g.gearCount - 1, 1);
+        g.ratios[i] = 1.0f / lerpf(1.0f / m.firstGear, 1.0f / m.topGear, t);
+    }
+    g.finalDrive = m.finalDrive;
+    g.variatorRpm = m.variatorRpm; g.variatorTop = m.variatorTop;
+    if (g.variatorRpm > 0.0f) {                // a belt slips and warms, and its clutch grips late
+        g.efficiency = 0.84f;
+        p.clutch.launchRpm = 0.55f * g.variatorRpm - 0.5f * e.idleRpm;
+    } else {
+        p.clutch.capacity = 1.25f;             // four fingers: it slips before the front comes up
+        p.clutch.launchRpm = std::max(0.62f * m.torqueRpm - e.idleRpm, 0.8f * e.idleRpm);   // pulled away on it, as it is done
+    }
+    p.layout = DriveLayout::RWD;
+    p.rearDiff.kind = DiffKind::Locked;        // one wheel
     return p;
 }
 
@@ -188,6 +352,7 @@ PowertrainSpec dieselPowertrain(const DieselDrive& d) {
     e.redlineRpm = 1.25f * d.ratedRpm;
     e.limiterRpm = 1.15f * d.ratedRpm;
     e.cutResume = 60.0f;
+    e.cylinders = d.litres > 6.0f ? 6 : 4;
     e.inertia = 0.27f * d.litres;              // a long stroke and a 430 mm flywheel
     e.frictionNm = 7.0f * d.litres;
     e.frictionPerRad = 0.055f * d.litres;
@@ -302,6 +467,14 @@ void Powertrain::init(const PowertrainSpec& s, bool engineRunning) {
     m_timedShift = s.gearbox.automatic;
     m_axleOmega = m_rpmWas = m_rpmRate = m_hillTimer = 0.0f;
     m_sinceUp = 10.0f;
+    m_variatorLow = s.gearbox.ratios[1];
+}
+
+void Powertrain::retune(const PowertrainSpec& s) {
+    m_spec = s;
+    m_engine.retune(s.engine);
+    m_timedShift = s.gearbox.automatic;
+    m_variatorLow = s.gearbox.ratios[1];
 }
 
 // ------------------------------------------------------------- ratios -------
@@ -563,6 +736,11 @@ const PowertrainOut& Powertrain::update(float dt, const DriveInput& in, const Ax
     if (in.shiftDown) shiftDown();
     if (gb.automatic) autoShift(in);
     advanceShift(dt);
+    if (gb.variatorRpm > 0.0f) {
+        const float hold = rpmToRad(gb.variatorRpm) * lerpf(0.55f, 1.0f, smoothstep01(in.throttle * 1.25f));
+        const float want = clampf(hold / std::max(std::fabs(axle.omega) * gb.finalDrive, 1.0f), gb.variatorTop, m_variatorLow);
+        m_spec.gearbox.ratios[1] = damp(gb.ratios[1], want, 6.0f, dt);
+    }
 
     // ---- engine ----
     m_engine.setIgnition(in.ignition);
@@ -702,8 +880,27 @@ void Powertrain::splitAxles(float torque, const float* omega, int n, float* out)
 // ================================ TestCar ===================================
 void TestCar::init(CarKind k) {
     TestCarSetup s;
-    switch (k) {
+    switch (vehicleFamily(k)) {
     case CarKind::Hatchback: break;
+    case CarKind::BoxTruck:
+        s.mass=3420.f; s.wheelRadius=.40f; s.wheelInertia=2.15f;
+        s.drivenWeight=.60f; s.brakeTorque=6900.f; s.dragArea=2.63f;
+        break;
+    case CarKind::CityBus:
+        s.mass=5380.f; s.wheelRadius=.405f; s.wheelInertia=2.85f;
+        s.drivenWeight=.585f; s.brakeTorque=10500.f; s.dragArea=3.4f;
+        break;
+    case CarKind::Sedan:
+        s.mass = 1490.f; s.drivenWeight = .56f; s.brakeTorque = 3200.f;
+        break;
+    case CarKind::Wagon:
+        s.mass = 1670.f; s.wheelRadius = .335f; s.wheelInertia = 1.1f;
+        s.drivenWheels = 4; s.drivenWeight = 1.f; s.dragArea = .73f; s.brakeTorque = 3550.f;
+        break;
+    case CarKind::SUV:
+        s.mass = 2110.f; s.wheelRadius = .387f; s.wheelInertia = 1.65f;
+        s.drivenWheels = 4; s.drivenWeight = 1.f; s.dragArea = 1.04f; s.brakeTorque = 4050.f;
+        break;
     case CarKind::HotHatch:
         s.mass = 1420.0f; s.mu = 1.10f; s.brakeTorque = 3000.0f;
         break;
@@ -732,6 +929,12 @@ void TestCar::init(CarKind k) {
         s.mu = 1.05f; s.dragArea = 0.58f; s.brakeTorque = 3600.0f;
         break;
     default: break;
+    }
+    if(const auto* v=fleetVariant(k)) {
+        s.mass=v->mass; s.wheelRadius=v->radius; s.wheelInertia=v->mass*.00072f;
+        s.drivenWheels=v->frontSplit>0.f?4:2;
+        s.drivenWeight=v->frontSplit>0.f?1.f:1.f-v->frontWeight;
+        s.brakeTorque=v->mass*2.4f;
     }
     init(carSpec(k), s);
 }

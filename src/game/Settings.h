@@ -38,7 +38,7 @@ enum class Opt : int {
     // sound
     Volume, VolumeSteps, VolumeGuns, VolumeWeather, SoundBehind,
     // controls
-    MouseSpeed, AimSpeed, InvertY,
+    MouseSpeed, AimSpeed, InvertY, SteerHelp, Rumble,
     // accessibility
     Language, TextSize, Palette, HighContrast, CameraSway, ReadTime, StillMenus,
     Count

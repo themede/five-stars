@@ -7,6 +7,7 @@
 //  what drives the district end to end in a test, and `-autodrive` in the game.
 // =============================================================================
 #pragma once
+#include "DriveInput.h"
 #include "../vehicle/Chassis.h"
 #include <algorithm>
 #include <cmath>
@@ -16,16 +17,7 @@ namespace pm {
 
 // The gear lever, for whoever is not holding it: out of neutral when the throttle
 // goes down, and up and down the box by engine speed.
-inline void shiftForDriver(const Vehicle& car, CarInput& in) {
-    const Powertrain& p = car.pt();
-    if (in.gearRequest != kGearKeep) return;         // the driver asked for one
-    if (p.gear() == 0 && in.throttle > 0.05f) { in.gearRequest = 1; return; }
-    if (p.spec().gearbox.automatic || p.gear() <= 0) return;
-    const float rpm = car.out().engineRpm;
-    const float up = lerpf(4200.0f, 6400.0f, saturate(in.throttle));
-    if (rpm > up && p.gear() < p.gearCount())      in.shiftUp = true;
-    else if (rpm < 1450.0f && p.gear() > 1)        in.shiftDown = true;
-}
+inline void shiftForDriver(const Vehicle& car, CarInput& in) { autoGear(car, in); }
 
 struct RoutePoint { Vec3 p; float speed; };        // speed: the limit there, m/s
 

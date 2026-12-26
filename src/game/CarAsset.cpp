@@ -100,12 +100,15 @@ const char* carAssetFileName(CarKind k) {
     case CarKind::Rally:     return "suv.glb";
     case CarKind::Van:       return "van.glb";
     case CarKind::EV:        return "race-future.glb";
+    case CarKind::Sedan:     return "sedan.glb";
+    case CarKind::Wagon:     return "wagon.glb";
+    case CarKind::SUV:       return "suv.glb";
     default:                 return "sedan.glb";
     }
 }
 
 std::string carAssetPath(CarKind k, const std::string& assetRoot) {
-    if (assetRoot.empty()) return std::string();
+    if (assetRoot.empty() || commercialCab(k) || fleetVariant(k)) return std::string();
     const std::string dir = assetRoot + "\\cars\\";
     // Sports: a dropped VX220 / custom roadster wins over the Kenney fallback.
     if (k == CarKind::Sports) {

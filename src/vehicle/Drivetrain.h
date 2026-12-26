@@ -73,6 +73,12 @@ struct GearboxSpec {
     // without drive: its box goes straight to the gear it wants, past the ones
     // between, and to first when the truck has stopped.
     bool  skips        = false;
+
+    // A belt between two cones (a scooter): gear 1 slides between its ratio
+    // and `variatorTop`, keeping the engine at `variatorRpm` with the throttle
+    // open and lower with less of it. 0: there is none.
+    float variatorRpm  = 0.0f;
+    float variatorTop  = 0.0f;
 };
 
 enum class GearboxKind : int {
@@ -138,6 +144,26 @@ enum class DieselKind : int {
 DieselDrive    dieselDrive(DieselKind k);
 PowertrainSpec dieselPowertrain(const DieselDrive& d);
 
+// ----------------------------------------------------------- motorcycles ----
+// The same for a motorcycle: what stands in its papers, and a box in one lump
+// with the engine. The clutch works by itself as a car's does.
+struct MotorDrive {
+    float litres = 0.0f;           // 0: none
+    int   cylinders = 4;
+    EngineLayout layout = EngineLayout::Inline;
+    float torque = 0.0f;           // Nm at the crank, at
+    float torqueRpm = 0.0f;        // ... this rpm
+    float powerRpm = 0.0f;         // where it gives the most power
+    float limiterRpm = 0.0f;
+    int   gears = 0;
+    float firstGear = 1.0f, topGear = 1.0f;   // the ones between close up toward the top
+    float finalDrive = 1.0f;       // primary drive x chain
+    // A scooter's belt: one gear whose ratio slides from the one above down to
+    // `variatorTop` to hold the engine near these rpm. 0: a gearbox.
+    float variatorRpm = 0.0f, variatorTop = 0.0f;
+};
+PowertrainSpec motorPowertrain(const MotorDrive& m);
+
 // Wheel stations a vehicle may have: six axles, one a side. A pair of dual
 // tyres is one station (AxleDef::dual). Station 2a is the left end of axle a,
 // 2a + 1 the right: a car's are WheelFL, FR, RL, RR as they always were.
@@ -151,8 +177,22 @@ enum class CarKind : int {
     Rally,          // AWD 2.0 turbo, close ratio 6 speed, locked diffs
     Van,            // FWD diesel, tall 6 speed
     EV,             // AWD electric, single speed
+    // Append only. Saves, garages and network packets contain these IDs.
+    Sedan,          // FWD 2.0, 8 speed automatic
+    Wagon,          // AWD turbo estate, 7 speed DSG
+    SUV,            // AWD diesel, 8 speed automatic
+    BoxTruck,       // delivery truck, rear drive
+    CityBus,        // short two-axle commuter bus
+    Vortice, Arco, Cuneo, Saetta, Tempesta, Riviera, Fiamma, Meridian,
+    Monarque, Luft75, Falke, Stallion, Comet, Kairo, Shiden, Sora,
+    Regent, Flux, Vector, Summit,
     Count
 };
+constexpr int kOriginalCars = int(CarKind::Vortice);
+static_assert(kOriginalCars==12);
+inline bool commercialCab(CarKind kind) {
+    return kind==CarKind::BoxTruck || kind==CarKind::CityBus;
+}
 const char*    carName(CarKind k);
 PowertrainSpec carSpec(CarKind k);
 
@@ -210,6 +250,7 @@ class Powertrain {
 public:
     void init(const PowertrainSpec& s, bool engineRunning = true);
     void init(CarKind k, bool engineRunning = true) { init(carSpec(k), engineRunning); }
+    void retune(const PowertrainSpec& s);   // other parts, the same gear and revs
 
     const PowertrainOut& update(float dt, const DriveInput& in, const AxleState& axle);
 
@@ -262,6 +303,7 @@ private:
     float m_rpmWas     = 0.0f;
     float m_sinceUp    = 10.0f;     // s since the box last went up
     float m_hillTimer  = 0.0f;      // ... and until it may try again, having failed
+    float m_variatorLow = 0.0f;     // the ratio its belt starts from
     float m_rpmRate    = 0.0f;      // how fast the revs climb in gear, rpm/s: how heavy it is
 };
 

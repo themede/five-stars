@@ -190,6 +190,12 @@ private:
     Vec3  m_feet;
     float m_yaw = 0.0f;
 
+    Vec3  m_hipWas;            // the hips a frame ago
+    bool  m_hipKnown = false;
+    static constexpr int kPaced = 10;
+    float limbPace(const Doorway& d, const Pose& p, bool keep);
+    Vec3  m_pacedAt[kPaced], m_pacedVel[kPaced];   // hands, knees, feet a frame ago, seen from the car
+    int   m_paced = 0;         // how many frames of them there are
     Pose  m_own;               // the pose this module builds itself
 };
 

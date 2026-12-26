@@ -120,14 +120,15 @@ CurbCar CurbCars::draw(uint32_t seed, float len, float hour) const {
         all += share[i] = w;
     }
     float r = unit(seed, 21) * all;
-    int id = (int)NyCarId::Wisp;                                                    // the shortest: it goes in anywhere
+    int id = 0;                                                                     // the shortest: it goes in anywhere
+    for (int i = 1; i < kNyCars; ++i) if (nyCarInfo((NyCarId)i).len < nyCarInfo((NyCarId)id).len) id = i;
     if (all > 0) for (int i = 0; i < kNyCars; ++i) { if (share[i] > 0) id = i; if ((r -= share[i]) < 0) break; }
     c.model = (NyCarId)id;
     const NyCarInfo& f = nyCarInfo(c.model);
     c.look = unit(seed, 22) < (f.year < 1990 ? .5f : .28f) ? 1 : 0;
     const float p = unit(seed, 23);
     c.paint = f.paint[p < .37f ? 0 : p < .63f ? 1 : p < .83f ? 2 : 3] * (.92f + .16f * unit(seed, 24));
-    c.off = .08f + (f.wide > 2 ? .03f : .13f) * unit(seed, 25) * unit(seed, 26);      // the broad ones take care
+    c.off = (f.wide > 2.15f ? .04f : .08f) + (f.wide > 2 ? .03f : .13f) * unit(seed, 25) * unit(seed, 26);      // the broad ones take care
     c.skew = .022f * (unit(seed, 27) - .5f);
     c.turned = unit(seed, 28) < .04f;
     return c;

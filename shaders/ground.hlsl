@@ -331,3 +331,249 @@ float4 PSMain(VSOut i) : SV_Target
     c = applyFog(c, i.wpos);
     return float4(c, 1.0);
 }
+
+// ---------------------------------------------------------------- vehicles ---
+// Car bodies, cabins and wheels: the mesh names its finish in -uv.x
+// (cityCar::finishPaint, finishCabin).
+float3 vehicleDrops(float3 n, float3 p)
+{
+    if (gWet.x < .02 || gWet.y > .4) return n;
+    float3 axis = abs(mul(n, transpose((float3x3)gWorld)));
+    float3 a = axis.x > axis.z ? float3(0,0,1) : float3(1,0,0);
+    float3 b = axis.y > max(axis.x,axis.z) ? float3(0,0,1) : float3(0,1,0);
+    if (b.z > 0) a = float3(1,0,0);
+    float2 uv = float2(dot(p,a),dot(p,b))*float2(87,72);
+    float fade = 1-smoothstep(.26,.88,max(fwidth(uv.x),fwidth(uv.y)));
+    float2 cell = floor(uv);
+    float seed = weatherHash(cell);
+    float2 d = frac(uv)-.5 + .48*(float2(weatherHash(cell+13),weatherHash(cell-7))-.5);
+    float r = dot(d,d);
+    float bead = (1-smoothstep(.012,.074,r)) * smoothstep(.25,.64,seed);
+    float3 slope = mul(a*d.x+b*d.y,(float3x3)gWorld);
+    return normalize(n + slope * (fade * bead * gWet.x * 1.34));
+}
+
+void cabinFinish(int id, float3 p, float3 view, inout float3 n, inout float3 base,
+                 inout float rough, inout float metal)
+{
+    float2 q=float2(p.x+.79*p.z,p.y-.62*p.z);
+    float pixel=max(fwidth(q.x),fwidth(q.y));
+    float macro=finishNoise(q*56)-.5;
+    float grain=(finishNoise(q*362)-.5)*(1-smoothstep(.001,.0038,pixel));
+    float grazing=1-saturate(dot(n,view));
+    rough=.52;
+    metal=0;
+    if (id==20) {
+        // Tangential cut through a burl with a thin satin lacquer.
+        float2 b=q*float2(4,39);
+        float ring=b.y+.76*finishNoise(b*.72)+.28*finishNoise(b*2.1);
+        float streak=sin(6.283185*ring)+.41*sin(18.85*ring);
+        base*=1+.22*streak*(1-smoothstep(.003,.009,pixel))+.32*macro;
+        rough=.255+.04*streak;
+    } else if (id==22 || id==24) {
+        float scratch=(finishNoise(q*float2(18,860))-.5)*(1-smoothstep(.0007,.002,pixel));
+        metal=id==22 ? .76 : .08;
+        rough=id==22 ? .30+.16*scratch : .171;
+        base*=1+.34*scratch;
+    } else if (id==19 || id==21 || id==25) {
+        // Carbon tows are eight millimetres wide, a thread of cloth less than two.
+        float2 twill=float2(q.x+q.y,q.x-q.y)*(id==21 ? 123 : id==25 ? 460 : 690);
+        float rib=sin(3.14159*twill.x)*sin(3.14159*twill.y);
+        float a=1-smoothstep(.35,.88,max(fwidth(twill.x),fwidth(twill.y)));
+        base*=1+(id==21 ? .58 : .40)*rib*a+(id==21 ? .24 : .09)*macro;
+        rough=id==21 ? .295+.065*rib*a : .79;
+        metal=id==21 ? .23 : 0;
+        if (id==25) {
+            float2 check=abs(frac(q*18)-.5);
+            base*=.54+.35*step(.22,check.x)+.35*step(.22,check.y);
+            base+=.037*(1-smoothstep(.02,.044,min(check.x,check.y)));
+        }
+    } else {
+        base*=1+.07*macro+.27*grain;
+        rough+=.15*grain;
+        if (id==17) {
+            base*=.92+.46*grazing+.12*macro;
+            rough=.84;
+        } else if (id==18) {
+            float2 cell=q*184;
+            cell.x+=frac(floor(cell.y)*.5);
+            float radius=length(frac(cell)-.5);
+            float a=1-smoothstep(.29,.80,pixel*184);
+            base*=1-.71*a*(1-smoothstep(.095,.24,radius));
+        } else if (id==26) {
+            float2 diamond=abs(frac(float2(q.x+q.y*.72,q.x-q.y*.72)*14)-.5);
+            float seam=min(diamond.x,diamond.y);
+            base*=.58+.49*smoothstep(.008,.082,seam);
+            rough+=.15*(1-smoothstep(.009,.071,seam));
+        } else if (id==23) rough=.665+.12*grain;
+        float3 grainAxis=float3(.74,-.54,.37);
+        n=normalize(n+(grainAxis-n*dot(n,grainAxis))*(.135*grain+.032*macro));
+    }
+}
+
+float4 PSVehicle(VSOut i) : SV_Target
+{
+    float3 n = normalize(i.nrm);
+    float3 v = normalize(gCamPos.xyz - i.wpos);
+    float3 base = i.col;
+    float rough = gMaterial.x, metal = gMaterial.y, ao = gMaterial.z;
+    int id = (int)max(0,round(-i.uv.x));
+    bool coat = id == 1 || id == 13;
+    bool alloy = id == 3 || id == 8 || id == 9;
+    bool weave = id == 4;
+    bool optic = id == 7;
+    bool lens = id == 5 || id == 11 || optic;
+    bool trim = id == 6 || id == 12;
+    bool roofGlass = id == 14;
+    float3 local = mul(i.wpos-gWorld[3].xyz, transpose((float3x3)gWorld));
+    float2 section = float2(local.z+local.x*.58,local.y+local.x*.21);
+    float ndv = saturate(dot(n,v));
+    float grime = 0, stripe = 0;
+    bool cabin=id>=16 && id<=26;
+    if (cabin)
+        cabinFinish(id,local,v,n,base,rough,metal);
+    else if (coat)
+    {
+        base *= gTint.rgb;
+        // A coloured base layer under a neutral dielectric clearcoat.
+        float grain = finishNoise(section*float2(79,153));
+        float streak = finishNoise(section*float2(15,32));
+        float2 flakes = section*340;
+        float close = 1-smoothstep(.28,.85,max(fwidth(flakes.x),fwidth(flakes.y)));
+        float fleck = close*(finishNoise(flakes)-.5);
+        float edge = (1-ndv)*(1-ndv);
+        base *= .68+.44*edge+.24*fleck;
+        base += edge*.021;
+        metal = saturate(metal+.076+.20*fleck);
+        if (id == 13)
+        {
+            // Twin satin bands share the same centre line across hood, roof and lid.
+            float x = abs(local.x);
+            float aa = max(.0007, fwidth(x));
+            stripe = 1 - smoothstep(.153-aa, .153+aa, abs(x-.173));
+            float pin = 1-smoothstep(.005-aa, .005+aa, abs(x-.345));
+            stripe = max(stripe,pin);
+            base = lerp(base,float3(.023,.028,.034),stripe);
+        }
+        // The lower return is shaded even with the sun overhead.
+        float h = i.uv.y;
+        float road = 1-smoothstep(.13,.58,h+.085*streak);
+        grime = road * (.042+.11*grain);
+        ao *= 1-.28*road;
+        base = lerp(base,float3(.14,.125,.108),grime);
+        rough = clamp(rough-.041 + .022*(grain-.5) + .44*grime + .17*stripe,.095,.9);
+        n = vehicleDrops(n,local);
+    }
+    else if (weave)
+    {
+        // Alternating directions of a twill weave, filtered below pixel size.
+        float2 p = float2(local.x + local.y*.74, local.z - local.y*.67)*146;
+        float2 tile = float2(p.x+p.y, p.x-p.y);
+        float fade = 1-smoothstep(.29,.86,max(fwidth(tile.x), fwidth(tile.y)));
+        float rib = sin(tile.x*3.141593)*sin(3.141593*tile.y);
+        base *= 1 + .38*rib*fade;
+        rough = .263 + .053*fade*rib;
+        metal = .25;
+    }
+    else if (roofGlass)
+    {
+        rough = .126;
+        metal = .06;
+        n = vehicleDrops(n,local);
+    }
+    else if (id == 15)
+    {
+        // Recessed intake beds receive little indirect or specular light.
+        ao *= .35;
+        rough = .84;
+        metal = 0;
+    }
+    else if (lens || trim)
+    {
+        rough = lens ? .108 : .185;
+        metal = lens ? .09 : .78;
+        if (id == 11)
+        {
+            // Serrations moulded into a ruby tail-light reflector.
+            float row = local.y*127;
+            float fade = 1-smoothstep(.23,.8,fwidth(row));
+            base *= .94 + .19*fade*cos(row*6.283185);
+        }
+        if (id == 12) rough = .074;
+        if (optic) base *= gTint.rgb * .43;
+    }
+    else if (alloy)
+    {
+        float radial = length(local.yz);
+        float lathe = radial*(id == 9 ? 530 : 284);
+        float fade = 1-smoothstep(.26,.85,fwidth(lathe));
+        float grooves = fade*cos(lathe*6.283185);
+        rough = (id == 8 ? .195 : id == 9 ? .39 : .285) + grooves*.037;
+        metal = id == 8 ? .77 : .58;
+        base *= 1 + grooves*.073;
+    }
+    else if (id == 2 || id == 10)
+    {
+        rough = id == 10 ? .72 : .48;
+        metal = .05;
+    }
+    else
+    {
+        if (gSurface.z > .5)
+        {
+            float3 rubber = base;
+            n = applySurface(n, i.tan.xyz, i.tan.w, i.uv, ddx(i.uv), ddy(i.uv), i.wpos, rubber, rough, metal, ao);
+            base = lerp(base, rubber, .38);
+        }
+        // Sidewall lettering bands and the staggered cuts on the shoulders.
+        // U is travelled arc length and V is signed distance from tread centre.
+        float2 uv = i.uv;
+        float cut = uv.x*27 + abs(uv.y)*10 + (uv.y>0 ? .46 : 0);
+        float fade = 1-smoothstep(.26,.82,fwidth(cut));
+        float land = 1-smoothstep(.086,.132,abs(uv.y));
+        float slot = 1-smoothstep(.025,.101,abs(frac(cut)-.5));
+        float groove = 1-smoothstep(.0013,.0038,abs(abs(uv.y)-.033));
+        float tread = land*max(slot*fade,groove);
+        base *= 1-.63*tread;
+        rough = max(rough,.67+.2*tread);
+    }
+    if(!cabin) applyWeatherSurface(base, rough, metal, n, i.wpos);
+    float3 c = shadeSurface(n, i.wpos, base, rough, metal, ao, i.clip.xy, 0.0);
+    if (coat || alloy || weave || lens || trim || roofGlass)
+    {
+        float3 r = reflect(-v, n);
+        // Widen the reflection where a pixel covers several surface
+        // orientations, especially on a rolled fender or narrow chrome edge.
+        float spread = max(dot(ddx(n),ddx(n)),dot(ddy(n),ddy(n)));
+        float mip = (alloy ? 1.2+rough*4 : .46+rough*4.4) + min(1.35,spread*22);
+        float3 env = streetMirror(i.wpos,r,mip,.5)*gIblParams.y;
+        float nv = saturate(dot(n,v));
+        float film = F_Schlick1(nv, lens ? .081 : .048, .82) * (1 - smoothstep(.27, .65, rough));
+        // Preserve the diffuse base when substituting captured specular light.
+        float3 sky = gSpecular.SampleLevel(gIblSamp,r,rough*5).rgb*gIblParams.y;
+        float3 f0 = lerp(.04,base,metal);
+        c = max(c*.67,c + (env-sky)*F_Schlick(nv,f0)*(coat?.34:.48));
+        if (coat)
+        {
+            float weight = (1-.83*stripe)*(1-grime)*saturate(1-gWet.y);
+            float3 sun = normalize(gLightDir.xyz+v);
+            float glint = pow(saturate(dot(n,sun)),640)*saturate(dot(n,gLightDir.xyz));
+            c += glint*weight*.32*gLightColor.rgb*shadowFactor(i.wpos,n,saturate(dot(n,gLightDir.xyz)));
+            // Preserve the flake colour at grazing angles under bright signs.
+            film *= 1.08*weight;
+        }
+        if (alloy) film = max(film,id == 8 ? .217 : .086);
+        if (id == 12) film = .84;
+        if (roofGlass) film = F_Schlick1(nv,.052,.54);
+        c = lerp(c,env,saturate(film));
+    }
+    if (optic)
+    {
+        // Keep the refractor dark around the bright core, including during
+        // braking and at night. Emission is added after external illumination.
+        float3 light = i.col*gTint.rgb;
+        float axial = .63+.37*ndv;
+        c += light*(gDetailParams.w*axial*i.uv.y);
+    }
+    return float4(applyFog(c, i.wpos), 1);
+}

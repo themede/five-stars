@@ -28,7 +28,10 @@ CarDims carDims(const ChassisSpec& c, CarKind k) {
     d.rearSeats = chassisHasRearSeats(c);
     switch (k) {
     case CarKind::Sports: d.shape = CarShape::Saloon; d.engine = CarEngine::Mid; break;
+    case CarKind::Sedan:
     case CarKind::Muscle: d.shape = CarShape::Saloon; d.engine = CarEngine::Front; break;
+    case CarKind::BoxTruck:
+    case CarKind::CityBus:
     case CarKind::Van:    d.shape = CarShape::Van;    d.engine = CarEngine::Front; break;
     case CarKind::EV:     d.shape = CarShape::Saloon; d.engine = CarEngine::Electric; break;
     default:              d.shape = CarShape::Hatch;  d.engine = CarEngine::Front; break;

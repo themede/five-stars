@@ -23,6 +23,7 @@
 #include <string>
 #include <vector>
 #include "../vehicle/Chassis.h"
+#include "../vehicle/CarTuning.h"
 #include "../vehicle/Locators.h"
 #include "../render/Renderer.h"
 #include "../anim/Seated.h"
@@ -32,10 +33,12 @@
 #include "../damage/Debris.h"
 #include "../world/Ground.h"
 #include "CarBody.h"
+#include "CarExhaust.h"
 #include "CarRain.h"
 #include "CarWater.h"
 #include "Character.h"
 #include "DoorWalk.h"
+#include "DriveInput.h"
 
 namespace pm {
 
@@ -58,7 +61,7 @@ public:
     bool init(Renderer& gfx, CarKind kind, const Vec3& groundPos, float yaw);
     void release();
     // Folder that contains cars/*.glb. Empty keeps the lofted hull.
-    void setAssetRoot(const std::string& root) { m_assetRoot = root; }
+    void setAssetRoot(const std::string& root) { m_assetRoot = root; exhaust.setRoot(root); }
 
     void setBlocks(const std::vector<SolidBox>* b);
     // The AABB the bodywork occupies this frame. Debris hits this so a
@@ -91,6 +94,19 @@ public:
     void setOwn(CarKind k, const CarSetup& s, const Vec3& ground, float yaw, const Vec3& paint,
                 std::function<void(Renderer&, const CarPlay&, bool)> look);
     bool own() const { return (bool)m_look; }
+    void breakGlass(uint8_t panes);            // bits as NyCarPane has them: how the car stood at the kerb
+
+    // ---- parts (vehicle/CarTuning.h) ----------------------------------------
+    // Kept by kind: the hatchback in the garage is the same hatchback. A car taken
+    // at the kerb has its own set, and it is gone with the car.
+    TuneSet parts[(int)CarKind::Count];
+    // Smoke, steam and flames of every car about: begin() before update(), feed() it the
+    // others, end() after them.
+    CarExhaust exhaust;
+    TuneSet& partsHere() { return m_look ? m_curbParts : parts[(int)m_kind]; }
+    const CarSetup& stock() const { return m_stock; }     // as it left the factory
+    bool canTune() const { return !m_crash; }
+    void fitParts();                           // puts what partsHere() says into the car, where it stands
     float braking() const { return m_brakeLight; }
 
     // ---- damage ------------------------------------------------------------
@@ -130,9 +146,7 @@ public:
     // grip and wind come straight from Weather, exactly like the character's.
     void update(float dt, const CarInput& in, float grip, const Vec3& wind);
 
-    // A driver's right hand: keeps a manual gearbox in its band so the player
-    // only has to steer. Automatics already shift themselves.
-    void autoGear(CarInput& in) const;
+    void autoGear(CarInput& in) const { pm::autoGear(m_car, in); }
 
     // ---- the cockpit -------------------------------------------------------
     // Seat, wheel and pedals, in car space (see `cockpitFor` in anim/Seated.h).
@@ -161,6 +175,9 @@ public:
     const std::vector<Mat4>& driverBones() const { return m_driverBones; }
     // The driver's mesh has fingers to close round the rim.
     void setFingers(bool on) { m_fingers = on; }
+    // How far a hand's fingers are off the rim: 0 closed on it, 1 open, on its way
+    // to a new hold (anim/WheelHands.h). 0 left, 1 right.
+    float rimLoose(int side) const { return m_seated.hands().open(side); }
 
     // ---- the player --------------------------------------------------------
     bool driving() const { return m_driving; }
@@ -211,7 +228,7 @@ public:
     // position, a facing and a speed - a car has all three.
     CharacterState cameraState() const;
 
-    void draw(Renderer& gfx, bool shadowPass) const;
+    void draw(Renderer& gfx, bool shadowPass, float clockHours=0.f) const;
     void debugDraw(Renderer& gfx) const;
 
     // Rubber on the road and smoke off the tyres - both driven by the same
@@ -240,6 +257,8 @@ private:
     void buildMeshes(Renderer& gfx);
     void releaseMeshes();
     void rebuildCockpit();
+    void drawInstruments(Renderer& gfx, const Mat4& body, float clockHours) const;
+    void drawLive(Renderer& gfx, const Mat4& body, float clockHours) const;      // of a cabin of its own
     Doorway makeDoorway(bool leftSide) const;
     void    poseDriver(float dt, const CarInput& use);
     void    beginOut();
@@ -281,9 +300,13 @@ private:
     DeformMesh m_paneMesh[GlassCount];
     GpuMesh    m_clearMesh[GlassCount];
     DeformMesh m_lampMesh[LampCount];
-    GpuMesh    m_wheelMesh, m_steerMesh;
-    GpuMesh    m_interiorMesh, m_displayMesh, m_needleMesh;
+    GpuMesh    m_wheelMesh, m_caliperMesh, m_steerMesh, m_gearLever;
+    GpuMesh    m_interiorMesh, m_displayMesh, m_needleMesh, m_fixedGlass;
     Vec3       m_dial[2];
+    Vec3       m_readout;
+    CabinLive  m_live;
+    bool       m_importedSteering = false;
+    GpuMesh    m_glyph[CarBody::kDashGlyphs];
 
     // Imported body from assets/cars. When this is valid the lofted shell,
     // panels, panes and lamps stay hidden - the file is the car.
@@ -298,6 +321,8 @@ private:
     DebrisSystem* m_debris = nullptr;
     int   m_panelPiece[PanelCount] = {};      // debris slot a lost panel became
     int   m_wheelPiece[WheelCount] = {};      // ... and a corner that let go
+    CarSetup m_stock;
+    TuneSet m_curbParts;
     float m_baseDrag = 0.68f;                 // before the bodywork was folded
     float m_engineSmoke = 0.0f;               // emitter phase, not a state
     bool  m_lightsOn = false;
@@ -308,7 +333,7 @@ private:
     void drainDamageEvents();
     void refreshMeshes();
     Vec3 m_cabinShift;                     // the old cabin's dash, to where the new body has its rim
-    void drawCabin(Renderer& gfx, bool shadowPass, const Mat4& body) const;     // dash, dials, rim
+    void drawCabin(Renderer& gfx, bool shadowPass, const Mat4& body, float clockHours) const;     // dash, dials, rim
     Mat4 panelMatrix(int i) const;
     void fitScreen();
 
@@ -327,12 +352,9 @@ private:
     int        m_worldBox = -1;
 
     struct Mark { Vec3 a, b; float life = 0.0f, strength = 0.0f; };
-    struct Puff { Vec3 pos, vel; float life = 0.0f, age = 0.0f, rnd = 0.0f; };
     void  updateEffects(float dt);
     float rnd01();
     std::vector<Mark> m_marks;
-    std::vector<Puff> m_smoke;
-    std::vector<ParticleVertex> m_particles;   // rebuilt per frame
     int   m_markNext = 0;
     Vec3  m_lastMark[WheelCount];
     bool  m_marking[WheelCount] = { false, false, false, false };

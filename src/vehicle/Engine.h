@@ -56,10 +56,33 @@ enum class EngineKind : int {
 };
 const char* engineName(EngineKind k);
 
+// --------------------------------------------------------------- layout -----
+// How the cylinders stand and in what order they fire. It changes no torque:
+// it is what the engine sounds like, how it shakes and what is seen of it.
+constexpr int kMaxCylinders = 12;
+enum class EngineLayout : int {
+    Inline = 0,         // evenly: a single, a twin, a four, a six
+    V,                  // evenly, bank after bank: a V6
+    CrossV8,            // evenly in all, unevenly in each bank: the burble
+    VTwin,              // 45 degrees on one crank pin: 315, then 405
+    None,               // electric
+    Count
+};
+const char* engineLayoutName(EngineLayout l);
+
+// The firings of one cycle, two turns of the crank.
+struct EngineFiring {
+    int     count = 0;                    // 0: it does not fire
+    float   at[kMaxCylinders] = {};       // degrees of 720, from the first, rising
+    uint8_t bank[kMaxCylinders] = {};     // 0 or 1: which exhaust it goes to
+};
+
 // ---------------------------------------------------------------- spec ------
 struct EngineSpec {
     const char* name  = "2.0 I4";
     EngineKind  kind  = EngineKind::InlineFour;
+    int          cylinders = 4;
+    EngineLayout layout    = EngineLayout::Inline;
 
     // ---- rev range ----
     float idleRpm       = 820.0f;
@@ -92,7 +115,7 @@ struct EngineSpec {
     float idleTrimMax   = 0.30f;    // ceiling on the I term
     float cutTime       = 0.055f;   // limiter fuel cut duration
     float cutResume     = 240.0f;   // rpm under the limiter where fuel returns
-    float overrunPop    = 0.35f;    // 0..1 chance of a pop when lifting hard
+    float overrunPop    = 0.35f;    // how gladly it pops when lifting hard: a quarter of the pops in a second
     float stallHold     = 0.11f;    // seconds below stallRpm before it dies.
                                     // A locked clutch at rest used to kill the
                                     // motor in one physics step; a real idle
@@ -136,6 +159,11 @@ struct EngineSpec {
 };
 
 EngineSpec engineSpec(EngineKind k);
+EngineFiring engineFiring(const EngineSpec& s);
+// Firings a second: the note it sings.
+inline float firingHz(const EngineSpec& s, float rpm) {
+    return s.layout == EngineLayout::None ? 0.0f : rpm / 120.0f * (float)s.cylinders;
+}
 
 // --------------------------------------------------------------- audio ------
 // Everything a sound system needs without it knowing any physics. The one shot
@@ -149,6 +177,16 @@ struct EngineAudio {
     bool  limiter  = false;     // hitting the cut this frame
     bool  backfire = false;     // one shot: limiter cut or overrun pop
     bool  blowoff  = false;     // one shot: dump valve
+
+    float    throttle = -1.0f;  // 0..1, how far the plate is open, the idle governor's
+                                // share included. Free revs have no load but plenty of
+                                // this. -1: whoever filled this in did not say
+    float    drag     = 0.0f;   // 0..1, the wheels turning the engine: overrun, or the
+                                // braking current of an electric one
+    bool     firing   = true;   // fuel and a spark: false in a limiter cut, or switched off
+    // The one shots counted, so that a reader slower than the physics misses none.
+    uint32_t pops     = 0;
+    uint32_t dumps    = 0;
 };
 
 // What a crash has left the engine with, from whoever keeps track of it
@@ -167,6 +205,7 @@ class Engine {
 public:
     void init(const EngineSpec& s, bool running = false);
     void init(EngineKind k, bool running = false) { init(engineSpec(k), running); }
+    void retune(const EngineSpec& s);   // other parts in it, as it runs
 
     // ---- driver ----
     void setIgnition(bool on);

@@ -46,7 +46,7 @@ std::string writeVehicleDef(const VehicleDef& d) {
     o.line("name", d.name);
     o.line("class", vehicleClassName(d.cls));
     o.line("frame", frameKindName(d.frame));
-    if (!d.hasPowertrain || d.diesel.litres <= 0.0f) o.line("powertrain", d.hasPowertrain ? powertrainName(d.powertrain) : "none");
+    if (!d.hasPowertrain || (d.diesel.litres <= 0.0f && d.motor.litres <= 0.0f)) o.line("powertrain", d.hasPowertrain ? powertrainName(d.powertrain) : "none");
     o.line("mass", num(d.mass));
     o.line("cg", num(d.cg));
     o.line("size", num(d.length) + " " + num(d.width) + " " + num(d.height));
@@ -66,10 +66,42 @@ std::string writeVehicleDef(const VehicleDef& d) {
         o.sub("final", num(e.finalDrive));
         if (e.converter) o.sub("converter");
     }
+    if (d.hasPowertrain && d.motor.litres > 0.0f) {
+        const MotorDrive& m = d.motor;
+        o.s += '\n';
+        o.line("motor", num(m.litres));
+        o.sub("cylinders", std::to_string(m.cylinders) + " " + engineLayoutName(m.layout));
+        o.sub("torque", num(m.torque) + " " + num(m.torqueRpm));
+        o.sub("power_at", num(m.powerRpm));
+        o.sub("limiter", num(m.limiterRpm));
+        o.sub("gears", std::to_string(m.gears) + " " + num(m.firstGear) + " " + num(m.topGear));
+        o.sub("final", num(m.finalDrive));
+        if (m.variatorRpm != 0.0f) o.sub("variator", num(m.variatorRpm) + " " + num(m.variatorTop));
+    }
+    if (d.singleTrack()) {
+        const RideDef& r = d.ride;
+        o.s += '\n';
+        o.line("ride");
+        o.sub("head", num(r.rake) + " " + num(r.trail));
+        o.sub("drag", num(r.dragArea));
+        o.sub("lean", num(r.leanMax));
+        o.sub("grip", num(r.mu[0]) + " " + num(r.mu[1]));
+        o.sub("camber", num(r.camber[0]) + " " + num(r.camber[1]));
+        o.sub("brakes", num(r.brakes));
+        if (!r.abs) o.sub("no_abs");
+        o.sub("springs", num(r.hz[0]) + " " + num(r.hz[1]));
+        o.sub("travel", num(r.travel[0]) + " " + num(r.travel[1]));
+        o.sub("rider", num(r.rider));
+        o.sub("hip", num(r.hip));
+        o.sub("hand", num(r.grip));
+        o.sub("foot", num(r.peg));
+        o.sub("knee", num(r.knee));
+    }
     for (const AxleDef& a : d.axles) {
         o.s += '\n';
         o.line("axle", num(a.z));
-        o.sub("track", num(a.track));
+        if (a.single) o.sub("single");
+        else o.sub("track", num(a.track));
         o.sub("tyre", num(a.tyreRadius) + " " + num(a.tyreWidth));
         if (a.dual) o.sub("dual");
         if (a.steered) o.sub("steer", num(a.steerShare));
@@ -146,7 +178,7 @@ bool readVehicleDef(const std::string& text, VehicleDef& d, std::string& err) {
     Reader r;
     std::istringstream in(text);
     std::string row;
-    enum { Head, Diesel, Axle, Part } where = Head;
+    enum { Head, Diesel, Motor, Ride, Axle, Part } where = Head;
     bool begun = false;
     auto done = [&](bool ok) { err = r.err; return ok; };
     while (std::getline(in, row)) {
@@ -169,6 +201,13 @@ bool readVehicleDef(const std::string& text, VehicleDef& d, std::string& err) {
             ok = r.one(d.diesel.litres);
             if (ok && d.diesel.litres <= 0.0f) ok = r.fail("a diesel of no litres");
             where = Diesel;
+        } else if (k == "motor") {
+            ok = r.one(d.motor.litres);
+            if (ok && d.motor.litres <= 0.0f) ok = r.fail("an engine of no litres");
+            where = Motor;
+        } else if (k == "ride") {
+            ok = r.words(0, "nothing");
+            where = Ride;
         } else if (k == "axle") {
             AxleDef a;
             ok = r.one(a.z);
@@ -211,10 +250,49 @@ bool readVehicleDef(const std::string& text, VehicleDef& d, std::string& err) {
             else if (k == "final") ok = r.one(e.finalDrive);
             else if (k == "converter") { ok = r.words(0, "nothing"); e.converter = true; }
             else ok = r.fail("\"" + k + "\" says nothing about a diesel");
+        } else if (where == Motor) {
+            MotorDrive& m = d.motor;
+            if (k == "cylinders") {
+                float n = 0.0f;
+                ok = r.words(2, "how many and how they stand") && r.number(1, n) && r.named(2, engineLayoutName, m.layout);
+                if (ok && (n < 1.0f || n > (float)kMaxCylinders || n != std::floor(n))) ok = r.fail("\"" + r.w[1] + "\" is not a number of cylinders");
+                if (ok) m.cylinders = (int)n;
+            }
+            else if (k == "torque") ok = r.words(2, "Nm and rpm") && r.number(1, m.torque) && r.number(2, m.torqueRpm);
+            else if (k == "power_at") ok = r.one(m.powerRpm);
+            else if (k == "limiter") ok = r.one(m.limiterRpm);
+            else if (k == "gears") {
+                Vec3 v;
+                ok = r.three(v);
+                if (ok && (v.x < 1.0f || v.x > (float)kMaxGears || v.x != std::floor(v.x))) ok = r.fail("\"" + r.w[1] + "\" is not a number of gears, 1 to " + std::to_string(kMaxGears));
+                if (ok) { m.gears = (int)v.x; m.firstGear = v.y; m.topGear = v.z; }
+            }
+            else if (k == "final") ok = r.one(m.finalDrive);
+            else if (k == "variator") ok = r.words(2, "rpm and the lowest ratio") && r.number(1, m.variatorRpm) && r.number(2, m.variatorTop);
+            else ok = r.fail("\"" + k + "\" says nothing about a motorcycle's engine");
+        } else if (where == Ride) {
+            RideDef& e = d.ride;
+            auto both = [&](float& a, float& b) { return r.words(2, "the front's and the rear's") && r.number(1, a) && r.number(2, b); };
+            if (k == "head") ok = r.words(2, "rake and trail") && r.number(1, e.rake) && r.number(2, e.trail);
+            else if (k == "drag") ok = r.one(e.dragArea);
+            else if (k == "lean") ok = r.one(e.leanMax);
+            else if (k == "grip") ok = both(e.mu[0], e.mu[1]);
+            else if (k == "camber") ok = both(e.camber[0], e.camber[1]);
+            else if (k == "brakes") ok = r.one(e.brakes);
+            else if (k == "no_abs") { ok = r.words(0, "nothing"); e.abs = false; }
+            else if (k == "springs") ok = both(e.hz[0], e.hz[1]);
+            else if (k == "travel") ok = both(e.travel[0], e.travel[1]);
+            else if (k == "rider") ok = r.one(e.rider);
+            else if (k == "hip") ok = r.three(e.hip);
+            else if (k == "hand") ok = r.three(e.grip);
+            else if (k == "foot") ok = r.three(e.peg);
+            else if (k == "knee") ok = r.three(e.knee);
+            else ok = r.fail("\"" + k + "\" says nothing about how it is ridden");
         } else if (where == Axle) {
             AxleDef& a = d.axles.back();
             if (k == "track") ok = r.one(a.track);
             else if (k == "tyre") ok = r.words(2, "a radius and a width") && r.number(1, a.tyreRadius) && r.number(2, a.tyreWidth);
+            else if (k == "single") { ok = r.words(0, "nothing"); a.single = true; }
             else if (k == "dual") { ok = r.words(0, "nothing"); a.dual = true; }
             else if (k == "steer") { ok = r.one(a.steerShare); a.steered = true; }
             else if (k == "drive") { ok = r.words(0, "nothing"); a.driven = true; }

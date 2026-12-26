@@ -41,4 +41,8 @@ assets/wood048/
 
 # Forge cache (compiled shaders, draft bakes)
 forge/.cache/
+
+# Packages of the car converters, copied or installed by hand.
+node_modules/
+
 packed.cache

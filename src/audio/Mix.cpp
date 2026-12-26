@@ -1,4 +1,5 @@
 #include "Mix.h"
+#include "EngineVoice.h"
 #include "../vehicle/Engine.h"
 #include <cmath>
 #include <algorithm>
@@ -16,6 +17,7 @@ const char* mixBusName(MixBus b) {
     case MixBus::Gun:     return "gun";
     case MixBus::Impact:  return "impact";
     case MixBus::Skid:    return "skid";
+    case MixBus::Road:    return "road";
     case MixBus::Splash:  return "splash";
     default:              return "mix";
     }
@@ -206,15 +208,23 @@ void AudioMix::clap(const Vec3& pos, float loudness) {
     pushVoice(v);
 }
 
-void AudioMix::setEngine(const EngineAudio& a, const Vec3& pos) {
+void AudioMix::setEngine(const EngineAudio& a, const Vec3& pos, EngineVoice* voice,
+                         float inside, float loud) {
     float muff = 0.0f;
     const float dist = arrive(pos, 11.0f, 70.0f, &muff);
+    m_engVoice = voice;
+    m_engArrive = dist;
     m_engRpm = a.rpm;
     m_engLoad = saturate(a.load);
     m_engBoost = saturate(a.boost);
     m_engCrank = a.cranking;
     m_engLimit = a.limiter;
     m_engPan = panOf(pos);
+    if (voice) {
+        voice->set(a, inside, loud, muff);
+        // A car is wide, and from its own seat it is all round.
+        m_engPan *= lerpf(0.75f, 0.15f, saturate(inside));
+    }
 
     float g = 0.0f;
     if (a.cranking) g = 0.22f;
@@ -230,7 +240,7 @@ void AudioMix::setEngine(const EngineAudio& a, const Vec3& pos) {
     // get a usable stand-in so a silent mix does not look like a pass.
     const float rpm = a.rpm > 40.0f ? a.rpm : (800.0f + saturate(a.rpmNorm) * 6200.0f);
     m_loopTone[(int)MixBus::Engine] = rpm;
-    if (a.backfire) {
+    if (a.backfire && !voice) {
         MixVoice v;
         v.bus = MixBus::Engine;
         v.amp = dist * 0.70f;
@@ -242,7 +252,7 @@ void AudioMix::setEngine(const EngineAudio& a, const Vec3& pos) {
         v.drive = 1.0f;
         pushVoice(v);
     }
-    if (a.blowoff) {
+    if (a.blowoff && !voice) {
         MixVoice v;
         v.bus = MixBus::Engine;
         v.amp = dist * 0.40f;
@@ -327,6 +337,18 @@ void AudioMix::setSkid(float amount, const Vec3& pos) {
     m_skidPan = panOf(pos);
 }
 
+void AudioMix::setRoad(float speed, const Vec3& pos, float inside) {
+    float muff = 0.0f;
+    const float v = std::max(speed, 0.0f), a = arrive(pos, 7.0f, 90.0f, &muff);
+    // The tyres go with the speed, the air with its square: at a hundred they are even.
+    const float roll = 0.30f * std::pow(saturate(v / 38.0f), 1.25f), rush = 0.24f * std::min(v * v / (28.0f * 28.0f), 2.6f);
+    m_roadIn = saturate(inside);
+    m_loop[(int)MixBus::Road] = a * (roll + 0.6f * rush) * lerpf(1.0f, 0.62f, m_roadIn);
+    m_loopTone[(int)MixBus::Road] = lerpf(320.0f, 1150.0f, saturate(v / 45.0f)) * (1.0f - 0.4f * muff);
+    m_roadRush = rush / std::max(roll + rush, 1.0e-4f);
+    m_roadPan = panOf(pos) * (1.0f - m_roadIn);
+}
+
 void AudioMix::update(float dt) {
     dt = clampf(dt, 1.0f / 480.0f, 1.0f / 15.0f);
     std::memset(m_bus, 0, sizeof(m_bus));
@@ -372,7 +394,7 @@ int AudioMix::voices(MixVoice* out, int maxOut) const {
         v.amp = m_loop[i] * m_master;
         v.tone = m_loopTone[i];
         v.noise = (i == (int)MixBus::Rain || i == (int)MixBus::Wind ||
-                   i == (int)MixBus::Skid || i == (int)MixBus::Splash) ? 0.92f : 0.35f;
+                   i == (int)MixBus::Skid || i == (int)MixBus::Splash || i == (int)MixBus::Road) ? 0.92f : 0.35f;
         v.bright = (i == (int)MixBus::Rain) ? 0.80f : 0.35f;
         v.loop = true;
         v.life = 1.0f;
@@ -384,6 +406,8 @@ int AudioMix::voices(MixVoice* out, int maxOut) const {
             v.pan = m_skidPan;
         } else if (i == (int)MixBus::Splash) {
             v.pan = m_hissSide;
+        } else if (i == (int)MixBus::Road) {
+            v.pan = m_roadPan; v.drive = m_roadIn; v.air = m_roadRush;
         }
         out[n++] = v;
     }

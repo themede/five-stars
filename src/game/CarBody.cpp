@@ -1,9 +1,18 @@
+// The fleet's bodies are read from files: a test that links this links the reader.
+//@src src\render\Gltf.cpp
+//@src src\render\Jpeg.cpp
+//@src src\render\Png.cpp
+//@src src\render\Json.cpp
 #include "CarBody.h"
+#include "CarCockpit.h"
+#include "../render/Gltf.h"
 #include "../render/MeshOrient.h"
 #include "../vehicle/Locators.h"
 #include <cmath>
 #include <algorithm>
 #include <cstring>
+#include <unordered_map>
+#include <utility>
 
 namespace pm {
 
@@ -41,7 +50,9 @@ const int kRing = 20;
 void emitTri(SimpleMeshData& out, uint32_t a, uint32_t b, uint32_t c, const Vec3& outward) {
     const Vec3 pa = out.verts[a].pos, pb = out.verts[b].pos, pc = out.verts[c].pos;
     const Vec3 g = cross(pb - pa, pc - pa);
-    if (lengthSq(g) < 1.0e-12f) return;
+    // Only what has no area at all: the strokes of a small legend are half a square
+    // millimetre, and at 1.0e-12 every letter under a millimetre a pixel was dropped.
+    if (lengthSq(g) < 1.0e-17f) return;
     const bool flip = dot(g, outward) < 0.0f;
     const Vec3 n = normalize(flip ? g * -1.0f : g);
     if (flip) std::swap(b, c);
@@ -656,7 +667,7 @@ void CarBody::buildWheel(float radius, float width, SimpleMeshData& out) {
         for (int j = 0; j < segs; ++j) {
             const float th = TWO_PI * (float)j / (float)segs;
             SimpleVertex v;
-            v.pos = Vec3(x * 0.98f, std::cos(th) * radius * 0.98f, std::sin(th) * radius * 0.98f);
+            v.pos = Vec3(x, std::cos(th) * radius, std::sin(th) * radius);
             v.col = wall;
             out.verts.push_back(v);
         }
@@ -676,14 +687,13 @@ void CarBody::buildWheel(float radius, float width, SimpleMeshData& out) {
 
         const uint32_t hub = (uint32_t)out.verts.size();
         SimpleVertex h;
-        h.pos = Vec3(x * 0.55f, 0.0f, 0.0f);
+        h.pos = Vec3(x * 1.06f, 0.0f, 0.0f);
         h.col = cap * 1.12f;
         out.verts.push_back(h);
         const uint32_t ring = (uint32_t)out.verts.size();
         for (int j = 0; j < segs; ++j) {
-            const float th = TWO_PI * (float)j / (float)segs;
             SimpleVertex v;
-            v.pos = Vec3(x * 0.88f, std::cos(th) * radius * 0.62f, std::sin(th) * radius * 0.62f);
+            v.pos = out.verts[inner+j].pos;
             v.col = cap;
             v.uv[0] = v.pos.y;
             v.uv[1] = v.pos.z;
@@ -696,33 +706,107 @@ void CarBody::buildWheel(float radius, float width, SimpleMeshData& out) {
     finishMesh(out, 0);
 }
 
+namespace cityCar {
+void pad(SimpleMeshData& m, Vec3 p, Vec3 half, float r, Vec3 color, Quat rot);
+}
+#include "CarTrim.inl"
 // The steering wheel, built in its own frame: the rim lies in XY and the axis
 // is +Z, so turning it is one rotation about Z and the driver's hands can be
 // placed on the rim by angle without any of this knowing where the car is.
-void CarBody::buildSteeringWheel(float radius, SimpleMeshData& out) {
+void CarBody::buildSteeringWheel(float radius, SimpleMeshData& out, CarKind kind) {
+    const auto& style=cockpitStyle(kind);
     out.verts.clear();
     out.idx.clear();
-    const Vec3 dark(0.10f, 0.10f, 0.11f);
-    const Vec3 hubCol(0.16f, 0.16f, 0.18f);
+    const auto& cabin=cityCar::trimFor(kind);
+    const bool vintage=style.rim==Rim::Wood;
+    const bool utility=style.rim==Rim::Truck;
+    const bool race=style.rim==Rim::Race||style.rim==Rim::D||style.rim==Rim::Square;
+    const Vec3 dark=cabin.grip==cityCar::Cover::Walnut?Vec3(.345f,.139f,.047f):
+        cabin.grip==cityCar::Cover::Suede?Vec3(.084f,.085f,.090f):Vec3(.046f,.050f,.057f);
+    const Vec3 hubCol=vintage?kChrome:Vec3(.108f,.112f,.122f);
 
     sweepArc(Vec3(), Vec3(0, 0, 1), Vec3(1, 0, 0), Vec3(0, 1, 0),
-             radius, 0.0f, TWO_PI, 52, 0.017f, 0.017f, dark, out);
+             radius, 0.0f, TWO_PI, 80, vintage?.011f:.017f, vintage?.011f:.017f, dark, out);
+    const Vec3 seam=race?style.light:kind==CarKind::EV?Vec3(.05f,.52f,.87f):
+                    vintage?kChrome:Vec3(.28f,.25f,.21f);
+    if(!utility && cabin.grip!=cityCar::Cover::Walnut) for(int i=0;i<72;++i) {
+        float a=TWO_PI*i/72;
+        Vec3 p=Vec3(std::cos(a),std::sin(a),0)*(radius-(vintage?.007f:.011f));
+        addBox(out,p+Vec3(0,0,vintage?.008f:.013f),Vec3(.0009f,.0034f,.0009f),Quat::rotZ(a+.25f),seam);
+    }
 
-    for (int i = 0; i < 3; ++i) {
-        const float a = i == 0 ? -.10f : i == 1 ? PI+.10f : -HALF_PI;
+    for (int i = 0; i < (vintage?2:utility?4:3); ++i) {
+        const float a = i == 0 ? -.10f : i == 1 ? PI+.10f : utility?-HALF_PI+(i==2?.47f:-.47f):-HALF_PI;
         const Quat rot = Quat::rotZ(a);
         addBox(out, Vec3(std::cos(a), std::sin(a), 0.0f) * (radius * 0.5f),
-               Vec3(radius * 0.5f, 0.013f, 0.010f), rot, dark);
+               Vec3(radius * 0.5f, vintage?.010f:.013f, 0.010f), rot, vintage?kChrome:dark);
+        if(vintage) for(int n=0;n<3;++n) {
+            Vec3 p(std::cos(a)*(.068f+n*.024f),std::sin(a)*(.068f+n*.024f),.0105f);
+            addCyl(out,p,p+Vec3(0,0,.001f),.006f,Vec3(.03f),12);
+        }
     }
-    addBox(out, Vec3(0, 0, 0.012f), Vec3(0.061f, 0.043f, 0.019f), Quat::identity(), hubCol);
+    // A turned centre boss meets the spokes with a radiused leather pad.
+    const float boss=vintage?.036f:race?.047f:utility?.061f:.057f;
+    addCyl(out,{0,0,-.012f},{0,0,.022f},boss,dark,48);
+    sweepArc({0,0,.021f},{0,0,1},{1,0,0},{0,1,0},boss-.007f,0,TWO_PI,48,.008f,.008f,dark,out);
+    addCyl(out,{0,0,.019f},{0,0,.029f},boss-.007f,hubCol,48);
+    if(race) for(int i=0;i<6;++i) {
+        float a=TWO_PI*i/6;
+        Vec3 p(.032f*std::cos(a),.032f*std::sin(a),.029f);
+        addCyl(out,p,p+Vec3(0,0,.002f),.0028f,kChrome,6);
+    }
     for (float side : {-1.f,1.f}) {
         const Quat rot = Quat::rotZ(-.10f*side);
+        if(!vintage) {
+            // Thumb rests and the recessed switch pads rotate with the rim.
+            Vec3 shoulder=Vec3(side*.130f,-.014f,.002f);
+            addSphere(out,shoulder,.026f,dark,16,10);
+            addBox(out,Vec3(side*.093f,-.010f,.004f),Vec3(.039f,.017f,.007f),rot,dark);
+            if(race) {
+                Vec3 centre(side*.098f,.013f,-.038f);
+                addBox(out,centre,{.011f,.060f,.004f},rot,hubCol);
+                addBox(out,centre+Vec3(-side*.016f,.004f,.019f),{.022f,.012f,.019f},rot,dark);
+                Vec3 mark=centre+Vec3(0,.047f,.005f);
+                addBox(out,mark,{.006f,.001f,.0008f},rot,kChrome);
+                if(side<0) addBox(out,mark,{.001f,.006f,.0008f},rot,kChrome);
+            }
+        }
         addBox(out, Vec3(side*.103f,-.021f,.012f),Vec3(.050f,.004f,.004f),rot,kChrome);
-        for (int i=0;i<3;++i) addBox(out, Vec3(side*(.074f+.018f*i),-.009f,.013f),
+        if (!vintage) for (int i=0;i<3;++i) addBox(out, Vec3(side*(.074f+.018f*i),-.009f,.013f),
                                      Vec3(.007f,.006f,.003f),rot,hubCol);
     }
-    sweepArc(Vec3(0,0,.032f),Vec3(0,0,1),Vec3(1,0,0),Vec3(0,1,0),.021f,0,TWO_PI,24,.003f,.003f,kChrome,out);
-    addBox(out,Vec3(0,radius,0),Vec3(.005f,.0178f,.0178f),Quat::identity(),Vec3(.95f,.35f,.074f));
+    addCyl(out,{0,0,.027f},{0,0,.032f},.021f,dark,32);
+    sweepArc(Vec3(0,0,.032f),Vec3(0,0,1),Vec3(1,0,0),Vec3(0,1,0),.021f,0,TWO_PI,32,.002f,.002f,kChrome,out);
+    if(race||kind==CarKind::Muscle)
+        sweepArc(Vec3(),Vec3(0,0,1),Vec3(1,0,0),Vec3(0,1,0),radius,HALF_PI-.041f,HALF_PI+.041f,
+                 5,.0177f,.0177f,kind==CarKind::Rally?Vec3(.99f,.68f,.05f):Vec3(.89f,.08f,.029f),out);
+    if(!vintage && !race) {
+        // Broad leather airbag pad on the road and utility wheels.
+        const Vec3 cover=kind==CarKind::Regent?style.hide:hubCol;
+        cityCar::pad(out,{0,0,.014f},{utility?.073f:.065f,.052f,.024f},.022f,cover,Quat::identity());
+        addCyl(out,{0,0,.037f},{0,0,.040f},.023f,dark,36);
+        sweepArc({0,0,.040f},{0,0,1},{1,0,0},{0,1,0},.022f,0,TWO_PI,36,.0015f,.0015f,kChrome,out);
+        addBox(out,{0,0,.041f},{.013f,.0015f,.001f},Quat::identity(),kChrome);
+    }
+    if(race) {
+        if(style.rim==Rim::Square) {
+            cityCar::pad(out,{0,0,.020f},{.076f,.039f,.018f},.016f,dark,Quat::identity());
+            addBox(out,{0,.004f,.040f},{.043f,.003f,.002f},Quat::identity(),style.light);
+        }
+        for(float side:{-1.f,1.f}) {
+            Vec3 p(side*.099f,.022f,.020f);
+            addBox(out,{side*.096f,.013f,0},{.027f,.041f,.009f},Quat::rotZ(-side*.13f),dark);
+            addCyl(out,p-Vec3(0,0,.012f),p+Vec3(0,0,.009f),.011f,side>0?style.light:Vec3(.68f,.055f,.022f),16);
+            for(int n=0;n<4;++n)
+                addBox(out,{side*(.081f+n*.011f),.047f,.010f},{.003f,.002f,.002f},Quat::identity(),style.light);
+        }
+        for(auto& v:out.verts) {
+            float limit=radius*(style.rim==Rim::Square?.67f:style.rim==Rim::D?.78f:.85f);
+            if(v.pos.y < -limit) v.pos.y=-limit+.22f*(v.pos.y+limit);
+            if(style.rim==Rim::Square && v.pos.y>limit) v.pos.y=limit+.30f*(v.pos.y-limit);
+        }
+    }
+    cityCar::finishCabin(out,kind,true);
     finishMesh(out, 0);
 }
 
@@ -796,19 +880,30 @@ void CarBody::buildChrome(const ChassisSpec& s, SimpleMeshData& out) {
 }
 
 Vec3 carPaint(CarKind k) {
+    if(const auto* v=fleetVariant(k)) return v->paint;
     switch (k) {
-    case CarKind::Hatchback: return Vec3(0.52f, 0.55f, 0.58f);
-    case CarKind::HotHatch:  return Vec3(0.62f, 0.14f, 0.12f);
-    case CarKind::Sports:    return Vec3(0.98f, 0.82f, 0.08f);
-    case CarKind::Muscle:    return Vec3(0.14f, 0.15f, 0.17f);
-    case CarKind::Rally:     return Vec3(0.72f, 0.66f, 0.18f);
-    case CarKind::Van:       return Vec3(0.78f, 0.78f, 0.76f);
-    case CarKind::EV:        return Vec3(0.30f, 0.44f, 0.42f);
+    case CarKind::Hatchback: return Vec3(.33f, .54f, .63f);
+    case CarKind::HotHatch:  return Vec3(.75f, .036f, .042f);
+    case CarKind::Sports:    return Vec3(.235f, .557f, .967f);
+    case CarKind::Muscle:    return Vec3(.77f, .16f, .037f);
+    case CarKind::Rally:     return Vec3(.04f, .17f, .69f);
+    case CarKind::Van:       return Vec3(.82f, .80f, .72f);
+    case CarKind::EV:        return Vec3(.24f, .64f, .57f);
+    case CarKind::Sedan:     return Vec3(.543f, .577f, .632f);
+    case CarKind::Wagon:     return Vec3(.035f, .21f, .175f);
+    case CarKind::SUV:       return Vec3(.53f, .395f, .225f);
+    case CarKind::BoxTruck:  return Vec3(.038f, .346f, .535f);
+    case CarKind::CityBus:   return Vec3(.952f, .456f, .051f);
     default:                 return Vec3(0.5f, 0.5f, 0.5f);
     }
 }
 
+// The cabins name things as the drawings do: a local `belt` or `front` beside the
+// member of that name is meant.
+#pragma warning(push)
+#pragma warning(disable : 4456 4457 4458 4459)
 #include "CarDesign.inl"
+#pragma warning(pop)
 
 // ============================= DeformMesh ===================================
 bool DeformMesh::create(Renderer& gfx, const SimpleMeshData& d, const Vec3& pivot) {
@@ -841,6 +936,11 @@ void DeformMesh::release() {
 void DeformMesh::refresh(Renderer& gfx, const DentField& field) {
     if (!m_mesh.vb || m_frozen || m_version == field.version()) return;
     m_version = field.version();
+    if (!field.count()) {
+        // Factory normals include the rolled edges at panel boundaries.
+        gfx.updateDynamicMesh(m_mesh,m_base.verts,m_base.idx);
+        return;
+    }
 
     const size_t n = m_base.verts.size();
     for (size_t i = 0; i < n; ++i) {

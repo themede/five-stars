@@ -603,8 +603,14 @@ size_t NyCarModel::tris() const {
     return k / 3;
 }
 
+static const NyCarInfo& (*g_info)(NyCarId) = nullptr;
+static NyCarModel (*g_make)(NyCarId, int, int) = nullptr;
+void setNyCars(const NyCarInfo& (*info)(NyCarId), NyCarModel (*make)(NyCarId, int, int)) { g_info = info; g_make = make; }
+bool nyCarsTheirOwn() { return g_make == nullptr; }
+
 NyCarModel makeNyCar(NyCarId id, int lod, int look) {
     using namespace nycars;
+    if (g_make) return g_make(id, lod, look);
     NyCarModel m;
     m.id = id; m.lod = lod; m.look = look;
     const Shape s = nyCarShape(id);
@@ -625,12 +631,14 @@ NyCarModel makeNyCar(NyCarId id, int lod, int look) {
 }
 
 const NyCarInfo& nyCarInfo(NyCarId id) {
+    if (g_info) return g_info(id);
     static const std::vector<NyCarInfo> all = [] {
         std::vector<NyCarInfo> v;
         for (int i = 0; i < kNyCars; ++i) {
             const nycars::Shape s = nycars::nyCarShape((NyCarId)i);
             NyCarInfo f = s.info;
             f.belt = nycars::along(s.top, .5f * (s.z0 + s.z3));
+            if ((NyCarId)i == NyCarId::Spare) f.common = 0;                       // a place for one more of the game's own
             f.cabF = lerpf(s.z0, s.z1, .5f);
             f.cabR = (NyCarId)i == NyCarId::Stevedore ? -.5f * f.len : lerpf(s.z3, s.z2, .4f);
             v.push_back(f);

@@ -1,5 +1,6 @@
 // CurbCarsRoad.cpp - see the header.
 #include "CurbCarsRoad.h"
+#include "StreetFleet.h"
 #include <algorithm>
 #include <cmath>
 
@@ -23,7 +24,7 @@ CurbRoadCar curbRoadCar(uint32_t seed, float hour) {
         float w = f.common;
         if (f.year < 1978) w *= .35f;                                               // taken out on Sundays
         if (boxy(f.sort)) w *= work ? 1.6f : .3f;
-        if ((NyCarId)i == NyCarId::Requiem) w = hour > 9 && hour < 15 ? .4f : 0;
+        if (!streetFleetOn() && (NyCarId)i == NyCarId::Requiem) w = hour > 9 && hour < 15 ? .4f : 0;
         if ((NyCarId)i == NyCarId::Embassy) w = work ? .8f : 1.6f;
         if (f.sort == NyCarSort::Cab) w = 0;
         all += share[i] = w;
@@ -49,6 +50,7 @@ CurbPose curbRoadPose(const CurbRoadCar& car, const CurbRoadState& s) {
     p.moving = true;
     // From the centre of mass down to the ground, the way the car stands.
     p.pos = Vec3(s.pos.x, s.pos.y - curbChassis(car.model).cgHeight, s.pos.z);
+    if (streetFleetOn()) p.pos += Vec3(std::sin(s.yaw), 0, std::cos(s.yaw)) * streetFleetOrigin(car.model).z;
     if (s.damage > .22f) p.broken |= 1 << (int)NyCarPane::Screen;
     if (s.damage > .45f) p.broken |= 1 << (int)NyCarPane::Left;
     if (s.damage > .55f) {                                                          // it goes no further
@@ -76,6 +78,7 @@ Vec3 curbHeadlight(const CurbRoadCar& car, const CurbRoadState& s, Vec3& ahead) 
 
 // ================================ the physics ================================
 CarKind curbKind(NyCarId id) {
+    if (streetFleetOn()) return streetFleetKind(id);
     const NyCarInfo& f = nyCarInfo(id);
     if (id == NyCarId::Wisp) return CarKind::EV;
     if (id == NyCarId::Quillon || id == NyCarId::Moonliner || id == NyCarId::Promenade) return CarKind::Muscle;
@@ -89,6 +92,7 @@ CarKind curbKind(NyCarId id) {
 }
 
 ChassisSpec curbChassis(NyCarId id) {
+    if (streetFleetOn()) return carChassis(streetFleetKind(id));
     const NyCarInfo& f = nyCarInfo(id);
     ChassisSpec c = carChassis(curbKind(id));
     const bool old = f.year < 1980, tall = f.high > 1.65f;
@@ -121,6 +125,7 @@ ChassisSpec curbChassis(NyCarId id) {
 }
 
 CarSetup curbSetup(NyCarId id) {
+    if (streetFleetOn()) { CarSetup own; own.pt = carSpec(streetFleetKind(id)); own.ch = curbChassis(id); return own; }
     const NyCarInfo& f = nyCarInfo(id);
     CarSetup s;
     s.pt = carSpec(curbKind(id));
@@ -137,6 +142,7 @@ CarSetup curbSetup(NyCarId id) {
 }
 
 Vec3 curbOrigin(NyCarId id) {
+    if (streetFleetOn()) return streetFleetOrigin(id);
     const NyCarInfo& f = nyCarInfo(id);
     const ChassisSpec c = curbChassis(id);
     // The front axle is this far before the centre of mass; the model has it at axleF.

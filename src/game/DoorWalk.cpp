@@ -75,9 +75,12 @@ bool DoorWalk::plan(const Vec3& from, const Vec3& goal, const Vec3& centre, floa
 
     const Vec3 a = local(from), g = local(goal);
     const float cx = half.x + 0.52f, cz = half.z + 0.48f;
-    // Shoulder width off the paint for a start or an end beside it.
+    // Shoulder width off the paint for a start or an end beside it. Whoever already leans on the car, or stands a
+    // hand inside its box because the bumper is rounder than that, sets out from where he is.
     const bool box = half.x > 0.0f;
-    if (!box || !crosses(a, g, half.x + 0.20f, half.z + 0.20f)) {
+    const float off = std::max(std::fabs(a.x) - half.x, std::fabs(a.z) - half.z);
+    const float from0 = clampf(off - 0.02f, -0.30f, 0.20f);
+    if (!box || !crosses(a, g, half.x + from0, half.z + from0)) {
         if (wayClear(around, world(a), world(g))) { m_path.push_back(goal); return true; }
         if (!box) { m_on = false; return false; }
     }
@@ -93,7 +96,7 @@ bool DoorWalk::plan(const Vec3& from, const Vec3& goal, const Vec3& centre, floa
         done[at] = true;
         for (int i = 1; i < 6; ++i) {
             if (done[i]) continue;
-            const float wide = (at == 0 || i == 5) ? 0.20f : 0.44f;
+            const float wide = at == 0 ? from0 : i == 5 ? 0.20f : 0.44f;
             if (crosses(node[at], node[i], half.x + wide, half.z + wide)) continue;
             const float d = best[at] + lengthXZ(node[i] - node[at]);
             if (d >= best[i] || !wayClear(around, world(node[at]), world(node[i]))) continue;

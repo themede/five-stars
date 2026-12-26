@@ -82,6 +82,7 @@ private:
     float m_stream = 0.0f;
     float m_lpL = 0.0f, m_lpR = 0.0f;
     float m_peak = 0.0f;
+    float m_engGain = 0.0f, m_engPan = 0.0f;    // the engine's own voice, gliding
 };
 
 } // namespace pm

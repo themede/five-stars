@@ -146,6 +146,10 @@ public:
     // The player at a door. take() leaves the place empty until tomorrow.
     bool find(const Vec3& from, float reach, CurbFound& out) const;
     bool take(int place);
+    // Those a box that moves so will be in within `seconds`, and one of them let go of: it is
+    // somebody else's from now on, where `out` says. `speed` is what it is hit with.
+    void inTheWay(const Vec3& at, float yaw, float halfWidth, float halfLength, const Vec3& vel, float seconds, std::vector<int>& places) const;
+    bool knock(int place, float speed, CurbPose& out);
     void give(int place, NyCarId model, int look, const Vec3& paint);        // he has parked one himself
 
     // For tests and pictures.

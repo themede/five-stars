@@ -301,9 +301,10 @@ bool Renderer::reloadShaders() {
     if (!m_ssao.reloadShaders())   { m_lastError = m_ssao.lastError();   return false; }
     if (!m_rtfx.reloadShaders())   { m_lastError = m_rtfx.lastError();   return false; }
 
-    Program skin, ground, grime, shSkin, shStatic, line, sky, particle, preSkin, preStatic, water, lampAir;
+    Program skin, ground, vehicle, grime, shSkin, shStatic, line, sky, particle, preSkin, preStatic, water, lampAir;
     if (!compileProgram(L"skinned.hlsl", "VSMain", "PSMain", skinLayout, 8, skin))       return false;
     if (!compileProgram(L"ground.hlsl",  "VSMain", "PSMain", simpleLayout, 5, ground))   return false;
+    if (!compileProgram(L"ground.hlsl",  "VSMain", "PSVehicle", simpleLayout, 5, vehicle)) return false;
     if (!compileProgram(L"grime.hlsl",   "VSMain", "PSMain", simpleLayout, 5, grime))    return false;
     if (!compileProgram(L"shadow.hlsl",  "VSSkin", "PSMain", skinLayout, 8, shSkin))     return false;
     if (!compileProgram(L"shadow.hlsl",  "VSStatic","PSMain", simpleLayout, 5, shStatic))return false;
@@ -318,6 +319,7 @@ bool Renderer::reloadShaders() {
     m_progParticle.release();     m_progParticle = particle;
     m_progSkin.release();         m_progSkin = skin;
     m_progGround.release();       m_progGround = ground;
+    m_progVehicle.release();      m_progVehicle = vehicle;
     m_progGrime.release();        m_progGrime = grime;
     m_progShadowSkin.release();   m_progShadowSkin = shSkin;
     m_progShadowStatic.release(); m_progShadowStatic = shStatic;
@@ -460,6 +462,7 @@ void Renderer::shutdown() {
     m_rtfx.shutdown();
     for (ModuleProgram& m : m_modules) { m.scene.release(); m.prepass.release(); m.shadow.release(); }
     m_modules.clear();
+    m_progVehicle.release();
     m_progSkin.release(); m_progGround.release(); m_progGrime.release(); m_progShadowSkin.release();
     m_progShadowStatic.release(); m_progLine.release(); m_progSky.release(); m_progLampHaze.release();
     m_progPrepassSkin.release(); m_progPrepassStatic.release();
@@ -1342,7 +1345,8 @@ void Renderer::drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& ti
     m_gpu.setCB(1, m_cbObject);
 
     const Program& p = m_prepassActive ? m_progPrepassStatic
-                                      : (shadowPass ? m_progShadowStatic : m_progGround);
+                                      : (shadowPass ? m_progShadowStatic
+                                      : m_material.vehicleFinish ? m_progVehicle : m_progGround);
     drawMesh(mesh, p);
 }
 

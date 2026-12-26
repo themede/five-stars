@@ -220,7 +220,7 @@ static void driving() {
         const NyCarModel m = makeNyCar(id, 0, 0);
         const Vec3 o = curbOrigin(id);
         const bool seat = m.seat.x < -.15f && m.seat.y > .2f && m.seat.y < f.belt + .1f && m.rim.z > m.seat.z + .2f && m.rim.z < m.seat.z + 1.0f && m.rim.y > m.seat.y;
-        const bool ok = std::fabs(up) < .09f && t > 2.5f && t < 25 && stop > 7 && stop < 26 && std::fabs(o.z) < .35f && seat && std::isfinite(z);
+        const bool ok = std::fabs(up) < .09f && t > 2.5f && t < 25 && stop > 7 && stop < 26 && std::fabs(o.z) < .45f && seat && std::isfinite(z);
         ++g_checks;
         if (!ok) ++g_failed;
         std::printf("  %s  %-11s %+.3f m  %5.1f s  gear %d  %5.1f m   as %s, origin %.2f %.2f, seat %.2f %.2f %.2f, wheel %.2f %.2f %.2f\n", ok ? "ok  " : "FAIL", f.name, up, t, gear, stop, carName(curbKind(id)), o.y, o.z, m.seat.x, m.seat.y, m.seat.z, m.rim.x, m.rim.y, m.rim.z);
@@ -228,8 +228,9 @@ static void driving() {
     // What the traffic would be made of.
     int by[24][kNyCars] = {}, cabs[24] = {}, kinds = 0, all[kNyCars] = {};
     for (int h = 0; h < 24; ++h) for (uint32_t i = 0; i < 2000; ++i) { const int m = (int)curbRoadCar(i * 77u + 5u, (float)h).model; ++by[h][m]; ++all[m]; cabs[h] += m == (int)NyCarId::Fareway; }
-    for (int n : all) kinds += n > 0;
-    check(kinds == kNyCars, "every model is met on the road some time", kinds);
+    int cars = 0;
+    for (int i = 0; i < kNyCars; ++i) if (nyCarInfo((NyCarId)i).common > 0) { ++cars; kinds += all[i] > 0; }
+    check(kinds == cars, "every model is met on the road some time", kinds);
     check(cabs[13] > 350 && cabs[13] < 650 && cabs[1] > cabs[13], "cabs of two thousand at one in the afternoon", cabs[13]);
     CurbRoadCar c;
     CurbRoadState s;

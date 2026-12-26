@@ -10,10 +10,32 @@ static const float kAirDensity = 1.225f;
 
 // ============================== presets =====================================
 ChassisSpec carChassis(CarKind k) {
+    if(const auto* v=fleetVariant(k)) {
+        ChassisSpec c=carChassis(v->base);
+        c.kind=k;
+        c.bodyLength=v->length; c.bodyWidth=v->width; c.bodyHeight=v->height;
+        c.mass=v->mass; c.frontWeight=v->frontWeight; c.wheelbase=v->wheelbase;
+        c.cabForward=v->cabForward; c.groundClearance=v->clearance;
+        c.cgHeight=v->height*(v->base==CarKind::Sports?.328f:.354f);
+        c.tyre.radius=v->radius; c.tyre.width=v->tyreWidth;
+        c.tyre.inertia=v->mass*.00072f;
+        c.trackFront=v->width-v->tyreWidth-.081f;
+        c.trackRear=c.trackFront+.018f;
+        c.brakeTorque=v->mass*(v->base==CarKind::Sports?6.65f:5.05f);
+        c.dragArea*=v->width*v->height/(v->base==CarKind::Sports?2.50f:2.82f);
+        // All of a very strong engine at the back wheels: the tail has to be the last to let go.
+        if(v->base==CarKind::Sports && v->torqueScale>1.4f && v->frontSplit<=0) c.sus.antiRollRear=.38f;
+        return c;
+    }
     ChassisSpec c;
+    c.kind = k;
     switch (k) {
-    case CarKind::Hatchback:
-        break;                                   // the defaults are the hatch
+    case CarKind::Hatchback:                     // the defaults are the hatch
+        // Forgiving: soft, leans to say so, and runs wide before the tail moves.
+        c.sus.rideFreqFront = 1.18f; c.sus.rideFreqRear = 1.32f;
+        c.sus.antiRollFront = 0.36f; c.sus.antiRollRear = 0.16f;
+        c.sus.restLength = 0.37f; c.sus.travel = 0.26f;
+        break;
     case CarKind::HotHatch:
         c.mass = 1420.0f; c.frontWeight = 0.62f; c.cgHeight = 0.50f;
         c.wheelbase = 2.60f; c.tyre.mu = 1.10f; c.brakeTorque = 6600.0f;
@@ -21,13 +43,12 @@ ChassisSpec carChassis(CarKind k) {
         c.sus.antiRollFront = 0.55f; c.sus.antiRollRear = 0.38f;
         break;
     case CarKind::Sports:
-        // VX220 / Elise-class roadster. A glTF in assets/cars/vx220.glb is
-        // scaled onto this wheelbase; the lofted shell is the fallback.
-        c.mass = 890.0f; c.frontWeight = 0.40f; c.cgHeight = 0.38f;
-        c.wheelbase = 2.30f; c.trackFront = 1.45f; c.trackRear = 1.47f;
-        c.bodyLength = 3.80f; c.bodyWidth = 1.72f; c.bodyHeight = 1.14f;
+        // Put the new wheel arches astride the original cockpit origin.
+        c.mass = 890.0f; c.frontWeight = 0.564f; c.cgHeight = 0.38f;
+        c.wheelbase = 2.54f; c.trackFront = 1.62f; c.trackRear = 1.64f;
+        c.bodyLength = 4.36f; c.bodyWidth = 1.91f; c.bodyHeight = 1.31f;
         c.groundClearance = 0.11f;
-        c.tyre.radius = 0.29f; c.tyre.inertia = 0.85f; c.tyre.width = 0.195f;
+        c.tyre.radius = 0.335f; c.tyre.inertia = 0.85f; c.tyre.width = 0.245f;
         c.tyre.mu = 1.20f; c.tyre.loadSens = 0.18f;
         c.sus.rideFreqFront = 1.85f; c.sus.rideFreqRear = 2.05f;
         c.sus.travel = 0.17f; c.sus.antiRollFront = 0.50f; c.sus.antiRollRear = 0.45f;
@@ -41,8 +62,12 @@ ChassisSpec carChassis(CarKind k) {
         c.bodyLength = 4.90f; c.bodyWidth = 1.92f; c.bodyHeight = 1.40f;
         c.tyre.radius = 0.35f; c.tyre.inertia = 1.30f; c.tyre.width = 0.27f;
         c.tyre.mu = 1.05f;
-        c.sus.rideFreqFront = 1.30f; c.sus.rideFreqRear = 1.40f;
-        c.sus.antiRollFront = 0.35f; c.sus.antiRollRear = 0.22f;
+        // Squats on the gas, leans, and hangs its tail out further than the rest
+        // before the player's aid says no.
+        c.sus.rideFreqFront = 1.12f; c.sus.rideFreqRear = 1.08f;
+        c.sus.antiRollFront = 0.42f; c.sus.antiRollRear = 0.30f;
+        c.sus.restLength = 0.42f; c.sus.travel = 0.31f;   // a spring this soft stands 21 cm down
+        c.tailFree = 0.18f;
         c.brakeTorque = 8600.0f; c.dragArea = 0.78f;
         c.steerMax = 32.0f * DEG2RAD;
         // A muscle car is allowed to light the rears and to step out: TCS and
@@ -55,9 +80,11 @@ ChassisSpec carChassis(CarKind k) {
         c.tyre.mu = 1.22f; c.tyre.loadSens = 0.16f;
         c.sus.restLength = 0.42f; c.sus.travel = 0.30f;   // long legs, it jumps
         c.sus.rideFreqFront = 1.90f; c.sus.rideFreqRear = 2.00f;
-        c.sus.antiRollFront = 0.30f; c.sus.antiRollRear = 0.30f;
+        // The brake turns it: most of it is on the rear, and the bar there stiff.
+        c.sus.antiRollFront = 0.22f; c.sus.antiRollRear = 0.55f;
         c.groundClearance = 0.22f;
-        c.brakeTorque = 7800.0f; c.brakeBias = 0.58f; c.handbrake = 3400.0f;
+        c.brakeTorque = 7800.0f; c.brakeBias = 0.50f; c.handbrake = 3400.0f;
+        c.tailFree = 0.26f;
         c.dragArea = 0.80f; c.steerMax = 38.0f * DEG2RAD;
         // Aids off: a locked rear and a spinning wheel ARE the handling.
         c.abs = false; c.tcs = false; c.esc = false;
@@ -69,11 +96,56 @@ ChassisSpec carChassis(CarKind k) {
         c.rollInertiaScale = 0.85f;
         c.tyre.radius = 0.34f; c.tyre.inertia = 1.40f; c.tyre.mu = 0.95f;
         c.tyre.rollResist = 0.018f;
-        c.sus.rideFreqFront = 1.25f; c.sus.rideFreqRear = 1.45f;
-        c.sus.travel = 0.26f;
+        // Heavy: slow at the wheel, late to lean and late to come back.
+        c.sus.rideFreqFront = 1.10f; c.sus.rideFreqRear = 1.32f;
+        c.sus.restLength = 0.40f; c.sus.travel = 0.31f; c.steerSpeed = 0.62f; c.steerReturn = 1.5f;
         c.sus.antiRollFront = 0.30f; c.sus.antiRollRear = 0.18f;
         c.brakeTorque = 8600.0f; c.dragArea = 1.30f;
         c.steerMax = 36.0f * DEG2RAD; c.steerFalloff = 0.50f;
+        break;
+    case CarKind::BoxTruck:
+    case CarKind::CityBus: {
+        const bool bus=k==CarKind::CityBus;
+        c.mass=bus?5380.f:3420.f; c.frontWeight=bus?.415f:.40f;
+        c.cgHeight=bus?1.19f:.90f; c.cabForward=bus?2.31f:1.018f;
+        c.wheelbase=bus?3.55f:3.90f;
+        c.trackFront=bus?1.84f:1.72f; c.trackRear=bus?1.81f:1.73f;
+        c.bodyLength=bus?6.60f:6.35f; c.bodyWidth=bus?2.32f:2.14f;
+        c.bodyHeight=bus?3.24f:2.96f; c.groundClearance=bus?.31f:.25f;
+        c.tyre.radius=bus?.405f:.40f; c.tyre.width=bus?.257f:.235f;
+        c.tyre.inertia=bus?2.85f:2.15f; c.tyre.mu=.94f;
+        c.tyre.rollResist=.018f; c.tyre.loadSens=.09f;
+        c.sus.travel=.29f; c.sus.rideFreqFront=bus?1.18f:1.36f;
+        c.sus.rideFreqRear=bus?1.32f:1.56f;
+        c.sus.antiRollFront=.52f; c.sus.antiRollRear=.41f;
+        c.rollInertiaScale=.8f; c.brakeTorque=bus?24100.f:15700.f;
+        c.handbrake=bus?7900.f:5200.f; c.brakeBias=.55f;
+        c.dragArea=bus?3.4f:2.63f; c.steerMax=41.f*DEG2RAD;
+        c.steerSpeed=1.96f; c.steerFalloff=.65f;
+        break;
+    }
+    case CarKind::Sedan:
+        // Dimensions of the design sheet in forge/lib/car/cars.h.
+        c.mass = 1490.f; c.frontWeight = .56f;
+        c.bodyLength = 4.72f; c.bodyWidth = 1.83f; c.bodyHeight = 1.45f;
+        c.wheelbase = 2.75f; c.trackFront = 1.58f; c.trackRear = 1.57f;
+        c.groundClearance = .15f; c.tyre.width = .215f;
+        c.brakeTorque = 6800.f; c.dragArea = .63f;
+        break;
+    case CarKind::Wagon:
+        c.mass = 1670.f; c.frontWeight = .55f; c.cgHeight = .54f;
+        c.bodyLength = 4.86f; c.bodyWidth = 1.86f; c.bodyHeight = 1.54f;
+        c.wheelbase = 2.83f; c.trackFront = 1.60f; c.trackRear = 1.59f;
+        c.tyre.radius = .335f; c.tyre.width = .225f; c.tyre.inertia = 1.1f;
+        c.sus.rideFreqRear = 1.65f; c.brakeTorque = 7600.f; c.dragArea = .73f;
+        break;
+    case CarKind::SUV:
+        c.mass = 2110.f; c.frontWeight = .53f; c.cgHeight = .68f;
+        c.bodyLength = 4.77f; c.bodyWidth = 1.98f; c.bodyHeight = 1.85f;
+        c.wheelbase = 2.85f; c.trackFront = 1.67f; c.trackRear = 1.66f;
+        c.tyre.radius = .387f; c.tyre.width = .264f; c.tyre.inertia = 1.65f;
+        c.groundClearance = .25f; c.sus.travel = .28f;
+        c.brakeTorque = 9400.f; c.dragArea = 1.04f;
         break;
     case CarKind::EV:
         c.mass = 1900.0f; c.frontWeight = 0.50f; c.cgHeight = 0.42f;  // battery floor
@@ -101,7 +173,7 @@ CarSetup carSetup(CarKind k) {
 // on the numbers it was tuned with.
 static bool saysNothingNew(const VehicleDef& d) {
     if (d.frame != FrameKind::Unibody || d.axles.size() != 2 || !d.hasPowertrain || d.diesel.litres > 0.0f || d.cargo > 0.0f) return false;
-    const ChassisSpec c = carChassis(d.powertrain);
+    const ChassisSpec c = skeletonSheet(d.powertrain);
     auto same = [](float a, float b) { return std::fabs(a - b) < 1.0e-3f; };
     const float wb = d.axles[0].z - d.axles[1].z;
     return same(d.mass, c.mass) && same(wb, c.wheelbase) && same(d.axles[0].track, c.trackFront) && same(d.axles[1].track, c.trackRear) &&
@@ -110,8 +182,8 @@ static bool saysNothingNew(const VehicleDef& d) {
 }
 
 bool Vehicle::init(const VehicleDef& def) {
-    if (def.axles.empty() || def.wheelCount() > kMaxWheels || !(def.mass > 0.0f)) return false;
-    if (saysNothingNew(def)) { init(def.powertrain); return true; }
+    if (def.axles.empty() || def.singleTrack() || def.wheelCount() > kMaxWheels || !(def.mass > 0.0f)) return false;
+    if (saysNothingNew(def)) { init(carSpec(def.powertrain), skeletonSheet(def.powertrain), true); return true; }
     PowertrainSpec p = def.diesel.litres > 0.0f ? dieselPowertrain(def.diesel) : carSpec(def.powertrain);
     bool front = false, rear = false;
     for (size_t a = 0; a < def.axles.size(); ++a) (a ? rear : front) |= def.axles[a].driven;
@@ -144,6 +216,13 @@ void Vehicle::init(const PowertrainSpec& ptSpec, const ChassisSpec& ch, bool run
     m_faults = ChassisFaults();
     rebuild();
     place(Vec3(0, 0, 0), 0.0f);
+}
+
+void Vehicle::retune(const CarSetup& s) {
+    if (m_def) return;                       // a vehicle from a file has its own numbers
+    spec = s.ch;
+    m_pt.retune(s.pt);
+    rebuild();
 }
 
 // Everything derived from the spec sheet lives here, so a spec can be edited at
@@ -291,7 +370,7 @@ bool Vehicle::rebuildFromDef() {
     shareLoad(z, want, held, W1 - (leans ? 0.0f : m_hitchUp), W1 * cg.z - (leans ? 0.0f : m_hitchUp * pin.z), now);
     for (int q = 0; q < held; ++q) if (!(empty[q] > 0.0f)) return false;   // it would tip over standing
 
-    spec = car ? carChassis(d.powertrain) : ChassisSpec();
+    spec = car ? skeletonSheet(d.powertrain) : ChassisSpec();
     const ChassisSpec sheet = spec;
     spec.mass = d.totalMass();
     spec.cgHeight = cg.y;
@@ -456,10 +535,10 @@ void Vehicle::place(const Vec3& groundPos, float yaw) {
     }
     m_vel = Vec3();
     m_angVel = Vec3();
-    m_steer = 0.0f;
+    m_steer = m_rimPull = m_escCut = m_sideG = m_slideMeant = 0.0f;
     m_brake = m_airLine = 0.0f;
     for (int i = 0; i < m_wheelsN; ++i) {
-        m_absHold[i] = 0.0f;
+        m_absHold[i] = m_absRace[i] = 0.0f;
         m_tcsCut[i] = 0.0f;
         m_escBrake[i] = 0.0f;
         m_stick[i] = Vec3();
@@ -546,6 +625,11 @@ float Vehicle::driftAngle() const {
     if (lengthXZ(m_vel) < 0.5f) return 0.0f;
     const Vec3 f = forward();
     return wrapPi(std::atan2(m_vel.x, m_vel.z) - std::atan2(f.x, f.z));
+}
+
+float Vehicle::axleSlip(int a) const {
+    const Vec3 v = rotate(conjugate(m_rot), pointVel(m_pos + rotate(m_rot, Vec3(0.0f, 0.0f, m_axle[a].z))));
+    return std::atan2(v.x, std::max(std::fabs(v.z), 1.0f));
 }
 
 float Vehicle::skid() const {
@@ -647,31 +731,58 @@ void Vehicle::applyFluid(float dt, Vec3& F, Vec3& T) {
 
 Vec3 Vehicle::doorPoint(bool leftSide) const {
     const float x = (spec.bodyWidth * 0.5f + 0.70f) * (leftSide ? -1.0f : 1.0f);
-    return m_pos + rotate(m_rot, Vec3(x, -spec.cgHeight, 0.10f));
+    return m_pos + rotate(m_rot, Vec3(x, -spec.cgHeight, 0.10f+spec.cabForward));
 }
 
 // Feet level inside the cabin - the character stands at its feet, so that is
 // what the seat has to hand back.
 Vec3 Vehicle::seatPoint(bool leftSide) const {
     const float x = 0.36f * (leftSide ? -1.0f : 1.0f);
-    return m_pos + rotate(m_rot, Vec3(x, -spec.cgHeight + 0.32f, -0.05f));
+    return m_pos + rotate(m_rot, Vec3(x, -spec.cgHeight + 0.32f, -0.05f+spec.cabForward));
 }
 
 // ============================== steering ====================================
+// What the front tyres do to the rim. The side force acts a little behind the
+// steering axis: the caster's trail, always, and the patch's own, which goes as
+// the tyre lets go - the rim that turns light in the hands before the nose
+// runs wide. Of the most it can be, and + turns to the right.
+float Vehicle::roadOnRim() const {
+    float pull = 0.0f, most = 0.0f;
+    for (int a = 0; a < m_wheelsN / 2; ++a) {
+        const ChassisAxle& ax = m_axle[a];
+        if (ax.steer <= 0.0f) continue;
+        for (int i = 2 * a; i < 2 * a + 2; ++i) {
+            const WheelState& w = m_wheels[i];
+            const float peak = std::tan(HALF_PI / ax.tyre.Clat) / ax.tyre.Blat;
+            const float patch = std::max(1.0f - std::fabs(w.slipAngle) / (1.2f * peak), 0.0f);
+            pull -= w.fy * (0.5f + 0.5f * patch);
+            most += ax.tyre.mu * ax.load;
+        }
+    }
+    return most > 0.0f ? clampf(pull / most, -1.0f, 1.0f) : 0.0f;
+}
+
 void Vehicle::updateSteering(float dt, const CarInput& in) {
     // Less lock at speed. Without this the same stick deflection that parks the
     // car would spin it at 120 km/h, and no amount of tyre tuning saves that.
     const float sp = std::fabs(speed());
     const float limit = lerpf(1.0f, spec.steerFalloff,
                               saturate(sp / std::max(spec.steerFalloffSpeed, 1.0f)));
-    const float target = clampf(in.steer, -1.0f, 1.0f) * limit;
+    const float target = clampf(in.steer, -1.0f, 1.0f) * (in.wholeLock ? 1.0f : limit);
+    const float hands = saturate(in.hands);
 
     // Coming back to centre is quicker than steering out - the caster does that
     // for a real driver, and the hands only have to let go.
     const bool returning = std::fabs(target) < std::fabs(m_steer) && target * m_steer >= 0.0f;
     const float rate = (returning ? spec.steerReturn : spec.steerSpeed) /
                        std::max(spec.steerMax, 0.01f);
-    m_steer = moveTowards(m_steer, target, rate * dt);
+    m_steer = moveTowards(m_steer, target, rate * hands * dt);
+    // What the hands do not hold the road turns: back to the middle, and in a
+    // slide past it, to where the car is going. Backwards a caster only makes
+    // it worse, and there they hold on.
+    m_rimPull = roadOnRim();
+    if (hands < 1.0f && speed() > 0.0f)
+        m_steer = clampf(m_steer + (1.0f - hands) * spec.selfAlign * m_rimPull / std::max(spec.steerMax, 0.01f) * dt, -1.0f, 1.0f);
 
     // Ackermann: on the same circle the inside wheel is on a smaller radius and
     // must turn further, or it drags sideways at parking speed.
@@ -743,6 +854,23 @@ void Vehicle::updateAids(float dt, const CarInput& in) {
         }
     }
 
+    // A racing one does not pump: it knows what stands on each wheel and what a
+    // corner already takes of its grip, and gives the pads what is left.
+    if (spec.abs && spec.absFine > 0.0f)
+        for (int i = 0; i < m_wheelsN; ++i) {
+            const WheelState& w = m_wheels[i];
+            const ChassisAxle& ax = m_axle[i / 2];
+            m_absRace[i] = 0.0f;
+            const float full = spec.brakeTorque * 0.5f * ax.brake * std::min(brake, m_faults.brakeLine[i]);
+            if (full < 1.0f || v < 2.4f || w.lost || !w.contact) continue;
+            const float most = tyre::friction(ax.tyre, m_grip, m_wheelGrip[i], lerpf(0.42f, 1.0f, w.inflation), w.load, ax.nominal) * w.load;
+            const float left = std::sqrt(std::max(sq(most) - sq(w.fy), sq(0.2f * most)));
+            const float peak = std::tan(HALF_PI / ax.tyre.Clong) / ax.tyre.Blong;
+            const float over = clampf((-w.slipRatio - 0.96f * peak) * 3.0f, -0.10f, 0.60f);
+            m_absRace[i] = saturate(1.0f - 0.98f * left * tyreRadius(i) / full + over);
+            m_absLit = m_absLit || m_absRace[i] > 0.05f;
+        }
+
     // EBD: if the rear is locking harder than the front, dump the rear first.
     // That is the whole of "the rear came around under braking" - the fronts
     // are allowed to work nearer the peak while the rears are pulled back.
@@ -759,6 +887,12 @@ void Vehicle::updateAids(float dt, const CarInput& in) {
         }
     }
 
+    // The parking brake at speed: a slide on purpose, for as long as the tail is
+    // out and half a second more. The aids stand back from it.
+    if (hand > 0.3f && speed() > 6.0f) m_slideMeant = 0.5f;
+    else if (std::fabs(axleSlip(m_wheelsN / 2 - 1)) < 0.10f || speed() < 3.0f) m_slideMeant = std::max(m_slideMeant - dt, 0.0f);
+    const float tcsSlip = spec.tcsSlip * (m_slideMeant > 0.0f ? 2.5f : 1.0f);
+
     // ---- TCS: cut drive on a spinning driven wheel -----------------------
     for (int i = 0; i < m_wheelsN; ++i) {
         const bool driven = m_axle[i / 2].driven;
@@ -767,10 +901,10 @@ void Vehicle::updateAids(float dt, const CarInput& in) {
             m_tcsCut[i] = damp(m_tcsCut[i], 0.0f, 10.0f, dt);
             continue;
         }
-        if (w.slipRatio > spec.tcsSlip) {
+        if (w.slipRatio > tcsSlip) {
             m_tcsCut[i] = saturate(m_tcsCut[i] + dt * 12.0f);
             m_tcsLit = true;
-        } else if (w.slipRatio < spec.tcsSlip * 0.55f) {
+        } else if (w.slipRatio < tcsSlip * 0.55f) {
             m_tcsCut[i] = saturate(m_tcsCut[i] - dt * 7.0f);
         }
     }
@@ -781,6 +915,32 @@ void Vehicle::updateAids(float dt, const CarInput& in) {
     // (less) gets the inside rear. The handbrake wins: ESC that fights a
     // slide the driver just asked for is a different car.
     for (int i = 0; i < m_wheelsN; ++i) m_escBrake[i] = 0.0f;
+    float cut = 0.0f, stray = 1.0f;                                           // stray: 0..1, the tail is out further than it may be
+    if (spec.esc && hand < 0.15f && speed() > 5.0f && !airborne()) {
+        // The rear steps out: the other way from the turn, further than its
+        // tyres have any use for. Opposite lock is a driver who means it.
+        // The parking brake pulled in a corner says it just as well, until the
+        // tail is back in line.
+        const float slip = axleSlip(m_wheelsN / 2 - 1), way = -signf(slip);   // the way the nose is turning in
+        const float held = spec.escFree * (m_slideMeant > 0.0f ? 1.0f : saturate(-m_steer * spec.steerMax * way / 0.05f));
+        const float out = std::fabs(slip) - spec.escSlip - held;
+        stray = saturate(out / 0.06f);
+        if (out > 0.0f) {
+            // Off the gas first, and a brake only while it is still coming round.
+            cut = saturate(out / 0.10f);
+            m_escBrake[way > 0.0f ? WheelFL : WheelFR] = saturate((out - 0.05f) / 0.25f) * saturate(m_angVel.y * way / 0.35f);
+        }
+        // Tall ones tip before they slide: the same brake takes the outside
+        // front's side force, and the speed.
+        const float lean = std::fabs(m_sideG) / tipAccel();
+        if (const float tip = saturate((lean - 0.62f) / 0.16f); tip > 0.0f) {
+            float& b = m_escBrake[m_sideG > 0.0f ? WheelFL : WheelFR];
+            b = std::max(b, tip);
+            cut = std::max(cut, tip);
+        }
+        if (cut > 0.0f) m_escLit = true;
+    }
+    m_escCut = damp(m_escCut, cut, cut > m_escCut ? 25.0f : 5.0f, dt);
     if (spec.esc && hand < 0.15f && v > 5.0f && !airborne()) {
         const float delta = m_steer * spec.steerMax;
         float yawDes = speed() * std::tan(clampf(delta, -1.15f, 1.15f)) /
@@ -794,18 +954,21 @@ void Vehicle::updateAids(float dt, const CarInput& in) {
         yawDes = clampf(yawDes, -maxYaw, maxYaw);
         const float yawErr = m_angVel.y - yawDes;
         const float dead = spec.escYaw;
-        if (std::fabs(yawErr) > dead) {
-            const float demand = saturate((std::fabs(yawErr) - dead) /
-                                          std::max(dead * 2.2f, 0.05f));
+        // More yaw than the wheels ask for is trouble only with the tail out:
+        // before that it is the driver taking lock off again.
+        const bool over = speed() > 0.5f ? yawErr * m_angVel.y >= 0.0f : yawErr * yawDes >= 0.0f;
+        const float demand = saturate((std::fabs(yawErr) - dead) / std::max(dead * 2.2f, 0.05f)) * (over ? stray : 1.0f);
+        if (demand > 0.0f) {
             m_escLit = true;
-            // Same sign as travel: oversteer is "rotating more than the steer".
+            // Backwards a brake pulls the other way round, so the side changes over.
             const float sense = (std::fabs(speed()) > 0.5f) ? signf(speed()) : 1.0f;
-            if (yawErr * sense > 0.0f) {
-                // Too much right yaw -> brake the left front (outside of a
+            if (over) {
+                // Oversteer, the error the way it turns. Too much right yaw -> brake the left front (outside of a
                 // right turn), and the other way around.
-                m_escBrake[yawErr > 0.0f ? WheelFL : WheelFR] = demand;
+                float& b = m_escBrake[yawErr * sense > 0.0f ? WheelFL : WheelFR];
+                b = std::max(b, demand);
             } else {
-                m_escBrake[m_wheelsN - (yawDes > 0.0f ? 1 : 2)] = demand * 0.75f;
+                m_escBrake[m_wheelsN - (yawDes * sense > 0.0f ? 1 : 2)] = demand * 0.75f;
             }
         }
     }
@@ -1013,7 +1176,7 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
     for (int i = 0; i < m_wheelsN; ++i) {
         WheelState& w = m_wheels[i];
         const ChassisAxle& ax = m_axle[i / 2];
-        const TyreSpec& tyre = ax.tyre;
+        const TyreSpec& rubber = ax.tyre;
         const float r = tyreRadius(i);
 
         // What a puncture actually costs. Three numbers, and between them they
@@ -1044,8 +1207,9 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
 
         float bt = spec.brakeTorque * 0.5f *
                    ax.brake * std::min(brake, m_faults.brakeLine[i]) *
-                   (1.0f - m_absHold[i]);
-        bt += spec.brakeTorque * spec.escBrake * m_escBrake[i] * m_faults.brakeLine[i];
+                   (1.0f - (spec.abs && spec.absFine > 0.0f ? lerpf(m_absHold[i], m_absRace[i], spec.absFine) : m_absHold[i]));
+        // The aid does not lock what it brakes: a sliding front tyre steers nothing.
+        bt += spec.brakeTorque * spec.escBrake * m_escBrake[i] * m_faults.brakeLine[i] * saturate((w.slipRatio + 0.22f) / 0.10f);
         if (ax.hand > 0.0f) bt += spec.handbrake * 0.5f * ax.hand * hand;   // never ABS'd
         brakeMag[i] = bt;
 
@@ -1074,7 +1238,7 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         if (m_wheelWater[i] > 0.0f && !w.lost && m_waterY <= w.contactPoint.y + 0.02f) {
             const Vec3 flat = projectOnPlane(pv, n);
             const float over = length(flat);
-            const TyreWater tw = tyrewater::at(m_wheelWater[i], over, tyre.width, tyrewater::pressure(ax.nominal, infl));
+            const TyreWater tw = tyrewater::at(m_wheelWater[i], over, rubber.width, tyrewater::pressure(ax.nominal, infl));
             flatGrip *= tw.grip;
             w.afloat = 1.0f - tw.contact;
             // Never more than would stop this corner.
@@ -1082,46 +1246,14 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
             if (over > 0.01f) waterF = flat * (-w.waterDrag / over);
         }
 
-        // Slip ratio against a floor speed, so a standing wheel does not divide
-        // by nothing and report infinite slip.
-        const float ref = std::max(std::fabs(vLong), 1.5f);
+        const float ref = tyre::slipFloor(vLong);
         w.slipRatio = (w.omega * r - vLong) / ref;
+        tyre::relaxSlipAngle(rubber, vLong, vLat, dt, w.slipAngle);
 
-        // Lateral force needs rolling distance to build, not time: that is the
-        // relaxation length, and it is what stops the tyre from screaming into
-        // an oscillation the moment the car is nudged sideways at a standstill.
-        const float alphaTarget = std::atan2(-vLat, std::max(std::fabs(vLong), 1.0f));
-        const float build = saturate((std::fabs(vLong) + 0.8f) * dt /
-                                     std::max(tyre.relaxLat, 0.05f));
-        w.slipAngle += (alphaTarget - w.slipAngle) * build;
-
-        // Load sensitivity: the more you press a tyre, the less it gives back
-        // per newton. Weight transfer therefore always costs total grip.
-        const float mu = tyre.mu * m_grip * m_wheelGrip[i] * flatGrip *
-                         clampf(1.0f - tyre.loadSens * (w.load / ax.nominal - 1.0f),
-                                0.35f, 1.6f);
-
-        const float bk = tyre.Blong * w.slipRatio;
-        float fx = mu * w.load * std::sin(tyre.Clong * std::atan(bk));
-        float fy = mu * w.load * std::sin(tyre.Clat *
-                                          std::atan(tyre.Blat * w.slipAngle));
-
-        // Camber thrust: a leaning tyre pushes sideways the way it leans, even
-        // going dead straight. On a healthy car the cambers are zero and this
-        // line does nothing; on a car with a folded corner it is the reason it
-        // will not track straight however carefully it is driven.
-        fy += mu * w.load * 0.55f * w.camber;
-
-        // One contact patch, one friction budget: drive hard enough and the
-        // tyre stops steering. Understeer on power and a lift-off snap are both
-        // this line.
-        const float total = std::sqrt(fx * fx + fy * fy);
+        const float mu = tyre::friction(rubber, m_grip, m_wheelGrip[i], flatGrip, w.load, ax.nominal);
         const float limit = mu * w.load;
-        if (total > limit && total > 1.0e-3f) {
-            const float s = limit / total;
-            fx *= s;
-            fy *= s;
-        }
+        const tyre::Force push = tyre::force(rubber, mu, w.load, w.slipRatio, w.slipAngle, w.camber);
+        float fx = push.x, fy = push.y;
 
         // A tyre that slides along its length slides sideways with the same
         // rubber: the push is against the way the patch goes over the road, and
@@ -1130,7 +1262,7 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         const float slid = m_def ? saturate((std::fabs(w.slipRatio) - 0.15f) / 0.45f) : 0.0f;
         if (slid > 0.0f) {
             const float gx = w.omega * r - vLong, gy = -vLat;
-            const float g = limit * std::fabs(std::sin(tyre.Clong * std::atan(bk))) / std::max(std::sqrt(gx * gx + gy * gy), 0.05f);
+            const float g = limit * std::fabs(std::sin(rubber.Clong * std::atan(rubber.Blong * w.slipRatio))) / std::max(std::sqrt(gx * gx + gy * gy), 0.05f);
             fx = lerpf(fx, g * gx, slid);
             fy = lerpf(fy, g * gy, slid);
         }
@@ -1171,20 +1303,15 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         T += cross(w.contactPoint - m_pos, f);
         m_forces.tyre[i] = f;
 
-        // How hard the tyre resists a change in wheel speed. Past the peak the
-        // derivative goes negative and is dropped: that is wheelspin, and it is
-        // supposed to run away.
-        const float dShape = tyre.Clong * tyre.Blong *
-                             std::cos(tyre.Clong * std::atan(bk)) / (1.0f + bk * bk);
-        tyreK[i] = std::max(mu * w.load * dShape, 0.0f) * (r / ref) * r;
+        tyreK[i] = tyre::spinStiffness(rubber, mu, w.load, w.slipRatio, r, ref);
         // But the road may only stop the slip, not throw the wheel out the other
         // side of it: a light wheel past the peak did, and then a car standing
         // still pushed against itself with half its weight, a new way every
         // step. (On the move the seven cars are tuned with it.)
         const float slipW = std::fabs(w.omega - vLong / r);
-        if (slipW > 1.0e-4f && std::fabs(vLong) < 0.5f && m_drivePedal < 0.05f) tyreK[i] = std::max(tyreK[i], std::fabs(fx) * r / slipW - tyre.inertia / dt);
+        if (slipW > 1.0e-4f && std::fabs(vLong) < 0.5f && m_drivePedal < 0.05f) tyreK[i] = std::max(tyreK[i], std::fabs(fx) * r / slipW - rubber.inertia / dt);
 
-        const float roll = -tyre.rollResist * flatRoll * m_wheelRoll[i] * w.load * r *
+        const float roll = -rubber.rollResist * flatRoll * m_wheelRoll[i] * w.load * r *
                            clampf(w.omega * 2.0f, -1.0f, 1.0f);
         roadTorque[i] = stands ? 0.0f : -fx * r + roll - bt * clampf(w.omega * 2.0f, -1.0f, 1.0f);
         // The wedge lifts ahead of the axle, and so turns a floating wheel back:
@@ -1192,7 +1319,7 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         if (w.afloat > 0.0f && !stands)
             roadTorque[i] -= 0.05f * w.afloat * w.load * r * clampf(w.omega * 2.0f, -1.0f, 1.0f);
 
-        w.skid = saturate(std::sqrt(sq(w.slipRatio / 0.28f) + sq(w.slipAngle / 0.22f)) - 1.0f);
+        w.skid = tyre::skid(w.slipRatio, w.slipAngle);
     }
 
     // ---- 4. powertrain -----------------------------------------------------
@@ -1221,12 +1348,14 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         float worst = 0.0f;
         for (int i = 0; i < m_wheelsN; ++i)
             if (m_axle[i / 2].driven) worst = std::max(worst, m_wheels[i].slipRatio);
-        if (worst > spec.tcsSlip) {
+        const float tcsSlip = spec.tcsSlip * (m_slideMeant > 0.0f ? 2.5f : 1.0f);
+        if (worst > tcsSlip) {
             tcsPedal *= lerpf(1.0f, 0.22f,
-                              saturate((worst - spec.tcsSlip) / 0.28f));
+                              saturate((worst - tcsSlip) / 0.28f));
             m_tcsLit = true;
         }
     }
+    if (m_escCut > 0.001f) tcsPedal *= 1.0f - m_escCut;
     di.throttle = m_drivePedal = tcsPedal;
     di.clutch = saturate(in.clutch);
     di.shiftUp = in.shiftUp;
@@ -1312,6 +1441,8 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         F += df + dr;
         T += cross(front - m_pos, df) + cross(rearP - m_pos, dr);
     }
+
+    m_sideG = damp(m_sideG, dot(F - gravity, right()) / std::max(spec.mass, 1.0f), 10.0f, dt);
 
     if (m_external) {
         // Someone else moves the body: hand them the forces instead. A parked

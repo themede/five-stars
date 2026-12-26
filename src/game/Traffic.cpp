@@ -123,6 +123,29 @@ float Traffic::rnd01() {
 }
 
 // ============================== population ===================================
+static void fit(TrafficCar& c, const ChassisSpec& sp) {
+    c.halfLength  = sp.bodyLength * 0.5f;
+    c.halfWidth   = sp.bodyWidth * 0.5f;
+    c.cgHeight    = sp.cgHeight;
+    c.wheelBase   = sp.wheelbase;
+    c.wheelRadius = sp.tyre.radius;
+    c.mass        = sp.mass;
+    c.track       = 0.5f * (sp.trackFront + sp.trackRear);
+    c.tyreWidth   = sp.tyre.width;
+    c.toFront     = sp.wheelbase * (1.0f - clampf(sp.frontWeight, 0.2f, 0.8f));
+}
+
+void Traffic::stray(const TrafficCar& as, const ChassisSpec& sp) {
+    TrafficCar c = as;
+    fit(c, sp);
+    c.id = ++m_ids;
+    c.lane = LaneRef();
+    c.state = DriveState::Wrecked;
+    c.stray = true;
+    c.wreckAge = 5.0f;                         // its lamps were out before it was hit
+    m_cars.push_back(c);
+}
+
 bool Traffic::addCar(const LaneRef& lane, float s, bool primed) {
     if (!m_net || !lane.valid()) return false;
     if ((int)m_cars.size() >= cfg.maxCars + 4) return false;
@@ -160,20 +183,25 @@ bool Traffic::addCar(const LaneRef& lane, float s, bool primed) {
     c.id = ++m_ids;
     c.lane = lane;
     c.s = s;
-    c.kind = (CarKind)((int)(rnd01() * (float)CarKind::Count) % (int)CarKind::Count);
+    // Preserve the passenger-car mix. Trucks and buses take up substantially
+    // more lane space and should not each be as common as a compact.
+    const float pick=rnd01();
+    if (pick>=.98f) c.kind=CarKind::CityBus;
+    else if (pick>=.94f) c.kind=CarKind::BoxTruck;
+    else if (pick>=.82f) {
+        // More everyday vehicles than exotics. Keep the old commercial
+        // probabilities and the number of random draws per spawn intact.
+        constexpr int first=int(CarKind::Regent);
+        c.kind=CarKind(std::min(int(CarKind::Count)-1,first+int((pick-.82f)/.12f*(int(CarKind::Count)-first))));
+    }
+    else if (pick>=.68f)
+        c.kind=CarKind(kOriginalCars+int((pick-.68f)/.14f*(int(CarKind::Regent)-kOriginalCars)));
+    else c.kind=CarKind(int((pick/.68f)*int(CarKind::BoxTruck)));
 
     // The body comes from the very spec the player's car is built from, so a van
     // in the traffic is the same size as a van the player can drive.
     const ChassisSpec sp = dress ? dress((uint32_t)(rnd01() * 16777216.0f), c) : carChassis(c.kind);
-    c.halfLength  = sp.bodyLength * 0.5f;
-    c.halfWidth   = sp.bodyWidth * 0.5f;
-    c.cgHeight    = sp.cgHeight;
-    c.wheelBase   = sp.wheelbase;
-    c.wheelRadius = sp.tyre.radius;
-    c.mass        = sp.mass;
-    c.track       = 0.5f * (sp.trackFront + sp.trackRear);
-    c.tyreWidth   = sp.tyre.width;
-    c.toFront     = sp.wheelbase * (1.0f - clampf(sp.frontWeight, 0.2f, 0.8f));
+    fit(c, sp);
 
     c.aggression = rnd01();
     c.reckless   = rnd01() < cfg.recklessFrac;
@@ -183,6 +211,11 @@ bool Traffic::addCar(const LaneRef& lane, float s, bool primed) {
 
     const float limit = m_net->laneSpeed(lane);
     c.temper = rndRange(0.80f, 1.02f + 0.20f * c.aggression);
+    if (commercialCab(c.kind)) {
+        c.reckless = false;
+        c.aggression *= .52f;
+        c.temper = std::min(.94f, c.temper * (c.kind == CarKind::CityBus ? .84f : .91f));
+    }
     c.desiredSpeed = limit * c.temper;
     c.intentTurn = -2;
     c.horn = 0.0f;
@@ -283,7 +316,8 @@ void Traffic::despawn(const Vec3& viewPos, const Vec3& viewFwd) {
         bool gone = (dist > cfg.despawn) || (!seen && dist > cfg.behind) || (!seen && dist > 25.0f && m_net->shut(c.lane.link));
         // A wreck is cleared once it has been sat there long enough AND nobody
         // is looking at it: cars do not vanish out of a rear view mirror.
-        if (c.wrecked() && c.wreckAge > cfg.wreckLife && (!seen || dist > 50.0f))
+        if (c.stray) gone = dist > cfg.despawn || (!seen && c.wreckAge > 4.0f * cfg.wreckLife && dist > 50.0f);
+        else if (c.wrecked() && c.wreckAge > cfg.wreckLife && (!seen || dist > 50.0f))
             gone = true;
         if (gone) removeCar(i);
     }
@@ -298,7 +332,7 @@ float Traffic::queuePos(const TrafficCar& c) const {
 }
 
 int Traffic::queueLane(const TrafficCar& c) const {
-    return m_net->laneId(c.lane);
+    return c.lane.valid() ? m_net->laneId(c.lane) : -1;
 }
 
 void Traffic::index() {
@@ -502,7 +536,9 @@ Traffic::Ahead Traffic::scanObstacles(int me) const {
     for (int j = 0; j < (int)m_cars.size(); ++j) {
         if (j == me || !m_cars[j].wrecked()) continue;
         const TrafficCar& w = m_cars[j];
-        consider(w.pos, Vec3(), std::max(w.halfWidth, w.halfLength * 0.75f), true);
+        // One that still stands along the kerb is no wider than it is.
+        const float across = w.stray ? std::fabs(std::sin(w.yaw - m_cars[(size_t)me].yaw)) : 1.0f;
+        consider(w.pos, Vec3(), std::max(w.halfWidth, w.halfLength * 0.75f * across), true);
     }
 
     // And a car on another approach that braked too late and is stood with its
@@ -747,16 +783,20 @@ void Traffic::think(int i, float dt) {
         // node has to be recorded with the claim, not when the car finally
         // arrives - a claim nobody can look up is no claim at all.
         if (!N.signalled && !N.freeFlow && N.legs >= 3 && n < (int)m_nodeClaim.size()) {
+            // On a narrow junction leave the swept corner of a turning bus
+            // clear even before it arrives. A stopped queue cannot back up
+            // when the next driver claims the turn.
+            lineBack=std::max(lineBack,5.1f-N.radius);
             if (!c.claimed) {
                 const bool free = (m_nodeClaim[n] < 0 || m_nodeClaim[n] == i);
-                if (toEnd < 9.0f) {
-                    if (free) {
-                        m_nodeClaim[n] = i;
-                        c.claimed = true;
-                        c.node = n;
-                        c.claimHold = 0.0f;
-                    }
-                    else      stop = true;
+                if (free && toEnd < 9.0f) {
+                    m_nodeClaim[n] = i;
+                    c.claimed = true;
+                    c.node = n;
+                    c.claimHold = 0.0f;
+                } else if (!free) {
+                    const float braking=sq(c.speed)/(2.f*std::max(.1f,cfg.brakeComf));
+                    stop |= toEnd<std::max(9.f,braking+lineBack+c.halfLength);
                 }
             } else if (c.speed < 0.3f) {
                 // A claim that is never used is a junction that never clears.
@@ -890,6 +930,8 @@ void Traffic::think(int i, float dt) {
     if (c.speed < 0.05f) c.accel = std::max(c.accel, 0.0f);
 
     float pedal = clampf(acc, -brakeMost(c), cfg.accelMax);
+    if (commercialCab(c.kind))
+        pedal=std::min(pedal,c.kind==CarKind::CityBus?1.34f:1.84f);
     if (pedal > 0.0f) pedal *= clampf(c.will.foot, 0.3f, 1.3f);
     if (c.will.shut) pedal = c.speed > 0.3f ? std::min(pedal, -cfg.brakeComf * 0.7f) : -0.5f;
     if (c.speed < 0.25f && pedal > 0.0f) {
@@ -1223,7 +1265,7 @@ void Traffic::driveWreck(int i, float dt) {
     c.speed = lengthXZ(c.vel);
     c.accel = 0.0f;
     c.wheelSpin += c.speed * dt / std::max(c.wheelRadius, 0.05f);
-    c.blinker = 2.0f;                        // hazards
+    c.blinker = c.stray ? 0.0f : 2.0f;       // hazards
     c.brakeLight = (c.wreckAge < 2.0f) ? 1.0f : 0.0f;
 }
 
@@ -1445,9 +1487,17 @@ void Traffic::collideBox(int i, const TrafficObstacle& o) {
 
     // How much of the overlap this car can take itself.
     float mine = 0.0f;
+    const bool shoved = c.wrecked() && o.vehicle && closing > 0.0f;
     if (c.wrecked()) {
         mine = 0.5f;
         c.pos += nrm * (depth * mine);
+        // Leaned on, it goes along: the two share what speed there is, and it turns about where it is held.
+        if (shoved) {
+            const Vec3 dv = nrm * (closing * o.mass / std::max(c.mass + o.mass, 1.0f)), r = point - c.pos;
+            c.vel += dv;
+            const float inertia = std::max(c.mass * (sq(2.0f * c.halfWidth) + sq(2.0f * c.halfLength)) / 12.0f, 1.0f);
+            c.yawRate = clampf(c.yawRate + c.mass * (r.z * dv.x - r.x * dv.z) / inertia, -5.0f, 5.0f);
+        }
     } else {
         // Half the overlap, but only along the lane: sliding s by that much
         // opens the gap by along^2 of it, and a door gets nothing.
@@ -1469,6 +1519,7 @@ void Traffic::collideBox(int i, const TrafficObstacle& o) {
     im.mass = c.mass * om / (c.mass + om);
     im.energy = 0.5f * im.mass * sq(im.speed);
     im.soft = true;
+    im.shared = shoved;
     im.depth = depth * (1.0f - mine);
     m_impacts.push_back(im);
 }
@@ -1495,7 +1546,7 @@ void Traffic::update(float dt, const Vec3& viewPos, const Vec3& viewFwd) {
             advance(i, dt);
             placeOnPath(i);
         }
-        m_cars[i].blinker = m_cars[i].wrecked() ? 2.0f : m_cars[i].blinker;
+        m_cars[i].blinker = !m_cars[i].wrecked() ? m_cars[i].blinker : m_cars[i].stray ? 0.0f : 2.0f;
     }
     collide();
 }

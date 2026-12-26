@@ -28,6 +28,8 @@ struct CBCameraGPU {
     float grade2[4];  // x elapsed time
     float ssr[4];     // x max roughness, y thickness, z stride, w intensity
     float taa[4];     // xy jitter in uv, z history feedback, w unused
+    float rideNow[4][4];    // rows: axes, w half size; middle, w 1 when there is one
+    float rideWas[4][4];
 };
 
 // Must match cbuffer CBPost in post.hlsl. Five float4 registers, no padding
@@ -262,6 +264,12 @@ void PostFX::setCamera(const Mat4& prevViewProj, const Mat4& curViewProj, const 
     m_aspect = aspect; m_time = time;
 }
 
+void PostFX::ride(int who, const Vec3& pos, const Quat& rot, const Vec3& half) {
+    const Ride now{ who, pos, rot, half };
+    m_rideWas = who >= 0 && m_ride.who == who && lengthSq(pos - m_ride.pos) < 25.0f ? m_ride : now;   // another car, or it was set down elsewhere
+    m_ride = now;
+}
+
 // Halton is the usual choice for this and it earns it: any prefix of the
 // sequence is already spread evenly over the pixel, so the average is
 // unbiased after four frames as well as after eight. A regular grid would
@@ -312,6 +320,13 @@ void PostFX::setCameraConstants() {
     // black is not "no history" - it is a dark frame that then takes a second
     // to fade out. Zero feedback for one frame instead.
     c.taa[2] = m_taaReset ? 0.0f : m_set.taaFeedback;
+    if (m_ride.who >= 0) for (const bool was : { false, true }) {
+        const Ride& r = was ? m_rideWas : m_ride;
+        auto* m = was ? c.rideWas : c.rideNow;
+        const Vec3 row[4] = { rotate(r.rot, Vec3(1, 0, 0)), rotate(r.rot, Vec3(0, 1, 0)), rotate(r.rot, Vec3(0, 0, 1)), r.pos };
+        const float last[4] = { r.half.x, r.half.y, r.half.z, 1.0f };
+        for (int i = 0; i < 4; ++i) { m[i][0] = row[i].x; m[i][1] = row[i].y; m[i][2] = row[i].z; m[i][3] = last[i]; }
+    }
     m_cbCamera->update(&c, sizeof(c));
 }
 
