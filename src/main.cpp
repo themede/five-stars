@@ -2891,9 +2891,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // `-people <dir>` wears another export of the four people, to compare two.
     std::string peopleDir = flagText(L"-people");
     if (peopleDir.empty()) peopleDir = assetRoot + "\\character";
+    // `-newpeople` wears the anatomical people instead of the portrait ones on their body of ovals (docs/anatomy/game.md).
+    const bool newPeople = hasFlag(L"-newpeople") && !hasFlag(L"-oldpeople");
+    std::string residentDir[2];
     Soldier residents[2];
     for (int i = 0; i < 2; ++i) {
-        const std::string dir = peopleDir + (i ? "\\woman" : "\\man");
+        residentDir[i] = peopleDir + (newPeople ? i ? "\\new_woman" : "\\new_man" : i ? "\\woman" : "\\man");
+        const std::string& dir = residentDir[i];
         std::string err;
         ForgeLook look;
         look.mesh = "resident.mesh";
@@ -2908,11 +2912,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Wardrobe wardrobes[2];
     Outfit outfits[2] = { defaultOutfit(false), defaultOutfit(true) };
     std::string wardrobeDir = flagText(L"-wardrobe");
-    if (wardrobeDir.empty()) wardrobeDir = assetRoot + "\\character\\wardrobe";
+    if (wardrobeDir.empty()) wardrobeDir = assetRoot + (newPeople ? "\\character\\wardrobe_new" : "\\character\\wardrobe");
     for (int i = 0; i < 2 && !hasFlag(L"-nowardrobe"); ++i) {
         const char* who = i ? "woman" : "man";
         std::string err;
-        if (residents[i].valid() && !wardrobes[i].load(gfx, wardrobeDir, who, peopleDir + "\\" + who, err))
+        if (residents[i].valid() && !wardrobes[i].load(gfx, wardrobeDir, who, residentDir[i], err))
             OutputDebugStringA((err + "\n").c_str());
     }
     auto dress = [&](int i) {
@@ -2923,6 +2927,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // Hair made of strands, read when its head is first seen. `-nostrands` keeps the
     // cards; `-hairstyle`, `-haircolour` and `-beard` (none: shaved) say what is worn,
     // the clothes page (Tab) changes it. docs/anatomy/HAIR.md.
+    // `-skintone <melanin>`: .1 very fair, .3 fair, .7 olive, 1.3 deep brown (Tone in forge/lib/anatomy/maps.h); the maps are .52 and .34.
+    if (newPeople && hasFlag(L"-skintone")) for (int i = 0; i < 2; ++i) {
+        const float more = flagValue(L"-skintone", 0.3f) - (i ? 0.34f : 0.52f); const Vec3 k(.86f, 1.13f, 1.44f);
+        residents[i].tone = wardrobes[i].tone = Vec3(std::exp(-k.x * more), std::exp(-k.y * more), std::exp(-k.z * more));
+    }
     HeadHair heroHair[2];
     HeadLook heroLook[2] = { HeadLook::standard(false), HeadLook::standard(true) };
     for (HeadLook& l : heroLook) {
@@ -2935,7 +2944,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         std::string err;
         if (!hairAsked[i]) {
             hairAsked[i] = true;
-            if (strands && !heroHair[i].load(gfx, peopleDir + (i ? "\\woman" : "\\man"), err)) OutputDebugStringA((err + "\n").c_str());
+            if (strands && !heroHair[i].load(gfx, residentDir[i], err)) OutputDebugStringA((err + "\n").c_str());
         }
         if (strands && !heroHair[i].styles().empty() && heroHair[i].worn() != heroLook[i] && !heroHair[i].wear(gfx, heroLook[i], err))
             OutputDebugStringA((err + "\n").c_str());
