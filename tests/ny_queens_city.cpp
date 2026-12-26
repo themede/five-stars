@@ -35,7 +35,7 @@ int main(int argc, char** argv) {
                 s.half.y + o.half.y - std::fabs(s.center.y - o.center.y), s.half.z + o.half.z - std::fabs(s.center.z - o.center.z) }) > .12f;
         if (hit && in++ < 8) std::printf("        in something of the borough's: %.1f %.1f %.1f (%.1f %.1f %.1f)\n", s.center.x, s.center.y,
             s.center.z, s.half.x, s.half.y, s.half.z);
-        if (s.center.y - s.half.y < 4 && b.overLane(s.center) && lane++ < 8) std::printf("        in a street: %.1f %.1f %.1f\n", s.center.x,
+        if (s.center.y - s.half.y < 4 && s.center.y + s.half.y > -.5f /* not a tunnel or a hall under it */ && b.overLane(s.center) && lane++ < 8) std::printf("        in a street: %.1f %.1f %.1f\n", s.center.x,
             s.center.y, s.center.z);
     }
     check(in == 0, "other parts' solids in the borough's", in);
