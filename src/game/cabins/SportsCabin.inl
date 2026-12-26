@@ -338,8 +338,12 @@ void outside(Design& d) {
         }
         for(size_t k=0;k<v.size();++k) if(roof[k]) v[k].col=d.paint;
     }
-    // The lip under the nose without its upright fins.
-    drop(m.panel[PanelFrontBumper],[&](Vec3 col,Vec3 p,Vec3 n){return is(col,carbon) && std::fabs(p.x)>.78f && std::fabs(n.x)>.6f && p.y-g>.186f;});
+    // No board under the nose: the bumper of the source comes down to its own tray, as the real one.
+    // The traffic model has no tray there: it keeps the board, without the upright fins.
+    drop(m.panel[PanelFrontBumper],[&](Vec3 col,Vec3 p,Vec3 n){
+        if(d.close) return (is(col,carbon) || is(col,graphite)) && p.y-g<.24f && p.z>1.6f;
+        return is(col,carbon) && std::fabs(p.x)>.78f && std::fabs(n.x)>.6f && p.y-g>.186f;
+    });
     // Sills: the source has its own, in the colour of the body, under the carbon boards.
     drop(m.shell,[&](Vec3 col,Vec3 p,Vec3){return (is(col,carbon)||is(col,graphite)) && p.y-g<.34f && std::fabs(p.x)>.70f && p.z<.72f && p.z>-1.05f;});
     // Three corners at the foot of each front pillar are shaded across it: as those round them.
