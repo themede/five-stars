@@ -189,7 +189,7 @@ Vec3 pressing(float g,float x,float v) {
     if(v<.74f) {
         const float t=v/.74f,s=1-t;
         const float z[]={back,lerpf(back,front,.62f),front-.006f,front};
-        const float h[]={1.103f-.05f*x*x,1.088f-.05f*x*x,1.066f-.03f*x*x,.992f};
+        const float h[]={1.110f-.05f*x*x,1.088f-.05f*x*x,1.066f-.03f*x*x,.992f};
         const float w[]={s*s*s,3*s*s*t,3*s*t*t,t*t*t};
         for(int i=0;i<4;i++) p+=Vec3(0,h[i],z[i])*w[i];
         // Two long ribs for the demister slots, pressed in one with the panel.
@@ -219,7 +219,7 @@ void dash(CarBody::CityModel& m,float g) {
         });
         for(int i=-7;i<=7;i++) {
             const float x=s*.295f+.0205f*i;
-            pad(c,(pressing(g,x,.150f)+pressing(g,x,.176f))*.5f+Y*.0008f,{.0022f,.0022f,.006f},.001f,enamel);
+            pad(c,(pressing(g,x,.150f)+pressing(g,x,.176f))*.5f+Y*.0006f,{.0022f,.0011f,.0052f},.0009f,enamel);
         }
         // Bright moulding along the lower edge, stopped short of the pod.
         const float a=s<0?-kEnd+.012f:kPodX+.112f, b=s<0?kPodX-.112f:kEnd-.012f;
@@ -352,8 +352,9 @@ void pod(CarBody::CityModel& m,float g,CarKind kind) {
         if(i%2==0) dialNumber(b,q,P(0,0,.0009f)+ray(a)*.0322f,i/2,.105f,hot?red:print);
     }
     sweepArc(P(0,0,.0008f),n,up,X,.0400f,kSweep*(2*redline/kRevs-1),kSweep,14,.0002f,.0010f,red,b);
-    lcdLegend(b,P(-.0042f,.0165f,.0009f),q,"RPM",.72f,print*.7f);
-    lcdLegend(b,P(-.0062f,-.0478f,.0009f),q,"KM/H",.70f,figure);
+    // The small print is no smaller than a millimetre a point: emitTri() drops what is.
+    lcdLegend(b,P(-.0058f,.0185f,.0009f),q,"RPM",1.02f,print*.7f);
+    lcdLegend(b,P(-.0078f,-.0445f,.0009f),q,"KM/H",1.02f,figure);
     // Gear in a little window under the hub, the tank under it on the ring.
     const Vec3 window=P(0,-.0205f,.0010f);
     pad(b,window-n*.0006f,{.0062f,.0072f,.0007f},.0006f,{.045f,.043f,.034f},q);
@@ -362,8 +363,8 @@ void pod(CarBody::CityModel& m,float g,CarKind kind) {
         const Vec3 d=ray(i*.24f);
         stroke(b,n,tank+d*.0135f,tank+d*(i%4?.0118f:.0100f),i%4?.0006f:.0012f,i<-2?Vec3(.62f,.02f,.01f):figure);
     }
-    lcdLegend(b,tank+X*-.0190f+up*.0025f,q,"E",.75f,Vec3(.62f,.02f,.01f));
-    lcdLegend(b,tank+X*.0168f+up*.0025f,q,"F",.75f,figure);
+    lcdLegend(b,tank+X*-.0192f+up*.0065f,q,"E",1.02f,Vec3(.62f,.02f,.01f));
+    lcdLegend(b,tank+X*.0162f+up*.0065f,q,"F",1.02f,figure);
     disc(c,P(0,0,.0042f),n,.0056f,black,24);
     disc(m.metal,P(0,0,.0045f),n,.0022f,silver,16);
     addCyl(c,P(0,0,.0006f),P(0,0,.0042f),.0056f,black,24);
@@ -451,7 +452,7 @@ void column(CarBody::CityModel& m,const VehicleCabinLocal& cab,float g) {
     sweepArc(along(.0475f),axis,X,cross(axis,X),.0315f,0,TWO_PI,32,.0018f,.0018f,silver,m.metal);
     bar(c,8,20,black,.0190f,[&](float t){return along(.155f+.260f*t);});
     // The bell that carries it from the pod and the clamp under the shelf.
-    pad(c,along(.176f)-Y*.004f,{.052f,.020f,.030f},.014f,pale,Quat::rotX(kRake));
+    knob(c,along(.176f)-Y*.002f,{.060f,.026f,.040f},pale,Quat::rotX(kRake),36);
     pad(c,along(.215f)+Y*.012f,{.066f,.026f,.012f},.008f,black);
     // Two thin stalks on the left, their tips inside the rim and clear of the hands.
     const Vec3 tip[]={hub+Vec3(-.138f,.046f,.074f),hub+Vec3(-.128f,-.026f,.052f)};
@@ -461,7 +462,7 @@ void column(CarBody::CityModel& m,const VehicleCabinLocal& cab,float g) {
         const Vec3 d=normalizeSafe(b-a,X);
         bar(c,10,14,bakelite,[&](float t){return b+d*(-.006f+.034f*t);},[](float t){return .0062f*std::sqrt(std::max(.02f,1-std::pow(std::fabs(2*t-1),6.f)));});
     }
-    pad(c,along(.102f)-X*.026f,{.014f,.015f,.018f},.006f,pale,Quat::rotX(-.43f));
+    knob(c,along(.102f)-X*.024f,{.019f,.017f,.022f},pale,Quat::rotX(-.43f),24);
 }
 void pedals(CarBody::CityModel& m,const VehicleCabinLocal& cab,float g) {
     Mesh& c=m.cabin;
@@ -533,7 +534,8 @@ void ground(CarBody::CityModel& m,float g) {
     // Toe board, bulkhead behind it, both under black felt.
     patch(c,40,16,Y-Z,roll,[&](float u,float v){
         const float a=v*HALF_PI;
-        return Vec3(.612f*(2*u-1),g+kFloor-.001f+.115f*(1-std::cos(a)),.555f+.099f*std::sin(a));
+        // Its edge lies on the ribs of the mat and ends them in one straight line.
+        return Vec3(.612f*(2*u-1),g+kFloor+.0042f+.110f*(1-std::cos(a)),.552f+.102f*std::sin(a));
     });
     patch(c,30,6,-Z,roll,[&](float u,float v){return Vec3(.612f*(2*u-1),g+lerpf(.470f,.836f,v),.6545f);});
     for(float h:{.560f,.700f}) for(float x:{-.52f,-.22f,.08f,.34f,.55f}) {
@@ -575,6 +577,7 @@ void levers(CarBody::CityModel& m,float g) {
         knob(c,foot+Vec3(.034f*std::cos(a)*1.05f,.0055f,.038f*std::sin(a)*1.05f),{.0038f,.0022f,.0038f},silver*.6f,flat,8);
     }
     bar(c,24,26,roll,[&](float t){return foot+Y*(.003f+.026f*t);},[](float t){return .0345f-.010f*t+.0030f*std::cos(t*TWO_PI*3);});
+    disc(c,foot+Y*.0275f,Y,.0270f,roll,26);
     auto& live=m.live;
     live.leverAt=foot;
     for(int k=0;k<12;k++) live.leverSlot[k]=k==0?Vec3(-.030f,0,.016f):k==1?Vec3():
@@ -782,7 +785,7 @@ void door(Mesh& m,float s,float g) {
     });
     patch(m,30,3,-Y,enamel,[&](float u,float v){return skin(lerpf(z0,z1,u),.408f,-.016f)+X*(s*.055f*v);});
     // One unbroken rubber round the glass.
-    bar(m,96,8,roll,.0085f,[&](float t){const Vec3 p=through(doorGlass,t);return Vec3(s*(p.x-.0075f),g+p.y,p.z);});
+    bar(m,96,8,roll,.0092f,[&](float t){const Vec3 p=through(doorGlass,t);return Vec3(s*(p.x-.0075f),g+p.y+(p.y-1.23f)*.014f,p.z+(p.z+.19f)*.007f);});
     card(m,s,-.085f,.676f,.500f,.226f,.52f,polished,skin);
 
     const Vec3 in=-X*s;
@@ -829,7 +832,7 @@ void quarters(CarBody::CityModel& m,float g) {
         card(c,s,-1.030f,.770f,.221f,.168f,.50f,steel,skin);
         patch(c,30,4,Y,enamel,[&](float u,float v){
             const float z=lerpf(-1.480f,-.752f,u);
-            return Vec3(s*lerpf(wall(z,1.05f),lerpf(.713f,.757f,smooth((z+1.45f)/.65f)),v),g+1.050f+.004f*v,z);
+            return Vec3(s*lerpf(wall(z,1.05f),lerpf(.713f,.757f,smooth((z+1.45f)/.65f)),v),g+1.050f-.012f*v*v,z);
         });
         // The rubber that the door shuts on: up the post, along the sill, up in front.
         bar(c,72,8,roll,.0082f,[&](float t){
@@ -840,7 +843,7 @@ void quarters(CarBody::CityModel& m,float g) {
             return in(.5860f,lerpf(.411f,.985f,q-2));
         });
         knob(c,Vec3(s*(wall(-.7435f,1.04f)-.0015f),g+1.040f,-.7435f),{.0082f,.0060f,.0082f},roll,flat,12);
-        bar(c,88,8,roll,.0085f,[&](float t){const Vec3 p=through(rearQuarter,t);return Vec3(s*(p.x-.0075f),g+p.y,p.z);});
+        bar(c,88,8,roll,.0098f,[&](float t){const Vec3 p=through(rearQuarter,t);return Vec3(s*(p.x-.0075f),g+p.y+(p.y-1.20f)*.022f,p.z+(p.z+1.10f)*.012f);});
     }
 }
 
@@ -919,7 +922,7 @@ void overhead(CarBody::CityModel& m,float g) {
         const Vec3 p=frame(t),in=normalizeSafe(Vec3(-p.x*1.4f,1.285f-p.y,0),Y);
         return Vec3(s*p.x,g+p.y,p.z)+Vec3(s*in.x,in.y,0)*.004f-Vec3(0,.6f,.8f)*.006f;
     });
-    bar(c,80,8,roll,.0095f,[&](float t){const Vec3 p=through(rearScreen,t);return Vec3(p.x,g+p.y-.004f,p.z+.005f);});
+    bar(c,80,8,roll,.0115f,[&](float t){const Vec3 p=through(rearScreen,t);return Vec3(p.x*1.006f,g+p.y-(p.y<1.3f?.0070f:.0030f),p.z+.0055f);});
     // The opening of the folding roof: a frame let into the cloth, a bow, the latch in front.
     auto hatch=[&](float x,float z,float o){return Vec3(x,g+roofAt(x,z)-o,z);};
     for(float o:{.0095f,.0150f}) bar(c,110,8,o>.01f?bakelite:lintel*.72f,o>.01f?.0052f:.0085f,[&](float t){
