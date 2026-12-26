@@ -185,9 +185,7 @@ All the numbers here are of cars as they leave the factory. What parts change: [
 
 ## Other red tests on this branch
 
-* `vehicle_entry`, 16 lines: getting into Muscle, SUV, Box Truck, City Bus, Stallion, Comet and
-  Vector. A joint jumps, or the hand is off the door (23 cm on the bus). Green without the new
-  bodies: the movement was made for the old doors.
+* `vehicle_entry` had 16 red lines until 2026-12-26; all green since, see ENTRY.md.
 * `vehicle_classes` does not build. It does not on `origin/main` either.
 
 ## Before: the table of the morning of 2026-12-25

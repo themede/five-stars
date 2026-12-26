@@ -2683,7 +2683,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     PlayerDrive driveInput;                 // the player's hands and feet at a wheel
     bool cockpitView = hasFlag(L"-cockpit");
     bool cockpitActive = false;
-    CabinFilm cabinFilm(hasFlag(L"-carfilm"), flagText(L"-carfilm"));     // the pictures of a cabin
+    CabinFilm cabinFilm(hasFlag(L"-carfilm"), flagText(L"-carfilm"), flagText(L"-carfilmall"));     // the pictures of a cabin
+    if (const int k = cabinFilm.firstCar(); k >= 0 && k < (int)CarKind::Count) carplay.setKind((CarKind)(carKind = k));
     float cabinYaw = 0.f, cabinPitch = -.125f;
     // -cockpitlook <yaw>,<nod>[,<x>,<y>,<z>]: where the eyes in the cabin look, degrees, and
     // from where, metres from the driver's hip: somebody beside the driver, who sees the hands.
@@ -10291,9 +10292,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             gfx.saveScreenshot(shotPath);
             if (shotAt > 0.0f && totalTime >= std::max(shotAt, nextShot)) {
                 if (cabinFilm.on()) {
-                    if (!cabinFilm.next()) break;
+                    const bool same = cabinFilm.next();
+                    if (!same) {
+                        const int k = cabinFilm.nextCar();
+                        if (k < 0 || k >= (int)CarKind::Count) break;
+                        carplay.setKind((CarKind)(carKind = k));
+                    }
                     gfx.postfx().resetHistory();
-                    nextShot = totalTime + 1.0f;
+                    nextShot = totalTime + (same ? 1.0f : 2.0f);      // it comes to rest on its springs first
                 } else if (nextMapView()) nextShot = totalTime + 0.1f; else {
                 if (++faceTurnAt < faceTurns.size()) applyTurn(faceTurns[faceTurnAt]);
                 else if (++camViewAt >= camViews.size()) break;

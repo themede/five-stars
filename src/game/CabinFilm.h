@@ -4,8 +4,12 @@
 //
 // One shotNNN.bmp per view, in the order asked for (all of them by default), then the
 // game closes. tools/cabins/cabin.mjs runs it and names the files.
+//
+// `-carfilmall 0,1,2`: these cars one after another in the same game, all the views of
+// each: starting the game takes longer than all the pictures. tools/cabins/filmall.mjs.
 #pragma once
 #include <algorithm>
+#include <cstdlib>
 #include <string>
 #include <vector>
 #include "../vehicle/Chassis.h"
@@ -21,8 +25,12 @@ public:
         return n[v];
     }
 
-    explicit CabinFilm(bool on, const std::string& views) {
+    explicit CabinFilm(bool on, const std::string& views, const std::string& cars = std::string()) {
         if (!on) return;
+        for (size_t a = 0; a < cars.size() && cars[0] >= '0' && cars[0] <= '9';) {
+            m_cars.push_back(std::atoi(cars.c_str() + a));
+            a = std::min(cars.find(',', a), cars.size()) + 1;
+        }
         for (size_t a = 0; a < views.size() && views[0] != '-';) {
             const size_t b = std::min(views.find(',', a), views.size());
             for (int v = 0; v < Count; ++v) if (views.substr(a, b - a) == name(v)) m_views.push_back((View)v);
@@ -32,6 +40,13 @@ public:
     }
     bool on() const { return !m_views.empty(); }
     bool next() { return ++m_at < m_views.size(); }
+    // The car to go on with once the views are done, -1: none. The first is the game's own.
+    int nextCar() {
+        if (m_car + 1 >= m_cars.size()) return -1;
+        m_at = 0;
+        return m_cars[++m_car];
+    }
+    int firstCar() const { return m_cars.empty() ? -1 : m_cars[0]; }
     View view() const { return m_views[std::min(m_at, m_views.size() - 1)]; }
     bool inside() const { return on() && view() < Front; }
     // Only the view from behind the wheel has the driver in it.
@@ -69,7 +84,8 @@ public:
 
 private:
     std::vector<View> m_views;
-    size_t m_at = 0;
+    std::vector<int> m_cars;
+    size_t m_at = 0, m_car = 0;
 };
 
 } // namespace pm
