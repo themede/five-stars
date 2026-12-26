@@ -2,42 +2,64 @@
 #include "TradeDeskFrame.h"
 
 namespace pm {
-using namespace jobink;
+using namespace pageink;
 
 // ================================ the window ==================================
-bool TradeDesk::Frame::button(float x, float y, float w, const std::string& text, bool can, const UiColor& ink, bool on) {
-    const float h = 1.55f * L;
+bool TradeDesk::Frame::press(float x, float y, float w, float h, const std::string& text, bool can, bool& lit) {
     const int i = (int)d.m_boxes.size();
     d.m_boxes.push_back({ x, y, w, h, text, can });
     const bool over = jobInside(in, x, y, w, h);
     if (over && moved) { d.m_focus = i; d.m_keys = false; }
-    const bool lit = i == d.m_focus && (over || d.m_keys);
-    p.fill(x, y, w, h, on ? UiColor(.22f, .27f, .36f, .98f) : lit && can ? kPicked : UiColor(.07f, .085f, .115f, .95f));
-    if (lit) p.edge(x, y, w, h, can ? kGold : kFaint, std::max(1.0f, p.s));
-    p.text(x + .7f * p.cell, y + .27f * L, text, can ? ink : kFaint, w - 1.2f * p.cell);
+    lit = i == d.m_focus && (over || d.m_keys);
     const bool hit = !taken && ((over && in.mouseClicked) || (i == d.m_focus && d.m_keys && in.navActivate));
     if (hit) taken = true;
+    return hit;
+}
+bool TradeDesk::Frame::button(float x, float y, float w, const std::string& text, bool can, const UiColor& ink, bool on) {
+    const float h = 1.55f * L, r = p.u(look::kRoundSmall);
+    bool lit = false;
+    const bool hit = press(x, y, w, h, text, can, lit);
+    if (filled) p.q.soft({ x, y, w, h }, r, p.u(12), look::faded(kGold, lit ? .42f : .20f));
+    p.fill(x, y, w, h, filled ? kGold : (on || lit) && can ? kPicked : can ? kRow : look::faded(kRow, 0.4f), r);
+    if (!filled && !lit) p.q.outline({ x, y, w, h }, on ? look::faded(kGold, .7f) : can ? look::kLine : look::faded(look::kLine, 0.4f), r, p.q.hair());
+    if (lit) p.edge(x, y, w, h, on || filled ? kInk : can ? kGold : kFaint, std::max(1.0f, 1.4f * p.s), r);
+    const UiColor c = filled ? look::kOnLamp : on ? kGold : can ? ink : kFaint;
+    const UiFont face = on || filled ? UiFont::TextStrong : UiFont::Text;
+    const float pad = std::min(.8f * p.cell, .1f * w);
+    // A sentence begins at the left; a word or two stand in the middle.
+    if (sentences) p.text(x + 1.2f * p.cell, y + .27f * L, text, c, w - 2.4f * p.cell, face);
+    else p.q.inBox(face, { x, y, w, h }, p.fit(text, w - 2 * pad, face), c);
     return hit && can;
 }
+bool TradeDesk::Frame::tab(float x, float y, float w, const std::string& text, bool waits, bool on) {
+    const float h = 1.9f * L;
+    bool lit = false;
+    const bool hit = press(x, y, w, h, text, true, lit);
+    if (lit) p.edge(x, y, w, h, d.m_keys ? kGold : look::faded(kGold, 0.0f), std::max(1.0f, 1.4f * p.s), p.u(look::kRoundSmall));
+    p.q.inBox(UiFont::TextStrong, { x, y, w, h }, p.fit(text, w - p.cell, UiFont::TextStrong), waits ? kGold : on || lit ? kInk : kDim);
+    if (on) {
+        const look::Box b{ x + .15f * w, y + h - p.u(3), .7f * w, p.u(3) };
+        p.q.soft(b, p.u(2), p.u(9), look::faded(kGold, 0.5f)); p.q.fill(b, kGold, p.u(1.5f));
+    }
+    return hit;
+}
 bool TradeDesk::Frame::pick(float x, float y, float w, float h, bool on) {
-    const int i = (int)d.m_boxes.size();
-    d.m_boxes.push_back({ x, y, w, h, "", true });
-    const bool over = jobInside(in, x, y, w, h);
-    if (over && moved) { d.m_focus = i; d.m_keys = false; }
-    const bool lit = i == d.m_focus && (over || d.m_keys);
-    p.fill(x, y, w, h, on ? kPicked : kRow);
-    if (lit) p.edge(x, y, w, h, kGold, std::max(1.0f, p.s));
-    if (!taken && ((over && in.mouseClicked) || (i == d.m_focus && d.m_keys && in.navActivate))) { taken = true; return true; }
-    return false;
+    bool lit = false;
+    const bool hit = press(x, y, w, h, "", true, lit);
+    p.fill(x, y, w, h, on ? kPicked : kRow, p.u(look::kRoundSmall));
+    if (lit) p.edge(x, y, w, h, kGold, std::max(1.0f, 1.4f * p.s), p.u(look::kRoundSmall));
+    return hit;
 }
 void TradeDesk::Frame::pair(float x, float& y, float w, const std::string& a, const std::string& b, const UiColor& c) {
-    p.text(x, y, a, kDim, w - p.width(b) - p.cell); p.right(x + w, y, b, c); y += 1.22f * L;
+    const std::wstring say = p.fit(b, .72f * w);
+    p.text(x, y, a, kDim, w - p.width(say) - p.cell); p.right(x + w, y, say, c); y += 1.22f * L;
 }
 void TradeDesk::Frame::gauge(float x, float& y, float w, const std::string& a, float v, const std::string& b, const UiColor& c) {
-    p.text(x, y, a, kDim); p.right(x + w, y, b, kInk);
-    p.bar(x, y + 1.12f * L, w, std::max(2.0f, .16f * L), v, c); y += 1.62f * L;
+    const std::wstring say = p.fit(b, .72f * w);
+    p.text(x, y, a, kDim, w - p.width(say) - p.cell); p.right(x + w, y, say, kInk);
+    p.bar(x, y + 1.14f * L, w, std::max(2.0f, .2f * L), v, c); y += 1.62f * L;
 }
-void TradeDesk::Frame::head(float x, float& y, const std::string& text) { p.text(x, y, text, kGold); y += 1.45f * L; }
+void TradeDesk::Frame::head(float x, float& y, const std::string& text) { p.text(x, y, text, kGold, PagePen::kAll, UiFont::TextStrong); y += 1.45f * L; }
 
 void TradeDesk::open(TradePlace what, int site, Trade& t) {
     const std::vector<JobMark>* keep = trace;
@@ -62,7 +84,7 @@ std::vector<std::string> tabNames(TradePlace what, int site, const Trade& t) {
     const std::string word = n ? "A word (" + std::to_string(n) + ")" : "A word";
     if (t.town.flats.find(site)) return { "The flat", word };
     int c = 0; for (const Contract& k : t.contracts.all()) c += k.firm == site && !k.signed_;
-    return { "Today", "Goods", "People", "Fittings", c ? "Contracts (" + std::to_string(c) + ")" : "Contracts", "Books", word };
+    return { "Today", "Goods", "Staff", "Fittings", c ? "Contracts (" + std::to_string(c) + ")" : "Contracts", "Books", word };
 }
 }
 int TradeDesk::tabs(const Trade& t) const { return std::max(1, (int)tabNames(m_what, m_site, t).size()); }
@@ -70,7 +92,9 @@ int TradeDesk::tabs(const Trade& t) const { return std::max(1, (int)tabNames(m_w
 void TradeDesk::frame(DevUI& ui, Trade& t, const DevUIInput& in, float w, float h, float dt) {
     if (!isOpen()) return;
     m_age += dt;
-    JobPen pen(ui, w, h, trace);
+    // The pages want so many lines: where the window has fewer, the letters give way.
+    const float us = std::max(ui.scale(), 0.6f), zoom = std::min({ 1.0f, .95f * w / (1160 * us), .94f * h / (730 * us) });
+    PagePen pen(ui, w, h, trace, zoom);
     const bool moved = in.mouseX != m_mx || in.mouseY != m_my;
     m_mx = in.mouseX; m_my = in.mouseY;
     // The arrows: to the nearest button that way, going by where they were a frame ago.
@@ -93,26 +117,35 @@ void TradeDesk::frame(DevUI& ui, Trade& t, const DevUIInput& in, float w, float 
         m_keys = true;
     }
     m_boxes.clear();
-    ui.fillRect(0, 0, w, h, UiColor(0, 0, 0, .45f));
+    ui.fillRect(0, 0, w, h, UiColor(0.010f, 0.014f, 0.022f, .42f));
     Frame f(*this, t, pen, in, moved);
-    const float s = pen.s, L = pen.line, pad = 18 * s, W = std::min(w * .95f, 1260 * s), H = std::min(h * .92f, 760 * s), X = .5f * (w - W), Y = .5f * (h - H);
-    pen.fill(X, Y, W, H, kBack);
-    pen.fill(X, Y, W, std::max(2.0f, 3 * s), kGold);
+    const float s = pen.s, L = pen.line, pad = 22 * s, W = std::min(w * .95f, 1260 * s), H = std::min(h * .94f, 780 * s), X = std::floor(.5f * (w - W)), Y = std::floor(.5f * (h - H));
+    pen.q.glass({ X, Y, W, H }, UiColor(look::kPlate.r, look::kPlate.g, look::kPlate.b, 0.86f));
     // The head: what it is, and the money.
     const TradeSpot* spot = m_what == TradePlace::Site ? t.town.sites.find(m_site) : nullptr;
     const std::string name = m_what == TradePlace::Bank ? "First Avenue Savings" : m_what == TradePlace::Auction ? "The auction house" : spot ? spot->name() : "";
-    const std::string money = "pocket " + tradeMoney(t.town.pocket()) + "   bank " + tradeMoney(t.town.bank.balance());
-    pen.text(X + pad, Y + .75f * L, name, kInk, W - 2 * pad - pen.width(money) - pen.cell);
-    pen.right(X + W - pad, Y + .75f * L, money, kGold);
-    pen.text(X + pad, Y + 1.9f * L, tradeDateText(std::max(0, t.town.day())) + (spot ? "   " + (spot->isFlat ? spot->flat.street : spot->site.street) : m_what == TradePlace::Bank ? "   the city's rate " + tradePercent(t.town.bank.base()) : ""), kDim, W - 2 * pad);
+    const float big = ui.lineHeight(UiFont::Display), low = ui.lineHeight(UiFont::Caption), top = Y + 12 * s;
+    float purse = X + W - pad;
+    const auto sum = [&](const char* label, Cents c, const UiColor& ink) {
+        const std::wstring m = look::widen(tradeMoney(c));
+        const float wide = std::max(pen.width(m, UiFont::Head), pen.width(std::string(label), UiFont::Caption));
+        pen.right(purse, top + 3 * s, std::string(label), kDim, UiFont::Caption);
+        pen.right(purse, top + 3 * s + low, m, ink, UiFont::Head);
+        purse -= wide + 26 * s;
+    };
+    sum("In the bank", t.town.bank.balance(), t.town.bank.balance() < 0 ? kBad : kInk);
+    sum("In your pocket", t.town.pocket(), kInk);
+    pen.text(X + pad, top, name, kInk, purse - X - pad, UiFont::Display);
+    pen.text(X + pad, top + big, tradeDateText(std::max(0, t.town.day())) + (spot ? "   " + (spot->isFlat ? spot->flat.street : spot->site.street) : m_what == TradePlace::Bank ? "   the city's rate " + tradePercent(t.town.bank.base()) : ""), kDim, W - 2 * pad);
     const std::vector<std::string> tab = tabNames(m_what, m_site, t);
-    float y = Y + 3.4f * L;
+    float y = top + big + 1.6f * L;
     m_tab = std::min(std::max(m_tab, 0), std::max(0, (int)tab.size() - 1));
     if (!tab.empty()) {
-        const float tw = (W - 2 * pad + 6 * s) / (float)std::max<size_t>(tab.size(), 5);
+        pen.fill(X + pad, y + 1.9f * L - pen.q.hair(), W - 2 * pad, pen.q.hair(), look::kLine);
+        const float tw = std::min((W - 2 * pad) / (float)tab.size(), 190 * s);
         for (int i = 0; i < (int)tab.size(); ++i)
-            if (f.button(X + pad + tw * (float)i, y, tw - 6 * s, tab[(size_t)i], true, tab[(size_t)i].back() == ')' ? kGold : kInk, i == m_tab)) { m_tab = i; m_top = m_pick = 0; m_sure = false; }
-        y += 2.2f * L;
+            if (f.tab(X + pad + tw * (float)i, y, tw, tab[(size_t)i], tab[(size_t)i].back() == ')', i == m_tab)) { m_tab = i; m_top = m_pick = 0; m_sure = false; }
+        y += 2.5f * L;
     }
     f.x0 = X + pad; f.y0 = y; f.w0 = W - 2 * pad; f.h0 = Y + H - 2.6f * L - y;
     if (in.wheel != 0) m_top = std::max(0, m_top - (int)(in.wheel > 0 ? 1 : -1));
@@ -123,34 +156,36 @@ void TradeDesk::frame(DevUI& ui, Trade& t, const DevUIInput& in, float w, float 
     else if (t.town.flats.find(m_site)) { if (m_tab == 0) flat(f); else letters(f); }
     else switch (m_tab) { case 0: overview(f); break; case 1: goods(f); break; case 2: people(f); break; case 3: fittings(f); break; case 4: contracts(f); break; case 5: books(f); break; default: letters(f); }
     // The foot: the last word, and the way out.
-    const float fy = Y + H - 2.1f * L, lw = 11 * pen.cell;
-    if (m_age < 9) pen.text(X + pad, fy + .27f * L, m_said, m_good ? kGood : kBad, W - 3 * pad - lw);
+    f.sentences = false;
+    const float fy = Y + H - 2.1f * L, lw = std::max(11 * pen.cell, pen.width(std::string("Leave")) + 3 * pen.cell);
+    if (m_age < 9 && !m_said.empty()) pen.text(X + pad, fy + .27f * L, m_said, m_good ? kGood : kBad, W - 3 * pad - lw);
+    else pen.q.prompt(X + pad, fy + .5f * (1.55f * L - pen.q.capHeight()), { { { L"\u2190", L"\u2191", L"\u2192", L"\u2193" }, look::say(L"choose") }, { { L"Enter" }, look::say(L"press") }, { { L"Esc" }, look::say(L"leave") } }, look::kSoft, false, look::Cap::Menu, 0.0f);
     if (f.button(X + W - pad - lw, fy, lw, "Leave", true, kInk)) m_leave = true;
 }
 
 void TradeDesk::chart(Frame& f, float x, float y, float w, float h, const float* v, int n, const std::string& title) {
-    JobPen& p = f.p;
-    p.fill(x, y, w, h, kRow);
+    PagePen& p = f.p;
+    p.fill(x, y, w, h, kRow, p.u(9));
     p.text(x + p.cell, y + .3f * f.L, title, kDim, w - 2 * p.cell);
     if (n < 2) { p.text(x + p.cell, y + .5f * h, "The first figures come at midnight.", kFaint, w - 2 * p.cell); return; }
     float lo = 0, hi = 0;
     for (int i = 0; i < n; ++i) { lo = std::min(lo, v[i]); hi = std::max(hi, v[i]); }
     if (hi - lo < 1) hi = lo + 1;
     const float top = y + 1.7f * f.L, high = h - 2.1f * f.L, step = (w - 2 * p.cell) / (float)n, zero = top + high * hi / (hi - lo);
-    for (int i = 0; i < n; ++i) { const float a = top + high * (hi - v[i]) / (hi - lo); p.fill(x + p.cell + step * (float)i, std::min(a, zero), std::max(1.0f, step * .78f), std::max(1.0f, std::fabs(zero - a)), v[i] >= 0 ? kGood : kBad); }
+    for (int i = 0; i < n; ++i) { const float a = top + high * (hi - v[i]) / (hi - lo); p.fill(x + p.cell + step * (float)i, std::min(a, zero), std::max(1.0f, step * .74f), std::max(1.0f, std::fabs(zero - a)), look::faded(v[i] >= 0 ? kGood : kBad, .85f), std::min(.18f * step, p.u(3))); }
     p.fill(x + p.cell, zero, w - 2 * p.cell, 1, kFaint);
     p.right(x + w - p.cell, y + .3f * f.L, tradeMoney((Cents)(hi * 100)), kDim);
 }
 
 // ================================ to be had ===================================
 void TradeDesk::sale(Frame& f) {
-    Trade& t = f.t; JobPen& p = f.p;
+    Trade& t = f.t; PagePen& p = f.p;
     const TradeSpot& s = *t.town.sites.find(m_site);
     const float col = .47f * f.w0, L = f.L;
     float y = f.y0;
     auto words = [](float v) { return v > 1.12f ? "a great many" : v > .97f ? "many" : v > .87f ? "enough" : "not so many"; };
     if (s.isFlat) {
-        f.head(f.x0, y, "A FLAT TO LET OUT");
+        f.head(f.x0, y, "A flat to let out");
         y += p.block(f.x0, y, col, 4, "It brings its rent every Sunday, if whoever lives in it can and will. Three people come to look at it as soon as it is yours.", kInk) + .6f * L;
         f.pair(f.x0, y, col, "Rooms", std::to_string(s.flat.rooms));
         f.gauge(f.x0, y, col, "Light", s.flat.light, s.flat.light > .7f ? "all day" : s.flat.light > .4f ? "in the mornings" : "one hour, in June");
@@ -178,7 +213,7 @@ void TradeDesk::sale(Frame& f) {
     // ---- the talk
     const float x = f.x0 + col + .06f * f.w0, w = f.w0 - col - .06f * f.w0;
     y = f.y0;
-    f.head(x, y, "THE PRICE");
+    f.head(x, y, "The price");
     const Cents asks = m_talk.state() == TradeHaggle::Idle ? t.town.asked(m_site) : m_talk.asks();
     f.pair(x, y, w, "He asks", tradeMoney(asks), kInk);
     if (asks < m_talk.first()) f.pair(x, y, w, "At first", tradeMoney(m_talk.first()), kFaint);
@@ -195,7 +230,7 @@ void TradeDesk::sale(Frame& f) {
     if (m_talk.state() == TradeHaggle::Gone && !t.isOut(m_site)) t.walkedOut(m_site);
     if (t.isOut(m_site)) { p.block(x, y, w, 2, "He will not talk about it any more today. Tomorrow is another day.", kDim); return; }
     // ---- how it is paid
-    f.head(x, y, "PAID WITH");
+    f.head(x, y, "Paid with");
     static const double part[3] = { 0, .4, .7 };
     const float bw = (w - 12 * p.s) / 3;
     for (int i = 0; i < 3; ++i) if (f.button(x + (bw + 6 * p.s) * (float)i, y, bw, i ? "Loan " + tradeMoney(shareOf(asks, part[i])) : "Your own", true, kInk, m_loan == i)) m_loan = i;
@@ -212,7 +247,7 @@ void TradeDesk::sale(Frame& f) {
     y += .3f * L;
     const char* no = t.town.cannotBuy(m_site);
     const bool can = !no && own <= t.town.wealth() && (loan == 0 || terms.ok);
-    if (f.button(x, y, w, no ? no : "Take it for " + tradeMoney(asks), can, kGood)) {
+    if (f.main(x, y, w, no ? no : "Take it for " + tradeMoney(asks), can)) {
         t.town.agree(m_site, asks, 2);
         if (t.town.buy(m_site, loan)) { say(true, "It is yours. The keys are heavier than they look."); m_talk.end(); m_tab = 0; }
         else say(false, "The bank has thought better of it.");
@@ -221,11 +256,11 @@ void TradeDesk::sale(Frame& f) {
 
 // ================================ today =======================================
 void TradeDesk::overview(Frame& f) {
-    Trade& t = f.t; JobPen& p = f.p; TradeFirm& k = *t.town.firm(m_site);
+    Trade& t = f.t; PagePen& p = f.p; TradeFirm& k = *t.town.firm(m_site);
     const float L = f.L, col = .36f * f.w0, gap = .03f * f.w0, x2 = f.x0 + col + gap, w2 = f.w0 - col - gap;
     float y = f.y0;
     const bool sealed = k.sealed >= t.town.day();
-    p.text(f.x0, y, sealed ? "Closed by the city until " + tradeDateText(k.sealed + 1) : k.shut ? "Shut, by you" : k.isOpen(t.town.day(), t.town.hour()) ? "Open" : "Shut until " + std::to_string(k.open) + ":00", sealed || k.shut ? kBad : kGood, col); y += 1.5f * L;
+    p.text(f.x0, y, sealed ? "Closed by the city until " + tradeDateText(k.sealed + 1) : k.shut ? "Shut, by you" : k.isOpen(t.town.day(), t.town.hour()) ? "Open now" : "Shut until " + std::to_string(k.open) + ":00", sealed || k.shut ? kBad : kGood, col); y += 1.5f * L;
     f.gauge(f.x0, y, col, "What people say", k.fame, jobText("%.1f of 5", (double)k.stars()), kGold);
     f.gauge(f.x0, y, col, "What you hand over the counter", k.quality, tradePercent(k.quality), kGood);
     f.gauge(f.x0, y, col, "Clean", k.clean, tradePercent(k.clean), k.clean > .5f ? kGood : kBad);
@@ -242,14 +277,15 @@ void TradeDesk::overview(Frame& f) {
     const float third = (w2 - 2 * gap) / 3;
     auto book = [&](float x, const char* name, const DayBook& b) {
         float q = yy;
-        p.fill(x - .4f * p.cell, q - .2f * L, third + .8f * p.cell, 7.0f * L, kRow);
-        p.text(x, q, name, kGold); q += 1.35f * L;
-        f.pair(x, q, third, "Sales", tradeMoney(b.sales)); f.pair(x, q, third, "Costs, tax", tradeMoney(-(b.costs() + b.tax)), kDim);
-        f.pair(x, q, third, "Left", tradeMoney(b.profit()), b.profit() >= 0 ? kGood : kBad); f.pair(x, q, third, k.info().custom, std::to_string(b.served));
+        p.fill(x, q, third, 7.3f * L, kRow, p.u(9));
+        const float in_ = 1.3f * p.cell, third_ = third - 2 * in_; x += in_; q += .55f * L;
+        p.text(x, q, name, kGold, third_, UiFont::TextStrong); q += 1.45f * L;
+        f.pair(x, q, third_, "Sales", tradeMoney(b.sales)); f.pair(x, q, third_, "Costs, tax", tradeMoney(-(b.costs() + b.tax)), kDim);
+        f.pair(x, q, third_, "Left over", tradeMoney(b.profit()), b.profit() >= 0 ? kGood : kBad); f.pair(x, q, third_, std::string(1, (char)std::toupper(k.info().custom[0])) + (k.info().custom + 1), std::to_string(b.served));
     };
-    book(x2, "TODAY SO FAR", k.today); book(x2 + third + gap, "YESTERDAY", k.yesterday); book(x2 + 2 * (third + gap), "THIS WEEK", k.week);
-    yy += 7.2f * L;
-    chart(f, x2 - .4f * p.cell, yy, w2 + .8f * p.cell, 7.0f * L, k.trailProfit.v, k.trailProfit.n, "What was left, day by day"); yy += 7.5f * L;
+    book(x2, "Today so far", k.today); book(x2 + third + gap, "Yesterday", k.yesterday); book(x2 + 2 * (third + gap), "This week", k.week);
+    yy += 7.8f * L;
+    chart(f, x2, yy, w2, 7.0f * L, k.trailProfit.v, k.trailProfit.n, "What was left, day by day"); yy += 7.5f * L;
     // Why people went away: the one thing to see to.
     const DayBook& b = k.yesterday.served + k.yesterday.away > 0 ? k.yesterday : k.today;
     std::string why = "Nobody was sent away yesterday.";
@@ -263,7 +299,7 @@ void TradeDesk::overview(Frame& f) {
     int n = 0;
     auto act = [&](const std::string& s, bool can, const UiColor& c) { const bool r = f.button(x2 + (bw + 6 * p.s) * (float)(n % 3), yy + 1.85f * L * (float)(n / 3), bw, s, can, c); ++n; return r; };
     if (act("Stand there yourself", !sealed, kWay)) { const char* no = t.startWork(m_site); if (no) say(false, no); else m_leave = true; }
-    if (act(k.shut ? "Open again" : "Shut for now", true, kInk)) { k.shut = !k.shut; say(true, k.shut ? "The sign is turned round." : "Open."); }
+    if (act(k.shut ? "Open again" : "Shut for now", true, kInk)) { k.shut = !k.shut; say(true, k.shut ? "The sign is turned round." : "Open now."); }
     const Cents sc = t.town.serviceCost(k);
     if (act("Clean and mend " + tradeMoney(sc), k.fit < .97f, kInk)) say(t.town.service(m_site), "Everything runs, and everything shines.");
     if (k.info().units && act(std::string("One more ") + k.info().unit + " " + tradeMoney(shareOf(k.info().unitCents, t.town.market.index())), k.units < k.info().unitsMost, kInk)) { const bool ok = t.town.unit(m_site); say(ok, ok ? "It is delivered in the afternoon." : "There is not enough for it."); }
@@ -278,12 +314,12 @@ void TradeDesk::overview(Frame& f) {
 
 // ================================ goods =======================================
 void TradeDesk::goods(Frame& f) {
-    Trade& t = f.t; JobPen& p = f.p; TradeFirm& k = *t.town.firm(m_site);
+    Trade& t = f.t; PagePen& p = f.p; TradeFirm& k = *t.town.firm(m_site);
     const float L = f.L, s = p.s, col = .60f * f.w0;
     const std::vector<Ware>& ws = firmWares(k.kind);
     float y = f.y0;
     const float bx = f.x0 + col - 17.5f * p.cell - 8 * s, c3 = bx - 3 * p.cell, c2 = c3 - 9 * p.cell, c1 = c2 - 9 * p.cell;
-    p.text(f.x0, y, "ON THE CARD", kGold); p.right(c1, y, "goods", kDim); p.right(c2, y, "usual", kDim); p.right(c3, y, "yours", kDim); y += 1.4f * L;
+    p.text(f.x0, y, "On the card", kGold); p.right(c1, y, "goods", kDim); p.right(c2, y, "usual", kDim); p.right(c3, y, "yours", kDim); y += 1.4f * L;
     const float rh = std::min(1.95f * L, (f.h0 - 1.4f * L) / (float)std::max<size_t>(1, ws.size()));
     for (int i = 0; i < (int)ws.size(); ++i) {
         const Ware& w = ws[(size_t)i];
@@ -303,7 +339,7 @@ void TradeDesk::goods(Frame& f) {
     // ---- what is in the stores
     const float x = f.x0 + col + .03f * f.w0, w = f.w0 - col - .03f * f.w0;
     y = f.y0;
-    f.head(x, y, "IN THE STORES");
+    f.head(x, y, "In the stores");
     std::vector<Good> use;
     for (const Ware& q : ws) if (q.needs < 0 || k.has(q.needs)) for (int i = 0; i < q.of.parts(); ++i) if (std::find(use.begin(), use.end(), q.of.part[i].good) == use.end()) use.push_back(q.of.part[i].good);
     const int fits = std::max(3, (int)((f.h0 - 9.2f * L) / (2.15f * L)));
@@ -314,16 +350,16 @@ void TradeDesk::goods(Frame& f) {
         const float lv = t.town.market.level(g);
         const std::string why = t.town.market.why(g);
         const float bw = 8.5f * p.cell, ty = y;
-        p.text(x, ty, goodInfo(g).name, kInk, w - bw - 16 * p.cell);
+        p.text(x, ty, look::capital(phrase(goodInfo(g).name)), kInk, w - bw - 16 * p.cell);
         p.right(x + w - bw - p.cell, ty, jobText("%.1f days", (double)std::min(days, 99.0f)), days < .7f ? kBad : kDim);
         p.text(x, ty + .98f * L, tradeMoney((Cents)(t.town.market.price(g) * k.deal[(int)g]), true) + "/" + goodInfo(g).unit + (k.deal[(int)g] < .99f ? ", by contract" : lv > 1.12f ? why.empty() ? ", dear" : ", " + why : lv < .9f ? ", cheap" : ""), lv > 1.12f ? kBad : lv < .9f ? kGood : kFaint, w - bw - p.cell);
         const float amount = std::max(1.0f, std::floor(std::max(need, .5f) * 2.0f));
         if (f.button(x + w - bw, y, bw, "2 days", true, kInk)) { const Cents c = k.orderCost(t.town.market, g, amount); const bool ok = k.buyGoods(t.town.market, t.town.bank, g, amount); say(ok, ok ? tradeCount(amount) + " " + goodInfo(g).unit + " for " + tradeMoney(c, true) : "There is not enough for it."); }
         y += 2.15f * L;
     }
-    if ((int)use.size() > fits) { p.text(x, y, jobText("%d more: the wheel", (int)use.size() - fits), kFaint, w * .6f); if (f.button(x + w - 8.5f * p.cell, y, 8.5f * p.cell, "Next", true, kDim)) m_top = top + fits >= (int)use.size() ? 0 : top + fits; }
+    if ((int)use.size() > fits) { p.text(x, y, jobText("%d more: the wheel", (int)use.size() - fits), kFaint, w * .6f); if (f.button(x + w - 11 * p.cell, y, 11 * p.cell, "Next", true, kDim)) m_top = top + fits >= (int)use.size() ? 0 : top + fits; }
     y = f.y0 + f.h0 - 5.4f * L;
-    f.head(x, y, "THE MORNING'S ORDER");
+    f.head(x, y, "The morning's order");
     if (f.button(x, y, .52f * w, k.orders ? "made by itself" : "only by hand", true, k.orders ? kGood : kBad)) k.orders = !k.orders;
     if (f.button(x + .55f * w, y, .10f * w, "-", k.cover > .7f, kInk)) k.cover = std::max(.6f, k.cover - .2f);
     if (f.button(x + .66f * w, y, .10f * w, "+", k.cover < 6, kInk)) k.cover = std::min(6.0f, k.cover + .2f);
@@ -333,11 +369,11 @@ void TradeDesk::goods(Frame& f) {
 
 // ================================ people ======================================
 void TradeDesk::people(Frame& f) {
-    Trade& t = f.t; JobPen& p = f.p; TradeFirm& k = *t.town.firm(m_site);
+    Trade& t = f.t; PagePen& p = f.p; TradeFirm& k = *t.town.firm(m_site);
     const float L = f.L, s = p.s, col = .485f * f.w0, x2 = f.x0 + .515f * f.w0;
     const int day = t.town.day();
     float y = f.y0;
-    f.head(f.x0, y, "THOSE WHO WORK HERE");
+    f.head(f.x0, y, "Those who work here");
     if (k.staff.empty()) p.block(f.x0, y, col, 2, "Nobody. The keys hang on their nail.", kBad);
     const float rh = 4.05f * L;
     const int fit = std::max(1, (int)((f.h0 - 1.4f * L) / rh)), top = std::min(m_top, std::max(0, (int)k.staff.size() - fit));
@@ -346,7 +382,7 @@ void TradeDesk::people(Frame& f) {
     int gone = -1;
     for (int i = top; i < (int)k.staff.size() && i < top + fit; ++i) {
         Worker& w = k.staff[(size_t)i];
-        p.fill(f.x0, y, col, rh - 5 * s, kRow);
+        p.fill(f.x0, y, col, rh - 5 * s, kRow, p.u(9));
         const float x = f.x0 + .7f * p.cell, ww = col - 1.4f * p.cell;
         p.text(x, y + .15f * L, w.name() + ", " + workRoleName(w.role), kInk, ww * .72f); p.right(x + ww, y + .15f * L, tradeMoney(w.wage, true), kGold);
         const std::string hand = w.known(day) ? std::string("hand ") + grade(w.hand) + ", manner " + grade(w.manner) + (w.honest < .45f ? ", counts slowly" : "") : "too new to say";
@@ -360,10 +396,10 @@ void TradeDesk::people(Frame& f) {
         y += rh;
     }
     if (gone >= 0) { const Worker* w = k.worker(gone); const std::string n = w ? w->first() : ""; t.town.fire(m_site, gone); say(true, n + " hangs up the apron."); }
-    if ((int)k.staff.size() > fit) { if (f.button(f.x0 + col - 9 * p.cell, f.y0 - .3f * L, 9 * p.cell, "Next", true, kDim)) m_top = top + fit >= (int)k.staff.size() ? 0 : top + fit; }
+    if ((int)k.staff.size() > fit) { if (f.button(f.x0 + col - 11 * p.cell, f.y0 - .3f * L, 11 * p.cell, "Next", true, kDim)) m_top = top + fit >= (int)k.staff.size() ? 0 : top + fit; }
     // ---- those who would like to
     y = f.y0;
-    f.head(x2, y, "LOOKING FOR WORK");
+    f.head(x2, y, "Looking for work");
     const std::vector<Worker> all = t.town.hands.all();
     int shown = 0;
     static const Shift sh[3] = { Shift::Morning, Shift::Evening, Shift::Night };
@@ -372,7 +408,7 @@ void TradeDesk::people(Frame& f) {
         if (fits != (round == 0) || y + rh > f.y0 + f.h0) continue;
         if (round == 1 && w.role != WorkRole::Porter && w.role != WorkRole::Guard && !(k.kind == FirmKind::CabFirm && w.role == WorkRole::Dispatcher)) continue;
         ++shown;
-        p.fill(x2, y, col, rh - 5 * s, kRow);
+        p.fill(x2, y, col, rh - 5 * s, kRow, p.u(9));
         const float x = x2 + .7f * p.cell, ww = col - 1.4f * p.cell;
         p.text(x, y + .15f * L, w.name() + ", " + workRoleName(w.role), kInk, ww * .72f); p.right(x + ww, y + .15f * L, tradeMoney(w.wage, true), kGold);
         // What they say of themselves, not what is so.
@@ -387,13 +423,13 @@ void TradeDesk::people(Frame& f) {
 
 // ================================ fittings ====================================
 void TradeDesk::fittings(Frame& f) {
-    Trade& t = f.t; JobPen& p = f.p; TradeFirm& k = *t.town.firm(m_site);
+    Trade& t = f.t; PagePen& p = f.p; TradeFirm& k = *t.town.firm(m_site);
     const std::vector<Gear>& g = firmGear(k.kind);
     const float L = f.L, col = .49f * f.w0, rh = std::min(4.4f * L, f.h0 / (float)((g.size() + 1) / 2));
     for (int i = 0; i < (int)g.size(); ++i) {
         const float x = f.x0 + (i % 2 ? .51f * f.w0 : 0), y = f.y0 + rh * (float)(i / 2);
         const bool have = k.has(i);
-        p.fill(x, y, col, rh - 6 * p.s, have ? UiColor(.05f, .10f, .075f, .92f) : kRow);
+        p.fill(x, y, col, rh - 6 * p.s, have ? look::faded(kGood, .11f) : kRow, p.u(9));
         p.text(x + p.cell, y + .2f * L, g[(size_t)i].name, have ? kGood : kInk, col - 2 * p.cell);
         std::string does;
         auto add = [&](float v, const char* n) { if (v > .001f) does += (does.empty() ? "" : ", ") + std::string(n) + " +" + std::to_string((int)(v * 100 + .5f)) + "%"; };
@@ -410,7 +446,7 @@ void TradeDesk::fittings(Frame& f) {
 
 // ================================ contracts ===================================
 void TradeDesk::contracts(Frame& f) {
-    Trade& t = f.t; JobPen& p = f.p; TradeFirm& k = *t.town.firm(m_site);
+    Trade& t = f.t; PagePen& p = f.p; TradeFirm& k = *t.town.firm(m_site);
     const float L = f.L, rh = 4.6f * L;
     float y = f.y0;
     y += p.block(f.x0, y, f.w0, 2, "So many a day at a price that does not move. What it costs to make moves with the market: that is the risk, and the pleasure.", kDim) + .5f * L;
@@ -419,7 +455,7 @@ void TradeDesk::contracts(Frame& f) {
         if (c.firm != m_site || y + rh > f.y0 + f.h0) continue;
         ++n;
         const Cents cost = t.contracts.costToday(t.town, c);
-        p.fill(f.x0, y, f.w0, rh - 6 * p.s, kRow);
+        p.fill(f.x0, y, f.w0, rh - 6 * p.s, kRow, p.u(9));
         const float x = f.x0 + p.cell, w = f.w0 - 2 * p.cell, bw = 20 * p.cell;
         p.text(x, y + .2f * L, std::string(1, (char)std::toupper(c.with[0])) + c.with.substr(1), c.signed_ ? kGood : kGold, w * .6f);
         p.right(x + w, y + .2f * L, c.signed_ ? jobText("%d days left", c.left) : jobText("%d weeks", c.days / 7), kDim);
@@ -436,7 +472,7 @@ void TradeDesk::contracts(Frame& f) {
 
 // ================================ the books ===================================
 void TradeDesk::books(Frame& f) {
-    Trade& t = f.t; JobPen& p = f.p; TradeFirm& k = *t.town.firm(m_site);
+    Trade& t = f.t; PagePen& p = f.p; TradeFirm& k = *t.town.firm(m_site);
     const float L = f.L, col = .56f * f.w0;
     float y = f.y0;
     const DayBook* b[4] = { &k.yesterday, &k.week, &k.lastWeek, &k.all };
@@ -449,29 +485,30 @@ void TradeDesk::books(Frame& f) {
     row("The city's part", [](const DayBook& q) { return -q.tax; }, kDim);
     for (int c = 0; c < kCosts; ++c) row(costName((Cost)c), [c](const DayBook& q) { return -q.cost[c]; }, kDim);
     p.fill(f.x0, y, col, 1, kFaint); y += .4f * L;
-    p.text(f.x0, y, "Left", kInk); for (int i = 0; i < 4; ++i) { const Cents v = b[i]->profit(); p.right(f.x0 + .3f * col + cw * (float)(i + 1), y, tradeMoney(v), v >= 0 ? kGood : kBad); } y += 1.7f * L;
+    p.text(f.x0, y, "Left over", kInk); for (int i = 0; i < 4; ++i) { const Cents v = b[i]->profit(); p.right(f.x0 + .3f * col + cw * (float)(i + 1), y, tradeMoney(v), v >= 0 ? kGood : kBad); } y += 1.7f * L;
     auto count = [&](const char* a, auto get) { p.text(f.x0, y, a, kDim, .3f * col); for (int i = 0; i < 4; ++i) p.right(f.x0 + .3f * col + cw * (float)(i + 1), y, tradeCount(get(*b[i])), kInk); y += 1.22f * L; };
     count("Served", [](const DayBook& q) { return q.served; }); count("Would not wait", [](const DayBook& q) { return q.away; }); count("Too dear", [](const DayBook& q) { return q.dear; }); count("Was gone", [](const DayBook& q) { return q.none; });
     const float x = f.x0 + col + .04f * f.w0, w = f.w0 - col - .04f * f.w0;
     chart(f, x, f.y0, w, .30f * f.h0, k.trailSales.v, k.trailSales.n, "Sales");
     chart(f, x, f.y0 + .33f * f.h0, w, .30f * f.h0, k.trailProfit.v, k.trailProfit.n, "What was left");
     y = f.y0 + .67f * f.h0;
-    p.text(x, y, "LATELY", kGold); y += 1.35f * L;
+    p.text(x, y, "Lately", kGold); y += 1.35f * L;
     const std::vector<TownWord>& log = t.town.log();
-    for (size_t i = log.size(); i-- > 0 && y + 2.2f * L < f.y0 + f.h0;) if (log[i].firm == m_site) y += p.block(x, y, w, 2, tradeDateText(log[i].day) + ": " + log[i].text, log[i].bad ? kBad : kDim) + .15f * L;
+    for (size_t i = log.size(); i-- > 0 && y + 2.2f * L < f.y0 + f.h0;) if (log[i].firm == m_site) y += p.block(x, y, w, 2, phrase(tradeDateText(log[i].day)) + L": " + phrase(log[i].text), log[i].bad ? kBad : kDim) + .15f * L;
 }
 
 // ================================ a word ======================================
 void TradeDesk::letters(Frame& f) {
-    Trade& t = f.t; JobPen& p = f.p;
+    Trade& t = f.t; PagePen& p = f.p;
     const float L = f.L;
     float y = f.y0;
     const Matter* m = t.matters.at(m_site);
     const float w = std::min(f.w0, 92 * p.cell);
+    f.sentences = true;
     if (m) {
         const Matter one = *m;
         const MatterCard c = t.matters.card(t.town, one);
-        p.fill(f.x0, y, w, 1.9f * L, kRow);
+        p.fill(f.x0, y, w, 1.9f * L, kRow, p.u(9));
         p.text(f.x0 + p.cell, y + .4f * L, c.who, kGold, .7f * w); p.right(f.x0 + w - p.cell, y + .4f * L, c.days <= 1 ? "today" : jobText("%d days to answer", c.days), c.days <= 1 ? kBad : kDim);
         y += 2.5f * L;
         y += p.block(f.x0 + p.cell, y, w - 2 * p.cell, 6, c.says, kInk) + 1.0f * L;
@@ -484,9 +521,9 @@ void TradeDesk::letters(Frame& f) {
     } else { p.text(f.x0, y, "Nobody is waiting.", kDim, f.w0); y += 2 * L; }
     // The last answer in full: some are longer than the line at the foot.
     if (m_pick == 1 && !m_said.empty()) y += p.block(f.x0 + p.cell, y, w - 2 * p.cell, 4, m_said, kGood) + L;
-    p.text(f.x0, y, "LATELY", kGold); y += 1.4f * L;
+    p.text(f.x0, y, "Lately", kGold); y += 1.4f * L;
     const std::vector<TownWord>& log = t.town.log();
-    for (size_t i = log.size(); i-- > 0 && y + 2.3f * L < f.y0 + f.h0;) if (log[i].firm == m_site) y += p.block(f.x0, y, f.w0, 2, tradeDateText(log[i].day) + ": " + log[i].text, log[i].bad ? kBad : kDim) + .2f * L;
+    for (size_t i = log.size(); i-- > 0 && y + 2.3f * L < f.y0 + f.h0;) if (log[i].firm == m_site) y += p.block(f.x0, y, f.w0, 2, phrase(tradeDateText(log[i].day)) + L": " + phrase(log[i].text), log[i].bad ? kBad : kDim) + .2f * L;
 }
 
 } // namespace pm

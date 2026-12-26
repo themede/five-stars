@@ -10,40 +10,44 @@ using namespace phoneink;
 void PhoneApps::bank(PhonePage& g, const PhoneFeed& f) {
     int in = 0, out = 0;
     for (const Entry& e : m_bank) if (e.day == m_day) (e.money > 0 ? in : out) += e.money;
-    g.draw(3.7f, [&f](JobPen& p, float x, float y, float w, float h, bool) {
-        const float L = p.line, C = p.cell;
-        p.fill(x, y, w, h - 0.3f * L, UiColor(.075f, .17f, .18f, 1));
-        p.text(x + C, y + 0.25f * L, "First Avenue Savings", UiColor(.62f, .82f, .80f));
-        p.text(x + C, y + 1.75f * L, "$", kInk);
-        phoneDigits(p, x + 2.6f * C, y + 1.55f * L, 1.45f * L, std::to_string(std::min(f.cash, 999999999)), kInk);
+    g.draw(5.4f, [&f](PagePen& p, float x, float y, float w, float h, bool) {
+        const look::Box b{ x + p.u(8.0f), y, w - p.u(16.0f), h - p.u(8.0f) };
+        const float in_ = p.u(14.0f);
+        p.q.fade(b, UiColor(.120f, .330f, .340f, 1), UiColor(.050f, .135f, .160f, 1), true, p.u(12.0f));
+        p.q.outline(b, UiColor(1, 1, 1, 0.12f), p.u(12.0f), p.q.hair());
+        p.q.mark(uimark::Bank, b.x + b.w - in_ - p.q.markSize(true), b.y + in_, UiColor(1, 1, 1, 0.35f), true);
+        p.text(b.x + in_, b.y + p.u(12.0f), "First Avenue Savings", UiColor(.74f, .90f, .88f), PagePen::kAll, UiFont::Caption);
+        const float high = p.ui.lineHeight(UiFont::Display);
+        p.text(b.x + in_, b.y + b.h - high - p.u(6.0f), jobMoney(std::min(f.cash, 999999999)), kInk, b.w - 2 * in_, UiFont::Display);
+        p.text(b.x + in_, b.y + b.h - high - p.u(6.0f) - 0.86f * p.ui.lineHeight(UiFont::Caption), "In cash", UiColor(.74f, .90f, .88f), PagePen::kAll, UiFont::Caption);
     });
     g.pair(-1, "In today", jobMoney(in), kGood);
     g.pair(-1, "Out today", jobMoney(out), out ? kBad : kDim);
     if (branch) {
         const PhoneMoney& m = *branch;
-        g.head("AT THE BRANCH");
+        g.head("At the branch");
         g.pair(-1, "Account", jobMoney(m.account), m.account < 0 ? kBad : kInk);
         if (m.savings) g.pair(-1, "Put by", jobMoney(m.savings), kInk);
         if (m.owed) g.pair(-1, "Owed", jobMoney(m.owed) + ", Fridays " + jobMoney(m.friday), kBad);
         g.pair(-1, "All told", jobMoney(m.worth), kGood);
         if (!m.tax.empty()) g.text(m.tax, kDim);
         if (!m.trade.empty()) g.text(m.trade, kDim);
-        if (!m.firms.empty()) g.head("YOURS");
+        if (!m.firms.empty()) g.head("Yours");
         for (size_t i = 0; i < m.firms.size(); ++i) g.two(-1, m.firms[i].name, m.firms[i].note, (m.firms[i].left > 0 ? "+" : "") + jobMoney(m.firms[i].left), m.firms[i].bad || m.firms[i].left < 0 ? kBad : kGood);
     }
     // The balance after each of the last entries.
-    if (m_bank.size() > 2) g.draw(3.4f, [this](JobPen& p, float x, float y, float w, float h, bool) {
+    if (m_bank.size() > 2) g.draw(3.4f, [this](PagePen& p, float x, float y, float w, float h, bool) {
         const size_t n = std::min<size_t>(m_bank.size(), 24), from = m_bank.size() - n;
         int lo = m_bank[from].after, hi = lo;
         for (size_t i = from; i < m_bank.size(); ++i) { lo = std::min(lo, m_bank[i].after); hi = std::max(hi, m_bank[i].after); }
-        const float hh = h - 0.5f * p.line, bw = (w - 2 * p.cell) / (float)n;
+        const float hh = h - p.u(8.0f), left = x + p.u(14.0f), bw = (w - p.u(28.0f)) / (float)n;
         for (size_t i = 0; i < n; ++i) {
             const Entry& e = m_bank[from + i];
             const float t = 0.12f + 0.88f * (float)((double)e.after - lo) / (float)std::max((double)hi - lo, 1.0);
-            p.fill(x + p.cell + bw * (float)i, y + 0.2f * p.line + (hh - 0.2f * p.line) * (1 - t), bw * 0.8f, (hh - 0.2f * p.line) * t, e.money > 0 ? kGood : kBad);
+            p.fill(left + bw * (float)i, y + hh * (1 - t), std::max(bw * 0.72f, 1.0f), hh * t, look::faded(e.money > 0 ? kGood : kBad, 0.85f), 0.2f * bw);
         }
     });
-    g.head("STATEMENT");
+    g.head("Statement");
     if (m_bank.empty()) g.text("Nothing has moved. The bank is very pleased with you.", kDim);
     int day = 0;
     for (size_t i = m_bank.size(); i-- > 0;) {
@@ -68,7 +72,7 @@ void PhoneApps::shop(PhonePage& g, const PhoneFeed& f) {
         const PhoneGoods& q = s.goods[(size_t)item];
         const int total = q.price + fee(q.price);
         g.head(s.name);
-        g.text(q.name); g.text(q.line, kDim);
+        g.text(q.name, kInk, UiFont::Head); g.text(q.line, kDim);
         g.gap();
         g.pair(-1, "Price", jobMoney(q.price), kInk);
         g.pair(-1, "Brought to you", jobMoney(fee(q.price)), kInk);
@@ -93,10 +97,10 @@ void PhoneApps::shop(PhonePage& g, const PhoneFeed& f) {
         return;
     }
     if (going) {
-        g.head("ON THE WAY");
+        g.head("On the way");
         for (const Order& o : m_orders) if (o.at >= 0) { g.two(-1, o.name, o.shop + ", " + jobMoney(o.price), jobClock((float)std::max(o.at - m_now, 0.0)), kGold); g.rows.back().share = 1 - (float)std::min(std::max((o.at - m_now) / 140, 0.0), 1.0); }
     }
-    g.head("THEY WILL BRING IT");
+    g.head("They will bring it");
     if (all.empty()) g.text("Nobody delivers out here.", kDim);
     for (size_t i = 0; i < all.size(); ++i) g.two((int)i, all[i].name, all[i].hours, all[i].open ? "open" : "shut", all[i].open ? kGood : kFaint);
     const int hit = g.show();
@@ -109,7 +113,7 @@ void PhoneApps::notes(PhonePage& g, const PhoneFeed&) {
     if (m_depth == 0) {
         if (m_notes.size() < kMostNotes) g.button(1000, "A new one");
         if (m_notes.empty()) { g.gap(); g.text("Write it down. You will not remember; nobody does.", kDim); }
-        for (size_t i = m_notes.size(); i-- > 0;) g.two((int)i, m_notes[i].text.empty() ? "(empty)" : m_notes[i].text, m_notes[i].text.size() > 24 ? m_notes[i].text.substr(24) : std::string(), jobText("day %d", m_notes[i].day));
+        for (size_t i = m_notes.size(); i-- > 0;) g.two((int)i, m_notes[i].text.empty() ? "(empty)" : m_notes[i].text, jobText("day %d", m_notes[i].day));
         const int hit = g.show();
         if (hit == 1000) { m_notes.push_back({ "", m_day }); go(PhoneApp::Notes, 2, (int)m_notes.size() - 1); }
         else if (hit >= 0) go(PhoneApp::Notes, 1, hit);
@@ -128,19 +132,20 @@ void PhoneApps::notes(PhonePage& g, const PhoneFeed&) {
         return;
     }
     // Writing: five lines of paper, and letters to press for whoever has none of his own.
-    JobPen& p = g.p;
+    PagePen& p = g.p;
     const DevUIInput& u = g.in.ui;
-    const float L = p.line, C = p.cell;
+    const float L = p.line;
     static const char* const keys[5] = { "1234567890", "abcdefghij", "klmnopqrst", "uvwxyz.,'?", "" };
     const char* const wide[3] = { "Space", "Erase", "Done" };
     const auto put = [&](char c) { if (c >= 32 && c < 127 && q.text.size() < kMostLetters && !(c == 32 && q.text.empty())) q.text += q.text.empty() || (q.text.size() > 1 && q.text[q.text.size() - 2] == '.') ? (char)(c >= 'a' && c <= 'z' ? c - 32 : c) : c; };
     for (char c : g.in.typed) put(c);
     if (g.in.erase && !q.text.empty()) q.text.pop_back();
-    const std::vector<std::string> lines = p.wrap(q.text + "_", g.w - 2 * C, 7);
-    p.fill(g.x, g.y, g.w, 8.4f * L, kCard);
-    for (size_t i = 0; i < lines.size(); ++i) p.text(g.x + C, g.y + (0.3f + 1.13f * (float)i) * L, lines[i], kInk);
-    p.right(g.x + g.w, g.y + 8.5f * L, jobText("%d left ", (int)(kMostLetters - q.text.size())), kFaint);
-    const float ky = g.y + 9.8f * L, kh = std::fmin((g.h - 9.8f * L) / 5, 2.4f * L), kw = g.w / 10;
+    const std::vector<std::wstring> lines = p.wrap(look::widen(q.text) + L"_", g.w - p.u(36.0f), 9);
+    const float paper = std::fmax(8.2f, 1.15f * (float)lines.size() + 0.8f) * L, low = p.ui.lineHeight(UiFont::Caption);
+    p.q.fill({ g.x + p.u(8.0f), g.y, g.w - p.u(16.0f), paper }, kCard, p.u(9.0f));
+    for (size_t i = 0; i < lines.size(); ++i) p.text(g.x + p.u(18.0f), g.y + (0.4f + 1.15f * (float)i) * L, lines[i], kInk);
+    p.right(g.x + g.w - p.u(14.0f), g.y + paper + p.u(5.0f), jobText("%d left", (int)(kMostLetters - q.text.size())), kFaint, UiFont::Caption);
+    const float ky = g.y + paper + low + p.u(12.0f), kh = std::fmin((g.y + g.h - ky) / 5, p.u(44.0f)), kx = g.x + p.u(6.0f), kw = (g.w - p.u(12.0f)) / 10;
     m_keyY = (m_keyY + (int)u.navDown - (int)u.navUp + 5) % 5;
     const int across = m_keyY == 4 ? 3 : 10;
     if (u.navDown || u.navUp) m_keyX = m_keyY == 4 ? m_keyX * 3 / 10 : u.navUp && m_keyY == 3 && m_keyX < 3 ? m_keyX * 4 : m_keyX;
@@ -148,13 +153,14 @@ void PhoneApps::notes(PhonePage& g, const PhoneFeed&) {
     int press = u.navActivate ? m_keyY * 10 + m_keyX : -1;
     for (int r = 0; r < 5; ++r) {
         const int n = r == 4 ? 3 : 10;
-        const float w = r == 4 ? g.w / 3 : kw;
+        const float w = r == 4 ? 10 * kw / 3 : kw;
         for (int i = 0; i < n; ++i) {
-            const float x = g.x + w * (float)i, y = ky + kh * (float)r;
+            const float x = kx + w * (float)i, y = ky + kh * (float)r;
             if (jobInside(u, x, y, w, kh)) { if (g.moved || u.mouseClicked) { m_keyX = i; m_keyY = r; } if (u.mouseClicked) press = r * 10 + i; }
             const bool on = m_keyX == i && m_keyY == r;
-            p.fill(x + 1, y + 1, w - 2, kh - 2, on ? kPick : kCard);
-            p.middle(x + 0.5f * w, y + 0.5f * (kh - L), r == 4 ? std::string(wide[i]) : std::string(1, keys[r][i]), on ? kInk : kDim);
+            const look::Box b{ x + p.u(2.0f), y + p.u(2.5f), w - p.u(4.0f), kh - p.u(5.0f) };
+            p.q.fill(b, on ? kGold : kCard, p.u(6.0f));
+            p.q.inBox(UiFont::Text, b, r == 4 ? phrase(wide[i]) : std::wstring(1, (wchar_t)keys[r][i]), on ? look::kOnLamp : kInk);
         }
     }
     if (press >= 40) { if (press == 40) put(' '); else if (press == 41) { if (!q.text.empty()) q.text.pop_back(); } else { q.day = m_day; if (q.text.empty()) m_notes.erase(m_notes.begin() + m_id); go(PhoneApp::Notes); } }
@@ -165,22 +171,22 @@ void PhoneApps::notes(PhonePage& g, const PhoneFeed&) {
 void PhoneApps::clock(PhonePage& g, const PhoneFeed& f) {
     const float hour = m_hour;
     const bool twelve = settings.twelve;
-    g.draw(6.4f, [hour, twelve](JobPen& p, float x, float y, float w, float h, bool) {
-        const float L = p.line, r = 0.46f * h - 0.2f * L, cx = x + r + 2 * p.cell, cy = y + 0.48f * h;
-        for (int i = 0; i < 12; ++i) { const float a = TWO_PI * (float)i / 12, k = i % 3 ? 0.88f : 0.76f; p.stroke(cx + r * k * std::sin(a), cy - r * k * std::cos(a), cx + r * std::sin(a), cy - r * std::cos(a), i % 3 ? kFaint : kInk, i % 3 ? 1.0f : 2.0f); }
+    g.draw(6.4f, [hour, twelve](PagePen& p, float x, float y, float w, float h, bool) {
+        const float r = 0.44f * h, cx = x + r + p.u(16.0f), cy = y + 0.48f * h;
+        p.disc(cx, cy, r, kCard);
+        for (int i = 0; i < 12; ++i) { const float a = TWO_PI * (float)i / 12, k = i % 3 ? 0.88f : 0.80f; p.stroke(cx + r * k * std::sin(a), cy - r * k * std::cos(a), cx + 0.94f * r * std::sin(a), cy - 0.94f * r * std::cos(a), i % 3 ? kFaint : kInk, p.u(i % 3 ? 1.2f : 2.2f)); }
         const float a = TWO_PI * hour / 12, b = TWO_PI * hour;
-        p.stroke(cx, cy, cx + 0.5f * r * std::sin(a), cy - 0.5f * r * std::cos(a), kInk, 3 * p.s); p.stroke(cx, cy, cx + 0.8f * r * std::sin(b), cy - 0.8f * r * std::cos(b), kGold, 2 * p.s);
-        const float shown = twelve ? std::fmod(hour + 11, 12.0f) + 1 : hour;
-        const std::string t = jobText("%d:%02d", (int)shown, (int)(hour * 60) % 60);
-        const float high = 1.9f * L, wide = phoneDigits(p, 0, 0, high, t, kInk, true);
-        phoneDigits(p, x + w - wide - 2 * p.cell, y + 0.5f * (h - high) - 0.3f * L, high, t, kInk);
-        if (twelve) p.right(x + w - 2 * p.cell, y + 0.5f * (h + high), hour < 12 ? "am" : "pm", kDim);
+        p.stroke(cx, cy, cx + 0.48f * r * std::sin(a), cy - 0.48f * r * std::cos(a), kInk, p.u(3.4f)); p.stroke(cx, cy, cx + 0.74f * r * std::sin(b), cy - 0.74f * r * std::cos(b), kGold, p.u(2.4f));
+        p.disc(cx, cy, p.u(3.4f), kGold);
+        const float shown = twelve ? std::fmod(hour + 11, 12.0f) + 1 : hour, high = p.ui.lineHeight(UiFont::Figure), end = x + w - p.u(18.0f);
+        p.right(end, cy - 0.5f * high, look::widen(jobText("%d:%02d", (int)shown, (int)(hour * 60) % 60)), kInk, UiFont::Figure);
+        if (twelve) p.right(end, cy + 0.40f * high, hour < 12 ? "am" : "pm", kDim);
     });
-    g.head("WAKE ME");
+    g.head("Wake me");
     g.change(0, "Alarm", m_alarm ? "on" : "off");
     g.change(1, "Hour", clockText((float)(m_alarmAt / 60)));
     g.change(2, "Minute", jobText("%02d", m_alarmAt % 60));
-    g.head("COUNT");
+    g.head("Count");
     const double run = m_watchFrom >= 0 ? m_now - m_watchFrom + m_watchHeld : m_watchHeld;
     g.pair(3, m_watchFrom >= 0 ? "Stop the watch" : run > 0 ? "Start it again" : "Start a watch", jobText("%d:%02d.%d", (int)(run / 60), (int)run % 60, (int)(run * 10) % 10), kInk);
     if (run > 0 && m_watchFrom < 0) g.pair(4, "Back to nothing", "", kDim);
@@ -206,38 +212,37 @@ void PhoneApps::camera(PhonePage& g, const PhoneFeed& f) {
     const std::vector<PhotoSubject>& subjects = photoSubjects();
     if (m_depth == 1 && f.album && m_id < (int)f.album->shots.size()) {
         const PhotoShot& s = f.album->shots[(size_t)m_id];
-        g.draw(std::floor(g.w / g.p.line * 9.0f / 16.0f * 10) / 10 + 0.4f, [&s](JobPen& p, float x, float y, float w, float h, bool) { photoSketch(p, s, x, y, w - 4, h - 0.4f * p.line); });
+        g.draw((g.w - g.p.u(16.0f)) * 9.0f / 16.0f / g.p.line + 0.5f, [&s](PagePen& p, float x, float y, float w, float, bool) { JobPen old(p.ui, p.w, p.h, p.q.trace); photoSketch(old, s, x + p.u(8.0f), y, w - p.u(16.0f), (w - p.u(16.0f)) * 9.0f / 16.0f); });
         g.text(s.title);
         g.text(jobText("Day %d, ", s.day) + clockText(s.hour) + jobText(". %d points", s.points), kDim);
         if (s.subject >= 0) g.text(subjects[(size_t)s.subject].title + jobText(", %d of 3 stars", s.stars), kGold);
         if (!s.file.empty()) g.text("Kept as " + s.file, kFaint);
         g.gap();
-        if (m_id + 1 < (int)f.album->shots.size()) g.button(1, "The one before it", kBlue);
+        if (m_id + 1 < (int)f.album->shots.size()) g.button(1, "The one before it", kGold);
         if (g.show() == 1) go(PhoneApp::Camera, 1, m_id + 1);
         return;
     }
     if (m_depth == 2) {
-        g.head("THINGS WORTH A PICTURE");
+        g.head("Things worth a picture");
         for (size_t i = 0; i < subjects.size(); ++i) { const int n = f.album ? f.album->stars[i] : 0; g.two((int)i, subjects[i].title, subjects[i].hint, n ? jobText("%d of 3", n) : "", n == 3 ? kGood : kGold); }
         g.show();
         return;
     }
-    g.button(1000, "Take a picture");
+    g.button(1000, "Take a photograph");
     g.pair(1001, "Things worth a picture", jobText("%d of %d", f.album ? f.album->found() : 0, (int)subjects.size()), kGold);
     if (!f.album || f.album->shots.empty()) { g.gap(); g.text("No pictures yet. The pigeon by the terminal is said to be patient.", kDim); }
     else {
-        g.head("THE ALBUM");
+        g.head("The album");
         for (size_t i = 0; i < f.album->shots.size(); ++i) {
             const PhotoShot& s = f.album->shots[i];
             const std::string when = jobText("day %d", s.day);
-            g.draw(3.4f, [&s, when](JobPen& p, float x, float y, float w, float h, bool on) {
-                const float L = p.line, C = p.cell, ph = h - 0.5f * L, pw = ph * 16 / 9;
-                if (!on) p.fill(x, y, w, h - 0.12f * L, kCard);
-                photoSketch(p, s, x + 0.5f * C, y + 0.2f * L, pw, ph);
-                const float tx = x + pw + 1.8f * C;
-                const std::vector<std::string> t = p.wrap(s.title, x + w - C - tx, 2);
-                for (size_t k = 0; k < t.size(); ++k) p.text(tx, y + (0.2f + 1.05f * (float)k) * L, t[k], kInk);
-                p.text(tx, y + 2.25f * L, when, kDim); p.right(x + w - C, y + 2.25f * L, std::to_string(s.points), kGold);
+            g.draw(3.4f, [&s, when](PagePen& p, float x, float y, float w, float h, bool) {
+                const float high = h - p.u(5.0f), ph = high - p.u(16.0f), pw = ph * 16 / 9, left = x + p.u(16.0f), tx = left + pw + p.u(11.0f), end = x + w - p.u(14.0f), low = p.ui.lineHeight(UiFont::Caption), top = y + 0.5f * (high - 3 * low - p.u(4.0f));
+                JobPen old(p.ui, p.w, p.h, p.q.trace);
+                photoSketch(old, s, left, y + 0.5f * (high - ph), pw, ph);
+                const std::vector<std::wstring> t = p.wrap(s.title, end - tx, 2, UiFont::Caption);
+                for (size_t k = 0; k < t.size(); ++k) p.text(tx, top + low * (float)k, t[k], kInk, PagePen::kAll, UiFont::Caption);
+                p.text(tx, top + 2 * low + p.u(4.0f), when, kDim, PagePen::kAll, UiFont::Caption); p.right(end, top + 2 * low + p.u(4.0f), std::to_string(s.points), kGold, UiFont::Caption);
             }, (int)i);
         }
     }

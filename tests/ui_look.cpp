@@ -2,7 +2,8 @@
 //   build_test/ui_look/ui_look.exe [what] [street.png] [w] [h] [out folder] [en|ru]
 // what: parts, foot, armed, drive, down, or a page of the menu: root, display, game, hud, sound,
 // controls, comfort, journal0..3, save, load, quit, key; or before the game: start, first (no saves),
-// new, host, visit, startload, startset, loading.
+// new, host, visit, startload, startset, loading; or phone0..15 (the apps in their order, phone1a one
+// press deeper, phone1aa two), banner, shop0.. (by kind), desk (a bar, deskN its Nth page), deskbank0..2, desksale, deskflat, deskauction.
 #include "ui_picture.h"
 #include <cstdio>
 #include <cstring>
@@ -13,6 +14,11 @@
 #include "../src/game/Look.h"
 #include "../src/game/Minimap.h"
 #include "../src/game/PauseMenu.h"
+#include "../src/game/Phone.h"
+#include "../src/game/PhoneApps.h"
+#include "../src/game/PhotoMode.h"
+#include "../src/game/ShopMenu.h"
+#include "../src/game/TradeDesk.h"
 #include "../src/game/StartMenu.h"
 #include "../src/world/NewYork.h"
 #include "../src/world/Roads.h"
@@ -116,6 +122,69 @@ bool startPage(DevUI& ui, int w, int h, const std::string& what) {
     return true;
 }
 
+// The handset after a day or two.
+void phone(DevUI& ui, int w, int h, const std::string& what) {
+    PhoneApps a; PhoneFeed f; Phone line; PhotoAlbum album;
+    line.reset();
+    for (const char* n : { "Marina", "Reuben", "Counsel" }) { PhoneContact c; c.name = n; c.talkFor = 5; line.addContact(c); }
+    std::vector<PhonePlace> places = { { "Harlan Terminal", Vec3(-60, 0, -160) }, { "St Aldric's Cathedral", Vec3(-90, 0, -480) }, { "Tannery Market", Vec3(-420, 0, -500) }, { "Aldersey Library", Vec3(-80, 0, -250) }, { "Carousel", Vec3(-300, 0, 420) } };
+    std::vector<PhoneShop> shops = { { "Lucky Penny Delicatessen", "open all night", true, { { 1, "Bacon, egg and cheese", "On a roll, wrapped in foil. The city runs on these.", 6, false }, { 3, "Folding umbrella", "Good for one storm, perhaps two.", 8, true } } }, { "Marigold Books", "9:00 - 18:00", false, { { 501, "Atlas of the harbour", "Every rock in it, by name.", 45, false } } } };
+    for (int i = 0; i < 4; ++i) { PhotoShot s; s.title = i % 2 ? "Harlan Terminal, three people" : "A pigeon before St Aldric's Cathedral"; s.file = "photo_1_0912_" + std::to_string(i); s.points = 50 + i * 9; s.hour = (float)(6 + i * 4); s.sky = i; s.stars = i % 4; s.subject = i * 5; s.horizon = -0.2f; s.marks = { { 0, -.2f, .3f, .6f, .6f }, { 1, .3f, -.3f, .10f, .40f } }; album.shots.push_back(s); }
+    f.line = &line; f.places = &places; f.shops = &shops; f.album = &album; f.cash = 1250; f.hour = 9; f.clock = 32400; f.cabNear = true; f.pos = Vec3(-40, 0, -200);
+    f.degrees = 16; f.sky = 1; f.marker = true; f.markerName = "Carousel"; f.markerPos = Vec3(-300, 0, 420); f.dt = 0.25f;
+    const char* deed[] = { "cab.done", "bought", "courier.done", "bought", "busted", "photo.done" };
+    for (int i = 0; i < 6000; ++i) {
+        f.clock += 0.25f; f.hour += 0.25f / 60.0f; if (f.hour >= 24) { f.hour -= 24; ++f.day; }
+        if (i % 500 == 200) { ++f.facts[deed[i / 500 % 6]]; f.cash += i / 500 % 2 ? -9 - i / 100 : 18 + i / 90; }
+        line.update(0.25f, 0); a.update(f); a.take();
+    }
+    f.dt = 0.1f;
+    if (what == "banner") { a.report("The bridge is open", "The mayor cut the ribbon at nine and was on the wrong side of it by five past."); f.facts["tow.done"] = f.facts["story.hole"] = 1; f.cash += 18;
+        std::vector<JobMark> seen; look::watched() = &seen;
+        for (int i = 0; i < 9000 && seen.empty(); ++i) { f.clock += 0.1f; f.hour += 0.1f / 60.0f; if (f.hour >= 24) { f.hour -= 24; ++f.day; } ui.begin(w, h, DevUIInput()); a.update(f); a.banner(ui); }
+        look::watched() = nullptr;
+        for (int i = 0; i < 12; ++i) a.update(f);
+        ui.begin(w, h, DevUIInput()); a.banner(ui); return; }
+    const int app = atoi(what.c_str() + 5);
+    int deep = 0; for (char c : what) deep += c == 'a';
+    a.open((PhoneApp)app);
+    PhoneInput none, in; in.ui.navActivate = true; none.ui.mouseX = none.ui.mouseY = in.ui.mouseX = in.ui.mouseY = -5;
+    for (int i = 0; i < 14; ++i) { ui.begin(w, h, DevUIInput()); a.frame(ui, f, none, (float)w, (float)h, 0.1f); }
+    for (int i = 0; i < deep; ++i) { ui.begin(w, h, DevUIInput()); a.frame(ui, f, in, (float)w, (float)h, 0.1f); }
+    ui.begin(w, h, DevUIInput()); a.frame(ui, f, none, (float)w, (float)h, 0.1f);
+}
+
+void counter(DevUI& ui, int w, int h, const std::string& what) {
+    ShopMenu m; Shops shops;
+    static const char* const name[] = { "Lucky Penny Delicatessen", "Marigold Books", "Mertz & Son Hardware" };
+    m.open(shopAt((ShopKind)atoi(what.c_str() + 4), name[atoi(what.c_str() + 4) % 3]));
+    DevUIInput in; in.mouseX = in.mouseY = -5;
+    m.update(in, 1.0f, shops, 12, 212, (float)w, (float)h, ui);
+    DevUIInput down = in; down.navDown = true;
+    for (int i = 0; i < 2; ++i) m.update(down, 1.0f, shops, 12, 212, (float)w, (float)h, ui);
+    for (int i = 0; i < 8; ++i) m.update(in, 1.0f, shops, 12, 212, (float)w, (float)h, ui);
+    m.draw(ui, shops, 12, 212, (float)w, (float)h);
+}
+
+void desk(DevUI& ui, int w, int h, const std::string& what) {
+    static Trade t; TradeFeed f; int cash = 90000;
+    t.init(nullptr, nullptr, 7); f.day = 0; f.hour = 9;
+    const auto step = [&] { f.cash = cash; t.update(f); cash += t.takeCash(); };
+    step();
+    t.town.buy(31, 0); t.town.buy(1003, 0); t.town.deposit(dollars(20000));
+    for (int k = 0; k < 3; ++k) if (t.town.flats.letTo(1003, k, 0, t.town.rand)) break;
+    while (t.town.firm(31)->staff.size() < 3) { Worker p = makeWorker(t.town.rand.next(), firmInfo(t.town.firm(31)->kind).role, 0, .6f); p.id = t.town.hands.nextId(); p.since = 1; p.shift = (Shift)(t.town.firm(31)->staff.size() % 2); t.town.firm(31)->staff.push_back(p); }
+    for (int i = 0; i < 14 * 24; ++i) { f.hour += 1; if (f.hour >= 24) { f.hour -= 24; ++f.day; } step(); }
+    if (what == "deskauction") while (!TradeAuction::dayOf(f.day) || f.hour < 14.5f) { f.hour += 1; if (f.hour >= 24) { f.hour -= 24; ++f.day; } step(); }
+    TradeDesk d;
+    const TradePlace p = what.find("bank") != std::string::npos ? TradePlace::Bank : what == "deskauction" ? TradePlace::Auction : TradePlace::Site;
+    d.open(p, what == "desksale" ? 2 : what == "deskflat" ? 1003 : 31, t);
+    if (what == "deskauction") for (int i = 0; i < 40; ++i) t.auction.update(.1f, t.town);
+    if (what.back() >= '0' && what.back() <= '9') d.tab(what.back() - '0'); else d.tab(0);
+    DevUIInput in; in.mouseX = in.mouseY = -5;
+    d.frame(ui, t, in, (float)w, (float)h, 0.1f);
+}
+
 // The screen during play, with the small map over the real streets.
 void play(DevUI& ui, int w, int h, const std::string& what) {
     Hud hud; HudFeed f;
@@ -170,6 +239,9 @@ int main(int n, char** a) {
     ui.begin(w, h, DevUIInput());
     if (what == "parts") parts(ui, w, h);
     else if (what == "foot" || what == "armed" || what == "drive" || what == "down") play(ui, w, h, what);
+    else if (what.compare(0, 5, "phone") == 0 || what == "banner") phone(ui, w, h, what);
+    else if (what.compare(0, 4, "shop") == 0) counter(ui, w, h, what);
+    else if (what.compare(0, 4, "desk") == 0) desk(ui, w, h, what);
     else if (!startPage(ui, w, h, what)) menuPage(ui, w, h, what);
     ui.end();
     const std::string out = to + "/" + what + (n > 6 ? std::string("_") + a[6] : std::string()) + ".png";

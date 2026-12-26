@@ -3059,6 +3059,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         auto warn = [&](const std::string& e) {
             if (!e.empty()) MessageBoxA(win.hwnd(), e.c_str(), "Surface", MB_ICONWARNING);
         };
+        // New York and its hundred tiles at full size do not fit into a card of six gigabytes.
+        const bool smallCard = newYork && (hasFlag(L"-smallcard") || gfx.device()->memoryStats().localCapacity < (7ull << 30));
         auto loadTile = [&](SurfaceTexture& tex, tiles::Tile spec, bool modulate, bool panel = false, bool pale = false, bool soft = false) {
             if (!useTiles) return false;
             const std::string dir = tileLibrary + spec.name;
@@ -3070,7 +3072,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 m.fitBox = panel;
                 m.weathering = !panel;
                 m.pale = pale;
-                m.soft = soft;
+                m.soft = soft || smallCard;
                 m.packed = !hasFlag(L"-rawtiles");
                 m.deep = spec.deep; m.across = spec.across; m.rows = spec.rows;
                 if (tex.load(gfx.device(), gfx.context(), m, serr)) return true;

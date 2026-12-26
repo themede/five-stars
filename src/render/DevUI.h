@@ -219,7 +219,7 @@ public:
     float measureText(const wchar_t* s) const;
     void  textAt(UiFont f, float x, float y, const wchar_t* s, const UiColor& c);
     float measureText(UiFont f, const wchar_t* s) const;
-    float lineHeight(UiFont f) const { return m_face[(int)f].height; }
+    float lineHeight(UiFont f) const { return m_face[(int)f].height * m_shrink; }
 
     // ---- the parts the game's screens are made of ----
     // Letters as they are given, in the language they are given in: whoever breaks
@@ -227,6 +227,10 @@ public:
     // lies around them; only the faces from Text on have one.
     void  put(UiFont f, float x, float y, const wchar_t* s, const UiColor& c, float edge = 0.0f);
     float wide(UiFont f, const wchar_t* s) const;
+    // Letters and icons of put() this much smaller than they were made, for a page that would
+    // not fit with the letters the player asked for. 1 again when the page is drawn.
+    void  shrink(float by) { m_shrink = by; m_fine = m_fine || by != 1.0f; }
+    float shrunk() const { return m_shrink; }
     // From one colour to another, across or down.
     void  fillFade(float x, float y, float w, float h, const UiColor& a, const UiColor& b, bool down = false, float radius = 0.0f);
     // An edge `soft` pixels wide: a shadow, a glow.
@@ -372,6 +376,8 @@ private:
     float m_cellH = 18.0f;                   // the body face's line
     float m_advance = 9.0f;                  // a typical body character
     float m_scale = 1.0f;
+    float m_shrink = 1.0f;
+    bool  m_fine = false;                    // some letters of this frame are not at their own size
     float m_edge = 0.0f;                     // how far a soft edge reaches past the letter
     std::vector<uint8_t> m_cover;            // the atlas itself, until the device has it
     int   m_coverW = 0, m_coverH = 0;

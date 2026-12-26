@@ -394,8 +394,8 @@ void Shops::race(const ShopAt& s, const ShopItem& item, int stake, ShopResult& r
     r.won = unit(m_luck ^ s.key) < (5.0f / 6.0f) / (float)(item.odds + 1);
     const std::string horse_ = std::string(item.name).substr(std::string(item.name).find(" on ") + 4);
     if (r.won) r.cash += stake * (item.odds + 1);
-    static const char* const lost[] = { " fades in the straight.", " is still running.", " comes in fourth.", " throws the rider." };
-    r.say = horse_ + (r.won ? " by a neck! You collect $" + std::to_string(stake * (item.odds + 1)) + "." : lost[mix(m_luck) % 4]);
+    static const char* const lost[] = { ": fades in the straight.", ": is still running.", ": comes in fourth.", ": throws the rider." };
+    r.say = horse_ + (r.won ? ": first by a neck! You collect $" + std::to_string(stake * (item.odds + 1)) + "." : lost[mix(m_luck) % 4]);
 }
 
 ShopResult Shops::buy(const ShopAt& s, int id, float hour, int cash, bool pledge) {

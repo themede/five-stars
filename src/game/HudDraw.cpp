@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cwchar>
 #include "Look.h"
+#include "PagePen.h"
 
 namespace pm {
 using namespace look;
@@ -219,6 +220,7 @@ void Hud::paint(DevUI& ui) const {
     if (L.online[0]) for (const PromptPart& q : promptOf(L.online)) status.push_back(q.text);
     for (int i = 0; i < m_in.noteCount; ++i) {
         std::vector<PromptPart> q = promptOf(widen(m_in.notes[i]).c_str());
+        for (PromptPart& t : q) t.text = phrase(t.text);
         if (hasKey(q)) doing.push_back(q);
         else for (const PromptPart& t : q) status.push_back(t.text);
     }
