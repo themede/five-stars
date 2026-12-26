@@ -244,8 +244,10 @@ void LaneRider::update(float dt) {
     if (m_length - m_s < 1.5f) want = std::max(want, m_length - m_s > 0.05f ? 0.5f : 0.0f);
     float hard = cfg.brake;
     for (const Stop& s : m_stops) {
-        const float d = s.s - m_s - cfg.half;
+        float d = s.s - m_s - cfg.half;
         if (d < 0.0f) continue;
+        // Behind the line where the line is; whoever is over it already stops at the end of the lane.
+        if (const float back = m_net->lineBack(s.link, s.node); d > back) d -= back;
         if (d > 90.0f) break;
         const Light l = m_net->light(s.node, s.link);
         if (l == Light::Green) break;

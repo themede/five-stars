@@ -287,6 +287,7 @@
 #include "game/PsycheBody.h"
 #include "game/PsycheFolk.h"
 #include "game/DriversTraffic.h"
+#include "game/Flow.h"                 // flow:
 #include "render/CityScreens.h"
 #include "world/NySigns.h"
 #include "world/NyShore.h"
@@ -2132,6 +2133,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (timesSquare) village.connectPlazas(walk);
     if (newYork && !walk.valid()) OutputDebugStringA("no pavements\n");
     traffic.setCrossings(&walk.crossings());
+    Flow flow;                                               // flow: where the drivers go and what comes of it
+    if (newYork) flow.init(roads, walk, 0xF10Fu, &fleet);
 
     // What the feet and the tyres stand on. Weather ice is still a global
     // multiplier; this is sand vs tarmac vs stone, derived from the same
@@ -4905,7 +4908,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         cabRide.sitIn();
                 }
                 else if (taxi.phase() == TaxiPhase::Arrived) {
-                    if (taxi.pay(pocket)) {
+                    if (const float had = pocket, asks = taxi.meter(); taxi.pay(pocket)) {
+                        flow.cabby.paid(asks, (float)(had - pocket));                                      // flow:
                         fate.setCash((int)pocket);
                         cabRide.leave();
                         entryDemo.rode = true;
@@ -5376,6 +5380,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         trafficObstacles.clear();
         if (newYork) {
             service.obstacles(trafficObstacles);
+            flow.obstacles(trafficObstacles);                // flow:
             for (const CurbBlock& b : curb.blocks()) {
                 TrafficObstacle o;
                 o.pos = b.pos; o.vel = b.vel; o.fwd = b.fwd; o.vehicle = true;
@@ -5531,6 +5536,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (!driversSaved.empty()) { drivers.load(driversSaved); driversSaved.clear(); }
                 driversTell(drivers, traffic);
                 driversFeet(drivers, traffic, trafficObstacles);
+                {                                            // flow:
+                    FlowFeed wf;
+                    wf.seconds = nycSeconds; wf.day = events.day(); wf.hour = timeOfDay; wf.eye = cam.position(); wf.rain = df.rain;
+                    wf.traffic = &traffic; wf.fleet = &fleet; wf.service = &service; wf.drivers = &drivers; wf.curb = &curb; wf.obstacles = &trafficObstacles;
+                    wf.hired = taxi.hired(); wf.aboard = taxi.seated() || cabRide.seated(); wf.arrived = taxi.phase() == TaxiPhase::Arrived;
+                    wf.progress = taxi.progress(); wf.meter = taxi.meter(); wf.where = taxi.destName();
+                    for (const auto& s : df.sirens) wf.siren = wf.siren || lengthXZ(s.pos - fleet.cab().pos()) < 60.0f;
+                    traffic.cfg.maxCars = (int)((float)settings.share(Opt::Traffic, kTrafficCars) * Flow::volume(timeOfDay));
+                    flow.update(wf, dt);
+                }
                 service.yield(traffic, dt);
             }
             traffic.update(dt, cam.position(), cam.forward());
@@ -8469,6 +8484,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 tradeCars.insert(tradeCars.end(), trade->scene.cars().begin(), trade->scene.cars().end());
                 incidentThings->show(tradeCars);
                 tradeThings->show(trade->scene.things());
+                flow.scene(townScene, lampDim);              // flow:
 
                 shutNow = events.closed();
                 shutNow.insert(shutNow.end(), police.blocked().begin(), police.blocked().end());
@@ -8627,6 +8643,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     alsoThere.push_back(p);
                 }
                 for (const DriverFigure& f : drivers.figures()) alsoThere.push_back(driverPerson(f));
+                if (EventPerson p; flow.cabby.person(p, cabSpec.cgHeight)) alsoThere.push_back(p);         // flow: somebody drives the cab
                 eventsDraw.update(townScene, nycSeconds, FolkFrustum{ cam.position(), fwd, right, cross(fwd, right), th, as }, &alsoThere);
                 seasonsDraw.update(seasonsLife.scene(), nycSeconds, FolkFrustum{ cam.position(), fwd, right, cross(fwd, right), th, as });
                 policeDraw.update(police, nycSeconds, FolkFrustum{ cam.position(), fwd, right, cross(fwd, right), th, as });
@@ -8663,6 +8680,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 for (const SeasonSpeech& l : seasonsLife.speech()) say(l.text, l.pos, l.left);
                 for (const TowerWord& l : towersIn.words(ef.player)) say(l.text, l.head, l.left);  // towers:
                 for (const TradeLine& l : trade->scene.lines()) say(l.text, l.pos, l.left);          // trade:
+                if (const CabWords& w = flow.cabby.words(); !w.text.empty()) say(w.text, taxiCab.pos + Vec3(0, 1.35f, 0), w.lasts - w.age);         // flow:
                 streetHud.task = police.stance() >= PoliceStance::Word ? "" : incidents.objective();
                 streetHud.left = incidents.timeLeft(); streetHud.share = incidents.share(); streetHud.grab = police.grab(); streetHud.fade = police.fade();
                 streetHud.choices = police.choices().empty() ? incidents.choices() : police.choices();

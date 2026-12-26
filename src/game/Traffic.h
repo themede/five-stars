@@ -65,6 +65,8 @@ struct TrafficObstacle {
     // masses exchange, and the game throws the box with the joules we hand
     // back. Default mass is a person, so an unset field stays the old body.
     bool  movable = false;
+    bool  stays = false;        // a vehicle that means to stand where it is: go round it
+    bool  behind = false;       // a person who stands behind cones: nobody waits for him
     float mass = 70.0f;
     // A car is not a circle. Set these and it is met as the box it is - the
     // same rectangle test two traffic cars already use on each other. A
@@ -103,8 +105,34 @@ enum class DriveState : int {
     Wrecked          // off the rail: a free body with a velocity and a spin
 };
 
+// Where somebody with a destination goes at the junction ahead (FlowPilot.h). Without one a
+// car throws dice there.
+struct TrafficOrder {
+    bool on = false;
+    int  node = -1;                      // the junction it is for
+    int  link = -1, dir = 0, turn = -2;  // out of it this way
+    int  lane = -1;                      // the lane they would like now, for what comes after; -1: any
+    bool over = false;                   // ... although there is nothing to do at the junction: to the kerb
+    float stop = -1.0f;                  // metres along the lane where the middle of the car is to stand; -1: nowhere
+    int  blink = 0;                      // 1 for the kerb, 2 hazards
+    float around = 0.0f, aroundTo = 0.0f;            // beside the lane by so much, past whatever stands as far as there (FlowNarrow.h)
+    bool waits = false;                  // ... or lets the others by first
+    bool keepOut = false, pushOn = false;            // of a junction that has locked; and on through it (FlowJam.h)
+};
+
 struct TrafficCar {
     uint32_t   id = 0;          // its own for as long as it is there: numbers move up, this stays
+    TrafficOrder order;
+    // Out in the middle of the junction, wheels straight, for a gap to turn left through (cfg.thinks).
+    bool       poised = false;
+    float      poisedFor = 0.0f;
+    float      looked = 0.0f, exitShut = 0.0f;              // past the corner: until the next look, and for how long something has stood there
+    bool       exitFull = false;
+    float      holdAt = 0.0f;   // metres into the curve where it waits
+    bool       missed = false;  // was not in the lane for its turn when it came to it
+    bool       holds = false;   // stands inside a junction because he means to: for a gap, for people on the crossing
+    bool       wide = false;    // out of its lane round something, or on the way back
+    bool       kept = false;    // wrecked, and somebody is seeing to it: not forgotten until then
     DriverWill will;            // what whoever is at the wheel wants (Drivers.h)
     DriverSees sees;            // ... and has to go by
     float      skew = 0.0f;     // still crooked in its lane after a knock, radians
@@ -197,6 +225,7 @@ struct TrafficCar {
 
 struct TrafficSettings {
     int   maxCars   = 26;
+    bool  thinks    = false;     // give way to oncoming cars on a left turn, share crossings by the lane, obey orders (stream `flow`)
     float room      = 0.0f;      // metres of lane near the eye for each car, so that one long bridge does not get them all; 0: not asked
     // The ring new cars appear in, and how far away they are taken out again.
     float spawnMin  = 55.0f;
@@ -309,6 +338,9 @@ public:
     const TrafficCar& car(int i) const { return m_cars[i]; }
     TrafficCar& car(int i) { return m_cars[i]; }
 
+    // Whoever is in this lane as of the last update(), the one it is changing to included: numbers for car().
+    const std::vector<int>& inLane(const LaneRef& l) const { static const std::vector<int> none; const size_t i = l.valid() ? (size_t)m_net->laneId(l) : m_laneCars.size(); return i < m_laneCars.size() ? m_laneCars[i] : none; }
+
     // Readouts, not state.
     int   wrecks() const;
     int   stopped() const;               // how many are held at zero
@@ -321,6 +353,11 @@ public:
     // The game hit a traffic car from the outside - a round, a blast, a shunt
     // from the player's bumper. Enough energy takes it off the rail.
     void applyHit(int carIndex, const Vec3& point, const Vec3& dir, float energy);
+
+    // From the kerb into the lane and out of it (FlowKerb.h): a car that is there already in every
+    // other respect. False: somebody is in its way.
+    bool adopt(const LaneRef& lane, float s, float v, const std::function<ChassisSpec(TrafficCar&)>& what);
+    void release(uint32_t id);
 
     // ---- rendering (TrafficRender.cpp) -------------------------------------
     bool createMeshes(Renderer& r);
@@ -395,6 +432,15 @@ private:
     // driver does at the line before pulling out, and it is the only thing
     // standing between a green light and somebody still finishing a left turn.
     bool  junctionClear(int me, int nodeId) const;
+    // Somebody comes towards a left turn who would be there before it is over.
+    bool  oncoming(int me, int nodeId) const;
+    // The lane of a road being turned into, where it is walked over: nobody in it, nor about to be.
+    bool shutBeyond(const TrafficCar& c, const LaneRef& exit) const;
+    bool  wayOver(const TrafficCar& c, const LaneRef& lane, const Crossing& x, float seconds) const;
+    void  takeExit(int me, float toEnd, bool flow, bool fast);
+    float poiseAt(const TrafficCar& c, int nodeId) const;
+    bool  meets(const TrafficCar& c) const;
+    void  corner(TrafficCar& c, bool flow) const;        // the curve is chosen: what may it be taken at
     // Is this lane's own part of a crossing free of people, now and when the car gets there?
     bool  laneOver(const TrafficCar& c, const LaneRef& lane, const Crossing& x) const;
     bool  between(TrafficCar& c, const LaneRef& lane, const Crossing& x, Light light) const;
