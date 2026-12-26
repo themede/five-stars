@@ -729,6 +729,10 @@ void services(TfCastList& c) {
     put(c.man("a dustman", 45, 1.00f, kDeep, D::Buzz, kBlack, Br::Moustache, 0.4f, 0.6f), TfWear(T::Hoodie, cGrey, L::Cargo, cNavy, S::WorkBoots, cBrown).on(O::HiVis, cOrange).gloved());
     put(c.man("another dustman", 33, 1.01f, kFair, D::Short, kLightBrown, Br::Short, 0.0f, 0.6f), TfWear(T::Hoodie, cForest, L::Cargo, cNavy, S::WorkBoots, cBrown).on(O::HiVis, cOrange).hatted(H::Beanie, cForest).gloved());
     put(c.man("at the hatch", 42, 0.98f, kTan, D::Short, kEspresso, Br::Moustache, 0.5f, 0.3f), TfWear(T::Tee, cWhite, L::Trousers, cBlack, S::Sneakers, cBlack).hatted(H::Cap, cRed).aproned(cRed));
+    // ---- of the buses: the blue of the line, day and night ----
+    const TfWear line = TfWear(T::Shirt, cSky, L::Trousers, cNavy, S::Oxfords, cBlack).tuck().round(N::Tie, cNavy).trim(cNavy);
+    put(c.man("at the wheel of a bus", 51, 0.99f, kDeep, D::Short, kGrey, Br::Moustache, 0.4f, 0.3f), line);
+    put(c.woman("at the wheel of her bus", 43, 0.96f, kTan, D::Bun, kEspresso, 0.3f), line);
 }
 } // namespace
 

@@ -60,6 +60,16 @@ void seatPair(SimpleMeshData& m, float x, float z, float face) {
     box(m, Vec3(x, kFloor + 0.20f, z), Vec3(.05f, .20f, .12f), kGrey);
 }
 
+// The benches for two: over the engine they stand a step higher.
+struct Bench { float x, z, up; };
+std::vector<Bench> benches() {
+    std::vector<Bench> all;
+    for (float z = -3.35f; z > -5.6f; z -= .78f) for (float s : { -1.0f, 1.0f }) all.push_back({ s * .76f, z, .20f });
+    for (float z : { -1.55f, -.72f, .12f, .95f, 1.78f }) all.push_back({ -.76f, z, 0.0f });
+    for (float z : { -1.55f, 1.62f, 2.45f }) all.push_back({ .76f, z, 0.0f });
+    return all;
+}
+
 // Three wide by five high, as the boards on the buses write them.
 // Rows from the top, three bits each.
 int rows(char c, int r) {
@@ -92,6 +102,14 @@ void text(SimpleMeshData& glow, const Vec3& at, const Vec3& right, const Vec3& o
         }
 }
 } // namespace
+
+std::vector<BusPlace> busPlaces() {
+    std::vector<BusPlace> all;
+    all.push_back({ Vec3(-.68f, kFloor + .665f, 4.49f), kFloor, BusPlace::Driver });
+    for (const Bench& b : benches()) for (float dx : { -.215f, .215f }) all.push_back({ Vec3(b.x + dx * (dx * b.x > 0 ? .85f : 1.0f), kFloor + .56f + b.up, b.z - .02f), kFloor + b.up, BusPlace::Seat });
+    for (float z : { -.34f, -1.14f, .46f, -1.94f }) all.push_back({ Vec3(z > -1 ? -.10f : .10f, kFloor + .02f, z), kFloor, BusPlace::Stands });
+    return all;
+}
 
 NyPart makeBusBody() {
     NyPart p;
@@ -167,15 +185,12 @@ NyPart makeBusBody() {
     for (float z : { .34f, .70f }) beam(m, Vec3(-.80f, .50f, kHalf + z), Vec3(.80f, .50f, kHalf + z), .018f, kSteel);
 
     // ---- inside ------------------------------------------------------------
-    for (float z = -3.35f; z > -5.6f; z -= .78f) for (float s : { -1.0f, 1.0f }) {
-        SimpleMeshData& seats = p.of(NySkin::Plaster);
-        const size_t at = seats.verts.size();
-        seatPair(seats, s * .76f, z, 1.0f);
-        for (size_t i = at; i < seats.verts.size(); ++i) seats.verts[i].pos.y += .20f;
-    }
     SimpleMeshData& seats = p.of(NySkin::Plaster);
-    for (float z : { -1.55f, -.72f, .12f, .95f, 1.78f }) seatPair(seats, -.76f, z, 1.0f);
-    for (float z : { -1.55f, 1.62f, 2.45f }) seatPair(seats, .76f, z, 1.0f);
+    for (const Bench& b : benches()) {
+        const size_t at = seats.verts.size();
+        seatPair(seats, b.x, b.z, 1.0f);
+        for (size_t i = at; i < seats.verts.size(); ++i) seats.verts[i].pos.y += b.up;
+    }
     // Boxes over the wheels.
     for (float s : { -1.0f, 1.0f }) for (float z : { kFrontAxle, kRearAxle })
         box(m, Vec3(s * 1.0f, kFloor + .28f, z), Vec3(.22f, .28f, .56f), kGrey);

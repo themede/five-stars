@@ -175,6 +175,7 @@
 #include <vector>
 #include <map>
 #include <algorithm>
+#include <chrono>
 
 #include "core/Window.h"
 #include "core/Lang.h"
@@ -313,6 +314,7 @@
 #include "world/NyPlay.h"
 #include "world/NyWagonRender.h"
 #include "game/WagonRiders.h"
+#include "game/CarFolk.h"
 #include "game/FolkSpeech.h"
 #include "world/CityRender.h"
 #include "world/StreetProps.h"
@@ -2030,6 +2032,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     CurbCarStock    carStock;
     CurbCarsRender  curbRender;
     CurbFeed        curbFeed;
+    CarFolk         carFolk;             // who sits in the traffic, the buses and the hired cab
+    const CarRoom   cabRoom = CarFolk::cabRoom();
+    carFolk.on = !hasFlag(L"-nodrivers");
     CurbLife        curbLife;
     std::vector<CurbSight>      curbRoad;
     std::vector<NewYork::Solid> curbSolids;
@@ -2054,7 +2059,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             CurbRoadState s;
             s.pos = c.pos; s.yaw = c.yaw; s.pitch = c.pitch; s.steer = c.steer; s.wheelSpin = c.wheelSpin;
             s.brakeLight = c.brakeLight; s.damage = c.damage; s.clock = c.clock; s.blinker = c.blinker; s.night = std::max(curbFeed.night, c.will.flash ? 1.0f : 0.0f);
-            carStock.draw(r, curbRoadPose(b, s), CurbCarStock::lodAt(away), away,
+            carStock.draw(r, curbRoadPose(b, s), carFolk.shows() && away < CarFolk::kCars ? 0 : CurbCarStock::lodAt(away), away,      // clear windows as far as there is somebody behind them
                           !depth ? CurbPass::Scene : r.inDepthPrepass() ? CurbPass::Prepass : CurbPass::Shadow, c.damage);
         };
     }
@@ -3445,7 +3450,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // Everybody but the player and the old crowd is dressed from here.
         if (!hasFlag(L"-plainfolk")) {
             town.build(rig);
-            if (town.init(gfx)) folk.town = street.town = standIns.town = eventsDraw.town = scenesDraw.town = seasonsDraw.town = policeDraw.town = wagonRiders.town = &town;
+            if (town.init(gfx)) folk.town = street.town = standIns.town = eventsDraw.town = scenesDraw.town = seasonsDraw.town = policeDraw.town = wagonRiders.town = carFolk.town = &town;
             // `-oldfolk`: the tailor's figures, as they were before there were people (docs/forge/STREET_PEOPLE.md).
             if (!hasFlag(L"-oldfolk")) {
                 StreetPeople::Lent lent; std::string err;
@@ -3483,6 +3488,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         scenesDraw.makeMovers(nycMovers);
         policeDraw.init(rig);
         wagonRiders.init(rig);
+        carFolk.init(rig);
         eventsDraw.someone = wagonRiders.someone();
         policeDraw.makeMovers(nycMovers);
         nycMovers.push_back(std::make_unique<IncidentsThings>());
@@ -3647,9 +3653,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // end in @H for its own hour, which holds until the next one says otherwise.
     const bool serviceCam = hasFlag(L"-servicecam");
     // `-folkcam`: a view is "ahead,aside,eye,look,which,0[,fov]" metres before a walker on the pavement, the
-    // which-th from the player, and goes along with them.
+    // which-th from the player, and goes along with them. With 1 in place of the 0: before somebody who has the floor.
     const bool folkCam = hasFlag(L"-folkcam");
     size_t folkCamView = (size_t)-1; uint32_t folkCamKey = 0;
+    // `-ridercam`: "ahead,aside,eye,look,which,kind[,fov]" metres from a car of the traffic, and along with it:
+    // kind 0 any, 1 a cab, 2 a van or a lorry, 3 a bus, 4 anything but these,
+    // 10 and up a working vehicle, 10 + WagonKind. The same one for every view of that kind.
+    const bool riderCam = hasFlag(L"-ridercam");
+    std::map<int, uint32_t> riderCamOf;
+    std::vector<float> riderMs;                    // for `-ridercost`: finding and posing them, one a frame
+    size_t riderMost = 0;
     std::vector<std::string> camViews;
     {
         std::string all = flagText(L"-cam");
@@ -8473,10 +8486,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     float c[7] = {};
                     const int got = sscanf_s(camViews[camViewAt].c_str(), "%f,%f,%f,%f,%f,%f,%f", &c[0], &c[1], &c[2], &c[3], &c[4], &c[5], &c[6]);
                     const Folk::Person* who = nullptr;
-                    if (folkCamView == camViewAt) for (const auto& q : street.people()) if (q->key == folkCamKey) who = q.get();
+                    if (folkCamView == camViewAt) for (const Folk* some : { &street, &folk }) for (const auto& q : some->people()) if (!who && q->key == folkCamKey) who = q.get();
                     if (!who) {
                         std::vector<const Folk::Person*> near_;
-                        for (const auto& q : street.people()) if (q->walks && q->town >= 0 && q->speed > 0.3f) near_.push_back(q.get());
+                        if (c[5] < 1.0f) { for (const auto& q : street.people()) if (q->walks && q->town >= 0 && q->speed > 0.3f) near_.push_back(q.get()); }
+                        else for (const Folk* some : { &folk, &street }) for (const auto& q : some->people())
+                            if (!q->walks && q->town >= 0 && folkSays(q->act, (float)std::fmod(nycSeconds, 36000.0), q->who) > 0.3f) near_.push_back(q.get());
                         const Vec3 me = hero.state().pos;
                         std::sort(near_.begin(), near_.end(), [&](const Folk::Person* a, const Folk::Person* b) { return lengthSq(a->pos - me) < lengthSq(b->pos - me); });
                         if (!near_.empty()) { who = near_[(size_t)c[4] % near_.size()]; folkCamKey = who->key; folkCamView = camViewAt; }
@@ -8485,6 +8500,44 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         const Vec3 f(std::sin(who->yaw), 0, std::cos(who->yaw)), r(f.z, 0, -f.x);
                         cam.setFixedView(who->pos + f * c[0] + r * c[1] + Vec3(0, c[2], 0), who->pos + Vec3(0, c[3], 0), got >= 7 ? c[6] * PI / 180.0f : 0.0f);
                     }
+                }
+                if (riderCam && camViewAt < camViews.size()) {
+                    float c[7] = {};
+                    const int got = sscanf_s(camViews[camViewAt].c_str(), "%f,%f,%f,%f,%f,%f,%f", &c[0], &c[1], &c[2], &c[3], &c[4], &c[5], &c[6]);
+                    const int kind = (int)c[5], slot = kind * 100 + (int)c[4];
+                    struct Seen { uint32_t id; Vec3 pos; float yaw; };
+                    std::vector<Seen> all;
+                    if (kind == 3) for (size_t i = 1; i < fleet.poses().size(); ++i) all.push_back({ (uint32_t)i, fleet.poses()[i].pos, fleet.poses()[i].yaw });
+                    else if (kind >= 10) { for (const ServiceUnit& u : service.units()) if (u.out() && (int)u.kind == kind - 10) all.push_back({ (uint32_t)(&u - service.units().data()), u.state.pos, u.state.yaw }); }
+                    else for (int i = 0; i < traffic.count(); ++i) {
+                        const TrafficCar& tc = traffic.car(i);
+                        if (tc.model < 0 || tc.wrecked()) continue;
+                        const NyCarSort s = nyCarInfo((NyCarId)tc.model).sort;
+                        const int is = s == NyCarSort::Cab ? 1 : s == NyCarSort::Van || s == NyCarSort::Lorry ? 2 : 4;
+                        if (kind == 0 || kind == is) all.push_back({ tc.id, tc.pos - Vec3(0, tc.cgHeight, 0), tc.yaw });
+                    }
+                    const Seen* who = nullptr;
+                    if (riderCamOf.count(slot)) for (const Seen& s : all) if (s.id == riderCamOf[slot]) who = &s;
+                    if (!who && !all.empty()) {
+                        const Vec3 me = hero.state().pos;
+                        std::sort(all.begin(), all.end(), [&](const Seen& a, const Seen& b) { return lengthSq(a.pos - me) < lengthSq(b.pos - me); });
+                        who = &all[(size_t)c[4] % all.size()];
+                        riderCamOf[slot] = who->id;
+                    }
+                    if (who && got >= 6) {
+                        const Vec3 f(std::sin(who->yaw), 0, std::cos(who->yaw)), r(f.z, 0, -f.x);
+                        cam.setFixedView(who->pos + f * c[0] + r * c[1] + Vec3(0, c[2], 0), who->pos + Vec3(0, c[3], 0), got >= 7 ? c[6] * PI / 180.0f : 0.0f);
+                    }
+                }
+                {
+                    const Vec3 f = cam.forward(), r = normalizeSafe(cross(Vec3(0, 1, 0), f), Vec3(1, 0, 0));
+                    const auto began = std::chrono::steady_clock::now();
+                    carFolk.moment = standIns.moment;
+                    carFolk.begin(nycSeconds, FolkFrustum{ cam.position(), f, r, cross(f, r), th, as });
+                    carFolk.traffic(traffic, drivers, carStock, timeOfDay);
+                    carFolk.buses(fleet, timeOfDay);
+                    if (fleet.cabOut()) carFolk.hired(matFromQuatPos(Quat::rotY(cabYaw), taxiCab.pos + Vec3(0, cabSpec.cgHeight, 0)), cabRoom, 0.0f);
+                    if (carFolk.on && benchFrames > 0) { riderMs.push_back(std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - began).count()); riderMost = std::max(riderMost, carFolk.shown()); }
                 }
                 street.cap = settings.share(Opt::People, nyc.cfg.streetFolk);
                 street.closed.clear();
@@ -9205,6 +9258,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 scenesDraw.draw(gfx, pedestrians, shadowPass, shadow);
                 policeDraw.draw(gfx, pedestrians, shadowPass, shadow);
                 wagonRiders.draw(gfx, shadowPass, shadow);
+                carFolk.draw(gfx, shadowPass);
             }
             for (int i = 0; i < remotes.count(); ++i) {
                 const RemoteBody* r = remotes.at(i);
@@ -10425,14 +10479,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 nycRender.dirt = (float)(((benchSeen + 1) / 12) % 2);
             }
             // `-folkcost` with PM_GFX_PROFILE=1: the old figures and the people of the street by turns; whatever else runs on the machine slows both.
-            static const bool folkCost = hasFlag(L"-folkcost");
+            // `-ridercost`: the same with the people in the cars and buses, there and not.
+            static const bool riderCost = hasFlag(L"-ridercost"), folkCost = riderCost || hasFlag(L"-folkcost");
             if (folkCost) {
                 if (benchSeen >= 480 && benchSeen % 12 >= 5) {          // by then everybody has been cooked
                     std::vector<float> (&g)[2] = folkMs[(benchSeen / 12) % 2];
                     g[0].push_back((float)gfx.device()->lastGpuMs());
                     g[1].push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) / (float)freq.QuadPart);
                 }
-                town.oldLook = ((benchSeen + 1) / 12) % 2 == 0;
+                (riderCost ? carFolk.on : town.oldLook) = (((benchSeen + 1) / 12) % 2 == 0) != riderCost;
             }
             static std::vector<float> cityMs;
             if (benchSeen >= 120) cityMs.push_back((float)nycRender.stats().cpuMs);
@@ -10465,6 +10520,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         for (auto& v : dirtMs) std::sort(v.begin(), v.end());
                         auto at = [&](int on, float q) { return dirtMs[on][(size_t)(q * (float)(dirtMs[on].size() - 1))]; };
                         fprintf(bf, "dirt_card_ms without %.3f, dirt +%.3f; lower quarter %.3f, +%.3f\n", at(0, .5f), at(1, .5f) - at(0, .5f), at(0, .25f), at(1, .25f) - at(0, .25f));
+                    }
+                    if (riderCost && riderMs.size() > 8) {
+                        std::sort(riderMs.begin(), riderMs.end());
+                        fprintf(bf, "riders_ms %.3f, slowest twentieth %.3f; at most %d at once\n", riderMs[riderMs.size() / 2], riderMs[riderMs.size() * 19 / 20], (int)riderMost);
                     }
                     if (folkMs[0][0].size() > 8 && folkMs[1][0].size() > 8) for (int k = 0; k < 2; ++k) {
                         for (auto& v : folkMs) std::sort(v[k].begin(), v[k].end());

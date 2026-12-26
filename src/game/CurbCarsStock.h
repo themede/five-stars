@@ -13,6 +13,7 @@
 #include <mutex>
 #include <thread>
 #include <vector>
+#include "CarRoom.h"
 #include "CurbCarsPlan.h"
 
 namespace pm {
@@ -33,6 +34,8 @@ public:
     // One car by itself. `lod` as CurbCarsPlan has it, or from the distance. Returns the draws it took.
     int  draw(Renderer& gfx, const CurbPose& p, int lod, float away, CurbPass pass, float damage = 0) const;
     static int lodAt(float away) { return away < 18 ? 0 : away < 72 ? 1 : 2; }
+    // Who sits where in it. Null until its finest model is there: before that its windows are dark.
+    const CarRoom* room(NyCarId id, int look) const { const Gpu* g = m_gpu.empty() ? nullptr : &m_gpu[(size_t)key(id, 0, look)]; return g && g->there && !g->room.seats.empty() ? &g->room : nullptr; }
 
     // Many cars in one mesh, made on the thread. `coarse`: one mesh of the coarsest, in `paint`; else three of the middle one.
     struct Merged { uint64_t ticket = 0; Vec3 origin; SimpleMeshData paint, trim, gloss; };
@@ -42,8 +45,8 @@ public:
     static Material paintwork(float damage = 0), plastics(), chrome(), farOff();
 
 private:
-    struct Gpu { GpuMesh paint, trim, still, gloss, wheel, glass, pane[kNyCarPanes], shard[kNyCarPanes], lit[kNyCarLamps]; Vec3 wheelAt[4], ticketAt, ticketUp; bool there = false; };
-    struct Made { int key = 0; std::shared_ptr<const NyCarModel> model; SimpleMeshData still, glass; };
+    struct Gpu { GpuMesh paint, trim, still, gloss, wheel, glass, pane[kNyCarPanes], shard[kNyCarPanes], lit[kNyCarLamps]; Vec3 wheelAt[4], ticketAt, ticketUp; bool there = false; CarRoom room; };
+    struct Made { int key = 0; std::shared_ptr<const NyCarModel> model; SimpleMeshData still, glass; CarRoom room; };
     struct Job { uint64_t ticket; Vec3 origin; bool coarse; std::vector<CurbPose> cars; };
     static int key(NyCarId id, int lod, int look) { return ((int)id * kNyCarLods + lod) * kNyCarLooks + look; }
     const Gpu* at(NyCarId id, int lod, int look) const;
