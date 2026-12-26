@@ -1211,22 +1211,22 @@ void tub(Design& d) {
         });
     }
     {   // rest for the left foot
-        const Face f(P(-.594f,.262f,.768f),Quat::rotX(.62f));
-        plate(c,octa(f.o,f.x,f.y,.034f,.100f,.015f),f.n,.012f,.006f,gun);
-        for(int i=-3;i<=3;i++) plate(c,hexa(f.at(0,i*.0245f,.012f),f.x,f.y,.021f,.0072f,.66f),f.n,.0030f,.0015f,jet);
+        const Face f(P(-.6000f,.268f,.772f),Quat::rotX(.62f));
+        plate(c,octa(f.o,f.x,f.y,.0285f,.100f,.013f),f.n,.012f,.006f,gun);
+        for(int i=-3;i<=3;i++) plate(c,hexa(f.at(0,i*.0245f,.012f),f.x,f.y,.0175f,.0072f,.62f),f.n,.0030f,.0015f,jet);
     }
     // Pedals: drilled plates of satin metal, the brake wide, the other hinged at the floor.
     for(int i=0;i<2;i++) {
         const bool gas=i==1;
         const Vec3 p=(gas?d.cab.pedalGas:d.cab.pedalBrake)+Vec3(0,gas?.070f:.074f,.052f);
         const Face f(p,Quat::rotX(gas?.44f:.36f));
-        const float w=gas?.0270f:.0450f,h=gas?.0800f:.0380f;
+        const float w=gas?.0270f:.0410f,h=gas?.0800f:.0380f;
         addCyl(c,p-f.n*.010f,p+Vec3(0,.250f,.075f),.0095f,jet,14);
         plate(c,octa(f.at(0,0,-.006f),f.x,f.y,w,h,.012f),f.n,.0095f,.0025f,gun);
         plate(c,octa(f.at(0,0,-.006f),f.x,f.y,w,h,.012f),-f.n,.0050f,.0020f,jet);
         for(int a=-3;a<=3;a++) for(int b=-4;b<=4;b++) {
             const float x=a*.0165f,y=(b+(a&1)*.5f)*.0190f;
-            if(std::fabs(x)>w-.0095f || std::fabs(y)>h-.0100f) continue;
+            if(std::fabs(x)>w-.0078f || std::fabs(y)>h-.0085f) continue;
             plate(c,hexa(f.at(x,y,.0034f),f.x,f.y,.0072f,.0062f,.5f),f.n,.0026f,.0014f,jet);
         }
     }
