@@ -314,6 +314,47 @@ int main() {
     check(host.phase() == OnlinePhase::Off, "leave returns to offline",
           (double)host.phase());
 
+    std::printf("[a server says what it is]\n");
+    {
+        ServerCard mine;
+        mine.district = 2;
+        std::snprintf(mine.build, sizeof(mine.build), "0.2.0");
+        std::snprintf(mine.title, sizeof(mine.title), "\xD0\x94\xD0\xB2\xD0\xBE\xD1\x80");
+        Session h;
+        h.setCard(mine);
+        check(h.host(27231, "Boris"), "a host with a card", 1.0);
+        UdpSocket ask;
+        check(ask.open(0), "somebody choosing", 1.0);
+        uint8_t buf[kOnlinePktMax];
+        int n = wrDiscover(buf, kOnlinePktMax, 1);
+        ask.sendTo(0x7F000001u, 27231, buf, n);
+        uint32_t ip = 0; uint16_t port = 0;
+        n = 0;
+        for (int i = 0; i < 100000 && n <= 0; ++i) { h.pump(1.0f / 60.0f); n = ask.recvFrom(buf, kOnlinePktMax, ip, port); }
+        Pkt type = Pkt::Hello; uint16_t seq = 0, at16 = 0; uint8_t from = 0, players = 0;
+        char name[kOnlineName] = {};
+        int at = n > 0 ? rdHeader(buf, n, type, seq, from) : -1;
+        check(type == Pkt::Announce, "answers", (double)n);
+        const int old = at = rdAnnounce(buf, n, at, name, players, at16);
+        ServerCard got;
+        at = rdCard(buf, n, at, got);
+        check(at == n, "the whole packet is read", (double)at);
+        check(got.district == 2 && got.most == kOnlineMaxPeers && players == 1 && at16 == 27231, "district, places, port", (double)got.district);
+        check(!std::strcmp(got.build, "0.2.0") && !std::strcmp(got.title, mine.title), "version and title", 1.0);
+        check(rdCard(buf, old, old, got) == old && got.district == kOnlineDistrictUnknown, "an older host has no card", 1.0);
+        check(rdCard(buf, old + 5, old, got) < 0, "a cut card is refused", 1.0);
+
+        Session guests[kOnlineMaxPeers];
+        for (Session& g : guests) g.join(0x7F000001u, 27231, "Guest");
+        for (int i = 0; i < 60; ++i) { h.pump(1.0f / 60.0f); for (Session& g : guests) g.pump(1.0f / 60.0f); }
+        int in = 0, told = 0;
+        for (Session& g : guests) { in += g.phase() == OnlinePhase::InCity; told += !std::strcmp(g.status(), "the city is full"); }
+        check(in == kOnlineMaxPeers - 1, "seven guests fit", (double)in);
+        check(told == 1, "the eighth is told why", (double)told);
+        for (Session& g : guests) g.leave();
+        h.leave();
+    }
+
     std::printf("[address parse]\n");
     check(UdpSocket::parseIPv4("127.0.0.1") == 0x7F000001u,
           "127.0.0.1 is loopback", (double)UdpSocket::parseIPv4("127.0.0.1"));
