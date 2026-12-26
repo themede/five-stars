@@ -1064,7 +1064,7 @@ struct Cab {
                 }
                 facets(deck,in+Y,row,2);
                 // Its end towards the door, and the wall of the footwell below.
-                sheet(c,4,1,hard,-Z,[&](int i,int j){const Vec3 p=row[i][0]-Y*.0015f;return j?Vec3(p.x,g+.860f,p.z):p;});
+                sheet(c,4,1,hard,-Z,[&](int i,int j){const Vec3 p=row[i][0];return j?Vec3(p.x,g+.860f,p.z):p;});
                 sheet(c,2,2,hard,in,[&](int i,int j){return V(.800f,lerpf(kFloor,1.16f,i*.5f),lerpf(.900f,1.170f,j*.5f));});
                 sheet(c,1,1,hard,-Z,[&](int i,int j){return V(i?(j?.905f:.850f):.800f,j?1.16f:kFloor,.990f);});
             }
