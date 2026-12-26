@@ -51,9 +51,9 @@ void barge(NyPart& p) {
     // Floats at y = 0, 24 m long along x.
     box(p.of(NySkin::Metal), Vec3(0, .10f, 0), Vec3(12, .75f, 4.5f), Vec3(.16f, .10f, .08f));
     box(p.of(NySkin::Wood), Vec3(0, .88f, 0), Vec3(11.9f, .04f, 4.4f), kWood * .8f);
-    for (float x : { -11.0f, 11.0f }) for (float z : { -4.0f, 4.0f }) lathe(p.of(NySkin::Metal), Vec3(x, .92f, z), { { .16f, 0 }, { .13f, .35f }, { .20f, .42f }, { 0, .45f } }, kBlack * 2.0f, 9);
-    railing(p.of(NySkin::Metal), Vec3(-11.7f, .92f, -4.3f), Vec3(11.7f, .92f, -4.3f), 1.0f, 2.0f, kSteel, 2);
-    railing(p.of(NySkin::Metal), Vec3(-11.7f, .92f, 4.3f), Vec3(11.7f, .92f, 4.3f), 1.0f, 2.0f, kSteel, 2);
+    for (float x : { -11.0f, 11.0f }) for (float z : { -4.0f, 4.0f }) lathe(p.of(NySkin::Enamel), Vec3(x, .92f, z), { { .16f, 0 }, { .13f, .35f }, { .20f, .42f }, { 0, .45f } }, kBlack * 2.0f, 9);
+    railing(p.of(NySkin::Brushed), Vec3(-11.7f, .92f, -4.3f), Vec3(11.7f, .92f, -4.3f), 1.0f, 2.0f, kSteel, 2);
+    railing(p.of(NySkin::Brushed), Vec3(-11.7f, .92f, 4.3f), Vec3(11.7f, .92f, 4.3f), 1.0f, 2.0f, kSteel, 2);
     box(p.of(NySkin::Metal), Vec3(9.2f, 2.0f, 0), Vec3(1.3f, 1.1f, 1.6f), Vec3(.36f, .38f, .36f));
     ball(p.glow, Vec3(9.2f, 3.3f, 0), Vec3(.15f, .15f, .15f), Vec3(1.0f, .2f, .1f), 4, 8);
 }
@@ -61,7 +61,7 @@ void mortars(NyPart& p) {
     box(p.of(NySkin::Wood), Vec3(0, .20f, 0), Vec3(1.5f, .20f, .42f), kWood * .7f);
     for (int i = 0; i < 7; ++i) for (float z : { -.2f, .2f }) {
         const Vec3 c(-1.26f + .42f * (float)i, .1f, z);
-        lathe(p.of(NySkin::Metal), c, { { .12f, 0 }, { .12f, .95f }, { .09f, .95f }, { .09f, .7f }, { 0, .7f } }, i % 2 ? kGay[2] * .6f : kBlack * 2.0f, 10);
+        lathe(p.of(NySkin::Enamel), c, { { .12f, 0 }, { .12f, .95f }, { .09f, .95f }, { .09f, .7f }, { 0, .7f } }, i % 2 ? kGay[2] * .6f : kBlack * 2.0f, 10);
     }
 }
 
@@ -110,8 +110,8 @@ void bleacher(NyPart& p) {
         if (k) box(p.of(NySkin::Wood), Vec3(0, .42f * (float)k - .02f, .36f - .7f * (float)k), Vec3(3.0f, .02f, .16f), kWood);
     }
     for (float x : { -2.7f, 0.0f, 2.7f }) {
-        beam(p.of(NySkin::Metal), Vec3(x, 0, .1f), Vec3(x, 1.22f, -1.4f), .025f, kSteel);
-        for (int k = 0; k < 3; ++k) beam(p.of(NySkin::Metal), Vec3(x, 0, -.7f * (float)k), Vec3(x, .38f + .42f * (float)k, -.7f * (float)k), .025f, kSteel);
+        beam(p.of(NySkin::Brushed), Vec3(x, 0, .1f), Vec3(x, 1.22f, -1.4f), .025f, kSteel);
+        for (int k = 0; k < 3; ++k) beam(p.of(NySkin::Brushed), Vec3(x, 0, -.7f * (float)k), Vec3(x, .38f + .42f * (float)k, -.7f * (float)k), .025f, kSteel);
     }
 }
 
@@ -119,8 +119,8 @@ void sled(NyPart& p) {
     SimpleMeshData& w = p.of(NySkin::Wood);
     for (int i = -2; i <= 2; ++i) block(w, Vec3(.095f * (float)i, .24f, 0), Vec3(.04f, 0, 0), Vec3(0, .012f, 0), Vec3(0, 0, .55f), kGay[0]);
     for (float x : { -.17f, .17f }) {
-        beam(p.of(NySkin::Metal), Vec3(x, .02f, -.5f), Vec3(x, .02f, .45f), .014f, kSteel * 1.5f);
-        beam(p.of(NySkin::Metal), Vec3(x, .02f, .45f), Vec3(x, .24f, .66f), .014f, kSteel * 1.5f);
+        beam(p.of(NySkin::Brushed), Vec3(x, .02f, -.5f), Vec3(x, .02f, .45f), .014f, kSteel * 1.5f);
+        beam(p.of(NySkin::Brushed), Vec3(x, .02f, .45f), Vec3(x, .24f, .66f), .014f, kSteel * 1.5f);
         for (float z : { -.35f, .3f }) beam(w, Vec3(x, .02f, z), Vec3(x, .23f, z), .016f, kWood);
     }
 }
@@ -134,10 +134,10 @@ void lantern(NyPart& p) {
 void stage(NyPart& p) {
     box(p.of(NySkin::Wood), Vec3(0, .30f, 0), Vec3(3.6f, .30f, 2.2f), kWood);
     for (int i = 0; i < 12; ++i) facing(p.of(NySkin::Plaster), Vec3(0, 0, 1), Vec3(-3.6f + .6f * (float)i, 0, 2.23f), Vec3(-3.0f + .6f * (float)i, 0, 2.23f), Vec3(-3.0f + .6f * (float)i, .58f, 2.23f), Vec3(-3.6f + .6f * (float)i, .58f, 2.23f), kGay[(i * 3) % 8]);
-    for (float x : { -3.4f, 3.4f }) for (float z : { -2.0f, 2.0f }) rod(p.of(NySkin::Metal), Vec3(x, .6f, z), Vec3(x, 3.7f, z), .05f, .05f, kSteel, 8);
+    for (float x : { -3.4f, 3.4f }) for (float z : { -2.0f, 2.0f }) rod(p.of(NySkin::Brushed), Vec3(x, .6f, z), Vec3(x, 3.7f, z), .05f, .05f, kSteel, 8);
     for (int i = 0; i < 8; ++i) {
         const float x0 = -3.8f + .95f * (float)i;
-        cloth(p.of(NySkin::Plaster), Vec3(x0, 4.1f, -2.3f), Vec3(x0 + .95f, 4.1f, -2.3f), Vec3(x0 + .95f, 3.7f, 2.5f), Vec3(x0, 3.7f, 2.5f), i % 2 ? kGay[5] : kWhite);
+        cloth(p.of(NySkin::Moulded), Vec3(x0, 4.1f, -2.3f), Vec3(x0 + .95f, 4.1f, -2.3f), Vec3(x0 + .95f, 3.7f, 2.5f), Vec3(x0, 3.7f, 2.5f), i % 2 ? kGay[5] : kWhite);
     }
     for (int i = 0; i < 9; ++i) ball(p.glow, Vec3(-3.4f + .85f * (float)i, 3.58f, 2.45f), Vec3(.07f, .08f, .07f), kGay[(i * 3) % 8] * 1.2f + Vec3(.1f, .1f, .1f), 4, 7);
 }
@@ -162,20 +162,20 @@ void buildSky(std::vector<NyModel>& all) {
     {
         uint32_t seed = 19;
         NyPart& p = slot(all, EventThing::Rice, 50);
-        for (int i = 0; i < 60; ++i) box(p.of(NySkin::Plaster), Vec3(pick(seed, -.6f, .6f), pick(seed, -.4f, .4f), pick(seed, -.6f, .6f)), Vec3(.006f, .012f, .006f), kWhite);
+        for (int i = 0; i < 60; ++i) box(p.of(NySkin::Moulded), Vec3(pick(seed, -.6f, .6f), pick(seed, -.4f, .4f), pick(seed, -.6f, .6f)), Vec3(.006f, .012f, .006f), kWhite);
     }
     confetti(slot(all, EventThing::ConfettiA, 120), 3, 46, 1.3f);
     confetti(slot(all, EventThing::ConfettiB, 120), 29, 46, 1.3f);
-    box(slot(all, EventThing::Base, 90).of(NySkin::Plaster), Vec3(0, .035f, 0), Vec3(.19f, .035f, .19f), kWhite);
-    prism(slot(all, EventThing::HomePlate, 90).of(NySkin::Plaster), { { -.21f, 0, .21f }, { -.21f, 0, 0 }, { 0, 0, -.21f }, { .21f, 0, 0 }, { .21f, 0, .21f } }, 0, .05f, kWhite);
+    box(slot(all, EventThing::Base, 90).of(NySkin::Moulded), Vec3(0, .035f, 0), Vec3(.19f, .035f, .19f), kWhite);
+    prism(slot(all, EventThing::HomePlate, 90).of(NySkin::Moulded), { { -.21f, 0, .21f }, { -.21f, 0, 0 }, { 0, 0, -.21f }, { .21f, 0, 0 }, { .21f, 0, .21f } }, 0, .05f, kWhite);
     rod(slot(all, EventThing::Bat, 90).of(NySkin::Wood), Vec3(0, -.08f, 0), Vec3(0, .76f, 0), .013f, .033f, kWood * 1.3f, 9);
-    ball(slot(all, EventThing::Ball, 120).of(NySkin::Plaster), Vec3(), Vec3(.048f, .048f, .048f), kWhite, 6, 9);
+    ball(slot(all, EventThing::Ball, 120).of(NySkin::Moulded), Vec3(), Vec3(.048f, .048f, .048f), kWhite, 6, 9);
     backstop(slot(all, EventThing::Backstop, 170));
     bleacher(slot(all, EventThing::Bleacher, 160));
     {
         NyPart& p = slot(all, EventThing::ScoreBoard, 170);
         SimpleMeshData& m = p.of(NySkin::Plaster);
-        for (float x : { -1.3f, 1.3f }) rod(p.of(NySkin::Metal), Vec3(x, 0, 0), Vec3(x, 1.4f, 0), .05f, .05f, kSteel, 7);
+        for (float x : { -1.3f, 1.3f }) rod(p.of(NySkin::Brushed), Vec3(x, 0, 0), Vec3(x, 1.4f, 0), .05f, .05f, kSteel, 7);
         box(m, Vec3(0, 2.2f, 0), Vec3(1.7f, .85f, .07f), Vec3(.05f, .16f, .10f));
         text(m, Vec3(0, 2.62f, .075f), Vec3(0, 0, 1), .26f, "HOME AWAY", kWhite);
         text(m, Vec3(-.75f, 1.65f, .075f), Vec3(0, 0, 1), .62f, "7", kWhite);

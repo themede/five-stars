@@ -28,7 +28,7 @@ struct Steel {
     NyPatches lace{ 60, 170 };                                      // what one sees only from the road
     // A built-up member: two flat channels `gap` apart along `apart`, laced to and fro on both faces.
     void laced(const Vec3& a, const Vec3& b, const Vec3& apart, float gap, float half, const Vec3& col) {
-        SimpleMeshData& m = far_.of(NySkin::Metal);
+        SimpleMeshData& m = far_.of(NySkin::RivetPlate);
         const Vec3 d = normalize(b - a), side = normalizeSafe(apart - d * dot(apart, d), kUp), over = cross(d, side), mid = (a + b) * .5f,
             along = (b - a) * .5f;
         for (float s : { -1.0f, 1.0f }) block(m, mid + side * (s * gap), along, side * .07f, over * half, col);
@@ -45,7 +45,7 @@ struct Steel {
     }
     void solidBeam(const Vec3& a, const Vec3& b, float wide, float high, const Vec3& col) {     // a box girder: high as near upright as it goes
         const Vec3 d = normalize(b - a), side = normalizeSafe(cross(kUp, d), Vec3(1, 0, 0)), over = cross(d, side);
-        block(far_.of(NySkin::Metal), (a + b) * .5f, (b - a) * .5f, side * wide, over * high, col);
+        block(far_.of(NySkin::RivetPlate), (a + b) * .5f, (b - a) * .5f, side * wide, over * high, col);
     }
 };
 

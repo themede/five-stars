@@ -3096,9 +3096,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                           tiles::ironwork, tiles::patina, tiles::bronze, tiles::spangled, tiles::zincsheet, tiles::treadplate,
                                           tiles::kerbstone, tiles::silverroof, tiles::ballast, tiles::stucco, tiles::cinderblock, tiles::hoarding,
                                           tiles::awningcloth, tiles::enamel, tiles::signboard, tiles::sheetlino, tiles::herringbone,
-                                          tiles::pressedtin, tiles::dropceiling, tiles::hexmosaic };
+                                          tiles::pressedtin, tiles::dropceiling, tiles::hexmosaic,
+                                          tiles::varnished, tiles::softwood, tiles::brushedsteel, tiles::chrome, tiles::goldleaf, tiles::paper, tiles::linen, tiles::hide,
+                                          tiles::roofshingle, tiles::brickpave, tiles::moulded,
+                                          tiles::steelpaint, tiles::wallpaint, tiles::stripepaper, tiles::damask, tiles::rustplate, tiles::velvet,
+                                          tiles::slateroof, tiles::piertimber, tiles::roadslab, tiles::wetsand,
+                                          tiles::setts, tiles::rollgate,
+                                          tiles::screed, tiles::blackmarble, tiles::greenmarble, tiles::quarrytile, tiles::figurecarpet,
+                                          tiles::brightcopper, tiles::blackrubber, tiles::wicker, tiles::wainscot, tiles::dressedstone, tiles::brushpaint,
+                                          tiles::floorstrip, tiles::rugfield, tiles::baize, tiles::slateboard, tiles::burlap,
+                                          tiles::sienamarble, tiles::rosemarble, tiles::plysheet, tiles::tarpaulin,
+                                          tiles::woods, tiles::rivetplate, tiles::quiltsteel, tiles::blackbag, tiles::plaza, tiles::gravel, tiles::corrugated };
             static_assert(sizeof(kinds) / sizeof(kinds[0]) == sizeof(wallSurface) / sizeof(wallSurface[0]), "one tile for each kind from BrickBurnt on");
-            for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); ++i) loadTile(wallSurface[i], kinds[i], true);
+            // A tile is divided by its brightness, not by its hue: brown boards under brown paint come out orange.
+            // These are painted in their own colour by the city, so the tile keeps the hue of pale stone only.
+            auto paintedTrue = [](NySkin s) {
+                switch (s) {
+                case NySkin::Varnished: case NySkin::Softwood: case NySkin::Herringbone: case NySkin::FloorStrip: case NySkin::PlySheet:
+                case NySkin::Burlap: case NySkin::Wicker: case NySkin::GoldLeaf: case NySkin::BrightCopper: case NySkin::Rust: case NySkin::QuarryTile:
+                case NySkin::GreenMarble: case NySkin::SienaMarble: case NySkin::RoseMarble: case NySkin::Woods: return true;
+                default: return false;
+                }
+            };
+            for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); ++i) loadTile(wallSurface[i], kinds[i], true, false, paintedTrue((NySkin)((size_t)NySkin::BrickBurnt + i)));
         }
         if (!loadTile(plasterSurface, tiles::plaster, true)) fallback(plasterSurface, "plaster001", .18f);
         if (!loadTile(pavingSurface, tiles::plaza, false)) fallback(pavingSurface, "pavingstones070", .85f);
@@ -3304,6 +3324,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         t.skin[(int)NySkin::Soil]       = use(bedSurface);
         for (int s = (int)NySkin::BrickBurnt; s < (int)NySkin::Count; ++s) t.skin[s] = use(wallSurface[s - (int)NySkin::BrickBurnt]);
         for (int s = 0; s < (int)NySkin::Count; ++s) if (!t.skin[s]) t.skin[s] = t.skin[(int)nyBase((NySkin)s)];
+        t.skin[(int)NySkin::Metal] = t.skin[(int)NySkin::SteelPaint];      // plain metal in New York is steel under paint
         t.city = CityTiles{ &stoneSurface, &windowSurface, &doorSurface, &woodSurface,
                             &metalSurface, &shopSigns, &wayfinding };
         folk.survey(nyc, nycDetail, nycTops);              // while the parts still have their geometry

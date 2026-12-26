@@ -59,7 +59,7 @@ void buckets(Stall& s, float half, bool plants) {
     const int n = std::max(2, (int)(half / .17f));
     for (int r = 0; r < 2; ++r) {
         const float y = r ? .36f : 0, z = r ? .22f : .52f;
-        if (r) s.block(S::Wood, 0, .17f, z, half, .17f, .15f, hue::white, FaceFront | FaceTop | FaceLeft | FaceRight);
+        if (r) s.block(S::SignBoard, 0, .17f, z, half, .17f, .15f, hue::white, FaceFront | FaceTop | FaceLeft | FaceRight);
         for (int i = 0; i < n; ++i) {
             const float x = -half + 2 * half * ((float)i + .5f) / (float)n; const Vec3 c = one(s.g);
             nymesh::lathe(s.of(plants ? S::Stone : S::Metal), s.w.at(x, y, z), { { .085f, 0 }, { .115f, .24f } },
@@ -86,7 +86,7 @@ void bookTrough(Stall& s, float half, bool records) {
     float x = -half + .05f;
     while (x < half - .06f) {
         const float t = records ? .008f : s.g.in(.012f, .026f), h = records ? .155f : s.g.in(.09f, .13f);
-        s.block(S::Plaster, x + t, .77f + h, .39f, t, h, records ? .15f : .10f, lerp(one(s.g), hue::black, s.g.f() * .5f));
+        s.block(S::Moulded, x + t, .77f + h, .39f, t, h, records ? .15f : .10f, lerp(one(s.g), hue::black, s.g.f() * .5f));
         x += 2 * t + (records ? .012f : .003f);
     }
     s.price(half * .5f, 1.0f, .50f, records ? "$1" : "50c");
@@ -94,15 +94,15 @@ void bookTrough(Stall& s, float half, bool records) {
 }
 
 void rail(Stall& s, float half) {                                   // coats on a wheeled rail, sale tickets on sleeves
-    for (float e : { -1.0f, 1.0f }) { bar(s.of(S::Metal), s.w, { e * half, .06f }, .40f, { e * half, 1.62f }, .40f, .016f, hue::steel);
-        bar(s.of(S::Metal), s.w, { e * half, .08f }, .16f, { e * half, .08f }, .64f, .016f, hue::steel); }
-    bar(s.of(S::Metal), s.w, { -half, 1.62f }, .40f, { half, 1.62f }, .40f, .016f, hue::steel);
+    for (float e : { -1.0f, 1.0f }) { bar(s.of(S::Brushed), s.w, { e * half, .06f }, .40f, { e * half, 1.62f }, .40f, .016f, hue::steel);
+        bar(s.of(S::Brushed), s.w, { e * half, .08f }, .16f, { e * half, .08f }, .64f, .016f, hue::steel); }
+    bar(s.of(S::Brushed), s.w, { -half, 1.62f }, .40f, { half, 1.62f }, .40f, .016f, hue::steel);
     const int n = std::max(3, (int)(half / .055f));
     for (int i = 0; i < n; ++i) {
         const float x = -half + 2 * half * ((float)i + .5f) / (float)n, len = s.g.in(.35f, .56f);
         const Vec3 c = lerp(one(s.g), hue::black, s.g.f() * .55f);
         s.block(S::Plaster, x, 1.53f - len, .40f, .028f, len, .19f, c); s.block(S::Plaster, x, 1.56f, .40f, .022f, .03f, .10f, c * .9f);
-        if (i % 4 == 1) s.block(S::Plaster, x, 1.02f, .60f, .030f, .035f, .004f, hue::yellow, FaceFront);
+        if (i % 4 == 1) s.block(S::Moulded, x, 1.02f, .60f, .030f, .035f, .004f, hue::yellow, FaceFront);
     }
     s.solid(0, .8f, .40f, half, .8f, .20f);
 }
@@ -123,7 +123,7 @@ void bistro(Stall& s, float half) {
                 bar(s.of(S::Ironwork), s.w, { cx + e * .14f, .44f }, .40f + a * .11f, { cx + e * .19f, .84f }, .40f + a * .09f, .010f, hue::iron); }
             nymesh::block(s.of(S::Wood), s.w.at(cx + e * .185f, .80f, .40f), s.w.u * .010f, kUpward * .055f, s.w.n * .12f, c);
         }
-        nymesh::lathe(s.of(S::Plaster), s.w.at(x + .08f, .745f, .36f), { { .03f, 0 }, { .042f, .07f } }, hue::white, 7);
+        nymesh::lathe(s.of(S::Moulded), s.w.at(x + .08f, .745f, .36f), { { .03f, 0 }, { .042f, .07f } }, hue::white, 7);
         nymesh::lathe(s.of(S::Plaster), s.w.at(x - .10f, .745f, .45f), { { .025f, 0 }, { .03f, .09f }, { .012f, .13f } },
             i & 1 ? hue::red : hue::yellow, 6);
         s.solid(x, .4f, .40f, .30f, .4f, .28f);
@@ -134,7 +134,7 @@ void barrels(Stall& s, float half, const Trade& t) {
     const int n = std::max(1, (int)(half / .34f));
     for (int i = 0; i < n; ++i) {
         const float x = -half + 2 * half * ((float)i + .5f) / (float)n; const Vec3 at = s.w.at(x, 0, .40f);
-        nymesh::lathe(s.of(S::Wood), at, { { .19f, 0 }, { .235f, .25f }, { .235f, .42f }, { .195f, .68f } }, hue::timber * 1.3f, 12);
+        nymesh::lathe(s.of(S::Planks), at, { { .19f, 0 }, { .235f, .25f }, { .235f, .42f }, { .195f, .68f } }, hue::timber * 1.3f, 12);
         for (float y : { .12f, .56f }) nymesh::lathe(s.of(S::Ironwork), s.w.at(x, y, .40f), { { .222f, 0 }, { .226f, .035f } }, hue::iron, 12);
         if (t.dress == Dress::Bottles) for (int b = 0; b < 5; ++b) { const float a = TWO_PI * (float)b / 5;
             nymesh::lathe(s.of(S::Plaster), at + s.w.u * (std::cos(a) * .11f) + s.w.n * (std::sin(a) * .11f) + kUpward * .66f,
@@ -161,9 +161,9 @@ void hardware(Stall& s, float half) {
         case 2: nymesh::lathe(s.of(S::Plaster), s.w.at(x, 0, .38f), { { .14f, 0 }, { .16f, .45f } }, hue::blue, 10);
             for (int b = 0; b < 5; ++b) { const Vec3 foot = s.w.at(x + .04f * (float)(b - 2), .1f, .38f),
             top = s.w.at(x + .10f * (float)(b - 2), 1.35f, .34f + .03f * (float)(b % 3));
-            nymesh::beam(s.of(S::Wood), foot, top, .010f, b & 1 ? hue::red : hue::pine);
+            nymesh::beam(s.of(S::SignBoard), foot, top, .010f, b & 1 ? hue::red : hue::pine);
             if (b % 2 == 0) nymesh::ball(s.of(S::Plaster), top, Vec3(.05f, .10f, .05f), hue::pine, 3, 5);
-            else nymesh::block(s.of(S::Metal), top + kUpward * .10f, s.w.u * .08f, kUpward * .11f, s.w.n * .008f, hue::steel); }
+            else nymesh::block(s.of(S::Brushed), top + kUpward * .10f, s.w.u * .08f, kUpward * .11f, s.w.n * .008f, hue::steel); }
             s.solid(x, .3f, .38f, .16f, .3f, .16f); break;
         case 3: for (int b = 0; b < 4; ++b) nymesh::lathe(s.of(S::Plaster), s.w.at(x, .09f * (float)b, .38f),
             { { .11f, 0 }, { .15f, .26f }, { .155f, .27f } }, b & 1 ? hue::red : hue::yellow, 10); break;
@@ -182,7 +182,7 @@ void toys(Stall& s, float half) {                                   // a rocking
     nymesh::rod(s.of(S::Plaster), s.w.at(x - .27f, .88f, .40f), s.w.at(x - .43f, .78f, .40f), .055f, .035f, c, 7);
     for (float e : { -.17f, .17f }) for (float z : { -.07f, .07f }) nymesh::rod(s.of(S::Plaster), s.w.at(x + e, .50f, .40f + z),
         s.w.at(x + e * 1.4f, .09f, .40f + z * 1.6f), .035f, .022f, c, 5);
-    s.block(S::Plaster, x + .02f, .685f, .40f, .10f, .02f, .09f, hue::red); s.solid(x, .4f, .40f, .42f, .4f, .16f);
+    s.block(S::Moulded, x + .02f, .685f, .40f, .10f, .02f, .09f, hue::red); s.solid(x, .4f, .40f, .42f, .4f, .16f);
     if (half > 1.0f) { const float q = half - .35f;
         for (float e : { -.25f, .25f }) for (float z : { .18f, .62f }) bar(s.of(S::Metal), s.w, { q + e, 0 }, z, { q + e, 1.0f }, z, .012f,
         hue::steel); for (int i = 0; i < 12; ++i) s.ball(q - .16f + .16f * (float)(i % 3), .16f + .24f * (float)(i / 3),
@@ -195,7 +195,7 @@ void papers(Stall& s, float half) {
     s.block(S::Metal, 0, .62f, .26f, h, .62f, .12f, hue::green * .7f);
     for (int r = 0; r < 3; ++r) for (int i = 0; i < std::max(2, (int)(h / .21f)); ++i) {
         const int n = std::max(2, (int)(h / .21f)); const float x = -h + 2 * h * ((float)i + .5f) / (float)n, y = .30f + .36f * (float)r;
-        s.block(S::Plaster, x, y, .395f, h / (float)n - .02f, .145f, .012f, hue::paper, OnWall); Letters l; l.high = .032f; l.look = Look::Roman;
+        s.block(S::Paper, x, y, .395f, h / (float)n - .02f, .145f, .012f, hue::paper, OnWall); Letters l; l.high = .032f; l.look = Look::Roman;
         l.fine = 3; l.room = 2 * h / (float)n - .07f; text(s.of(S::Plaster), s.w, title[(i + r * 2) % 6], x, y + .095f, .411f, l, hue::black);
         sheet(s.of(S::Plaster), s.w, x, y - .02f, .410f, h / (float)n - .06f, .05f, hue::iron * 3);
         for (int q = 0; q < 3; ++q) sheet(s.of(S::Plaster), s.w, x, y - .09f - .018f * (float)q, .410f, h / (float)n - .05f, .004f, hue::iron * 2);
@@ -213,7 +213,7 @@ void gumball(Stall& s, float half) {
         for (int b = 0; b < 16; ++b) { const float a = 2.4f * (float)b, y = -.10f + .011f * (float)b, r = std::sqrt(std::max(0.0f, .0225f - y * y));
             s.ball(x + r * std::cos(a), 1.0f + y, .30f + r * std::sin(a), .022f, one(s.g), 4); }
         nymesh::lathe(s.of(S::Metal), s.w.at(x, 1.12f, .30f), { { .09f, 0 }, { .07f, .04f }, { .015f, .07f } }, c, 10);
-        s.block(S::Metal, x, .72f, .425f, .04f, .04f, .012f, hue::steel, OnWall);
+        s.block(S::Brushed, x, .72f, .425f, .04f, .04f, .012f, hue::steel, OnWall);
     }
     s.solid(0, .55f, .30f, .18f * (float)n, .55f, .14f);
 }
@@ -236,7 +236,7 @@ void chairs(Stall& s, float half) {
         for (float e : { -.18f, .18f }) { s.leg(x + e, .24f, .92f, wood); s.leg(x + e, .60f, .42f, wood); }
             s.block(S::Wood, x, .44f, .42f, .21f, .025f, .20f, seat);
         for (float y : { .64f, .84f }) s.block(S::Wood, x, y, .24f, .18f, .045f, .012f, wood, OnWall);
-        if (i % 3 == 1) { s.block(S::Wood, x, .60f, .42f, .19f, .13f, .16f, hue::timber); s.price(x, .72f, .50f, "$12"); }
+        if (i % 3 == 1) { s.block(S::Planks, x, .60f, .42f, .19f, .13f, .16f, hue::timber); s.price(x, .72f, .50f, "$12"); }
         s.solid(x, .45f, .42f, .20f, .45f, .20f);
     }
 }
@@ -268,7 +268,7 @@ void cycles(Stall& s, float half) {
             }) bar(m, s.w, t.first, z, t.second, z, .014f, c);
         bar(m, s.w, { head.x, head.y }, z, { head.x + .02f, 1.0f }, z, .012f, hue::steel);
         bar(m, s.w, { head.x + .02f, 1.0f }, z - .24f, { head.x + .02f, 1.0f }, z + .24f, .012f, hue::black);
-        s.block(S::Plaster, seat.x + .02f, .86f, z, .12f, .025f, .06f, hue::black); bar(m, s.w, seat, z, { seat.x, .85f }, z, .012f, hue::steel);
+        s.block(S::Moulded, seat.x + .02f, .86f, z, .12f, .025f, .06f, hue::black); bar(m, s.w, seat, z, { seat.x, .85f }, z, .012f, hue::steel);
         s.solid(x, .5f, z, .80f, .5f, .10f);
     }
 }

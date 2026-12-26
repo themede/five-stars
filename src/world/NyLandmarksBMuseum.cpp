@@ -234,15 +234,15 @@ struct Museum {
             sweep(stone, r, true, y, { { 0, 0 }, { 0, 1.1f }, { .15f, 1.15f }, { .15f, 1.3f } }, kStoneDim);
             for (float q : { -1.0f, 1.0f }) {
                 facing(metal, kUp, s.at(a0, w + q * hw, y + 1.3f), s.at(a1, w + q * hw, y + 1.3f), s.at(a1, w, y + 3.6f), s.at(a0, w, y + 3.6f), kPaneTint);
-                for (float a = a0; a < a1 + .1f; a += 2.4f) beam(s.fineAt(s.at(a, w), NySkin::Metal), s.at(a, w + q * hw, y + 1.36f), s.at(a, w, y + 3.66f), .05f, kSteel);
+                for (float a = a0; a < a1 + .1f; a += 2.4f) beam(s.fineAt(s.at(a, w), NySkin::Brushed), s.at(a, w + q * hw, y + 1.36f), s.at(a, w, y + 3.66f), .05f, kSteel);
             }
             for (float a : { a0, a1 }) gable(metal, Face(s.at(a, w), a < 100 ? kWest : kEast), -hw, hw, y + 1.3f, y + 3.6f, 0, kPaneTint);
             beam(metal, s.at(a0, w, y + 3.62f), s.at(a1, w, y + 3.62f), .12f, kSteel);
         }
         for (float w : { -8.0f, 8.0f }) for (float a : { 80.0f, 104.0f, 128.0f }) {
             const Vec3 p = s.at(a, w, kSideTop - .3f);
-            box(s.fineAt(p, NySkin::Metal), p + kUp * 1.0f, Vec3(2.2f, 1.0f, 1.3f), kSteel);
-            for (float x : { -1.1f, 1.1f }) lathe(s.fineAt(p, NySkin::Metal), p + Vec3(x, 2.0f, 0), { { .75f, 0 }, { .75f, .35f }, { .62f, .35f }, { 0, .1f } }, kSteel * .7f, 12);
+            box(s.fineAt(p, NySkin::Brushed), p + kUp * 1.0f, Vec3(2.2f, 1.0f, 1.3f), kSteel);
+            for (float x : { -1.1f, 1.1f }) lathe(s.fineAt(p, NySkin::Brushed), p + Vec3(x, 2.0f, 0), { { .75f, 0 }, { .75f, .35f }, { .62f, .35f }, { 0, .1f } }, kSteel * .7f, 12);
         }
     }
 
@@ -307,7 +307,7 @@ struct Museum {
                     facing(lit ? s.body.glow : metal, n, at(u, v), at(U, v), at(U, V), at(u, V), lit ? kLitRoom : kPaneTint * (.85f + .3f * s.rnd()));
                 }
             for (int i = 0; i <= nu; ++i) { const float u = (float)i / (float)nu; beam(metal, lerp(P.p, P.q, u) + n * .06f, lerp(P.t, P.r, u) + n * .06f, .10f, kSteel); }
-            for (int j = 0; j <= nv; ++j) { const float v = (float)j / (float)nv; for (int h = 0; h < 2; ++h) beam(s.fineAt(lerp(P.p, P.q, .25f + .5f * (float)h), NySkin::Metal), lerp(P.p, P.t, v) + (P.q - P.p) * (.5f * (float)h) + n * .05f, lerp(P.p, P.t, v) + (P.q - P.p) * (.5f * (float)(h + 1)) + n * .05f, .05f, kSteel); }
+            for (int j = 0; j <= nv; ++j) { const float v = (float)j / (float)nv; for (int h = 0; h < 2; ++h) beam(s.fineAt(lerp(P.p, P.q, .25f + .5f * (float)h), NySkin::Brushed), lerp(P.p, P.t, v) + (P.q - P.p) * (.5f * (float)h) + n * .05f, lerp(P.p, P.t, v) + (P.q - P.p) * (.5f * (float)(h + 1)) + n * .05f, .05f, kSteel); }
         }
         // The gable to the court, with doors.
         const Face e(s.at(a1, 0), kEast);                  // its u runs north
@@ -328,7 +328,7 @@ struct Museum {
             beam(metal, e.at(dir * x0, y, .06f), e.at(dir * x1, y, .06f), .06f, kSteel);
         }
         for (float q : { -1.0f, 1.0f }) for (float x : { .15f, 2.85f }) slab(metal, e, q * x - .06f, q * x + .06f, 0, kGlassDoor, 0, .18f, kSteel * 1.4f);
-        slab(s.midAt(e.o, NySkin::Metal), e, -4, 4, 3.0f, 3.2f, 0, 2.4f, kSteel);      // canopy
+        slab(s.midAt(e.o, NySkin::Brushed), e, -4, 4, 3.0f, 3.2f, 0, 2.4f, kSteel);      // canopy
         s.light(e.at(0, 2.8f, 1.6f), 200, 15);
         text(s.midAt(e.o, NySkin::Metal), e, 0, 3.4f, .42f, "SCULPTURE COURT", Vec3(.6f, .6f, .58f), .1f, .16f);
         sweep(stone, { s.at(a0, w0), s.at(a1, w0), s.at(a1, -3.0f) }, false, 0, { { .25f, 0 }, { .25f, .5f }, { -.1f, .55f } }, kGranite);
@@ -344,7 +344,7 @@ struct Museum {
 
     void court() {
         const Vec3 gravel(.44f, .40f, .33f);
-        s.paving(kGlassA + .3f, s.len - .6f, -29.5f, 29.5f, gravel);
+        s.paving(kGlassA + .3f, s.len - .6f, -29.5f, 29.5f, gravel, 0.035f, NySkin::Gravel);
         s.lawn(205, 231, -28, -12); s.lawn(205, 231, 12, 28);
         // A still pool with a bronze ring standing in it.
         const Vec3 c = s.at(218, 0);

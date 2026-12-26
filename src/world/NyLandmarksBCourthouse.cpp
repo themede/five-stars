@@ -376,7 +376,7 @@ struct Court {
                     for (float k : { -1.0f, 1.0f }) { s.wallLantern(f, u + k * 2.55f, 2.9f, .1f, .9f, k > 0); column(m, f.at(u + k * 1.75f, 0, .75f), .3f, 5.2f, Order::Doric, kGran, 0); s.solid(f, u + k * 1.75f - .4f, u + k * 1.75f + .4f, 0, 5.2f, .3f, 1.15f); }
                     slab(stone, f, u - 2.3f, u + 2.3f, 5.2f, 5.8f, 0, 1.25f, kGran);
                     balustrade(m, f, u - 2.2f, u + 2.2f, 5.8f, 1.05f, kGran, .95f);
-                    if (e == 1 || e == 3) text(s.midAt(f.o, NySkin::Metal), f, u, 5.3f, .34f, "HALL OF RECORDS", kGold, 1.25f, 1.30f);
+                    if (e == 1 || e == 3) text(s.midAt(f.o, NySkin::GoldLeaf), f, u, 5.3f, .34f, "HALL OF RECORDS", kGold, 1.25f, 1.30f);
                 } else sashes(f, ground, .46f, 2, 2, s.rnd() < .3f);
                 for (int c = 0; c < 5; ++c) for (float k : { -1.0f, 1.0f })
                     slab(m, f, k < 0 ? u0 + .02f : u + 1.22f, k < 0 ? u - 1.22f : u1 - .02f, .6f + .85f * (float)c, .6f + .85f * (float)c + .78f, 0, .1f, kGranDim);
@@ -401,7 +401,7 @@ struct Court {
                     for (float k : { -1.0f, 1.0f }) {
                         const Vec3 sideN = d.u * k;
                         facing(stone, sideN, d.at(k * .95f, 0), d.at(k * .95f, 3.0f), d.at(k * .95f, 3.0f, -2.2f), d.at(k * .95f, 0, -2.2f), kGranDim);
-                        facing(metal, kUp, d.at(k * 1.15f, 3.05f, .1f), d.at(0, 3.8f, .1f), d.at(0, 3.8f, -2.4f), d.at(k * 1.15f, 3.05f, -2.4f), kSlates);
+                        facing(s.midAt(f.o, NySkin::SlateRoof), kUp, d.at(k * 1.15f, 3.05f, .1f), d.at(0, 3.8f, .1f), d.at(0, 3.8f, -2.4f), d.at(k * 1.15f, 3.05f, -2.4f), kSlates);
                     }
                 }
             }
@@ -409,7 +409,7 @@ struct Court {
         sweep(stone, plan, true, 0, { { .3f, 0 }, { .3f, .45f }, { .1f, .55f } }, kGranDim);
         sweep(stone, plan, true, 4.95f, { { 0, 0 }, { .35f, .1f }, { .35f, .35f }, { 0, .45f } }, kGran);
         sweep(stone, plan, true, 17.9f, { { 0, 0 }, { .32f, 0 }, { .32f, .55f }, { .45f, .7f }, { .95f, .85f }, { 1.1f, 1.35f }, { 1.1f, 1.5f }, { -.3f, 1.55f } }, kGran);
-        sweep(metal, plan, true, eave + .05f, { { -.3f, 0 }, { -.55f, .8f }, { -1.6f, 3.6f }, { -2.2f, 4.6f }, { -2.1f, 4.7f }, { -2.4f, 4.9f } }, kSlates);
+        sweep(s.big(NySkin::SlateRoof), plan, true, eave + .05f, { { -.3f, 0 }, { -.55f, .8f }, { -1.6f, 3.6f }, { -2.2f, 4.6f }, { -2.1f, 4.7f }, { -2.4f, 4.9f } }, kSlates);
         lid(stone, offset(plan, true, -2.4f), eave + 4.9f, kRoofDark);
         for (float a : { 150.0f, 170.0f, 194.0f, 214.0f }) for (float q : { -1.0f, 1.0f }) {
             const Vec3 p = s.at(a, q * 15.0f, eave + 3.5f);

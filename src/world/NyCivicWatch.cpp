@@ -64,7 +64,7 @@ void hoseRack(Works& w, const Face& f, float x, float y, float r) {
             last = e;
         }
     }
-    rod(w.h.things.at(f.at(x, 0, 0)).of(K::Metal), f.at(x, y, 0), f.at(x, y, .2f), .05f, .05f, kRed, 8);
+    rod(w.h.things.at(f.at(x, 0, 0)).of(K::Enamel), f.at(x, y, 0), f.at(x, y, .2f), .05f, .05f, kRed, 8);
 }
 }
 
@@ -146,13 +146,13 @@ void precinct(const Plan& plan, NyDetail& out) {
         for (int i = 0; i < 6; ++i) {
             const Vec3 p = lerp(a, b, .3f + .11f * (float)i), r = lerp(a, b, .41f + .11f * (float)i);
             for (float e : { -1.0f, 1.0f })
-                facing(q.of(K::Plaster), f.r * e, p - kUp * 1.3f, r - kUp * 1.3f, r, p, i % 2 ? kNavy * 2.6f : kNavy * 3.2f);
+                facing(q.of(K::Moulded), f.r * e, p - kUp * 1.3f, r - kUp * 1.3f, r, p, i % 2 ? kNavy * 2.6f : kNavy * 3.2f);
         }
     }
 
     // ---- the front desk: high, railed, a sergeant's lamp at each end
     const Face d = w.stand(C - .6f, kFoot, 8.6f, kToFront);
-    buffet(w, d, -4.0f, 4.0f, 1.28f, .85f, K::Wood, kOak * 1.1f, kWalnut * 1.6f, 6);
+    buffet(w, d, -4.0f, 4.0f, 1.28f, .85f, K::Varnished, kOak * 1.1f, kWalnut * 1.6f, 6);
     crate(w.thing(d).of(K::Wood), d, -4.0f, 4.0f, .0f, .16f, -2.0f, -.87f, kOak * .8f, 0);
     solidOn(w.s, d, -4.0f, 4.0f, 0, .16f, -2.0f, -.85f);
     for (float x : { -3.6f, 3.6f }) {
@@ -164,8 +164,8 @@ void precinct(const Plan& plan, NyDetail& out) {
         rod(w.thing(d).of(K::Bronze), d.at(-3.8f + .95f * (float)i, .22f, .35f), d.at(-3.8f + .95f * (float)i, .95f, .35f), .02f, .02f, kBrass, 6);
     rod(w.thing(d).of(K::Bronze), d.at(-3.9f, .95f, .35f), d.at(3.9f, .95f, .35f), .028f, .028f, kBrass, 7);
     papers(w.thing(d).of(K::Plaster), d, -1.2f, 1.29f, -.45f, 5, 3);
-    crate(w.thing(d).of(K::Plaster), d, -.3f, .5f, 1.28f, 1.34f, -.65f, -.12f, kLeather);
-    crate(w.thing(d).of(K::Plaster), d, -.27f, .47f, 1.34f, 1.35f, -.62f, -.15f, kPaper, 0);
+    crate(w.thing(d).of(K::Hide), d, -.3f, .5f, 1.28f, 1.34f, -.65f, -.12f, kLeather);
+    crate(w.thing(d).of(K::Paper), d, -.27f, .47f, 1.34f, 1.35f, -.62f, -.15f, kPaper, 0);
     monitorOn(w, turnedBack(shifted(d, 0, -.35f, 1.28f)), -2.2f, .10f, .52f, 0, 0);
     signOver(w, w.wallOf(desk_, 2), w.x(desk_, 2, C - .8f), 2.9f, .26f, "ALL VISITORS STOP AT THE DESK", kOak * .6f, kGold);
     serve(w, d, 1.6f, .85f, NyUse::Work, kFinds, "Lost and found, a list of it");
@@ -215,7 +215,7 @@ void precinct(const Plan& plan, NyDetail& out) {
         buffet(w, shifted(b, w.x(squad, 2, A + 2.0f), .62f), -1.2f, 1.2f, .92f, .60f, K::Wood, kOak, kSlate, 3);
         const Face c = shifted(b, w.x(squad, 2, A + 2.0f), 0, .92f);
         NyPart& q = w.thing(c);
-        crate(q.of(K::Metal), c, -.95f, -.65f, 0, .36f, .12f, .40f, kBlack, 0);
+        crate(q.of(K::Enamel), c, -.95f, -.65f, 0, .36f, .12f, .40f, kBlack, 0);
         lathe(q.of(K::Metal), c.at(-.80f, .05f, .48f), { { .05f, 0 }, { .07f, .05f }, { .05f, .13f }, { 0, .13f } }, Vec3(.12f, .06f, .03f), 8);
         for (int i = 0; i < 5; ++i)
             lathe(q.of(K::Plaster), c.at(-.35f + .14f * (float)i, 0, .25f + .1f * (float)(i & 1)), { { .035f, 0 }, { .04f, .09f }, { 0, .085f } },
@@ -242,13 +242,13 @@ void precinct(const Plan& plan, NyDetail& out) {
     {
         const Face t = w.stand(13.9f, kFoot, 31.4f, kToRight);
         NyPart& q = w.thing(t);
-        crate(q.of(K::Metal), t, -.75f, .75f, .72f, .76f, -.42f, .42f, kSteel * .7f, 0);
+        crate(q.of(K::Brushed), t, -.75f, .75f, .72f, .76f, -.42f, .42f, kSteel * .7f, 0);
         for (float x : { -.68f, .68f })
             for (float e : { -.36f, .36f }) beam(q.of(K::Metal), t.at(x, 0, e), t.at(x, .72f, e), .025f, kSlate);
         solidOn(w.s, t, -.75f, .75f, 0, .76f, -.42f, .42f, Surface::Metal);
-        rod(q.of(K::Metal), t.at(-.18f, .80f, 0), t.at(.18f, .80f, 0), .014f, .014f, kChrome, 6);
-        crate(q.of(K::Plaster), t, .35f, .60f, .76f, .84f, -.1f, .1f, kBlack, 0);
-        lathe(q.of(K::Plaster), t.at(-.5f, .76f, .18f), { { .035f, 0 }, { .04f, .09f }, { 0, .085f } }, kPaper, 8);
+        rod(q.of(K::Chrome), t.at(-.18f, .80f, 0), t.at(.18f, .80f, 0), .014f, .014f, kChrome, 6);
+        crate(q.of(K::Moulded), t, .35f, .60f, .76f, .84f, -.1f, .1f, kBlack, 0);
+        lathe(q.of(K::Paper), t.at(-.5f, .76f, .18f), { { .035f, 0 }, { .04f, .09f }, { 0, .085f } }, kPaper, 8);
         chair(q, w.stand(14.75f, kFoot, 31.4f, kToLeft), Seat::Slat, kSlate * 2);
         chair(q, w.stand(13.05f, kFoot, 31.0f, kToRight), Seat::Slat, kSlate * 2);
         chair(q, w.stand(13.05f, kFoot, 31.9f, kToRight), Seat::Slat, kSlate * 2);
@@ -287,11 +287,11 @@ void precinct(const Plan& plan, NyDetail& out) {
         NyPart& q = w.thing(t);
         for (int i = 0; i < 6; ++i) {
             const float x = -.75f + .3f * (float)i;
-            crate(q.of(K::Plaster), t, x - .1f, x + .1f, .92f, .935f, -.18f, .16f, kPaper, 0);
+            crate(q.of(K::Paper), t, x - .1f, x + .1f, .92f, .935f, -.18f, .16f, kPaper, 0);
             if (i % 2)
                 lathe(q.of(K::Metal), t.at(x, .935f, 0), { { .04f, 0 }, { .04f, .1f }, { .02f, .13f }, { 0, .14f } }, kBottle * 2, 7);
             else
-                crate(q.of(K::Metal), t, x - .06f, x + .06f, .935f, .96f, -.02f, .02f, kChrome, 0);
+                crate(q.of(K::Chrome), t, x - .06f, x + .06f, .935f, .96f, -.02f, .02f, kChrome, 0);
         }
         look(w, shifted(t, 0, .4f), 0, .7f, "Bagged, tagged and numbered");
     }
@@ -344,8 +344,8 @@ void precinct(const Plan& plan, NyDetail& out) {
         }
         for (int i = 0; i < 3; ++i) {
             const Vec3 c = b.at(w.x(garage, 3, 37.8f) + .1f * (float)(i % 2), .13f + .22f * (float)i, .55f);
-            rod(w.h.things.at(c).of(K::Plaster), c - kUp * .1f, c + kUp * .1f, .33f, .33f, kRubber, 14);
-            rod(w.h.things.at(c).of(K::Metal), c + kUp * .1f, c + kUp * .105f, .20f, .20f, kSteel, 12);
+            rod(w.h.things.at(c).of(K::Moulded), c - kUp * .1f, c + kUp * .1f, .33f, .33f, kRubber, 14);
+            rod(w.h.things.at(c).of(K::Brushed), c + kUp * .1f, c + kUp * .105f, .20f, .20f, kSteel, 12);
         }
         solidOn(w.s, b, w.x(garage, 3, 37.4f), w.x(garage, 3, 38.3f), 0, .8f, .2f, .9f, Surface::Default);
     }
@@ -405,7 +405,7 @@ void firehouse(const Plan& plan, NyDetail& out) {
     Mesh& st = w.s.fine.at(f.at(5, 0, 0)).of(K::Stone);
     course(w, f, 0, W, 4.7f, .26f, .22f, kLime);
     bar(st, f, .8f, W - .8f, 5.05f, 5.62f, 0, .08f, kLime, 0);
-    named(w.s.fine.at(f.at(5, 0, 0)).of(K::Metal), f, .5f * W, 5.16f, .36f, W - 2.4f, "ENGINE COMPANY 41", .10f, kRed);
+    named(w.s.fine.at(f.at(5, 0, 0)).of(K::Enamel), f, .5f * W, 5.16f, .36f, W - 2.4f, "ENGINE COMPANY 41", .10f, kRed);
     course(w, f, 0, W, 8.9f, .22f, .20f, kLime);
     course(w, f, 0, W, 9.9f, .5f, .5f, kLime);
     dentils(st, f, .1f, W - .1f, 9.72f, .16f, .16f, .16f, 0, .2f, kLime);
@@ -446,7 +446,7 @@ void firehouse(const Plan& plan, NyDetail& out) {
         const Vec3 a = w.h.at(8.4f, .04f, 13.3f);
         NyPart& q = w.h.things.at(a);
         rod(q.of(K::Bronze), a, a + kUp * 8.3f, .045f, .045f, kBrass * 1.25f, 10);
-        lathe(q.of(K::Plaster), a, { { .62f, 0 }, { .60f, .10f }, { 0, .11f } }, kRubber * 2.2f, 16);
+        lathe(q.of(K::Moulded), a, { { .62f, 0 }, { .60f, .10f }, { 0, .11f } }, kRubber * 2.2f, 16);
         lathe(q.of(K::Bronze), a + kUp * 4.96f, { { .10f, .0f }, { .05f, .05f } }, kBrass, 10);
         w.s.solid(8.33f, 8.47f, .04f, 8.3f, 13.23f, 13.37f, Surface::Metal);
         Mesh& m = w.h.form(8, 13).of(K::Wood);
@@ -500,8 +500,8 @@ void firehouse(const Plan& plan, NyDetail& out) {
             lathe(q.of(K::Plaster), t.at(x, .76f, .27f * e), { { .06f, 0 }, { .12f, .02f }, { .06f, .012f }, { 0, .01f } }, kTileWhite, 9);
             if (i == 1) sit(w, c, 0, 0, "A place at the long table");
         }
-        lathe(q.of(K::Metal), t.at(.1f, .76f, 0), { { .16f, 0 }, { .17f, .20f }, { .15f, .20f }, { .14f, .10f }, { 0, .10f } }, kSteel, 12);
-        lathe(q.of(K::Plaster), t.at(-.8f, .76f, .05f), { { .04f, 0 }, { .045f, .13f }, { .015f, .19f }, { 0, .19f } }, kRed, 8);
+        lathe(q.of(K::Brushed), t.at(.1f, .76f, 0), { { .16f, 0 }, { .17f, .20f }, { .15f, .20f }, { .14f, .10f }, { 0, .10f } }, kSteel, 12);
+        lathe(q.of(K::Moulded), t.at(-.8f, .76f, .05f), { { .04f, 0 }, { .045f, .13f }, { .015f, .19f }, { 0, .19f } }, kRed, 8);
         lathe(q.of(K::Plaster), t.at(.7f, .76f, -.04f), { { .10f, 0 }, { .15f, .07f }, { .13f, .07f }, { 0, .03f } }, kOak, 10);
     }
     {
@@ -526,9 +526,9 @@ void firehouse(const Plan& plan, NyDetail& out) {
         crate(m, s, -.3f, .3f, 2.4f, 3.45f, .02f, .4f, kSteel * .9f, 0);
         solidOn(w.s, s, -.62f, .62f, 0, .92f, 0, .72f, Surface::Metal);
         const Face r = shifted(b, w.x(kitchen, 2, 6.3f));
-        crate(w.thing(r).of(K::Metal), r, -.45f, .45f, .06f, 1.85f, .02f, .72f, kWhitewash);
-        for (float y : { .1f, 1.3f }) bar(w.thing(r).of(K::Metal), r, -.43f, .43f, y, y < 1 ? 1.26f : 1.82f, .72f, .75f, kWhitewash * 1.05f, 0);
-        crate(w.thing(r).of(K::Metal), r, -.38f, -.35f, .8f, 1.7f, .75f, .80f, kChrome, 0);
+        crate(w.thing(r).of(K::Enamel), r, -.45f, .45f, .06f, 1.85f, .02f, .72f, kWhitewash);
+        for (float y : { .1f, 1.3f }) bar(w.thing(r).of(K::Enamel), r, -.43f, .43f, y, y < 1 ? 1.26f : 1.82f, .72f, .75f, kWhitewash * 1.05f, 0);
+        crate(w.thing(r).of(K::Chrome), r, -.38f, -.35f, .8f, 1.7f, .75f, .80f, kChrome, 0);
         solidOn(w.s, r, -.45f, .45f, 0, 1.85f, 0, .75f, Surface::Metal);
     }
     {

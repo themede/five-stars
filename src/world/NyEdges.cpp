@@ -102,7 +102,7 @@ void NyEdges::lay(const std::vector<NyRect>& holes, NyPart& out) const {
             for (const NyRect& h : holes) gone = gone || (mid.x > h.x0 && mid.x < h.x1 && mid.z > h.z0 && mid.z < h.z1);
             if (gone) continue;
             const float tone = .84f + .30f * chance(mid, 1), cold = chance(mid, 2);
-            const Vec3 grey = Vec3(.375f, .375f, .385f + .02f * cold) * tone, face = grey * .58f, slab(.29f, .29f, .282f);
+            const Vec3 grey = Vec3(.300f, .297f, .296f + .02f * cold) * tone, face = grey * .58f, slab(.29f, .29f, .282f);
             // One course of the tile, where a stone is as long as the tile.
             const float row = .15f + .30f * std::floor(8.0f * chance(mid, 3)), u0 = d0, u1 = d1;
             auto at = [&](const Vec3& p, float in, float y) { return p + r.in * in + Vec3(0, y, 0); };

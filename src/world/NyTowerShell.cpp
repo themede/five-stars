@@ -26,7 +26,7 @@ FrontLook lookOf(TowerKind k) {
     case TowerKind::GrandFlats: return { K::Stone, kLime, kLimeDark, kBrass, true, "" };
     case TowerKind::PlainFlats: return { K::Brick, kBrickBuff, kGranite, kIron * 2.0f, false, "" };
     case TowerKind::Lofts:      return { K::Brick, kBrick * 1.1f, kGranite, kIron * 1.6f, false, "CUTTERS  TRIMMERS  SHOWROOMS" };
-    default:                    return { K::Stone, kConcrete, kConcrete * .8f, kSteel, false, "" };
+    default:                    return { K::BoardConcrete, kConcrete, kConcrete * .8f, kSteel, false, "" };
     }
 }
 // Whether the ground floor's wall on this side can be seen: not where a neighbour leans on it.
@@ -108,7 +108,7 @@ void hoarding(Site& s, const TowerAt& t) {
     NyPart& q = s.fine.at(f.at(.5f * t.plan.w, 0, 0));
     const std::vector<TowerFront> all = towerFront(t);
     for (const TowerFront& o : all) {
-        if (o.door) { bar(q.of(K::Metal), f, o.a - .12f, o.a, 0, 2.7f, .02f, .16f, kRed, kNoFoot); bar(q.of(K::Metal), f, o.b, o.b + .12f, 0, 2.7f, .02f, .16f, kRed, kNoFoot); continue; }
+        if (o.door) { bar(q.of(K::Enamel), f, o.a - .12f, o.a, 0, 2.7f, .02f, .16f, kRed, kNoFoot); bar(q.of(K::Enamel), f, o.b, o.b + .12f, 0, 2.7f, .02f, .16f, kRed, kNoFoot); continue; }
         const int boards = std::max(1, (int)((o.b - o.a) / .6f));
         for (int i = 0; i < boards; ++i) {
             const float a = o.a + (o.b - o.a) * (float)i / (float)boards, b = o.a + (o.b - o.a) * (float)(i + 1) / (float)boards;

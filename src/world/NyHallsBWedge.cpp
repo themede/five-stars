@@ -84,9 +84,9 @@ struct Floor {
         const Face f = sides[0];
         // The gate, folded against one side; the dial over it.
         for (int k = 0; k < 5; ++k) beam(s.tinyAt(f.o, NySkin::Bronze), f.at(h - .08f - .05f * (float)k, .02f, -.08f), f.at(h - .08f - .05f * (float)k, 2.25f, -.08f), .014f, kBrass);
-        disc(s.tinyAt(f.o, NySkin::Plaster), f, 0, 3.05f, .24f, .05f, kPaper, 14);
+        disc(s.tinyAt(f.o, NySkin::Paper), f, 0, 3.05f, .24f, .05f, kPaper, 14);
         ring(s.tinyAt(f.o, NySkin::Bronze), f, 0, 3.05f, .24f, .30f, 0, .07f, kBrass, 14);
-        bar(s.tinyAt(f.o, NySkin::Metal), f, 0, 3.05f, which ? .15f : -.13f, 3.18f, .014f, .055f, .07f, kBlack);
+        bar(s.tinyAt(f.o, NySkin::Enamel), f, 0, 3.05f, which ? .15f : -.13f, 3.18f, .014f, .055f, .07f, kBlack);
         if (!here) return;
         // The car: a wooden box with a mirror, a lamp and a seat for the boy.
         const Vec3 wood = kMahogany;
@@ -126,12 +126,12 @@ void lobby(Inner& s) {
             const Face g = k ? lane.face(f.u(a)) : south.face(a);
             if (std::fabs(a - (k ? kLaneDoorA : kSouthDoorA)) < 1.9f || a > a1 - .3f || a < a0 + .3f) continue;
             slab(s.midAt(g.o, NySkin::Stone), g, -.24f, .24f, 1.55f, top - .75f, 0, .10f, kGreenMarble * 1.15f);
-            slab(s.midAt(g.o, NySkin::Metal), g, -.32f, .32f, top - .75f, top - .42f, 0, .18f, kGilt);
-            for (float q : { -.16f, 0.0f, .16f }) slab(s.tinyAt(g.o, NySkin::Metal), g, q - .03f, q + .03f, top - 1.1f, top - .75f, .1f, .14f, kGilt);
+            slab(s.midAt(g.o, NySkin::GoldLeaf), g, -.32f, .32f, top - .75f, top - .42f, 0, .18f, kGilt);
+            for (float q : { -.16f, 0.0f, .16f }) slab(s.tinyAt(g.o, NySkin::GoldLeaf), g, q - .03f, q + .03f, top - 1.1f, top - .75f, .1f, .14f, kGilt);
             if (i % 2) s.sconce(g, 0, 2.5f, kBrass, true);
         }
     }
-    for (const Wall& w : { south, lane }) s.strip(NySkin::Metal, w, w.k == south.k ? a0 : f.u(a0), w.k == south.k ? a1 : f.u(a1), top - .3f, top - .12f, .08f, kGilt);
+    for (const Wall& w : { south, lane }) s.strip(NySkin::GoldLeaf, w, w.k == south.k ? a0 : f.u(a0), w.k == south.k ? a1 : f.u(a1), top - .3f, top - .12f, .08f, kGilt);
     s.doorCase(NySkin::Bronze, south.face(kSouthDoorA), Open{ 0, 0, kDoorTop, kDoorHalf, -1 }, .16f, .10f, kBrass);
     s.doorCase(NySkin::Bronze, lane.face(f.u(kLaneDoorA)), Open{ 0, 0, kDoorTop, kDoorHalf, -1 }, .16f, .10f, kBrass);
 
@@ -154,8 +154,8 @@ void lobby(Inner& s) {
     const Face mail = south.face(98.6f);
     slab(s.midAt(mail.o, NySkin::Bronze), mail, -.42f, .42f, .55f, 1.7f, 0, .42f, kBrass);
     slab(s.midAt(mail.o, NySkin::Metal), mail, -.13f, .13f, 1.7f, top, .02f, .16f, Vec3(.34f, .40f, .38f));
-    text(s.tinyAt(mail.o, NySkin::Metal), mail, 0, 1.38f, .13f, "LETTERS", kBlack, .42f, .432f);
-    slab(s.tinyAt(mail.o, NySkin::Metal), mail, -.2f, .2f, 1.18f, 1.24f, .42f, .44f, kBlack);
+    text(s.tinyAt(mail.o, NySkin::Enamel), mail, 0, 1.38f, .13f, "LETTERS", kBlack, .42f, .432f);
+    slab(s.tinyAt(mail.o, NySkin::Enamel), mail, -.2f, .2f, 1.18f, 1.24f, .42f, .44f, kBlack);
     s.solid(mail, -.42f, .42f, 0, 1.7f, 0, .42f, Surface::Metal);
 
     // Porter's desk opposite the lifts, the board with everybody's name.
@@ -166,11 +166,11 @@ void lobby(Inner& s) {
     s.deskLamp(d.at(1.1f, 1.12f, -.35f), kEast, kLeatherGreen * 2);
     s.stool(d.at(0, 0, -1.25f), .7f, kLeather);
     const Face board = south.face(86.0f);
-    slab(s.midAt(board.o, NySkin::Wood), board, -1.6f, 1.6f, 1.7f, 4.2f, 0, .08f, kMahogany);
-    slab(s.tinyAt(board.o, NySkin::Plaster), board, -1.5f, 1.5f, 1.8f, 4.1f, .08f, .09f, kBlack * 1.5f);
+    slab(s.midAt(board.o, NySkin::Varnished), board, -1.6f, 1.6f, 1.7f, 4.2f, 0, .08f, kMahogany);
+    slab(s.tinyAt(board.o, NySkin::Moulded), board, -1.5f, 1.5f, 1.8f, 4.1f, .08f, .09f, kBlack * 1.5f);
     text(s.tinyAt(board.o, NySkin::Plaster), board, 0, 3.85f, .16f, "TENANTS", kGilt * 1.3f, .09f, .10f);
     const char* const who[10] = { "2 DUNN AND PIKE LAW", "3 ATLAS BUTTON CO.", "4 DR. S. WEBB TEETH", "5 EVENING LANTERN", "7 ORBIT PATENTS", "9 MARLOW TEA", "12 SCHOOL OF VOICE", "15 NORTHERN CABLE", "18 A. REYES MAPS", "21 THE CROW'S NEST" };
-    for (int i = 0; i < 10; ++i) text(s.tinyAt(board.o, NySkin::Plaster), board, 0, 3.6f - .19f * (float)i, .10f, who[i], kPaper, .09f, .10f);
+    for (int i = 0; i < 10; ++i) text(s.tinyAt(board.o, NySkin::Paper), board, 0, 3.6f - .19f * (float)i, .10f, who[i], kPaper, .09f, .10f);
     s.look(board.at(0, 0, 1.2f), kSouth, "Who sits on which floor");
 
     // Cigars, sweets and the paper itself.
@@ -179,15 +179,15 @@ void lobby(Inner& s) {
     s.till(shop.at(1.5f, 1.03f, -.3f), kSouth);
     for (int i = 0; i < 6; ++i) { const float u = -1.7f + .5f * (float)i; slab(s.tinyAt(shop.o, NySkin::Wood), shop, u, u + .42f, 1.03f, 1.12f, -.5f, -.1f, i & 1 ? kPine : kWalnut * 1.6f); s.papers(shop.at(u + .2f, 1.12f, -.3f), .2f * (float)i, 3); }
     const Face rack = south.face(80.0f);
-    slab(s.midAt(rack.o, NySkin::Wood), rack, -2.0f, 2.0f, .9f, 3.0f, 0, .05f, kMahogany * .8f);
+    slab(s.midAt(rack.o, NySkin::Varnished), rack, -2.0f, 2.0f, .9f, 3.0f, 0, .05f, kMahogany * .8f);
     for (int r = 0; r < 4; ++r) {
-        slab(s.tinyAt(rack.o, NySkin::Wood), rack, -2.0f, 2.0f, .95f + .5f * (float)r, .98f + .5f * (float)r, .05f, .3f, kMahogany);
+        slab(s.tinyAt(rack.o, NySkin::Varnished), rack, -2.0f, 2.0f, .95f + .5f * (float)r, .98f + .5f * (float)r, .05f, .3f, kMahogany);
         for (int i = 0; i < 9; ++i) { const float u = -1.8f + .44f * (float)i, tall = .2f + .16f * s.rnd(); const Vec3 col(.12f + .5f * s.rnd(), .10f + .35f * s.rnd(), .08f + .3f * s.rnd()); slab(s.tinyAt(rack.o, NySkin::Plaster), rack, u - .13f, u + .13f, .99f + .5f * (float)r, .99f + tall + .5f * (float)r, .08f, .2f, col); }
     }
     s.sign(rack, 0, 3.25f, .26f, "CIGARS AND PAPERS", kGreenMarble, kGilt);
     s.place(NyUse::Shop, shop.at(0, 0, .6f), kSouth, "Cigars and papers");
     s.solid(77.4f, 77.9f, w0, -25.2f, 0, 1.0f, Surface::Wood);
-    bit(s.midAt(s.at(77.7f, -26.8f), NySkin::Wood), Face(s.at(77.65f, -26.85f), kWest), 0, .5f, 0, 1.6f, .5f, .22f, kMahogany);
+    bit(s.midAt(s.at(77.7f, -26.8f), NySkin::Varnished), Face(s.at(77.65f, -26.85f), kWest), 0, .5f, 0, 1.6f, .5f, .22f, kMahogany);
 
     // Two telephone boxes and the shoeshine, on the lane's side.
     for (int i = 0; i < 2; ++i) {
@@ -196,16 +196,16 @@ void lobby(Inner& s) {
         for (float q : { -.62f, .62f }) slab(w, b, q - .04f, q + .04f, 0, 2.4f, 0, 1.0f, kMahogany);
         slab(w, b, -.68f, .68f, 2.4f, 2.62f, 0, 1.08f, kMahogany * 1.2f);
         slab(w, b, -.58f, .58f, 0, 2.4f, 0, .03f, kWalnut);
-        text(s.tinyAt(b.o, NySkin::Metal), b, 0, 2.45f, .12f, "TELEPHONE", kGilt, 1.08f, 1.09f);
-        bit(s.tinyAt(b.o, NySkin::Metal), b, 0, 1.45f, .10f, .13f, .2f, .07f, kBlack * 2);
-        rod(s.tinyAt(b.o, NySkin::Metal), b.at(0, 1.4f, .17f), b.at(0, 1.38f, .30f), .02f, .045f, kBlack * 2, 7);
-        rod(s.tinyAt(b.o, NySkin::Metal), b.at(-.19f, 1.36f, .12f), b.at(-.19f, 1.56f, .12f), .045f, .02f, kBlack * 2, 7);
+        text(s.tinyAt(b.o, NySkin::GoldLeaf), b, 0, 2.45f, .12f, "TELEPHONE", kGilt, 1.08f, 1.09f);
+        bit(s.tinyAt(b.o, NySkin::Enamel), b, 0, 1.45f, .10f, .13f, .2f, .07f, kBlack * 2);
+        rod(s.tinyAt(b.o, NySkin::Enamel), b.at(0, 1.4f, .17f), b.at(0, 1.38f, .30f), .02f, .045f, kBlack * 2, 7);
+        rod(s.tinyAt(b.o, NySkin::Enamel), b.at(-.19f, 1.36f, .12f), b.at(-.19f, 1.56f, .12f), .045f, .02f, kBlack * 2, 7);
         ball(s.mid.at(b.o).glow, b.at(0, 2.36f, .5f), Vec3(.09f, .05f, .09f), kMilkGlass, 3, 7);
         bit(w, b, 0, .5f, .25f, .5f, .03f, .2f, kWalnut);
     }
     s.solid(83.2f, 86.1f, f.lane(84.6f) - .9f, f.lane(84.6f) + .3f, 0, 2.5f, Surface::Wood);
     const Face shine = lane.face(f.u(89.3f));
-    slab(s.midAt(shine.o, NySkin::Wood), shine, -1.5f, 1.5f, 0, .3f, 0, 1.3f, kWalnut);
+    slab(s.midAt(shine.o, NySkin::Varnished), shine, -1.5f, 1.5f, 0, .3f, 0, 1.3f, kWalnut);
     for (float q : { -.7f, .7f }) {
         s.chair(shine.at(q, .3f, .45f), shine.n, kMahogany, kLeather, true);
         for (float e : { -.12f, .12f }) { rod(s.tinyAt(shine.o, NySkin::Bronze), shine.at(q + e, .3f, 1.1f), shine.at(q + e, .52f, 1.1f), .02f, .02f, kBrass, 5); bit(s.tinyAt(shine.o, NySkin::Bronze), shine, q + e, .54f, 1.1f, .05f, .015f, .13f, kBrass); }
@@ -256,7 +256,7 @@ struct Paper {
     }
     void shell() {
         const float a0 = 67.5f, a1 = kEastA - .5f, y = kOffice, top = kOfficeTop - .1f;
-        f.sheet(NySkin::Wood, a0, a1, w0, y + .014f, 3.4f, .42f, kPine * .8f, kPine * .68f, true);
+        f.sheet(NySkin::Softwood, a0, a1, w0, y + .014f, 3.4f, .42f, kPine * .8f, kPine * .68f, true);
         f.sheet(NySkin::Plaster, a0, a1, w0, top, 6.7f, 7.0f, kPlasterWall, kPlasterWall, false);
         f.beams(a0, a1, w0, top, 6.7f, .38f, .16f, kPaintGreen * 1.2f, NySkin::Metal);
         const std::vector<Vec3> p = outlineOf(0);
@@ -321,8 +321,8 @@ struct Paper {
             const float t = PI * (-.5f + ((float)k + .5f) / 7.0f) - .3f * PI;
             const Vec3 d = turned(t);
             const Face g(c + d * 1.55f, d);
-            bit(s.midAt(c, NySkin::Wood), g, 0, .74f, 0, .38f, .03f, .34f, kWalnut * 1.7f);
-            bit(s.midAt(c, NySkin::Wood), g, 0, .36f, -.1f, .30f, .36f, .03f, kWalnut);
+            bit(s.midAt(c, NySkin::Varnished), g, 0, .74f, 0, .38f, .03f, .34f, kWalnut * 1.7f);
+            bit(s.midAt(c, NySkin::Varnished), g, 0, .36f, -.1f, .30f, .36f, .03f, kWalnut);
             s.papers(g.at(.05f, .77f, 0), t, 3);
             if (k % 2 == 0) s.chair(g.at(0, 0, .75f), -d, kWalnut * 1.4f, kLeather);
         }
@@ -343,9 +343,9 @@ struct Paper {
         const Face west(s.at(a0, 0, y), kWest), north(s.at(0, w1, y), kNorth);     // u: west -w, north -a
         glassWall(west, -w1, -d1);
         glassWall(west, -d0, -w0);
-        block(s.midAt(west.at(-d0, 2.4f), NySkin::Wood), west.at(-.5f * (d0 + d1), 2.9f), Vec3(0, 0, .5f * (d1 - d0)), kUpY * .6f, kEast * .04f, kMahogany);
+        block(s.midAt(west.at(-d0, 2.4f), NySkin::Varnished), west.at(-.5f * (d0 + d1), 2.9f), Vec3(0, 0, .5f * (d1 - d0)), kUpY * .6f, kEast * .04f, kMahogany);
         glassWall(north, -(kEastA - .5f), -a0);
-        text(s.tinyAt(west.o, NySkin::Metal), west, -.5f * (d0 + d1), 2.75f, .26f, "EDITOR", kGilt * 1.2f, .05f, .06f);
+        text(s.tinyAt(west.o, NySkin::GoldLeaf), west, -.5f * (d0 + d1), 2.75f, .26f, "EDITOR", kGilt * 1.2f, .05f, .06f);
         s.solid(a0 - .06f, a0 + .06f, d1, w1, y, top, Surface::Glass);
         s.solid(a0 - .06f, a0 + .06f, w0, d0, y, top, Surface::Glass);
         s.solid(a0, kEastA - .5f, w1 - .06f, w1 + .06f, y, top, Surface::Glass);
@@ -393,9 +393,9 @@ struct Paper {
             Mesh& m = s.midAt(g.o, NySkin::Metal);
             bit(m, g, 0, .45f, 0, .34f, .45f, .28f, kSteelGrey * .7f);
             bit(m, g, 0, 1.0f, -.04f, .30f, .12f, .22f, kBlack * 2.5f);
-            rod(s.tinyAt(g.o, NySkin::Plaster), g.at(-.2f, 1.2f, -.12f), g.at(.2f, 1.2f, -.12f), .07f, .07f, kPaper, 8);
+            rod(s.tinyAt(g.o, NySkin::Paper), g.at(-.2f, 1.2f, -.12f), g.at(.2f, 1.2f, -.12f), .07f, .07f, kPaper, 8);
             const Vec3 a = g.at(-.17f, 1.12f, .1f), b = g.at(.17f, 1.12f, .1f), dn = kUpY * -.55f + g.n * .22f;
-            quad(s.tinyAt(g.o, NySkin::Plaster), b, a, a + dn, b + dn, kPaper); quad(s.tinyAt(g.o, NySkin::Plaster), a, b, b + dn, a + dn, kPaper);
+            quad(s.tinyAt(g.o, NySkin::Paper), b, a, a + dn, b + dn, kPaper); quad(s.tinyAt(g.o, NySkin::Paper), a, b, b + dn, a + dn, kPaper);
         }
         s.solid(102.5f, 107.3f, f.lane(104.9f) - 1.35f, f.lane(104.9f) + .3f, y, y + 1.1f, Surface::Metal);
         const float top = kOfficeTop - .55f;
@@ -414,8 +414,8 @@ struct Paper {
         for (int i = 0; i < 4; ++i) { const float u = -2.3f + 1.53f * (float)i; s.wallClock(late, u, 2.7f, .34f, hour[i], kBlack * 2); s.sign(late, u, 2.1f, .13f, city[i], kPaintGreen, kPaper, .02f); }
         for (int i = 0; i < 6; ++i) {                          // old front pages under them
             const float u = -2.4f + .96f * (float)i;
-            slab(s.tinyAt(late.o, NySkin::Plaster), late, u - .36f, u + .36f, .85f, 1.85f, 0, .012f, kPaper);
-            text(s.tinyAt(late.o, NySkin::Metal), late, u, 1.70f, .09f, "LANTERN", kBlack, .012f, .016f);
+            slab(s.tinyAt(late.o, NySkin::Paper), late, u - .36f, u + .36f, .85f, 1.85f, 0, .012f, kPaper);
+            text(s.tinyAt(late.o, NySkin::Enamel), late, u, 1.70f, .09f, "LANTERN", kBlack, .012f, .016f);
             panel(s.tinyAt(late.o, NySkin::Metal), late, u - .3f, u + (i % 2 ? .3f : 0.0f), 1.25f, 1.6f, .016f, Vec3(.24f, .23f, .21f));
             for (int k = 0; k < 6; ++k) panel(s.tinyAt(late.o, NySkin::Metal), late, u - .3f, u + .3f - .08f * (float)(k % 3), .92f + .05f * (float)k, .94f + .05f * (float)k, .016f, Vec3(.24f, .23f, .21f));
         }
@@ -465,20 +465,20 @@ void roof(Inner& s) {
     const std::vector<Open> hs = holes(p.back(), p[0], ds, false), hl = holes(p[7], p[8], dl, true);
     const Wall south = s.alongA(w0, kNorth), lane = f.laneWall(), east = s.alongW(a1, kWest), west = s.alongW(a0, kEast);
     const Vec3 dusk(.10f, .13f, .20f), ivory(.60f, .56f, .47f);
-    f.sheet(NySkin::Wood, a0, a1, w0, y + .02f, 2.9f, .8f, kWalnut * 1.5f, kWalnut * 2.0f, true);
+    f.sheet(NySkin::Varnished, a0, a1, w0, y + .02f, 2.9f, .8f, kWalnut * 1.5f, kWalnut * 2.0f, true);
     f.sheet(NySkin::Plaster, a0, a1, w0, top, 7.2f, 6.0f, dusk, dusk, false);
     f.beams(a0, a1, w0, top, 4.85f, .26f, .11f, kGilt * .6f, NySkin::Wood);
     s.wall(NySkin::Plaster, south, a0, a1, y, top, hs, .12f, ivory);
     s.wall(NySkin::Plaster, lane, f.u(a0), f.u(a1), y, top, hl, .12f, ivory);
-    s.wall(NySkin::Wood, east, w0, f.lane(a1), y, top, {}, 0, kMahogany);
-    s.wall(NySkin::Wood, west, w0, f.lane(a0), y, top, {}, 0, kMahogany);
+    s.wall(NySkin::Varnished, east, w0, f.lane(a1), y, top, {}, 0, kMahogany);
+    s.wall(NySkin::Varnished, west, w0, f.lane(a0), y, top, {}, 0, kMahogany);
     std::vector<Open> gapS, gapL;
     for (const Open& o : hs) if (o.y0 < y + .1f) gapS.push_back(o);
     for (const Open& o : hl) if (o.y0 < y + .1f) gapL.push_back(o);
-    s.dado(NySkin::Wood, south, a0, a1, y, y + .68f, 1.45f, kMahogany, gapS);
-    s.dado(NySkin::Wood, lane, f.u(a0), f.u(a1), y, y + .68f, 1.45f, kMahogany, gapL);
-    for (const Open& o : hs) surround(s.midAt(south.on(o.u, y), NySkin::Wood), south, Open{ south.k * o.u, o.y0, o.spring, o.w, -1 }, 0, .1f, 0, .06f, kMahogany * 1.4f);
-    for (const Open& o : hl) surround(s.midAt(lane.on(o.u, y), NySkin::Wood), lane, Open{ lane.k * o.u, o.y0, o.spring, o.w, -1 }, 0, .1f, 0, .06f, kMahogany * 1.4f);
+    s.dado(NySkin::Varnished, south, a0, a1, y, y + .68f, 1.45f, kMahogany, gapS);
+    s.dado(NySkin::Varnished, lane, f.u(a0), f.u(a1), y, y + .68f, 1.45f, kMahogany, gapL);
+    for (const Open& o : hs) surround(s.midAt(south.on(o.u, y), NySkin::Varnished), south, Open{ south.k * o.u, o.y0, o.spring, o.w, -1 }, 0, .1f, 0, .06f, kMahogany * 1.4f);
+    for (const Open& o : hl) surround(s.midAt(lane.on(o.u, y), NySkin::Varnished), lane, Open{ lane.k * o.u, o.y0, o.spring, o.w, -1 }, 0, .1f, 0, .06f, kMahogany * 1.4f);
 
     // The bar along the east wall, bottles before a mirror.
     const Face b(s.at(105.0f, -17.2f, y), kWest);
@@ -487,17 +487,17 @@ void roof(Inner& s) {
     for (int i = 0; i < 6; ++i) s.stool(b.at(-.2f + .92f * (float)i, 0, .5f), .74f, kLeather);
     const Face shelf = east.face(-19.3f, y);
     slab(s.midAt(shelf.o, NySkin::Metal), shelf, -2.6f, 2.6f, 1.1f, 2.7f, 0, .03f, Vec3(.34f, .39f, .42f));
-    surround(s.midAt(shelf.o, NySkin::Wood), shelf, Open{ 0, 1.1f, 2.7f, 2.6f, -1 }, 0, .16f, 0, .12f, kMahogany * 1.5f);
+    surround(s.midAt(shelf.o, NySkin::Varnished), shelf, Open{ 0, 1.1f, 2.7f, 2.6f, -1 }, 0, .16f, 0, .12f, kMahogany * 1.5f);
     const Vec3 glass[5] = { { .30f, .14f, .03f }, { .05f, .20f, .09f }, { .42f, .30f, .08f }, { .34f, .05f, .05f }, { .32f, .38f, .38f } };
     for (int r = 0; r < 3; ++r) {
-        slab(s.midAt(shelf.o, NySkin::Wood), shelf, -2.6f, 2.6f, 1.1f + .5f * (float)r, 1.13f + .5f * (float)r, .03f, .26f, kMahogany);
+        slab(s.midAt(shelf.o, NySkin::Varnished), shelf, -2.6f, 2.6f, 1.1f + .5f * (float)r, 1.13f + .5f * (float)r, .03f, .26f, kMahogany);
         for (int i = 0; i < 24; ++i) {
             const float u = -2.45f + .21f * (float)i + .04f * s.rnd(), tall = .20f + .12f * s.rnd();
             lathe(s.tinyAt(shelf.o, NySkin::Metal), shelf.at(u, 1.13f + .5f * (float)r, .15f), { { .04f, 0 }, { .042f, .62f * tall }, { .015f, .75f * tall }, { .015f, tall } }, glass[(i * 3 + r) % 5], 5);
         }
     }
     s.solid(shelf, -2.6f, 2.6f, 0, 1.1f, 0, .28f, Surface::Wood);
-    slab(s.midAt(shelf.o, NySkin::Wood), shelf, -2.6f, 2.6f, 0, 1.1f, 0, .28f, kMahogany * .8f);
+    slab(s.midAt(shelf.o, NySkin::Varnished), shelf, -2.6f, 2.6f, 0, 1.1f, 0, .28f, kMahogany * .8f);
     s.till(b.at(3.9f, 1.09f, -.3f), kEast);
     s.sign(shelf, 0, 2.92f, .2f, "THE CROW'S NEST", kMahogany, kGilt);
     s.place(NyUse::Shop, b.at(2.0f, 0, 1.0f), kEast, "The Crow's Nest bar");
@@ -507,8 +507,8 @@ void roof(Inner& s) {
     Mesh& w = s.midAt(piano.o, NySkin::Wood);
     bit(w, piano, 0, .62f, -.25f, .74f, .62f, .24f, kBlack * 2);
     bit(w, piano, 0, .70f, .12f, .74f, .06f, .18f, kBlack * 2);
-    bit(s.tinyAt(piano.o, NySkin::Plaster), piano, 0, .775f, .16f, .66f, .012f, .1f, kPaper);
-    for (int i = 0; i < 30; ++i) if (i % 7 != 2 && i % 7 != 6) bit(s.tinyAt(piano.o, NySkin::Plaster), piano, -.64f + .043f * (float)i, .80f, .11f, .009f, .012f, .055f, kBlack);
+    bit(s.tinyAt(piano.o, NySkin::Paper), piano, 0, .775f, .16f, .66f, .012f, .1f, kPaper);
+    for (int i = 0; i < 30; ++i) if (i % 7 != 2 && i % 7 != 6) bit(s.tinyAt(piano.o, NySkin::Moulded), piano, -.64f + .043f * (float)i, .80f, .11f, .009f, .012f, .055f, kBlack);
     for (float q : { -.68f, .68f }) beam(w, piano.at(q, 0, .24f), piano.at(q, .66f, .24f), .035f, kBlack * 2);
     s.papers(piano.at(0, 1.25f, -.2f), 1.57f, 2); s.candle(piano.at(.5f, 1.24f, -.2f), .2f);
     s.stool(piano.at(0, 0, .85f), .5f, kLeather);
@@ -556,7 +556,7 @@ void terrace(Inner& s) {
     auto mats = [&](const Vec3& q0, const Vec3& q1, float from, float to) {
         const Face f = Face::between(q0, q1);
         const float run = length(q1 - q0);
-        for (float u = from; u < std::min(to, run); u += .5f) facing(s.midAt(f.at(u, 0), NySkin::Wood), kUpY, f.at(u, y + .03f, .9f), f.at(u + .42f, y + .03f, .9f), f.at(u + .42f, y + .03f, 2.3f), f.at(u, y + .03f, 2.3f), kPine * (.8f + .1f * (float)((int)(u * 2) % 3)));
+        for (float u = from; u < std::min(to, run); u += .5f) facing(s.midAt(f.at(u, 0), NySkin::Softwood), kUpY, f.at(u, y + .03f, .9f), f.at(u + .42f, y + .03f, .9f), f.at(u + .42f, y + .03f, 2.3f), f.at(u, y + .03f, 2.3f), kPine * (.8f + .1f * (float)((int)(u * 2) % 3)));
     };
     auto in = [&](const Vec3& q) { return s.at(q.x, q.z); };
     mats(in(back.back()), in(back[0]), 2, 60);
@@ -565,7 +565,7 @@ void terrace(Inner& s) {
     for (float a : { 78.0f, 99.0f, 111.0f }) { s.bench(s.at(a, kSouthW + 2.95f, y), kSouth, .9f, kPine, true); s.seat(s.at(a, kSouthW + 2.2f, y), kSouth, "A bench over the avenue"); }
     for (float a : { 74.0f, 83.0f, 91.5f, 95.0f, 104.5f, 115.0f }) {
         const Vec3 c = s.at(a, w - .1f, y);
-        sweep(s.midAt(c, NySkin::Wood), rect(c - Vec3(.6f, 0, .3f), c + Vec3(.6f, 0, .3f)), true, y, { { 0, 0 }, { .06f, .5f }, { -.06f, .5f }, { -.06f, .42f } }, kPine * .7f);
+        sweep(s.midAt(c, NySkin::Softwood), rect(c - Vec3(.6f, 0, .3f), c + Vec3(.6f, 0, .3f)), true, y, { { 0, 0 }, { .06f, .5f }, { -.06f, .5f }, { -.06f, .42f } }, kPine * .7f);
         for (int i = 0; i < 5; ++i) ball(s.midAt(c, NySkin::Grass), c + Vec3(-.45f + .22f * (float)i, .55f + .1f * (float)(i % 2), 0), Vec3(.2f, .24f, .24f), Vec3(.16f, .30f, .11f) * (.8f + .4f * s.rnd()), 3, 6);
         s.solid(a - .66f, a + .66f, w - .46f, w + .26f, y, y + .6f, Surface::Wood);
     }
@@ -589,7 +589,7 @@ void terrace(Inner& s) {
         for (const Vec3& e : { c0, c2 }) for (int k = 0; k < 6; ++k) {
             const float t = (float)k / 6.0f, t1 = (float)(k + 1) / 6.0f;
             const Vec3 q0 = lerp(e, c1, t) - kUpY * (1.2f * t * (1 - t)), q1 = lerp(e, c1, t1) - kUpY * (1.2f * t1 * (1 - t1));
-            beam(s.tinyAt(q0, NySkin::Metal), q0, q1, .008f, kBlack);
+            beam(s.tinyAt(q0, NySkin::Enamel), q0, q1, .008f, kBlack);
             if (k) ball(s.mid.at(c1).glow, q0 - kUpY * .06f, Vec3(.045f, .06f, .045f), kFlame, 3, 5);
         }
     }

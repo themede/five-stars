@@ -142,7 +142,7 @@ void runway(NyDetail& out) {
     // The windsock's mast; the sock itself swings (planes()).
     const Vec3 s(kSockX, 0, kSockZ);
     NyPart& p = big.at(s);
-    rod(p.of(NySkin::Metal), s, s + kUp * (kSockY + .5f), .09f, .06f, kWhite, 8);
+    rod(p.of(NySkin::Enamel), s, s + kUp * (kSockY + .5f), .09f, .06f, kWhite, 8);
     rod(p.of(NySkin::Ironwork), s + kUp * kSockY + Vec3(-.06f, 0, 0), s + kUp * kSockY + Vec3(.05f, 0, 0), .1f, .1f, kIron, 8);
     block(p.glow, s + kUp * (kSockY + .62f), Vec3(.1f, 0, 0), Vec3(0, .1f, 0), Vec3(0, 0, .1f), red);
     for (int i = 0; i < 24; ++i) { const float a = TWO_PI * (float)i / 24, b = TWO_PI * (float)(i + 1) / 24;
@@ -264,8 +264,8 @@ void fences(NyDetail& out) {
 // ================================= the apron ====================================
 void apron(NyDetail& out) {
     NyPart g;
-    for (float x = kApronX0; x < kApronX1 - 1; x += 90) mat(g.of(NySkin::Pavement), x, kApronZ0, x + 90, kApronZ1, kTop, kSlab);
-    mat(g.of(NySkin::Pavement), 2552, 1811, kApronX0, kApronZ1, kTop, kSlab * .93f);
+    for (float x = kApronX0; x < kApronX1 - 1; x += 90) mat(g.of(NySkin::RoadSlab), x, kApronZ0, x + 90, kApronZ1, kTop, kSlab);
+    mat(g.of(NySkin::RoadSlab), 2552, 1811, kApronX0, kApronZ1, kTop, kSlab * .93f);
     // joints between the slabs
     for (float x = 2560; x < kApronX1; x += 15) lay(g, x - .03f, kApronZ0, x + .03f, kApronZ1, Vec3(.12f, .12f, .11f), kTop + .010f);
     for (float z = 1828; z < 1880; z += 15) lay(g, 2552, z - .03f, kApronX1, z + .03f, Vec3(.12f, .12f, .11f), kTop + .012f);
@@ -450,7 +450,7 @@ void parking(NyDetail& out) {
             t + Vec3(-.5f, 3.8f, 0), .045f, kWhite);
         for (float e : { -.9f, .9f }) beam(p.of(NySkin::Ironwork), t + Vec3(2.2f + e, 0, .4f), t + Vec3(2.2f + e, 2.6f, .4f), .05f, kIron);
         box(p.of(NySkin::Metal), t + Vec3(2.2f, 3.0f, .4f), Vec3(1.3f, .42f, .06f), Vec3(.04f, .14f, .36f));
-        nykit::text(p.of(NySkin::Metal), t + Vec3(2.2f, 2.8f, .33f), Vec3(0, 0, -1), .4f, "PARK", kWhite);
+        nykit::text(p.of(NySkin::Enamel), t + Vec3(2.2f, 2.8f, .33f), Vec3(0, 0, -1), .4f, "PARK", kWhite);
         out.solid(t + kUp * .6f, Vec3(.25f, .6f, .2f), Surface::Metal);
     }
     // The taxi rank: a lane of its own before the canopy, off the road.

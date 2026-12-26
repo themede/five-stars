@@ -245,7 +245,7 @@ void hallOfFlowers(VenueHouse& w, int room) {
         Dice g(41);
         for (int i = 0; i < 4; ++i) {
             const Vec3 o = p.at(-1.2f + .55f * (float)i, 1.0f, -.35f);
-            rod(w.of3(o, K::Plaster), o - p.n * .2f + kUp * .07f, o + p.n * .1f + kUp * .07f, .07f, .11f, i & 1 ? kPaper : kBlush, 9);
+            rod(w.of3(o, K::Paper), o - p.n * .2f + kUp * .07f, o + p.n * .1f + kUp * .07f, .07f, .11f, i & 1 ? kPaper : kBlush, 9);
             for (int k = 0; k < 6; ++k)
                 ball(w.of3(o, K::Plaster),
                      o + p.n * (.12f + .02f * (float)(k % 2)) + p.r * (.07f * std::cos(1.05f * (float)k)) +
@@ -420,7 +420,7 @@ void flowerMarketMoves(VenueMoves& m) {
             facing(q.of(K::Plaster), kUp * s, Vec3(0, .001f * s, .002f), Vec3(.050f, .001f * s, .002f), Vec3(.034f, .001f * s, .036f),
                    Vec3(0, .001f * s, .018f), dye[i] * .8f);
         }
-        rod(q.of(K::Plaster), Vec3(0, 0, -.03f), Vec3(0, 0, .03f), .004f, .005f, kBlack, 5);
+        rod(q.of(K::Moulded), Vec3(0, 0, -.03f), Vec3(0, 0, .03f), .004f, .005f, kBlack, 5);
         wing[i] = m.add(std::move(q), 14);
     }
     {
@@ -442,8 +442,8 @@ void flowerMarketMoves(VenueMoves& m) {
     }
     {
         NyPart q;
-        rod(q.of(K::Plaster), Vec3(0, 0, .02f), Vec3(), .13f, .13f, kPaper, 14);
-        beam(q.of(K::Plaster), Vec3(0, 0, -.006f), Vec3(0, .11f, -.006f), .005f, kRed);
+        rod(q.of(K::Paper), Vec3(0, 0, .02f), Vec3(), .13f, .13f, kPaper, 14);
+        beam(q.of(K::Moulded), Vec3(0, 0, -.006f), Vec3(0, .11f, -.006f), .005f, kRed);
         needle = m.add(std::move(q), 10);
     }
     m.each([=](VenueNow& n) {

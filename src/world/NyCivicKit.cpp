@@ -19,6 +19,7 @@ Finish finish(const Vec3& wall, float dado, const Vec3& dadoCol, Ground g, const
     f.dress.wall = wall;
     f.dress.dado = dado;
     f.dress.dadoCol = dadoCol;
+    f.dress.dadoSkin = dadoCol.x > 1.5f * dadoCol.z ? K::Varnished : K::WallPaint;       // oiled panelling, or the same painted over
     f.dress.trim = wall * 1.05f;
     f.dress.skirt = .14f;
     f.dress.crown = .16f;
@@ -287,7 +288,7 @@ void Works::inside(Space& r) {
                 const Vec3 col = lerp(fa, fb, s.rnd());
                 for (const NyRect& e : nyWithout(one, cut)) flat(h, q.of(K::Wood), e.x0, e.x1, e.z0, e.z1, b.y0, true, col);
             }
-        } else if (f.ground == Ground::Plain || f.ground == Ground::Carpet)
+        } else if (f.ground == Ground::Plain || carpeted(f.ground))
             tiles(h, q.of(floorSkin(f)), b, b.y0, 100.0f, r.holes, [&](int, int, int, int) { return fa; });
         else
             tiles(h, q.of(floorSkin(f)), b, b.y0, f.grain, r.holes, [&](int i, int k, int, int) {
@@ -297,7 +298,7 @@ void Works::inside(Space& r) {
     if (r.top) {
         // A low room with a plain floor is an office, a ward or a class: boards hang under the slab.
         const bool boards = b.y1 - b.y0 < 3.7f && (b.u1 - b.u0) * (b.v1 - b.v0) > 16.0f && r.f.ceiling.y > .45f &&
-                            (f.ground == Ground::Plain || f.ground == Ground::Carpet || f.ground == Ground::Checks);
+                            (r.f.ground == Ground::Plain || carpeted(r.f.ground) || r.f.ground == Ground::Checks);
         std::vector<NyRect> cut;
         for (const Box3& o : r.above) cut.push_back({ o.u0, o.v0, o.u1, o.v1 });
         for (const NyRect& e : nyWithout({ b.u0, b.v0, b.u1, b.v1 }, cut))
@@ -321,7 +322,7 @@ void Works::raise() {
 void tubes(Works& w, float u, float y, float v, float len, bool alongU, float power) {
     const Vec3 o = w.h.at(u, y, v), a = (alongU ? w.s.plan.r : w.s.plan.in) * (.5f * len), c = cross(kUp, normalize(a));
     NyPart& q = w.h.things.at(o);
-    block(q.of(K::Metal), o - kUp * .05f, a, kUp * .035f, c * .15f, kWhitewash);
+    block(q.of(K::Enamel), o - kUp * .05f, a, kUp * .035f, c * .15f, kWhitewash);
     for (float e : { -.07f, .07f }) {
         const Vec3 t = o + c * e - kUp * .108f, k = a * .96f;
         facing(q.glow, -kUp, t - k - c * .02f, t + k - c * .02f, t + k + c * .02f, t - k + c * .02f, kCool * .9f);
@@ -345,7 +346,7 @@ void dish(Works& w, float u, float y, float v, float power, const Vec3& shade, f
 void downlight(Works& w, float u, float y, float v, float power, const Vec3& light) {
     const Vec3 o = w.h.at(u, y, v);
     NyPart& q = w.h.things.at(o);
-    lathe(q.of(K::Metal), o, { { .11f, -.004f }, { .15f, -.03f }, { .15f, 0 } }, kSteel, 10);
+    lathe(q.of(K::Brushed), o, { { .11f, -.004f }, { .15f, -.03f }, { .15f, 0 } }, kSteel, 10);
     for (int i = 0; i < 8; ++i) {
         const float a = TWO_PI * (float)i / 8.0f, b = TWO_PI * (float)(i + 1) / 8.0f;
         const Vec3 c = o - kUp * .015f;

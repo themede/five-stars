@@ -57,9 +57,9 @@ void streetSide(Hand& h, const House& q, float half, uint32_t& seed) {
     const Vec3 paint = kDoors[dice(seed, 5)];
     // The bricks round the doors cover the plan's windows there.
     t.slab(K::Brick, x - 3.6f, x + 3.6f, 0, 4.7f, 0, .10f, q.tint * .92f, fSides | fT);
-    t.slab(K::Stone, x - 2.35f, x + 2.35f, 3.95f, 4.3f, .10f, .16f, kConcrete, fAll & ~fB);
+    t.slab(K::BoardConcrete, x - 2.35f, x + 2.35f, 3.95f, 4.3f, .10f, .16f, kConcrete, fAll & ~fB);
     roller(t, x - 2.0f, x + 2.0f, .02f, 3.6f, .12f, paint); letters(k, "NO PARKING", x, 1.75f, .165f, .28f, 2.6f, ink::cream * .8f);
-    for (float s : { -1.0f, 1.0f }) { t.slab(K::Metal, x + s * 2.3f - .13f, x + s * 2.3f + .13f, 0, 1.0f, .1f, .42f, ink::yellow * .8f, fStand);
+    for (float s : { -1.0f, 1.0f }) { t.slab(K::Enamel, x + s * 2.3f - .13f, x + s * 2.3f + .13f, 0, 1.0f, .1f, .42f, ink::yellow * .8f, fStand);
         h.solid(x + s * 2.3f - .13f, x + s * 2.3f + .13f, 0, 1.0f, .1f, .42f, Surface::Metal); }
     const float d = x - side * 3.0f;
     k.slab(K::Wood, d - .46f, d + .46f, .02f, 2.15f, .10f, .15f, paint * .8f, fAll & ~fB);
@@ -68,7 +68,7 @@ void streetSide(Hand& h, const House& q, float half, uint32_t& seed) {
     // Overhead: a tin canopy hung on rods, or a line of lamps on necks.
     if (rnd(seed) < .6f) {
         t.sheet(t.of(K::Metal), Vec3(0, 1, .2f), Vec3(x - 3.4f, 4.9f, .1f), Vec3(x + 3.4f, 4.9f, .1f), Vec3(x + 3.4f, 4.6f, 1.7f),
-            Vec3(x - 3.4f, 4.6f, 1.7f), kSteel * .9f, true); t.slab(K::Metal, x - 3.42f, x + 3.42f, 4.45f, 4.68f, 1.66f, 1.74f, paint * .8f, fAll);
+            Vec3(x - 3.4f, 4.6f, 1.7f), kSteel * .9f, true); t.slab(K::Brushed, x - 3.42f, x + 3.42f, 4.45f, 4.68f, 1.66f, 1.74f, paint * .8f, fAll);
         for (float s : { -3.1f, 0.0f, 3.1f }) k.pipe(K::Ironwork, Vec3(x + s, 4.65f, 1.6f), Vec3(x + s, 5.9f, .05f), .02f, ink::iron, 3);
         h.street(x, 4.3f, .9f, kWarm, 90, 9);
     } else for (float s : { -1.6f, 1.6f }) { k.pipe(K::Ironwork, Vec3(x + s, 4.9f, .05f), Vec3(x + s, 5.1f, .8f), .025f, ink::iron, 4);
@@ -78,12 +78,12 @@ void streetSide(Hand& h, const House& q, float half, uint32_t& seed) {
     const float hx = -side * (half - 2.6f);
     if (q.high > 8) {
         for (float y = 3.9f; y + 2.2f < q.high; y += 3.6f) { t.slab(K::Wood, hx - .95f, hx + .95f, y, y + 2.1f, 0, .10f, paint, fAll & ~fB);
-            t.slab(K::Stone, hx - 1.15f, hx + 1.15f, y - .16f, y, 0, .32f, kConcrete, fAll & ~fB);
+            t.slab(K::BoardConcrete, hx - 1.15f, hx + 1.15f, y - .16f, y, 0, .32f, kConcrete, fAll & ~fB);
             for (float s : { -1.0f, 1.0f }) k.face(k.of(K::Ironwork), hx + s * .5f - .4f, hx + s * .5f + .4f, y + .95f, y + 1.05f, .105f, ink::iron); }
         t.slab(K::Ironwork, hx - .11f, hx + .11f, q.high - .55f, q.high - .27f, 0, 1.8f, ink::iron, fAll & ~fB);
-        t.pipe(K::Metal, Vec3(hx - .14f, q.high - .65f, 1.5f), Vec3(hx + .14f, q.high - .65f, 1.5f), .14f, ink::red * .7f, 8);
+        t.pipe(K::Enamel, Vec3(hx - .14f, q.high - .65f, 1.5f), Vec3(hx + .14f, q.high - .65f, 1.5f), .14f, ink::red * .7f, 8);
         k.pipe(K::Ironwork, Vec3(hx, q.high - 2.6f, 1.5f), Vec3(hx, q.high - .7f, 1.5f), .015f, ink::iron, 3);
-        k.slab(K::Metal, hx - .07f, hx + .07f, q.high - 2.85f, q.high - 2.6f, 1.45f, 1.55f, ink::yellow, fAll);
+        k.slab(K::Enamel, hx - .07f, hx + .07f, q.high - 2.85f, q.high - 2.6f, 1.45f, 1.55f, ink::yellow, fAll);
     }
     // The name, where the wall is widest.
     const float w = std::min(2 * half - (q.high > 8 ? 6.5f : 2.0f), 19.0f), sx = q.high > 8 ? side * 1.6f : 0;
@@ -96,12 +96,12 @@ void dock(Hand& r, const House& q, float half, float depth, uint32_t& seed) {
     const float x1 = half - 1.2f, x0 = -half + 3.4f, top = 1.12f;
     const Vec3 paint = kDoors[dice(seed, 5)];
     t.slab(K::Pavement, x0, x1, 0, top, .02f, depth, kConcrete * .9f); r.solid(x0, x1, 0, top, 0, depth, Surface::Concrete);
-    t.slab(K::Metal, x0, x1, top - .12f, top + .01f, depth, depth + .05f, ink::yellow * .8f, fAll & ~fB);
+    t.slab(K::Enamel, x0, x1, top - .12f, top + .01f, depth, depth + .05f, ink::yellow * .8f, fAll & ~fB);
     // Steps up at the near end, three of them, solid.
     for (int i = 0; i < 5; ++i) { const float a = x0 - .30f * (float)(5 - i), y = top * (float)(i + 1) / 6.0f;
         k.slab(K::Pavement, a, a + .30f, 0, y, .3f, 1.5f, kConcrete); r.solid(a, a + .30f, 0, y, .3f, 1.5f, Surface::Concrete); }
-    k.pipe(K::Metal, Vec3(x0 - 1.4f, 1.0f, 1.5f), Vec3(x0, 2.05f, 1.5f), .03f, ink::yellow, 5);
-    for (float s : { 1.35f, .05f }) k.pipe(K::Metal, Vec3(x0 - s, 0, 1.5f), Vec3(x0 - s, 2.05f - .75f * s, 1.5f), .03f, ink::yellow, 5);
+    k.pipe(K::Enamel, Vec3(x0 - 1.4f, 1.0f, 1.5f), Vec3(x0, 2.05f, 1.5f), .03f, ink::yellow, 5);
+    for (float s : { 1.35f, .05f }) k.pipe(K::Enamel, Vec3(x0 - s, 0, 1.5f), Vec3(x0 - s, 2.05f - .75f * s, 1.5f), .03f, ink::yellow, 5);
     const int doors = std::max(1, (int)((x1 - x0) / 6.0f));
     for (int i = 0; i < doors; ++i) {
         const float x = lerpf(x0, x1, ((float)i + .5f) / (float)doors), open = rnd(seed) < .35f ? pick(seed, 1.0f, 2.4f) : 0;
@@ -110,8 +110,8 @@ void dock(Hand& r, const House& q, float half, float depth, uint32_t& seed) {
             t.slab(t.glow(), x - .5f, x + .5f, top + .8f * open, top + .8f * open + .05f, .085f, .09f, kCool * .5f, fF); }
         roller(t, x - 1.4f, x + 1.4f, top + .02f + open, top + 2.9f, .09f, paint);
         for (float s : { -1.0f, 1.0f }) {
-            k.slab(K::Plaster, x + s * .95f - .14f, x + s * .95f + .14f, .45f, 1.0f, depth, depth + .14f, ink::black, fAll & ~fB);
-            k.slab(K::Plaster, x + s * 1.6f - .13f, x + s * 1.6f + .13f, top + .1f, top + 2.9f, .08f, .30f, ink::black * 1.5f, fAll & ~fB); }
+            k.slab(K::Moulded, x + s * .95f - .14f, x + s * .95f + .14f, .45f, 1.0f, depth, depth + .14f, ink::black, fAll & ~fB);
+            k.slab(K::Moulded, x + s * 1.6f - .13f, x + s * 1.6f + .13f, top + .1f, top + 2.9f, .08f, .30f, ink::black * 1.5f, fAll & ~fB); }
         char n[4]; std::snprintf(n, sizeof n, "%d", i + 1); letters(k, n, x + 1.95f, top + 2.5f, .03f, .5f, .5f, ink::cream);
         // What was brought out and not taken away.
         Dice g(seed + (uint32_t)i);
@@ -121,7 +121,7 @@ void dock(Hand& r, const House& q, float half, float depth, uint32_t& seed) {
             r.solid(gx - .6f, gx + .6f, top, top + .9f, .35f, 1.30f, Surface::Wood); }
     }
     t.sheet(t.of(K::Metal), Vec3(0, 1, .15f), Vec3(x0, 4.95f, .02f), Vec3(x1, 4.95f, .02f), Vec3(x1, 4.6f, depth + .5f),
-        Vec3(x0, 4.6f, depth + .5f), kSteel * .8f, true); t.slab(K::Metal, x0, x1, 4.42f, 4.66f, depth + .46f, depth + .54f, paint * .8f, fAll);
+        Vec3(x0, 4.6f, depth + .5f), kSteel * .8f, true); t.slab(K::Brushed, x0, x1, 4.42f, 4.66f, depth + .46f, depth + .54f, paint * .8f, fAll);
     r.street(.5f * (x0 + x1), 4.3f, depth, kCool, 150, 13);
     if (rnd(seed) < .55f) ghost(t, kFirms[(q.look + 7) % kFirmCount], 0, q.high - 1.2f, std::min(1.5f * half, 14.0f), q.high > 8 ? 2.0f : 1.3f,
         .04f, q.tint, seed);
@@ -149,18 +149,18 @@ void roofs(Hand& h, const House& q, float half, float deep) {
             Vec3(x + a * .8f, y + 3.2f, -4.2f + b * .8f), .07f, ink::iron, 4);
         for (float a : { -1.1f, 1.1f }) { k.pipe(K::Ironwork, Vec3(x + a, y + .3f, -5.3f), Vec3(x + a * .85f, y + 3.0f, -3.2f), .03f, ink::iron, 3);
             k.pipe(K::Ironwork, Vec3(x - 1.1f, y + .3f, -4.2f + a), Vec3(x + .95f, y + 3.0f, -4.2f + a), .03f, ink::iron, 3); }
-        t.slab(K::Wood, x - 1.5f, x + 1.5f, y + 3.2f, y + 3.4f, -5.7f, -2.7f, kPlank * .7f, fAll);
-        t.turnedOn(K::Wood, x, y + 3.4f, -4.2f, { { 1.5f, 0 }, { 1.4f, 3.0f }, { 1.62f, 3.0f }, { 0, 4.2f } }, kPlank * .62f, 14);
+        t.slab(K::Planks, x - 1.5f, x + 1.5f, y + 3.2f, y + 3.4f, -5.7f, -2.7f, kPlank * .7f, fAll);
+        t.turnedOn(K::Planks, x, y + 3.4f, -4.2f, { { 1.5f, 0 }, { 1.4f, 3.0f }, { 1.62f, 3.0f }, { 0, 4.2f } }, kPlank * .62f, 14);
         for (float v : { .5f, 1.3f, 2.1f, 2.7f }) k.turnedOn(K::Metal, x, y + 3.4f + v, -4.2f, { { 1.52f - .033f * v, 0 }, { 1.52f - .033f * v,
                     .07f } }, ink::iron, 14);
         ladder(k, x, -2.55f, y, y + 6.4f, ink::iron);
     } else if (q.look % 3 == 1) { t.slab(K::Brick, x - .7f, x + .7f, y, y + 5.5f, -4.9f, -3.5f, q.tint * .8f);
-    t.slab(K::Stone, x - .85f, x + .85f, y + 5.5f, y + 5.75f, -5.05f, -3.35f, kConcrete, fAll);
+    t.slab(K::BoardConcrete, x - .85f, x + .85f, y + 5.5f, y + 5.75f, -5.05f, -3.35f, kConcrete, fAll);
     for (float a : { -.3f, .3f }) k.pipe(K::Plaster, Vec3(x + a, y + 5.7f, -4.2f), Vec3(x + a, y + 6.4f, -4.2f), .16f, Vec3(.46f, .22f, .13f), 7); }
     else for (int i = 0; i < 3; ++i) { const float v = x - (x > 0 ? 1.0f : -1.0f) * 2.0f * (float)i;
-        t.pipe(K::Metal, Vec3(v, y, -4), Vec3(v, y + .8f, -4), .22f, ink::steel, 8);
-        t.ball(K::Metal, v, y + 1.05f, -4, .36f, .32f, .36f, ink::steel * 1.2f, 5, 9); }
-    k.slab(K::Metal, -1.0f, 1.0f, y + .15f, y + 1.35f, -3.6f, -2.4f, kSteel * 1.2f, fAll);
+        t.pipe(K::Brushed, Vec3(v, y, -4), Vec3(v, y + .8f, -4), .22f, ink::steel, 8);
+        t.ball(K::Brushed, v, y + 1.05f, -4, .36f, .32f, .36f, ink::steel * 1.2f, 5, 9); }
+    k.slab(K::Brushed, -1.0f, 1.0f, y + .15f, y + 1.35f, -3.6f, -2.4f, kSteel * 1.2f, fAll);
     k.disc(k.of(K::Ironwork), Vec3(0, y + 1.36f, -3.0f), Vec3(0, 1, 0), .45f, ink::iron, 9);
 }
 

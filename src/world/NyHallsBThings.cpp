@@ -68,7 +68,7 @@ void Inner::sofa(const Vec3& p, const Vec3& dir, float hw, const Vec3& pad) {
         bit(m, f, u, .62f, -.28f, w, .20f, .08f, pad * 1.08f);
     }
     for (float q : { -hw - .08f, hw + .08f }) { bit(m, f, q, .30f, 0, .09f, .22f, .36f, pad * .9f); rod(m, f.at(q, .54f, -.36f), f.at(q, .54f, .37f), .11f, .11f, pad, 8); }
-    for (float q : { -hw, hw }) for (float d : { -.28f, .28f }) lathe(tinyAt(p, NySkin::Wood), f.at(q, 0, d), { { .025f, 0 }, { .045f, .09f } }, kWalnut, 6);
+    for (float q : { -hw, hw }) for (float d : { -.28f, .28f }) lathe(tinyAt(p, NySkin::Varnished), f.at(q, 0, d), { { .025f, 0 }, { .045f, .09f } }, kWalnut, 6);
     solid(f, -hw - .18f, hw + .18f, 0, .46f, -.38f, .38f, Surface::Wood);
 }
 
@@ -129,7 +129,7 @@ void Inner::till(const Vec3& p, const Vec3& dir) {
     for (float q : { -1.0f, 1.0f }) tri(m, f.u * q, f.at(q * .2f, .14f, .18f), f.at(q * .2f, .40f, -.06f), f.at(q * .2f, .14f, -.06f), kBrass * .85f);
     for (int r = 0; r < 3; ++r) for (int i = 0; i < 5; ++i) ball(m, f.at(-.13f + .065f * (float)i, .20f + .065f * (float)r, .15f - .06f * (float)r), Vec3(.016f, .016f, .016f), kPaper, 2, 5);
     bit(m, f, 0, .45f, -.12f, .10f, .05f, .02f, kBrass);
-    text(tinyAt(p, NySkin::Plaster), Face(f.at(0, 0, -.12f), -f.n), 0, .425f, .05f, "2.50", kPaper, .02f, .025f);
+    text(tinyAt(p, NySkin::Paper), Face(f.at(0, 0, -.12f), -f.n), 0, .425f, .05f, "2.50", kPaper, .02f, .025f);
 }
 
 // ================================ cases, paper ================================
@@ -172,7 +172,7 @@ void Inner::books(const Vec3& p, const Vec3& dir, int n) {
 void Inner::papers(const Vec3& p, float turn, int n) {
     for (int i = 0; i < n; ++i) {
         const Vec3 d = turned(turn + .5f * (float)i), r = rightOfDir(d), c = p + d * (.07f * (float)(i % 3)) + r * (.05f * (float)((i * 2) % 3)) + kUpY * (.006f + .007f * (float)i);
-        facing(tinyAt(p, NySkin::Plaster), kUpY, c - r * .105f - d * .14f, c + r * .105f - d * .14f, c + r * .105f + d * .14f, c - r * .105f + d * .14f, kPaper * (.86f + .05f * (float)(i % 4)));
+        facing(tinyAt(p, NySkin::Paper), kUpY, c - r * .105f - d * .14f, c + r * .105f - d * .14f, c + r * .105f + d * .14f, c - r * .105f + d * .14f, kPaper * (.86f + .05f * (float)(i % 4)));
     }
 }
 void Inner::typewriter(const Vec3& p, const Vec3& dir) {
@@ -184,8 +184,8 @@ void Inner::typewriter(const Vec3& p, const Vec3& dir) {
     rod(m, f.at(-.2f, .18f, -.06f), f.at(.2f, .18f, -.06f), .025f, .025f, kBlack * 2.0f, 8);
     for (int r = 0; r < 3; ++r) bit(m, f, 0, .075f + .015f * (float)r, .13f - .035f * (float)r, .115f, .005f, .012f, kPaper * .8f);
     const Vec3 a = f.at(-.10f, .19f, -.05f), b = f.at(.10f, .19f, -.05f), up = kUpY * .19f - f.n * .06f;
-    facing(tinyAt(p, NySkin::Plaster), f.n, a, b, b + up, a + up, kPaper);
-    facing(tinyAt(p, NySkin::Plaster), -f.n, a, b, b + up, a + up, kPaper * .9f);
+    facing(tinyAt(p, NySkin::Paper), f.n, a, b, b + up, a + up, kPaper);
+    facing(tinyAt(p, NySkin::Paper), -f.n, a, b, b + up, a + up, kPaper * .9f);
 }
 void Inner::telephone(const Vec3& p, const Vec3& dir) {
     const Face f(p, dir);
@@ -203,7 +203,7 @@ void Inner::cabinet(const Face& f, float u, int drawers, const Vec3& col) {
         const float y = .05f + .33f * (float)i, pull = rnd() < .08f ? .22f : 0.0f;       // somebody left one open
         slab(m, f, u - .205f, u + .205f, y, y + .30f, .56f, .575f + pull, col * 1.18f);
         bit(m, f, u, y + .20f, .59f + pull, .05f, .012f, .014f, kBrass);
-        panel(tinyAt(p, NySkin::Plaster), f, u - .05f, u + .05f, y + .235f, y + .275f, .586f + pull, kPaper);
+        panel(tinyAt(p, NySkin::Paper), f, u - .05f, u + .05f, y + .235f, y + .275f, .586f + pull, kPaper);
     }
 }
 
@@ -288,7 +288,7 @@ void Inner::radiator(const Face& f, float u, float y, float hw) {
 void Inner::wallClock(const Face& f, float u, float y, float r, float hour, const Vec3& rim) {
     const Vec3 p = f.at(u, y);
     Mesh& m = tinyAt(p, NySkin::Metal);
-    disc(tinyAt(p, NySkin::Plaster), f, u, y, r, .05f, kPaper, 18);
+    disc(tinyAt(p, NySkin::Paper), f, u, y, r, .05f, kPaper, 18);
     ring(m, f, u, y, r, r * 1.14f, 0, .09f, rim, 18);
     for (int i = 0; i < 12; ++i) { const float a = TWO_PI * (float)i / 12.0f; bar(m, f, u + std::sin(a) * r * .8f, y + std::cos(a) * r * .8f, u + std::sin(a) * r * .92f, y + std::cos(a) * r * .92f, r * .03f, .05f, .06f, kBlack); }
     auto hand = [&](float t, float len, float thick) { const float a = TWO_PI * t; bar(m, f, u, y, u + std::sin(a) * len * r, y + std::cos(a) * len * r, thick * r, .05f, .072f, kBlack); };
@@ -321,7 +321,7 @@ void Inner::chandelier(const Vec3& c, float drop, float r, int arms, const Vec3&
             beam(m, tip, p + e * r, .045f, metal);
             if (i % 2 == 0) rod(m, tip, p + kUpY * .5f, .012f, .012f, metal, 4);
             lathe(tinyAt(p, NySkin::Metal), tip, { { .03f, .03f }, { .07f, .07f }, { .06f, .08f } }, metal, 5);
-            rod(midAt(p, NySkin::Plaster), tip + kUpY * .06f, tip + kUpY * .24f, .022f, .022f, kPaper, 4);
+            rod(midAt(p, NySkin::Paper), tip + kUpY * .06f, tip + kUpY * .24f, .022f, .022f, kPaper, 4);
             lathe(mid.at(p).glow, tip + kUpY * .24f, { { .028f, 0 }, { 0, .15f } }, kFlame, 4);
         } else {
             bent(m, { p - kUpY * .02f, p + d * (.5f * r) - kUpY * .16f, tip - kUpY * .06f, tip + kUpY * .05f }, .02f, metal);
@@ -353,7 +353,7 @@ void Inner::deskLamp(const Vec3& p, const Vec3& dir, const Vec3& shade) {
     facing(tiny.at(p).glow, -kUpY, f.at(-.13f, .302f, -.08f), f.at(.13f, .302f, -.08f), f.at(.13f, .302f, .08f), f.at(-.13f, .302f, .08f), kMilkGlass);
 }
 void Inner::candle(const Vec3& p, float h, float r) {
-    rod(tinyAt(p, NySkin::Plaster), p, p + kUpY * h, r, r * .9f, kPaper, 5);
+    rod(tinyAt(p, NySkin::Paper), p, p + kUpY * h, r, r * .9f, kPaper, 5);
     lathe(mid.at(p).glow, p + kUpY * h, { { .9f * r, 0 }, { 0, 6.0f * r } }, kFlame, 4);
 }
 void Inner::votives(const Vec3& p, const Vec3& dir, int rows, int across) {

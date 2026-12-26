@@ -108,7 +108,7 @@ void tank(Pen& p, const Town::Box& drum, float roofY, Dice& g, bool hoops) {
     const Vec3 dirs[4] = { Vec3(1, 0, 0), Vec3(-1, 0, 0), Vec3(0, 0, 1), Vec3(0, 0, -1) };
     const Frame f(Vec3(c.x, roofY, c.z), dirs[g.n(4)]);
     if (hoops || g.chance(.4f)) ladder(m, f.at(0, .0f, r + .16f), f.at(0, 7.2f, r + .16f), f.n, kIron, .8f);
-    pipe(p.of(NySkin::Wood), f.at(0, 0, 0), f.at(0, 3.4f, 0), .26f, .26f, kTimber * .8f, 4);
+    pipe(p.of(NySkin::Planks), f.at(0, 0, 0), f.at(0, 3.4f, 0), .26f, .26f, kTimber * .8f, 4);
     if (hoops)                                                  // a strut across each of two sides
         for (float s : { -1.0f, 1.0f }) {
             const Frame q(Vec3(c.x, roofY, c.z), f.r * s);
@@ -314,7 +314,7 @@ void planter(Pen& p, const Frame& f, float w, Dice& g, bool tall) {
     for (int i = 0; i < n; ++i) {
         const float x = lerpf(-w, w, ((float)i + .5f) / (float)n);
         const float h = g.in(1.5f, 2.3f);                       // little trees in a box
-        pipe(p.of(NySkin::Wood), f.at(x, .5f, 0), f.at(x, h, 0), .045f, .03f, kTimber * .7f, 3);
+        pipe(p.of(NySkin::Planks), f.at(x, .5f, 0), f.at(x, h, 0), .045f, .03f, kTimber * .7f, 3);
         shrub(p, f.at(x, h - .3f, 0), g.in(.5f, .75f), g.in(1.1f, 1.6f), g);
     }
 }

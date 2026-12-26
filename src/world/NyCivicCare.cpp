@@ -39,7 +39,7 @@ void bedHead(Works& w, const Face& f, float x) {
 }
 void plateGlow(Works& w, const Face& f, float x, float y, int bone) { // a photograph of somebody's inside on a lit glass
     NyPart& q = w.h.things.at(f.at(x, y, 0));
-    bar(q.of(K::Metal), f, x - .27f, x + .27f, y, y + .66f, 0, .07f, kSteel, 0);
+    bar(q.of(K::Brushed), f, x - .27f, x + .27f, y, y + .66f, 0, .07f, kSteel, 0);
     panel(q.glow, f, x - .24f, x + .24f, y + .03f, y + .63f, .076f, Vec3(.06f, .10f, .15f));
     const Vec3 c(.62f, .72f, .80f);
     auto s = [&](float a, float b, float a1, float b1, float t) { beam(q.glow, f.at(x + a, y + b, .084f), f.at(x + a1, y + b1, .084f), t, c); };
@@ -207,7 +207,7 @@ void hospital(const Plan& plan, NyDetail& out) {
     // ---- reception: chairs in rows, a desk, a fish tank nobody has cleaned
     {
         const Face d = w.stand(9.9f, kFoot, 6.4f, kToLeft);
-        buffet(w, d, -2.4f, 2.4f, 1.1f, .7f, K::Wood, kCalm * 1.3f, kWhitewash, 5);
+        buffet(w, d, -2.4f, 2.4f, 1.1f, .7f, K::SignBoard, kCalm * 1.3f, kWhitewash, 5);
         for (float x : { -1.2f, 1.1f }) {
             monitorOn(w, turnedBack(shifted(d, x, -.3f, 1.1f)), 0, .06f, .44f, 0, 0);
             deskChair(w, shifted(d, x, -1.4f), kCalm);
@@ -227,16 +227,16 @@ void hospital(const Plan& plan, NyDetail& out) {
                 block(q.of(K::Plaster), c.at(x, .70f, -.25f), c.r * .25f, kUp * .20f - c.n * .05f, c.n * .018f,
                         i % 4 == r ? Vec3(.70f, .32f, .10f) : kCalm * 1.4f);
             }
-            crate(q.of(K::Metal), c, -1.55f, 1.55f, .33f, .38f, -.04f, .04f, kSteel, 0);
-            for (float x : { -1.3f, 1.3f }) crate(q.of(K::Metal), c, x - .03f, x + .03f, 0, .34f, -.2f, .2f, kSteel, kNoFoot);
+            crate(q.of(K::Brushed), c, -1.55f, 1.55f, .33f, .38f, -.04f, .04f, kSteel, 0);
+            for (float x : { -1.3f, 1.3f }) crate(q.of(K::Brushed), c, x - .03f, x + .03f, 0, .34f, -.2f, .2f, kSteel, kNoFoot);
             solidOn(w.s, c, -1.6f, 1.6f, 0, .46f, -.24f, .2f);
             if (!r) sit(w, c, .65f, .55f, "Waiting to be called");
         }
         const Face t = shifted(w.wallOf(lobby, 3), w.x(lobby, 3, 3.0f));
         NyPart& q = w.thing(t);
-        crate(q.of(K::Wood), t, -.8f, .8f, 0, .80f, .02f, .5f, kWalnut * 1.5f);
+        crate(q.of(K::Varnished), t, -.8f, .8f, 0, .80f, .02f, .5f, kWalnut * 1.5f);
         crate(q.glow, t, -.76f, .76f, .82f, 1.36f, .05f, .46f, Vec3(.05f, .28f, .36f), 0);
-        crate(q.of(K::Metal), t, -.8f, .8f, 1.38f, 1.44f, .02f, .5f, kBlack, 0);
+        crate(q.of(K::Enamel), t, -.8f, .8f, 1.38f, 1.44f, .02f, .5f, kBlack, 0);
         nyshop::Dice g(8);
         for (int i = 0; i < 9; ++i)
             blob(q.of(K::Plaster), t.at(g.in(-.65f, .65f), g.in(.95f, 1.28f), .468f), t.r * .045f, kUp * .022f, t.n * .008f,
@@ -267,7 +267,7 @@ void hospital(const Plan& plan, NyDetail& out) {
                     i & 1 ? kMint * 1.2f : kSteel, 11);
             lathe(q.of(K::Bronze), l.at(2.0f + .5f * (float)i, 1.35f, .16f), { { .11f, 0 }, { .04f, .09f }, { .035f, .16f }, { 0, .17f } }, kBrass, 9);
         }
-        bar(w.h.things.at(l.at(3.2f, 0, 0)).of(K::Metal), l, 1.7f, 4.8f, .95f, 1.0f, .27f, .29f, kSteel, 0);
+        bar(w.h.things.at(l.at(3.2f, 0, 0)).of(K::Brushed), l, 1.7f, 4.8f, .95f, 1.0f, .27f, .29f, kSteel, 0);
         solidOn(w.s, l, 1.8f, 4.7f, 0, 1.5f, 0, .29f, Surface::Metal);
         look(w, w.stand(20.6f, .04f, 8.4f, kToBack), 0, .6f, "An ambulance, still warm");
         for (float v : { 4.0f, 8.6f })
@@ -298,8 +298,8 @@ void hospital(const Plan& plan, NyDetail& out) {
             vitals(w, k, x + .85f, .6f);
         }
         const Face d = w.stand(16.6f, kFoot, 15.2f, kToFront);
-        buffet(w, d, -2.2f, 2.2f, 1.1f, .6f, K::Wood, kCalm * 1.3f, kWhitewash, 5);
-        buffet(w, turnedBack(shifted(d, 0, -2.6f)), -2.2f, 2.2f, 1.1f, .6f, K::Wood, kCalm * 1.3f, kWhitewash, 5);
+        buffet(w, d, -2.2f, 2.2f, 1.1f, .6f, K::SignBoard, kCalm * 1.3f, kWhitewash, 5);
+        buffet(w, turnedBack(shifted(d, 0, -2.6f)), -2.2f, 2.2f, 1.1f, .6f, K::SignBoard, kCalm * 1.3f, kWhitewash, 5);
         for (float x : { -1.2f, .9f }) {
             monitorOn(w, turnedBack(shifted(d, x, -.25f, 1.1f)), 0, .06f, .44f, 0, x > 0 ? 2 : 0);
             deskChair(w, shifted(d, x, -1.3f), kCalm);
@@ -341,10 +341,10 @@ void hospital(const Plan& plan, NyDetail& out) {
         NyPart& p = w.thing(s);
         crate(p.of(K::Plaster), s, -2.8f, 1.0f, 0, 1.15f, -.06f, .06f, kCalm * 1.2f);
         crate(p.of(K::Plaster), s, -2.8f, 1.0f, 1.95f, 2.2f, -.06f, .06f, kCalm * 1.2f, 0);
-        for (float x : { -2.75f, -.9f, .95f }) crate(p.of(K::Metal), s, x - .05f, x + .05f, 1.15f, 1.95f, -.05f, .05f, kSteel, 0);
+        for (float x : { -2.75f, -.9f, .95f }) crate(p.of(K::Brushed), s, x - .05f, x + .05f, 1.15f, 1.95f, -.05f, .05f, kSteel, 0);
         solidOn(w.s, s, -2.8f, 1.0f, 0, 2.2f, -.06f, .06f);
         const Face c = w.stand(2.6f, kFoot, 20.6f, kToBack);
-        crate(p.of(K::Metal), c, -.9f, .9f, 0, .95f, -.02f, .4f, kSteel);
+        crate(p.of(K::Brushed), c, -.9f, .9f, 0, .95f, -.02f, .4f, kSteel);
         solidOn(w.s, c, -.9f, .9f, 0, .95f, -.02f, .4f, Surface::Metal);
         nyshop::Dice g(3);
         for (int i = 0; i < 12; ++i)
@@ -483,9 +483,9 @@ void hospital(const Plan& plan, NyDetail& out) {
         for (int i = 0; i < 3; ++i) {
             NyPart& s = w.h.things.at(b.at(3.0f + 1.2f * (float)i, 0, 0));
             const float x = 3.0f + 1.2f * (float)i;
-            crate(s.of(K::Metal), b, x - .55f, x + .55f, .72f, 1.0f, .02f, .55f, kSteel, 0);
+            crate(s.of(K::Brushed), b, x - .55f, x + .55f, .72f, 1.0f, .02f, .55f, kSteel, 0);
             panel(s.of(K::Metal), { b.at(x, 1.004f, .28f), b.r, b.n, 0 }, -.45f, .45f, -.18f, .18f, 0, kSlate);
-            rod(s.of(K::Metal), b.at(x, 1.42f, .03f), b.at(x, 1.34f, .32f), .016f, .016f, kChrome, 6);
+            rod(s.of(K::Chrome), b.at(x, 1.42f, .03f), b.at(x, 1.34f, .32f), .016f, .016f, kChrome, 6);
         }
         solidOn(w.s, b, 2.4f, 6.0f, 0, 1.0f, 0, .55f, Surface::Metal);
         plateGlow(w, w.wallOf(theatre_, 1), w.x(theatre_, 1, 41.0f), 1.4f, 0);
@@ -512,11 +512,11 @@ void hospital(const Plan& plan, NyDetail& out) {
         NyPart& q = w.thing(a);
         crate(q.of(K::Stone), a, -1.1f, 1.1f, .92f, 1.02f, -.42f, .42f, kLime, 0);
         crate(q.of(K::Stone), a, -.85f, .85f, 0, .92f, -.3f, .3f, kLime);
-        block(q.of(K::Plaster), a.at(0, 1.03f, 0), a.r * .5f, kUp * .008f, a.n * .425f, kLinen);
+        block(q.of(K::Linen), a.at(0, 1.03f, 0), a.r * .5f, kUp * .008f, a.n * .425f, kLinen);
         solidOn(w.s, a, -1.1f, 1.1f, 0, 1.02f, -.42f, .42f);
         for (int i = 0; i < 6; ++i) {
             const float x = i < 3 ? -.95f + .15f * (float)i : .65f + .15f * (float)(i - 3), h = .16f + .05f * (float)((i * 2) % 3);
-            rod(q.of(K::Plaster), a.at(x, 1.02f, -.1f), a.at(x, 1.02f + h, -.1f), .026f, .026f, kPaper, 7);
+            rod(q.of(K::Paper), a.at(x, 1.02f, -.1f), a.at(x, 1.02f + h, -.1f), .026f, .026f, kPaper, 7);
             ball(q.glow, a.at(x, 1.06f + h, -.1f), Vec3(.012f, .03f, .012f), kWarm, 4, 6);
         }
         w.h.lamp(a.at(0, 1.7f, .7f), 26, 6);

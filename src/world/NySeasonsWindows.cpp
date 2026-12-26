@@ -78,7 +78,7 @@ void town(Stage& s) {
         k.box(s.m(), x + w * .5f, .15f + y, z - .02f, .014f, .05f, .014f, wall * .6f);
     }
     // Rails right along the front, and the train somewhere on them.
-    for (float z : { .215f, .245f }) s.k.pipe(s.k[S::Metal], Vec3(-s.h, .066f, z), Vec3(s.h, .066f, z), .004f, kSteel, 3);
+    for (float z : { .215f, .245f }) s.k.pipe(s.k[S::Brushed], Vec3(-s.h, .066f, z), Vec3(s.h, .066f, z), .004f, kSteel, 3);
     for (float x = -s.h + .05f; x < s.h; x += .07f) s.k.box(s.k[S::Wood], x, .062f, .23f, .010f, .003f, .028f, kWood, nystreet::Top);
     const float at = pick(s.rng, -s.h * .3f, s.h * .5f);
     static const Vec3 paint[4] = { { .04f, .16f, .08f }, { .50f, .06f, .05f }, { .60f, .42f, .08f }, { .06f, .15f, .36f } };
@@ -186,7 +186,7 @@ void wood(Stage& s) {
     }
     table(k, 0, .17f, s.h * .55f, .06f, .24f, &kRibbon);
     for (float x = -s.h * .45f; x < s.h * .5f; x += .16f) {
-        k.lathe(k[S::Plaster], x, .247f, .18f, { { .012f, 0 }, { .022f, .03f }, { .018f, .035f } }, kWhite, 8);
+        k.lathe(k[S::Moulded], x, .247f, .18f, { { .012f, 0 }, { .022f, .03f }, { .018f, .035f } }, kWhite, 8);
         if (dice(s.rng, 2)) {
             k.pipe(s.m(), Vec3(x + .07f, .247f, .18f), Vec3(x + .07f, .32f, .18f), .006f, kCream, 5);
             bulb(k, Vec3(x + .07f, .335f, .18f), .012f, kFlame);

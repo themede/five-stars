@@ -24,14 +24,14 @@ void hive(House& w, const Face& f, const Vec3& paint) {
 void nameStake(House& w, float u, float v, const char* who) {
     const Face f = w.free(u, v, kToFront);
     NyPart& q = w.small.at(f.o);
-    beam(q.of(K::Wood), f.o, f.at(0, .62f, 0), .014f, kPine);
+    beam(q.of(K::Softwood), f.o, f.at(0, .62f, 0), .014f, kPine);
     crate(q.of(K::Wood), f, -.27f, .27f, .50f, .70f, .01f, .03f, kFoam, 0);
-    written(q.of(K::Plaster), f, 0, .555f, .09f, .48f, who, .035f, kNavy);
+    written(q.of(K::Moulded), f, 0, .555f, .09f, .48f, who, .035f, kNavy);
 }
 void scarecrow(House& w, const Face& f) {    // in somebody's old doorman's coat
     NyPart& q = w.thing(f);
-    beam(q.of(K::Wood), f.o, f.at(0, 1.95f, 0), .03f, kOldWood);
-    beam(q.of(K::Wood), f.at(-.75f, 1.42f, 0), f.at(.75f, 1.42f, 0), .025f, kOldWood);
+    beam(q.of(K::Planks), f.o, f.at(0, 1.95f, 0), .03f, kOldWood);
+    beam(q.of(K::Planks), f.at(-.75f, 1.42f, 0), f.at(.75f, 1.42f, 0), .025f, kOldWood);
     Mesh& m = q.of(K::Plaster);
     lathe(m, f.at(0, .72f, 0), { { .30f, 0 }, { .22f, .40f }, { .24f, .72f }, { .08f, .80f } }, kOxblood * 1.5f, 9);
     for (float s : { -1.0f, 1.0f }) {
@@ -134,13 +134,13 @@ void gardens(const nya::Plan& plan, NyDetail& out) {
             const float p = PI * w.g.f(), e = w.g.in(.86f, 1.1f);
             const Vec3 o = f.at(1.5f * e * std::cos(p), 2.45f + .95f * e * std::sin(p), w.g.in(-.28f, .28f));
             leafAt(w.small.at(o).of(K::Grass), o, w.g.chance(.5f) ? f.n : f.n * -1.0f, .11f, (float)i, kLeaf);
-            if (i % 3 == 0) ball(w.small.at(o).of(K::Plaster), o + f.n * .08f, Vec3(.06f, .06f, .05f), kRed * 1.2f, 4, 7);
+            if (i % 3 == 0) ball(w.small.at(o).of(K::Moulded), o + f.n * .08f, Vec3(.06f, .06f, .05f), kRed * 1.2f, 4, 7);
         }
         const Face s = w.free(15.4f, .30f, kToFront);
         NyPart& p = w.thing(s);
         crate(p.of(K::Wood), s, -2.5f, 2.5f, 1.15f, 2.05f, .03f, .08f, kFoam, 0);
         written(p.of(K::Plaster), s, 0, 1.62f, .28f, 4.6f, "DOGWOOD STREET GARDEN", .086f, kBottle * 1.8f);
-        written(p.of(K::Plaster), s, 0, 1.28f, .19f, 4.6f, "COME IN AND BRING A SPADE", .086f, kRed);
+        written(p.of(K::Moulded), s, 0, 1.28f, .19f, 4.6f, "COME IN AND BRING A SPADE", .086f, kRed);
     }
     // Paths of brick and cinder: one down the middle, two across.
     for (int i = 0; i < 40; ++i)
@@ -186,13 +186,13 @@ void gardens(const nya::Plan& plan, NyDetail& out) {
     {
         const Vec3 o = w.h.at(8.8f, 0, 13.6f);
         NyPart& q = w.h.things.at(o);
-        rod(q.of(K::Metal), o, o + kUp * .95f, .025f, .025f, kSteel, 6);
+        rod(q.of(K::Brushed), o, o + kUp * .95f, .025f, .025f, kSteel, 6);
         beam(q.of(K::Bronze), o + kUp * .92f, o + kUp * .92f + plan.in * .14f, .018f, kBrass);
-        lathe(q.of(K::Metal), o + plan.in * .18f, { { .15f, 0 }, { .19f, .28f }, { .17f, .28f }, { 0, .05f } }, kSteel, 10);
+        lathe(q.of(K::Brushed), o + plan.in * .18f, { { .15f, 0 }, { .19f, .28f }, { .17f, .28f }, { 0, .05f } }, kSteel, 10);
         w.moves(Mv::Drip, facingTo(o + kUp * .9f + plan.in * .15f, plan.in), .62f);
         barrel(w, w.free(8.4f, 21.9f, kToFront), .34f, .95f, kSkyBlue);
         w.moves(Mv::Sprinkler, w.free(15.4f, 19.35f, kToFront, .6f), 1.7f);
-        beam(w.h.things.at(o).of(K::Metal), w.h.at(15.4f, 0, 19.35f), w.h.at(15.4f, .6f, 19.35f), .015f, kSteel);
+        beam(w.h.things.at(o).of(K::Brushed), w.h.at(15.4f, 0, 19.35f), w.h.at(15.4f, .6f, 19.35f), .015f, kSteel);
     }
     // The back third: glasshouse, hens, bees, the shelter where the dominoes are.
     glasshouse(w, 1.4f, 5.2f, 27.4f, 33.6f);
@@ -207,7 +207,7 @@ void gardens(const nya::Plan& plan, NyDetail& out) {
         w.person(w.free(15.3f, 37.2f, kToRight, .032f), 0, 0, Act::Work, "scatters corn, names names", true);
         NyPart& q = w.h.things.at(w.h.at(16.0f, 0, 41.6f));
         const Face t = w.free(16.0f, 41.6f, kToFront);
-        crate(q.of(K::Wood), t, -.6f, .6f, 0, .14f, -.15f, .15f, kOldWood, kNoFoot);
+        crate(q.of(K::Planks), t, -.6f, .6f, 0, .14f, -.15f, .15f, kOldWood, kNoFoot);
         serve(w, w.free(17.4f, 37.0f, kToBack, .032f), 0, 0, NyUse::Work, kFinds, "Look for eggs");
     }
     for (int i = 0; i < 3; ++i) hive(w, w.free(2.4f + 1.3f * (float)i, 41.4f, kToFront), i == 1 ? kSkyBlue * 1.3f : i ? kYellow : kFoam);
@@ -216,7 +216,7 @@ void gardens(const nya::Plan& plan, NyDetail& out) {
     // The shelter: four posts and a tin roof, a table that has been slapped forty years.
     {
         const float u0 = 7.6f, u1 = 13.2f, v0 = 27.6f, v1 = 32.8f;
-        w.ground(K::Wood, u0, u1, v0, v1, kOldWood * 1.6f, .045f);
+        w.ground(K::Planks, u0, u1, v0, v1, kOldWood * 1.6f, .045f);
         w.s.solid(u0, u1, -.05f, .045f, v0, v1, Surface::Wood);
         Mesh& m = w.h.form(10.4f, 30).of(K::Wood);
         for (float u : { u0 + .12f, u1 - .12f })
@@ -240,8 +240,8 @@ void gardens(const nya::Plan& plan, NyDetail& out) {
         NyPart& q = w.thing(d);
         for (int i = 0; i < 13; ++i) {
             const float x = -.36f + .115f * (float)(i % 7), z = i < 7 ? .02f + .03f * (float)(i % 2) : -.20f - .02f * (float)(i % 3);
-            crate(q.of(K::Plaster), d, x - .045f, x + .045f, .755f, .772f, z - .022f, z + .022f, kPaper, 0);
-            for (float e : { -.022f, .022f }) crate(q.of(K::Plaster), d, x + e - .006f, x + e + .006f, .772f, .776f, z - .006f, z + .006f, kBlack, 0);
+            crate(q.of(K::Paper), d, x - .045f, x + .045f, .755f, .772f, z - .022f, z + .022f, kPaper, 0);
+            for (float e : { -.022f, .022f }) crate(q.of(K::Moulded), d, x + e - .006f, x + e + .006f, .772f, .776f, z - .006f, z + .006f, kBlack, 0);
         }
         static const char* const g[4] = { "slaps down the double six", "saw that coming since Tuesday", "keeps the tally on the post", nullptr };
         const float a4[4][3] = { { 0, -.85f, kToBack }, { .85f, 0, kToLeft }, { 0, .85f, kToFront }, { -.85f, 0, kToRight } };
@@ -284,7 +284,7 @@ void gardens(const nya::Plan& plan, NyDetail& out) {
                 blob(q.of(K::Plaster), m.at(x + .24f * std::cos(a), 1.4f + .24f * std::sin(a), .03f), m.r * (.17f * std::abs(std::cos(a)) + .10f),
                     kUp * (.17f * std::abs(std::sin(a)) + .10f), m.n * .035f, c, 4, 8);
             }
-            ball(q.of(K::Plaster), m.at(x, 1.4f, .06f), Vec3(.05f, .14f, .14f), kYellow, 4, 9);
+            ball(q.of(K::Moulded), m.at(x, 1.4f, .06f), Vec3(.05f, .14f, .14f), kYellow, 4, 9);
             beam(q.of(K::Plaster), m.at(x, .15f, .03f), m.at(x, 1.1f, .03f), .03f, kLeaf * .6f);
         }
     }

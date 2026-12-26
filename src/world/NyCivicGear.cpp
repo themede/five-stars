@@ -19,7 +19,7 @@ void drip(Works& w, const Face& f, float x, float d) {
     rod(m, o + kUp * .05f, o + kUp * 1.95f, .012f, .010f, kChrome, 5);
     beam(m, o + kUp * 1.93f - f.r * .13f, o + kUp * 1.93f + f.r * .13f, .008f, kChrome);
     lathe(q.of(K::Plaster), o + f.r * .12f, { { .02f, 1.62f }, { .055f, 1.68f }, { .055f, 1.86f }, { .015f, 1.92f } }, Vec3(.60f, .66f, .66f), 8);
-    beam(q.of(K::Plaster), o + f.r * .12f + kUp * 1.62f, o - f.r * .10f + kUp * .95f, .004f, kPaper);
+    beam(q.of(K::Paper), o + f.r * .12f + kUp * 1.62f, o - f.r * .10f + kUp * .95f, .004f, kPaper);
 }
 void vitals(Works& w, const Face& f, float x, float d) {
     const Face g = shifted(f, x, d);
@@ -265,9 +265,9 @@ void doubleBass(Works& w, const Face& f) {
     smooth(m, from, .8f);
     block(m, f.at(0, 1.28f, -.02f), f.r * .022f, kUp * .42f - f.n * .05f, f.n * .016f, kBlack);
     block(m, f.at(0, 1.78f, -.09f), f.r * .035f, kUp * .10f - f.n * .012f, f.n * .025f, body);
-    for (float x : { -.018f, -.006f, .006f, .018f }) beam(q.of(K::Metal), f.at(x, .45f, .115f), f.at(x * .6f, 1.72f, -.055f), .0025f, kChrome);
+    for (float x : { -.018f, -.006f, .006f, .018f }) beam(q.of(K::Chrome), f.at(x, .45f, .115f), f.at(x * .6f, 1.72f, -.055f), .0025f, kChrome);
     bar(m, shifted(f, 0, .045f), -.07f, .07f, .60f, .70f, 0, .05f, kOak, 0);
-    rod(q.of(K::Metal), f.at(0, 0, .02f), f.at(0, .20f, .0f), .006f, .012f, kChrome, 5);
+    rod(q.of(K::Chrome), f.at(0, 0, .02f), f.at(0, .20f, .0f), .006f, .012f, kChrome, 5);
     for (float e : { -.10f, .10f }) block(m, f.at(e, .66f, .028f), f.r * .012f, kUp * .09f - f.n * .011f, f.n * .003f, kBlack);
     solidOn(w.s, f, -.3f, .3f, 0, 1.2f, -.2f, .14f);
 }
@@ -317,7 +317,7 @@ void cloche(Works& w, const Face& f, float r, const Vec3& cloth, int chairs, con
     }
     const Vec3 t = f.o + kUp * .755f;
     if (candle) {
-        lathe(q.of(K::Metal), t, { { .05f, 0 }, { .055f, .05f }, { .05f, .05f }, { 0, .02f } }, kRed * .7f, 8);
+        lathe(q.of(K::Enamel), t, { { .05f, 0 }, { .055f, .05f }, { .05f, .05f }, { 0, .02f } }, kRed * .7f, 8);
         lathe(q.glow, t, { { .012f, .05f }, { .018f, .075f }, { 0, .12f } }, Vec3(1.0f, .55f, .16f), 6);
     } else {
         lathe(q.of(K::Plaster), t, { { .05f, 0 }, { .06f, .06f }, { .03f, .12f }, { .04f, .16f } }, kTileWhite, 9);
@@ -360,7 +360,7 @@ void blackboard(Works& w, const Face& f, float cx, float wide, int lesson) {
     const float a = .5f * wide, y0 = .92f, y1 = 2.12f, d = .045f;
     const Vec3 chalk(.66f, .67f, .62f);
     crate(o, f, cx - a - .07f, cx + a + .07f, y0 - .07f, y1 + .07f, 0, .035f, kOak, 0);
-    panel(p, f, cx - a, cx + a, y0, y1, .040f, Vec3(.03f, .065f, .05f));
+    panel(q.of(K::SlateBoard), f, cx - a, cx + a, y0, y1, .040f, Vec3(.03f, .065f, .05f));
     bar(o, f, cx - a, cx + a, y0 - .11f, y0 - .07f, 0, .12f, kOak, 0);
     for (int i = 0; i < 4; ++i)
         rod(p, f.at(cx - a + .3f + .2f * (float)i, y0 - .06f, .08f), f.at(cx - a + .37f + .2f * (float)i, y0 - .06f, .08f), .006f, .006f,
@@ -506,8 +506,8 @@ void hull(Mesh& m, const Face& f, const std::vector<Section>& s, const Vec3& col
 }
 void wheel(NyPart& q, const Face& f, float x, float d, float r, float wide) {
     const float e = x < 0 ? -1.0f : 1.0f;
-    rod(q.of(K::Plaster), f.at(x - e * wide, r, -d), f.at(x, r, -d), r, r, kRubber, 16);
-    rod(q.of(K::Metal), f.at(x, r, -d), f.at(x + e * .015f, r, -d), .62f * r, .55f * r, kSteel, 12);
+    rod(q.of(K::Moulded), f.at(x - e * wide, r, -d), f.at(x, r, -d), r, r, kRubber, 16);
+    rod(q.of(K::Brushed), f.at(x, r, -d), f.at(x + e * .015f, r, -d), .62f * r, .55f * r, kSteel, 12);
     for (int i = 0; i < 5; ++i) {
         const float a = TWO_PI * (float)i / 5.0f;
         ball(q.of(K::Metal), f.at(x + e * .02f, r + .28f * r * std::cos(a), -d + .28f * r * std::sin(a)), Vec3(.02f, .02f, .02f), kSlate, 2, 5);

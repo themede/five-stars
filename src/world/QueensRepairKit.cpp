@@ -203,7 +203,7 @@ void notice(Hand& h, float x, float z, const char* title, const Vec3& col) {
     Pen p = h.kit.in(x, 0, z);
     for (float s : { -.85f, .85f }) p.pipe(K::Metal, Vec3(s, 0, 0), Vec3(s, 2.15f, 0), .04f, col, 6);
     p.slab(K::Wood, -.95f, .95f, .85f, 2.10f, -.05f, .05f, col, fAll);
-    p.face(p.of(K::Plaster), -.85f, .85f, .93f, 1.78f, .056f, ink::paper * .8f);
+    p.face(p.of(K::Paper), -.85f, .85f, .93f, 1.78f, .056f, ink::paper * .8f);
     letters(p, title, 0, 1.93f, .062f, .16f, 1.7f, ink::cream);
     Dice g(seedAt(p.f.o.x, p.f.o.z, 5));
     static const Vec3 sheet[4] = { ink::white, Vec3(.70f, .62f, .30f), Vec3(.42f, .58f, .62f), Vec3(.66f, .46f, .42f) };
@@ -223,7 +223,7 @@ void stained(Pen& p, const Way& w, float z, float room, uint32_t seed) {
     const int nx = std::max(3, (int)std::lround((w.b - w.a) / .36f) | 1), ny = std::max(4, (int)std::lround((w.y1 - w.y0) / .48f));
     const float sx = (w.b - w.a) / (float)nx, sy = (w.y1 - w.y0) / (float)ny, lead = .025f;
     p.face(p.of(K::Metal), w.a, w.b, w.y0, w.y1, z - room * .02f, Vec3(.05f, .055f, .08f), -room);
-    p.face(p.of(K::Metal), w.a, w.b, w.y0, w.y1, z, ink::black, room);
+    p.face(p.of(K::Enamel), w.a, w.b, w.y0, w.y1, z, ink::black, room);
     const Vec3 base = ground[seed % 4];
     for (int k = 0; k < ny; ++k) {
         const float y = w.y0 + sy * (float)k;
@@ -250,7 +250,7 @@ void tyre(Pen& p, const Vec3& c, const Vec3& axle, float r, float wide, bool rim
     p.pipe(m, c - h, c + h, r, r, kTyre, 10);
     for (float s : { -1.0f, 1.0f }) {
         p.disc(m, c + h * s, axle * s, r, kTyre * 1.25f, 10);
-        p.disc(rim ? p.of(K::Metal) : m, c + h * (s * 1.03f), axle * s, r * .58f, rim ? ink::steel : kTyre * .35f, 8);
+        p.disc(rim ? p.of(K::Brushed) : m, c + h * (s * 1.03f), axle * s, r * .58f, rim ? ink::steel : kTyre * .35f, 8);
     }
 }
 void tyreStack(Pen& p, float x, float z, int n, float r, float y) {
@@ -259,8 +259,8 @@ void tyreStack(Pen& p, float x, float z, int n, float r, float y) {
     for (int i = 0; i < n; ++i) for (const auto& q : { nymesh::Ring{ .90f, .01f }, { 1.0f, .105f }, { .90f, .20f } }) ring.push_back({ r * q.r,
             w * (float)i + q.y });
     ring.push_back({ .55f * r, w * (float)n - .01f });
-    p.turnedOn(K::Plaster, x, y, z, ring, kTyre, 8);
-    p.disc(p.of(K::Plaster), Vec3(x, y + w * (float)n - .10f, z), Vec3(0, 1, 0), .56f * r, kTyre * .3f, 8);
+    p.turnedOn(K::BlackRubber, x, y, z, ring, kTyre, 8);
+    p.disc(p.of(K::BlackRubber), Vec3(x, y + w * (float)n - .10f, z), Vec3(0, 1, 0), .56f * r, kTyre * .3f, 8);
 }
 void tyreWall(Pen& p, float x0, float x1, float y0, int rows, float z, float r) {
     const int n = std::max(1, (int)((x1 - x0) / (2.04f * r)));
@@ -371,7 +371,7 @@ void wheelPair(Pen& p, float z, float r, float half, float wide) {
         SimpleMeshData& m = p.of(K::Plaster);
         p.pipe(m, Vec3(x - .5f * wide, r, z), Vec3(x + .5f * wide, r, z), r, r, kTyre, 12);
         p.disc(m, Vec3(s * half, r, z), Vec3(s, 0, 0), r, kTyre * 1.3f, 12);
-        p.disc(p.of(K::Metal), Vec3(s * (half + .008f), r, z), Vec3(s, 0, 0), .58f * r, ink::steel * .8f, 8);
+        p.disc(p.of(K::Brushed), Vec3(s * (half + .008f), r, z), Vec3(s, 0, 0), .58f * r, ink::steel * .8f, 8);
     }
 }
 }
@@ -406,7 +406,7 @@ void lorry(Hand h, Load l, const Vec3& cab, const Vec3& body, const char* name) 
             letters(q, name, s, 2.35f, .012f, .62f, 5.0f, cab, .2f);
             letters(q, "MOVED WITH CARE", s, 1.65f, .012f, .2f, 3.6f, cab * .8f);
             const float a = s > 0 ? -1.85f : -3.85f;
-            q.slab(K::Metal, a, a + 5.7f, .95f, 1.03f, 0, .02f, ink::steel, fF | fT);
+            q.slab(K::Brushed, a, a + 5.7f, .95f, 1.03f, 0, .02f, ink::steel, fF | fT);
         }
         Pen back = p.in(0, 0, -3.85f, 2);
         roller(back, -1.0f, 1.0f, 1.05f, 2.95f, .01f, ink::steel);
@@ -419,12 +419,12 @@ void lorry(Hand h, Load l, const Vec3& cab, const Vec3& body, const char* name) 
             for (float s : { 1.0f, -1.0f }) nymesh::tri(m, p.f.z * s, p.at(A + (s > 0 ? z1 : z0)), p.at(B + (s > 0 ? z1 : z0)),
                 p.at(Vec3(0, y, 0) + (s > 0 ? z1 : z0)), body * .85f);
         }
-        for (float z : { -2.4f, -.9f, .6f }) p.turnedOn(K::Metal, 0, 2.74f, z, { { .26f, 0 }, { .26f, .16f }, { 0, .18f } }, ink::steel, 9);
+        for (float z : { -2.4f, -.9f, .6f }) p.turnedOn(K::Brushed, 0, 2.74f, z, { { .26f, 0 }, { .26f, .16f }, { 0, .18f } }, ink::steel, 9);
         p.slab(m, -.38f, .38f, 2.80f, 2.84f, -3.3f, 1.3f, ink::iron, fAll);
         ladder(p, .6f, -3.82f, .7f, 2.8f, ink::steel, -1);
         for (float s : { -1.0f, 1.0f }) { Pen q = beside(p, s, s * 1.135f); letters(q, name, s, 1.92f, .012f, .5f, 4.4f, cab, .2f); }
     } else if (l == Load::Flat) {
-        p.slab(K::Wood, -w, w, .95f, 1.08f, -3.85f, 1.85f, kPlank * .8f, fAll);
+        p.slab(K::Planks, -w, w, .95f, 1.08f, -3.85f, 1.85f, kPlank * .8f, fAll);
         p.slab(m, -w, w, 1.08f, 2.1f, 1.72f, 1.82f, body, fAll);
         for (int i = 0; i < 6; ++i) for (float s : { -1.0f, 1.0f }) p.slab(m, s * (w - .04f) - .03f, s * (w - .04f) + .03f, 1.08f, 1.75f,
             -3.7f + 1.02f * (float)i, -3.63f + 1.02f * (float)i, body * .7f);
@@ -447,13 +447,13 @@ void forklift(Hand h, const Vec3& paint, float lift) {
     Pen& p = h.kit;
     p.slab(K::Metal, -.55f, .55f, .28f, .95f, -1.05f, .55f, paint, fAll);
     p.slab(K::Metal, -.5f, .5f, .95f, 1.25f, -1.10f, -.55f, paint * .8f, fAll);
-    p.slab(K::Plaster, -.25f, .25f, .95f, 1.08f, -.45f, .05f, ink::black, fAll);
-    p.slab(K::Plaster, -.25f, .25f, 1.08f, 1.5f, -.52f, -.42f, ink::black, fAll);
+    p.slab(K::Moulded, -.25f, .25f, .95f, 1.08f, -.45f, .05f, ink::black, fAll);
+    p.slab(K::Moulded, -.25f, .25f, 1.08f, 1.5f, -.52f, -.42f, ink::black, fAll);
     for (float x : { -.5f, .5f }) {
         p.pipe(K::Ironwork, Vec3(x, .95f, .5f), Vec3(x, 2.1f, .3f), .035f, ink::iron, 4);
         p.pipe(K::Ironwork, Vec3(x, 1.2f, -.95f), Vec3(x, 2.1f, -.7f), .035f, ink::iron, 4);
         p.slab(K::Ironwork, x * .7f - .05f, x * .7f + .05f, .08f, 2.5f, .72f, .84f, ink::iron);
-        p.slab(K::Metal, x * .7f - .06f, x * .7f + .06f, lift, lift + .05f, .84f, 1.95f, ink::steel, fAll);
+        p.slab(K::Brushed, x * .7f - .06f, x * .7f + .06f, lift, lift + .05f, .84f, 1.95f, ink::steel, fAll);
         for (float z : { -.7f, .4f }) tyre(p, Vec3(x * 1.05f, .26f, z), Vec3(1, 0, 0), .26f, .2f, true);
     }
     p.slab(K::Ironwork, -.5f, .5f, 2.1f, 2.14f, -.72f, .32f, ink::iron, fAll);

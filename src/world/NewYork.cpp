@@ -684,6 +684,8 @@ void NewYork::buildPark(NyBlock& b, uint32_t& rng) {
     path(b.x0 + 16, b.z0 + 16, b.x0 + 20, b.z1 - 16);
     path(b.x1 - 20, b.z0 + 16, b.x1 - 16, b.z1 - 16);
     path(c.x - 22, c.z - 22, c.x + 22, c.z + 22);
+    b.boxes.back().skin = NySkin::BrickPave;                    // the tile's own red, over what the pavement's tint is multiplied by
+    b.boxes.back().tint = Vec3(.254f, .100f, .062f) * (1 / .38f);
     // The fountain: a basin, a bowl.
     for (int s : { -1, 1 }) {
         b.boxes.push_back(makeBox(Vec3(c.x + s * 6.0f, 0.30f, c.z), Vec3(0.35f, 0.30f, 6.35f), kStoneTint[1], NySkin::Stone));

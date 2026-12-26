@@ -66,14 +66,14 @@ void pan(House& w, float u, float v, float r, float y0, float y1, const Vec3& co
             continue;
         }
         rod(m, f.at(0, 0, -.1f), f.at(0, 0, .10f), .15f, .15f, kBrass, 11);
-        rod(q.of(K::Plaster), f.at(0, 0, .10f), f.at(0, 0, .104f), .13f, .13f, kPaper, 11);
+        rod(q.of(K::Paper), f.at(0, 0, .10f), f.at(0, 0, .104f), .13f, .13f, kPaper, 11);
         beam(m, f.at(0, 0, .108f), f.at(.08f, .06f * (float)(k - 1), .108f), .008f, kBlack);
     }
 }
 void loaf(NyPart& q, const Vec3& o, float s, bool wrapped) {
     lathe(q.of(K::Plaster), o, { { .16f * s, 0 }, { .15f * s, .06f * s }, { .07f * s, .42f * s }, { .035f * s, .50f * s }, { 0, .52f * s } },
         wrapped ? kNavy * 3.0f : kFoam * 1.2f, 10);
-    if (wrapped) lathe(q.of(K::Plaster), o, { { .158f * s, .08f * s }, { .125f * s, .22f * s } }, kPaper, 10);
+    if (wrapped) lathe(q.of(K::Paper), o, { { .158f * s, .08f * s }, { .125f * s, .22f * s } }, kPaper, 10);
 }
 }
 
@@ -258,14 +258,14 @@ void sugarWorks(const nya::Plan& plan, NyDetail& out) {
             }
         }
         const Vec3 a = normalize(hi - lo), n = normalize(cross(plan.r, a)) * (cross(plan.r, a).y > 0 ? 1.0f : -1.0f);
-        block(w.h.form(20, 20).of(K::Plaster), (lo + hi) * .5f + n * .08f, plan.r * .29f, n * .012f, a * (.5f * length(hi - lo)), kRubber * 2.2f);
+        block(w.h.form(20, 20).of(K::Moulded), (lo + hi) * .5f + n * .08f, plan.r * .29f, n * .012f, a * (.5f * length(hi - lo)), kRubber * 2.2f);
         for (int i = 0; i < 9; ++i)
             rod(m, lerp(lo, hi, (float)i / 8.0f) - plan.r * .3f, lerp(lo, hi, (float)i / 8.0f) + plan.r * .3f, .06f, .06f, kSteel * .7f, 7);
         w.s.solid(19.8f, 20.6f, kFoot, 2.2f, 17.4f, 23.8f, Surface::Metal);
     }
     for (int i = 0; i < 3; ++i) {
         const float u = 7.0f + 1.7f * (float)i;
-        w.s.box(w.h.thing(u, 16.6f).of(K::Plaster), u - .82f, u + .82f, kFoot, kFoot + .16f, 16.0f, 17.7f, i & 1 ? kSkyBlue : kRed);
+        w.s.box(w.h.thing(u, 16.6f).of(K::Moulded), u - .82f, u + .82f, kFoot, kFoot + .16f, 16.0f, 17.7f, i & 1 ? kSkyBlue : kRed);
         w.s.solid(u - .82f, u + .82f, kFoot, kFoot + .16f, 16.0f, 17.7f, Surface::Grass);
     }
     w.person(w.free(8.4f, 16.9f, kToBack, kFoot + .16f), 0, 0, Act::Look, "holds the rope, chews gum, does not blink", true);
@@ -275,7 +275,7 @@ void sugarWorks(const nya::Plan& plan, NyDetail& out) {
         Vec3 p = w.h.at(8.4f, 1.3f, 17.3f);
         for (int i = 1; i < 14; ++i) {
             const Vec3 e = w.h.at(8.4f + .1f * std::sin(.9f * (float)i), 1.3f + 1.08f * (float)i, 17.45f);
-            rod(w.h.form(8.4f, 17).of(K::Plaster), p, e, .012f, .012f, kYellow, 5);
+            rod(w.h.form(8.4f, 17).of(K::Moulded), p, e, .012f, .012f, kYellow, 5);
             p = e;
         }
     }
@@ -334,7 +334,7 @@ void sugarWorks(const nya::Plan& plan, NyDetail& out) {
                 const Face k = w.wallAt(store, s ? 1 : 2, s ? 5.0f : 27.0f);
                 NyPart& p = w.h.things.at(k.o);
                 const float x = -2.1f + .82f * ((float)i + .5f * (float)r);
-                blob(p.of(K::Plaster), k.at(x, .26f + .44f * (float)r, .46f), k.r * .43f, kUp * .27f, k.n * .40f, kLinen * w.g.in(.72f, .95f), 5, 9);
+                blob(p.of(K::Linen), k.at(x, .26f + .44f * (float)r, .46f), k.r * .43f, kUp * .27f, k.n * .40f, kLinen * w.g.in(.72f, .95f), 5, 9);
             }
     solidOn(w.s, w.wallAt(store, 1, 5.0f), -2.6f, 2.5f, 0, 1.5f, 0, .88f);
     solidOn(w.s, w.wallAt(store, 2, 27.0f), -2.6f, 2.5f, 0, 1.5f, 0, .88f);
@@ -364,14 +364,14 @@ void sugarWorks(const nya::Plan& plan, NyDetail& out) {
     {
         const Face k = w.wallAt(man, 1, 5.4f);
         NyPart& p = w.thing(k);
-        crate(p.of(K::Wood), k, -2.4f, 2.4f, .7f, 2.7f, 0, .06f, kPine * .8f, 0);
+        crate(p.of(K::Softwood), k, -2.4f, 2.4f, .7f, 2.7f, 0, .06f, kPine * .8f, 0);
         for (int i = 0; i < 18; ++i) {
             const Vec3 o = k.at(-2.0f + .8f * (float)(i % 6), 2.35f - .62f * (float)(i / 6), .06f);
             const Face g = facingTo(o, k.n);
             rod(p.of(K::Metal), o, o + k.n * .07f, .24f, .24f, i % 4 ? kBrass : kIron * 2.0f, 13);
-            rod(p.of(K::Plaster), o + k.n * .07f, o + k.n * .074f, .20f, .20f, kPaper, 13);
+            rod(p.of(K::Paper), o + k.n * .07f, o + k.n * .074f, .20f, .20f, kPaper, 13);
             const float a = .7f + .55f * (float)(i * 5 % 9);
-            beam(p.of(K::Metal), g.at(0, 0, .082f), g.at(.16f * std::cos(a), .16f * std::sin(a), .082f), .008f, i % 5 ? kBlack : kRed);
+            beam(p.of(K::Enamel), g.at(0, 0, .082f), g.at(.16f * std::cos(a), .16f * std::sin(a), .082f), .008f, i % 5 ? kBlack : kRed);
         }
         look(w, k, 0, 1.0f, "Eighteen gauges, all asleep but one");
         bed(w, w.wallAt(man, 2, 28.6f), Bed::Cot, kNavy * 2.0f);
@@ -408,7 +408,7 @@ void sugarWorks(const nya::Plan& plan, NyDetail& out) {
     {
         const Face k = w.wallAt(film, 2, 27.1f);
         NyPart& p = w.h.forms.at(k.o);
-        crate(p.of(K::Wood), k, -2.75f, 2.75f, .55f, 3.35f, .02f, .10f, kBlack, 0);
+        crate(p.of(K::SignBoard), k, -2.75f, 2.75f, .55f, 3.35f, .02f, .10f, kBlack, 0);
         panel(p.glow, k, -2.6f, 2.6f, .7f, 3.2f, .106f, Vec3(.30f, .30f, .27f));
         w.moves(Mv::Neon, shifted(k, 0, .13f, 1.95f), 2.5f, 1.2f, 9);
         w.s.out.lamps.push_back({ k.at(0, 1.9f, 2.0f), Vec3(.75f, .82f, 1.0f), 48, 9, 0, 0 });
@@ -426,10 +426,10 @@ void sugarWorks(const nya::Plan& plan, NyDetail& out) {
         squareTable(w, j, 1.0f, .7f, kPine, 0);
         NyPart& t = w.thing(j);
         crate(t.of(K::Metal), j, -.16f, .16f, .76f, 1.12f, -.26f, .20f, kSlate * 1.6f, 0);
-        rod(t.of(K::Metal), j.at(0, .96f, .20f), j.at(0, .96f, .34f), .05f, .06f, kChrome, 9);
+        rod(t.of(K::Chrome), j.at(0, .96f, .20f), j.at(0, .96f, .34f), .05f, .06f, kChrome, 9);
         rod(t.glow, j.at(0, .96f, .341f), j.at(0, .96f, .345f), .045f, .045f, kDay, 9);
         for (float d : { -.22f, .16f }) {
-            rod(t.of(K::Metal), j.at(-.05f, 1.32f, d), j.at(.05f, 1.32f, d), .19f, .19f, kSteel, 14);
+            rod(t.of(K::Brushed), j.at(-.05f, 1.32f, d), j.at(.05f, 1.32f, d), .19f, .19f, kSteel, 14);
             w.moves(Mv::Wheel, facingTo(j.at(.06f, 1.32f, d), j.r), .18f, 3.0f);
         }
         w.person(j, .75f, -.2f, Act::Work, "threads it by feel", true);
@@ -455,7 +455,7 @@ void sugarWorks(const nya::Plan& plan, NyDetail& out) {
         sofa(w, w.wallAt(man, 0, 29.4f), 1.7f, kLeather * 1.8f);
         lockers(w, w.wallAt(man, 1, 10.4f), -1.0f, 5, kSage * 1.2f, 1.9f);
         hangCoats(w, w.wallAt(man, 3, 8.6f), -.9f, .9f, 5);
-        shelving(w, w.wallAt(man, 3, 2.6f), -1.0f, 1.0f, 2.3f, .3f, 6, Stock::Jars, Stock::Books, kPine, K::Wood, true);
+        shelving(w, w.wallAt(man, 3, 2.6f), -1.0f, 1.0f, 2.3f, .3f, 6, Stock::Jars, Stock::Books, kPine, K::Softwood, true);
         pictures(w, w.wallAt(man, 2, 27.2f), -.6f, .9f, 1.6f, 4, 1061);
         plantIn(w, w.free(29.8f, 1.6f, kToFront, kLevel[0]), 1.3f, kRed);
     }
@@ -480,7 +480,7 @@ void sugarWorks(const nya::Plan& plan, NyDetail& out) {
             beam(w.h.form(27, z).of(K::Metal), w.h.at(b0 + .01f, 12.0f, z + 2.4f), w.h.at(b1 - .01f, 12.0f, z + 2.4f), .05f, iron);
         }
         for (float s : { 24.0f, 30.0f })
-            curtain(w.h.form(s, 25).of(K::Plaster), w.wallAt(film, 2, s), -.25f, .25f, .05f, 3.5f, .12f, .05f, .16f, kOxblood * 1.3f);
+            curtain(w.h.form(s, 25).of(K::Velvet), w.wallAt(film, 2, s), -.25f, .25f, .05f, 3.5f, .12f, .05f, .16f, kOxblood * 1.3f);
         globe(w, 27.0f, 12.3f, 9.6f, .16f, 30, .8f);
     }
     {
@@ -497,7 +497,7 @@ void sugarWorks(const nya::Plan& plan, NyDetail& out) {
                     (r + i) % 3 ? kIron * 2.2f : kRust * 1.5f, 0);
             for (int j = 0; j < 3; ++j) {
                 rod(p.of(K::Bronze), k.at(-.5f + .5f * (float)j, 1.3f, .16f), k.at(-.5f + .5f * (float)j, 1.3f, .2f), .13f, .13f, kBrass, 10);
-                beam(p.of(K::Metal), k.at(-.5f + .5f * (float)j, 2.0f, .17f), k.at(-.45f + .5f * (float)j, 2.25f, .34f), .02f, kRed);
+                beam(p.of(K::Enamel), k.at(-.5f + .5f * (float)j, 2.0f, .17f), k.at(-.45f + .5f * (float)j, 2.25f, .34f), .02f, kRed);
             }
         }
     }
@@ -538,7 +538,7 @@ void sugarWorks(const nya::Plan& plan, NyDetail& out) {
         for (float y : { 3.35f, 5.2f, 7.2f }) beam(p.of(K::Metal), s.at(-10.4f, y, -.3f), s.at(10.4f, y, -.3f), .07f, iron);
         for (int i = 0; i < 5; ++i) {
             const std::string c(1, t[i]);
-            named(p.of(K::Metal), s, -8.0f + 4.0f * (float)i, 3.5f, 3.5f, 3.4f, c, -.02f, kRed);
+            named(p.of(K::Enamel), s, -8.0f + 4.0f * (float)i, 3.5f, 3.5f, 3.4f, c, -.02f, kRed);
             written(p.glow, s, -8.0f + 4.0f * (float)i, 3.62f, 3.26f, 3.2f, c, .14f, Vec3(1.0f, .30f, .16f));
         }
         for (int i = 0; i < 6; ++i) w.s.solid(5.4f + 4.0f * (float)i, 5.6f + 4.0f * (float)i, roofY, roofY + 7.0f, 1.7f, 3.6f, Surface::Metal);

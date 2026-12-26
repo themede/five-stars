@@ -85,7 +85,7 @@ void flume(Sheets& s) {
     }
     for (int i = 0; i < 9; ++i) {
         const float z = -7.5f + 1.7f * (float)i;
-        for (float k : { -1.0f, 1.0f }) h.orb(S::Plaster, k * (1.2f + .3f * (float)(i % 3)), .74f, z, .45f, .05f, .5f, hue::white * 1.1f, 3, 8);
+        for (float k : { -1.0f, 1.0f }) h.orb(S::Moulded, k * (1.2f + .3f * (float)(i % 3)), .74f, z, .45f, .05f, .5f, hue::white * 1.1f, 3, 8);
     }
     // The station: a deck on a level with the boardwalk, and a roof of slabs with the bark on.
     Hand d(s, s.mid, Frame(Vec3(2976.0f, 0, -800.0f), 0));
@@ -93,7 +93,7 @@ void flume(Sheets& s) {
     d.floor(S::Planks, -10.5f, 0, 10.5f, 5.4f, 1.214f, hue::plank * 1.15f);
     for (float x : { -9.6f, -3.4f, 3.4f, 9.6f })
         for (float z : { .5f, 5.0f }) {
-            d.pole(S::Wood, Vec3(x, 1.2f, z), Vec3(x, 4.2f, z), .15f, hue::timber * 1.5f, 7);
+            d.pole(S::Planks, Vec3(x, 1.2f, z), Vec3(x, 4.2f, z), .15f, hue::timber * 1.5f, 7);
             d.solid(x, 2.7f, z, .14f, 1.5f, .14f);
         }
     d.gable(S::Wood, 0, 4.2f, 2.8f, 10.2f, 2.6f, 1.6f, .6f, hue::rust * .8f, S::Wood, wood);
@@ -138,7 +138,7 @@ void flume(Sheets& s) {
         ++stood;
         Hand q(s, s.mid, Frame(p, 0));
         const float high = pick(rng, 4.5f, 9.0f);
-        q.pole(S::Wood, Vec3(0, 0, 0), Vec3(0, high * .5f, 0), .13f, hue::timber, 6);
+        q.pole(S::Planks, Vec3(0, 0, 0), Vec3(0, high * .5f, 0), .13f, hue::timber, 6);
         for (int k = 0; k < 4; ++k) {
             const float a = high * (.22f + .19f * (float)k), r = high * (.21f - .042f * (float)k);
             q.turned(S::Grass, 0, a, 0, { { r, 0 }, { r * .55f, high * .13f }, { .03f, high * .27f }, { 0, high * .27f } },
@@ -188,18 +188,18 @@ void flumeMoves(Moves& m) {
     }
     for (float x : { -.41f, .41f }) block(w, Vec3(x, .06f, 0), Vec3(.06f, 0, 0), Vec3(0, .08f, 0), Vec3(0, 0, 1.45f), hue::plank * 1.3f);
     for (int i = 0; i < 4; ++i)
-        block(b.of(S::Plaster), Vec3(0, .12f, .62f - .62f * (float)i), Vec3(.30f, 0, 0), Vec3(0, .14f, .03f), Vec3(0, 0, .04f), hue::red);
-    beam(b.of(S::Metal), Vec3(-.36f, .34f, 1.18f), Vec3(.36f, .34f, 1.18f), .02f, hue::steel);
-    for (float x : { -.36f, .36f }) beam(b.of(S::Metal), Vec3(x, .1f, 1.18f), Vec3(x, .34f, 1.18f), .02f, hue::steel);
+        block(b.of(S::Moulded), Vec3(0, .12f, .62f - .62f * (float)i), Vec3(.30f, 0, 0), Vec3(0, .14f, .03f), Vec3(0, 0, .04f), hue::red);
+    beam(b.of(S::Brushed), Vec3(-.36f, .34f, 1.18f), Vec3(.36f, .34f, 1.18f), .02f, hue::steel);
+    for (float x : { -.36f, .36f }) beam(b.of(S::Brushed), Vec3(x, .1f, 1.18f), Vec3(x, .34f, 1.18f), .02f, hue::steel);
     const int log = m.add(std::move(b), 260);
     NyPart wh;    // the mill's wheel, twenty paddles
     for (int i = 0; i < 20; ++i) {
         const float a = TWO_PI * (float)i / 20, c = TWO_PI * (float)(i + 1) / 20;
         const Vec3 u(0, std::cos(a), std::sin(a)), v(0, std::cos(c), std::sin(c)), x(.45f, 0, 0);
-        for (float k : { -1.0f, 1.0f }) beam(wh.of(S::Wood), u * 2.4f + x * k, v * 2.4f + x * k, .06f, hue::timber * 1.4f);
+        for (float k : { -1.0f, 1.0f }) beam(wh.of(S::Planks), u * 2.4f + x * k, v * 2.4f + x * k, .06f, hue::timber * 1.4f);
         if (i % 4 == 0)
-            for (float k : { -1.0f, 1.0f }) beam(wh.of(S::Wood), x * k, u * 2.4f + x * k, .06f, hue::timber * 1.4f);
-        block(wh.of(S::Wood), u * 2.25f, x, u * .22f, cross(u, Vec3(1, 0, 0)) * .025f, hue::plank);
+            for (float k : { -1.0f, 1.0f }) beam(wh.of(S::Planks), x * k, u * 2.4f + x * k, .06f, hue::timber * 1.4f);
+        block(wh.of(S::Planks), u * 2.25f, x, u * .22f, cross(u, Vec3(1, 0, 0)) * .025f, hue::plank);
     }
     rod(wh.of(S::Ironwork), Vec3(-.8f, 0, 0), Vec3(.8f, 0, 0), .09f, .09f, hue::iron, 8);
     const int wheel = m.add(std::move(wh), 260);

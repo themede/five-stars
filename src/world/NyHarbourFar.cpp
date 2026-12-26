@@ -39,7 +39,7 @@ struct Far {
             facing(m, o, f - a - b, f + a - b, f + a + b, f - a + b, col);
         }
         const Vec3 t = c + kUp * h.y, x(h.x, 0, 0), z(0, 0, h.z);
-        facing(m, kUp, t - x - z, t + x - z, t + x + z, t - x + z, kRoof);
+        facing(at(c).of(NySkin::Roofing), kUp, t - x - z, t + x - z, t + x + z, t - x + z, kRoof);
     }
     // Upright strips of glass, and the floors laid over them: a grid of windows for two
     // triangles a line. A few of them are lit.
@@ -82,7 +82,7 @@ struct Far {
             tier(b, high, .5f, skin, col, false);
             const float r = std::min(hx, hz) * .5f;
             if (kind == 0) rod(p.of(NySkin::Metal), foot + kUp * high, foot + kUp * (high + r * 3.2f), r * .9f, .5f, Vec3(.20f, .30f, .26f), 8);
-            else { rod(p.of(NySkin::Metal), foot + kUp * high, foot + kUp * (high * 1.16f), 1.1f, .5f, kSteel, 5); }
+            else { rod(p.of(NySkin::Brushed), foot + kUp * high, foot + kUp * (high * 1.16f), 1.1f, .5f, kSteel, 5); }
         } else if (kind <= 3) {                                        // a glass slab, floors as bands
             const Vec3 t = kind == 2 ? Vec3(.20f, .24f, .28f) : Vec3(.36f, .37f, .36f);
             tier(0, high, 1, NySkin::Metal, t, true);
@@ -126,8 +126,8 @@ struct Far {
             const float share[4] = { 0, .30f, .72f, 1 }, rise[4] = { 0, .22f, .80f, 1 };
             for (int k = 0; k < 3; ++k) {
                 auto v = [&](const Vec3& o, float t, int j) { return o + front * (deep * (1 - share[j])) + kUp * (crest(t) * rise[j] * (1 + .12f * std::sin(t * 90 + (float)j * 2))); };
-                const Vec3 col = Vec3(.42f, .30f, .62f) * (.8f + .12f * (float)k);
-                facing(at(p).of(NySkin::Grass), front + kUp, v(p, t0, k), v(q, t1, k), v(q, t1, k + 1), v(p, t0, k + 1), col);
+                const Vec3 col = Vec3(.105f, .098f, .052f) * (.86f + .12f * (float)k);
+                facing(at(p).of(NySkin::Woods), front + kUp, v(p, t0, k), v(q, t1, k), v(q, t1, k + 1), v(p, t0, k + 1), col);
             }
         }
     }
@@ -223,7 +223,7 @@ template <class Low, class High>
 void truss(Far& f, float z, float half, float x0, float x1, int panels, float thick, const Vec3& col, Low low, High high) {
     for (int i = 0; i < panels; ++i) {
         const float a = lerpf(x0, x1, (float)i / (float)panels), b = lerpf(x0, x1, (float)(i + 1) / (float)panels);
-        SimpleMeshData& m = f.at(Vec3(a, 0, z)).of(NySkin::Metal);
+        SimpleMeshData& m = f.at(Vec3(a, 0, z)).of(NySkin::RivetPlate);
         for (float s : { -half, half }) {
             const Vec3 la(a, low(a), z + s), lb(b, low(b), z + s), ha(a, high(a), z + s), hb(b, high(b), z + s);
             beam(m, la, lb, thick, col); beam(m, ha, hb, thick, col);
@@ -237,7 +237,7 @@ void suspensionBridge(Far& f, float z) {
     const float x0 = 880, x1 = 1600, deck = 42, top = 104, half = 13;
     const Vec3 grey(.25f, .30f, .33f);
     for (float x : { x0, x1 }) {
-        SimpleMeshData& m = f.at(Vec3(x, 0, z)).of(NySkin::Metal);
+        SimpleMeshData& m = f.at(Vec3(x, 0, z)).of(NySkin::RivetPlate);
         box(f.at(Vec3(x, 0, z)).of(NySkin::Stone), Vec3(x, -2, z), Vec3(10, 10, 24), kStone);
         for (float s : { -half, half }) for (float e : { -3.2f, 3.2f }) beam(m, Vec3(x + e, 8, z + s), Vec3(x + e * .6f, top, z + s), 1.1f, grey);
         for (float y : { 34.0f, 58.0f, 80.0f, top - 1 }) box(m, Vec3(x, y, z), Vec3(3.6f, 1.4f, half), grey);
@@ -252,13 +252,13 @@ void suspensionBridge(Far& f, float z) {
     };
     for (float x = 560; x < 1919; x += 20)
         for (float s : { -half, half }) {
-            SimpleMeshData& m = f.at(Vec3(x, 0, z)).of(NySkin::Metal);
+            SimpleMeshData& m = f.at(Vec3(x, 0, z)).of(NySkin::RivetPlate);
             beam(m, Vec3(x, cable(x), z + s), Vec3(x + 20, cable(x + 20), z + s), .7f, grey);
             if (cable(x) > deck + 5) beam(m, Vec3(x, deck, z + s), Vec3(x, cable(x), z + s), .22f, grey);
             if (((int)x / 20) % 4 == 0) lathe(f.at(Vec3(x, 0, z)).glow, Vec3(x, cable(x) + .8f, z + s), { { .7f, 0 }, { .7f, 1.0f }, { 0, 1.4f } }, Vec3(.60f, .66f, .72f), 5);
         }
     truss(f, z, half, 300, 2160, 62, .65f, grey, [&](float) { return deck - 7; }, [&](float) { return deck; });
-    for (float x = 300; x < 2160; x += 310) box(f.at(Vec3(x, 0, z)).of(NySkin::Metal), Vec3(x + 155, deck + .3f, z), Vec3(155, .5f, half + .6f), Vec3(.15f, .15f, .16f));
+    for (float x = 300; x < 2160; x += 310) box(f.at(Vec3(x, 0, z)).of(NySkin::RivetPlate), Vec3(x + 155, deck + .3f, z), Vec3(155, .5f, half + .6f), Vec3(.15f, .15f, .16f));
     for (float x = 320; x < 2170; x += 60) {
         if (x > 760 && x < kBankX - 5) continue;
         for (float s : { -9.0f, 9.0f }) box(f.at(Vec3(x, 0, z)).of(NySkin::Stone), Vec3(x, 17, z + s), Vec3(2.2f, 17.6f, 2.6f), kStone);
@@ -274,17 +274,17 @@ void cantileverBridge(Far& f, float z) {
         return 11 + 48 * sq(std::max(0.0f, 1 - d / 285));
     };
     truss(f, z, half, 580, 1930, 48, 1.0f, brown, [&](float x) { return deck - .22f * depth(x); }, [&](float x) { return deck + .78f * depth(x); });
-    for (float x : { 748.0f, 1086.0f, 1424.0f, 1762.0f }) box(f.at(Vec3(x, 0, z)).of(NySkin::Metal), Vec3(x, deck, z), Vec3(169, .8f, half), Vec3(.15f, .15f, .16f));
+    for (float x : { 748.0f, 1086.0f, 1424.0f, 1762.0f }) box(f.at(Vec3(x, 0, z)).of(NySkin::RivetPlate), Vec3(x, deck, z), Vec3(169, .8f, half), Vec3(.15f, .15f, .16f));
     for (float x : { a, b }) {
         NyPart& p = f.at(Vec3(x, 0, z));
         for (float s : { -half, half }) {
             box(p.of(NySkin::Stone), Vec3(x, 7, z + s), Vec3(8, 19, 5), kStone);
             for (float e : { -5.0f, 5.0f }) {
-                beam(p.of(NySkin::Metal), Vec3(x + e, 26, z + s), Vec3(x, 86, z + s), 1.3f, brown);
+                beam(p.of(NySkin::RivetPlate), Vec3(x + e, 26, z + s), Vec3(x, 86, z + s), 1.3f, brown);
             }
-            rod(p.of(NySkin::Metal), Vec3(x, 85, z + s), Vec3(x, 101, z + s), 1.5f, .15f, brown, 6);
+            rod(p.of(NySkin::RivetPlate), Vec3(x, 85, z + s), Vec3(x, 101, z + s), 1.5f, .15f, brown, 6);
         }
-        for (float y : { 60.0f, 82.0f }) beam(p.of(NySkin::Metal), Vec3(x, y, z - half), Vec3(x, y, z + half), 1.3f, brown);
+        for (float y : { 60.0f, 82.0f }) beam(p.of(NySkin::RivetPlate), Vec3(x, y, z - half), Vec3(x, y, z + half), 1.3f, brown);
     }
     for (float x : { 590.0f, 670.0f, 745.0f, 1906.0f })
         for (float s : { -9.0f, 9.0f }) box(f.at(Vec3(x, 0, z)).of(NySkin::Stone), Vec3(x, 17, z + s), Vec3(2.4f, 17.5f, 2.8f), kStone);
@@ -308,7 +308,7 @@ void buildFarShore(NyDetail& out) {
         // The bulkhead goes on past the last street.
         for (float z = 960; z < 2000; z += 260) {
             const Vec3 c(764.8f, -5.7f, s * (z + 130));
-            box(f.at(c).of(NySkin::Stone), c, Vec3(.6f, 5.7f, 130), Vec3(.36f, .35f, .33f));
+            box(f.at(c).of(NySkin::RockFace), c, Vec3(.6f, 5.7f, 130), Vec3(.36f, .35f, .33f));
         }
     }
     f.back = Vec3(-1, 0, 0);

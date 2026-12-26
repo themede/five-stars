@@ -54,7 +54,7 @@ void garden(const KingsHouse& h, NyDetail& out, NyPart& p, uint32_t& rng) {
         for (float r : { -.35f, .3f }) lathe(iron, f.p(f.half - .8f + r, .04f, 2.7f), { { .24f, 0 }, { .28f, .62f }, { .31f, .64f }, { .1f, .78f }, { 0, .79f } }, Vec3(.30f, .31f, .31f), 9);
     }
     // A window box and a lamp by the door.
-    if (h.look % 2) f.box(p.of(NySkin::Wood), .55f * f.half, 1.55f, .14f, .55f, .11f, .13f, kTimber);
+    if (h.look % 2) f.box(p.of(NySkin::Planks), .55f * f.half, 1.55f, .14f, .55f, .11f, .13f, kTimber);
     ball(p.glow, f.p(.95f, 3.05f, .14f), Vec3(.08f, .12f, .08f), kWarm * .8f, 4, 6);
 }
 
@@ -67,7 +67,7 @@ void frameHouse(const KingsHouse& h, NyDetail& out, NyPart& far_, NyPart& p, uin
     const int kind = (h.look / 4) % 3;
     const float hx = h.out.x != 0 ? .5f * f.deep : f.half, hz = h.out.x != 0 ? f.half : .5f * f.deep;
     if (kind == 0) gable(far_, mid, f.out, .5f * f.deep, f.half, 2.7f, .35f, tiles, h.skin, h.tint);           // the gable to the street
-    else if (kind == 1) { hip(far_.of(NySkin::Metal), mid, hx, hz, 2.6f, .4f, tiles);                                // four slopes and a dormer
+    else if (kind == 1) { hip(far_.of(NySkin::RoofShingle), mid, hx, hz, 2.6f, .4f, tiles);                                // four slopes and a dormer
         const Side d(f.p(0, h.high, -1.6f), f.out);
         d.box(far_.of(h.skin), 0, .85f, 0, 1.0f, .75f, .8f, h.tint);
         gable(far_, d.p(0, 1.6f, 0), f.out, .8f, 1.0f, .6f, .15f, tiles, h.skin, h.tint);
@@ -112,7 +112,7 @@ void frameHouse(const KingsHouse& h, NyDetail& out, NyPart& far_, NyPart& p, uin
     for (float s : { -.57f, .57f }) f.box(t, s, floor + 1.12f, .07f, .07f, 1.14f, .07f, wood);
     f.box(t, 0, floor + 2.27f, .08f, .70f, .08f, .10f, wood);
     f.sheet(p.of(NySkin::Metal), -.3f, .3f, floor + 1.35f, floor + 1.95f, .115f, kPane);
-    ball(p.of(NySkin::Metal), f.p(.4f, floor + 1.0f, .14f), Vec3(.03f, .03f, .03f), kPaint[2], 3, 5);
+    ball(p.of(NySkin::Enamel), f.p(.4f, floor + 1.0f, .14f), Vec3(.03f, .03f, .03f), kPaint[2], 3, 5);
     ball(p.glow, f.p(.78f, floor + 1.9f, .14f), Vec3(.07f, .1f, .07f), kWarm * .8f, 4, 6);
     const float seat = (h.look & 1 ? .62f : -.62f) * w;
     if (h.look % 3 == 0) {
@@ -137,7 +137,7 @@ void frameHouse(const KingsHouse& h, NyDetail& out, NyPart& far_, NyPart& p, uin
         solidAt(out, f, m, .42f, line - .08f, hw, .42f, .1f, Surface::Wood);
         for (int i = h.look % 3 ? 1 : 0; i < 2; ++i) bush(g, f.p(s * pick(rng, 1.4f, edge - .4f), 0, D + pick(rng, .35f, .7f)), pick(rng, .28f, .52f), rng);
     }
-    if (h.look % 6 == 0) { rod(p.of(NySkin::Metal), f.p(edge - 1.0f, 0, line - .8f), f.p(edge - 1.0f, 5.5f, line - .8f), .035f, .02f, kWhite, 6); }
+    if (h.look % 6 == 0) { rod(p.of(NySkin::Enamel), f.p(edge - 1.0f, 0, line - .8f), f.p(edge - 1.0f, 5.5f, line - .8f), .035f, .02f, kWhite, 6); }
 }
 
 void flatsDoor(const KingsHouse& h, NyDetail& out, NyPart& p, uint32_t& rng) {
@@ -288,9 +288,9 @@ void shops(const NewYork& city, NyDetail& out) {
         const Vec3 t = c + kUp * h.high;
         if (h.look % 9 == 0) {
             const Side b(t + h.out * (h.out.x != 0 ? .5f * (h.at.x1 - h.at.x0) - 1.2f : 0), h.out);
-            b.box(r.of(NySkin::Wood), 0, 2.7f, 0, 3.1f, 1.3f, .07f, kPaint[h.look % 8]);
+            b.box(r.of(NySkin::SignBoard), 0, 2.7f, 0, 3.1f, 1.3f, .07f, kPaint[h.look % 8]);
             for (float s : { -2.4f, 0.0f, 2.4f }) { beam(r.of(NySkin::Ironwork), b.p(s, 0, -.15f), b.p(s, 4, -.15f), .06f, kIron); beam(r.of(NySkin::Ironwork), b.p(s, 0, -1.6f), b.p(s, 3, -.15f), .05f, kIron); }
-            text(r.of(NySkin::Metal), b.p(0, 2.35f, .09f), h.out, .72f, word({ "DRINK FIZZ", "TIDE SOAP", "KELPO", "SMOKED EEL", "GOOD BEDS" }, h.look % 5), kWhite, .01f);
+            text(r.of(NySkin::Enamel), b.p(0, 2.35f, .09f), h.out, .72f, word({ "DRINK FIZZ", "TIDE SOAP", "KELPO", "SMOKED EEL", "GOOD BEDS" }, h.look % 5), kWhite, .01f);
         } else { box(r.of(NySkin::Brick), t + Vec3(1.2f, .7f, 1.8f), Vec3(.35f, .7f, .35f), Vec3(.36f, .17f, .12f)); if (h.look & 1) hip(r.of(NySkin::Metal), t + Vec3(-1.0f, .02f, -1.0f), 1.0f, .8f, .5f, 0, Vec3(.30f, .34f, .36f)); }
     }
     near_.into(out);
@@ -319,7 +319,7 @@ void lofts(const NewYork& city, NyDetail& out) {
             f.box(m, r, 1.6f, .06f, 1.45f, 1.6f, .06f, shut);
             for (float y = .25f; y < 3.1f; y += .3f) f.box(m, r, y, .13f, 1.42f, .025f, .015f, shut * 1.4f);
             f.box(p.of(NySkin::Stone), r, 3.3f, .1f, 1.75f, .14f, .13f, kLime * .7f);
-            f.box(p.of(NySkin::Wood), r, .42f, .75f, 1.7f, .42f, .7f, kPlank * .8f);                    // the dock
+            f.box(p.of(NySkin::Planks), r, .42f, .75f, 1.7f, .42f, .7f, kPlank * .8f);                    // the dock
             solidAt(out, f, r, .42f, .75f, 1.7f, .42f, .7f, Surface::Wood);
             f.box(m, r, 3.75f, 1.2f, 2.0f, .06f, 1.2f, kIron * 2.5f);
             for (float s : { -1.8f, 1.8f }) { beam(m, f.p(r + s, 3.8f, 2.3f), f.p(r + s, 5.3f, .05f), .018f, kIron); f.box(p.of(NySkin::Granite), r + s, .3f, .12f, .12f, .3f, .12f, kGranite); }
@@ -389,7 +389,7 @@ void yards(const NewYork& city, NyDetail& out) {
             for (const Vec3& e : { a, b }) beam(w, Vec3(e.x, 0, e.z), e + kUp * .1f, .05f, kPlank);
             beam(w, a, b, .006f, kWhite);
             const Vec3 d = normalize(b - a);
-            for (float s = .6f; s < length(b - a) - 1.0f; s += pick(rng, .8f, 1.2f)) { const float hw = pick(rng, .22f, .4f), dh = pick(rng, .5f, 1.1f); const Vec3 e = a + d * s; cloth(q.of(NySkin::Plaster), e - d * hw, e + d * hw, e + d * hw - kUp * dh, e - d * hw - kUp * dh, dice(rng, 2) ? kWhite : kPaint[dice(rng, 8)]); }
+            for (float s = .6f; s < length(b - a) - 1.0f; s += pick(rng, .8f, 1.2f)) { const float hw = pick(rng, .22f, .4f), dh = pick(rng, .5f, 1.1f); const Vec3 e = a + d * s; cloth(q.of(NySkin::Moulded), e - d * hw, e + d * hw, e + d * hw - kUp * dh, e - d * hw - kUp * dh, dice(rng, 2) ? kWhite : kPaint[dice(rng, 8)]); }
         } else if (kind == 1) {
             const Vec3 c = f.p(.4f * edge, 0, o - len + 1.6f);
             box(w, c + kUp * 1.0f, Vec3(1.2f, 1.0f, 1.1f), board * .9f);
@@ -400,7 +400,7 @@ void yards(const NewYork& city, NyDetail& out) {
             const float r = -.6f * edge + .4f * edge * (float)i;
             f.box(q.of(NySkin::Brick), r, .08f, o - .55f * len, .4f, .08f, .32f * len, kTimber * .7f);
             for (float a = -.28f; a < .3f; a += .14f) bush(q.of(NySkin::Grass), f.p(r, .1f, o - .55f * len + a * len), pick(rng, .16f, .3f), rng);
-        } else { lathe(q.of(NySkin::Metal), f.p(0, 0, o - .5f * len), { { 1.5f, 0 }, { 1.5f, .5f }, { 1.42f, .5f }, { 1.42f, .4f }, { 0, .4f } }, kPaint[7], 16); f.box(w, -.6f * edge, .4f, o - .4f * len, .7f, .04f, .4f, kPlank); }
+        } else { lathe(q.of(NySkin::Enamel), f.p(0, 0, o - .5f * len), { { 1.5f, 0 }, { 1.5f, .5f }, { 1.42f, .5f }, { 1.42f, .4f }, { 0, .4f } }, kPaint[7], 16); f.box(w, -.6f * edge, .4f, o - .4f * len, .7f, .04f, .4f, kPlank); }
     }
     p.into(out);
 }

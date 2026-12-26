@@ -124,12 +124,12 @@ void rack(Sheets& s, float x0, float x1, float z, uint32_t seed) {
 void riser(Sheets& s, float x, float z, float z1, const Vec3& col) {
     Hand h = at(s, x, z); const float d = z1 - z;
     h.trim.pipe(K::Metal, Vec3(0, .7f, 0), Vec3(0, .7f, d), .18f, col, 7); h.trim.pipe(K::Metal, Vec3(0, .7f, d), Vec3(0, 6.0f, d), .18f, col, 7);
-    const float v = .55f * d; h.kit.slab(K::Metal, -.26f, .26f, .4f, 1.0f, v - .2f, v + .2f, ink::red * .8f, fAll);
+    const float v = .55f * d; h.kit.slab(K::Enamel, -.26f, .26f, .4f, 1.0f, v - .2f, v + .2f, ink::red * .8f, fAll);
     h.kit.pipe(K::Ironwork, Vec3(0, 1.0f, v), Vec3(0, 1.45f, v), .03f, ink::iron, 4);
     for (int i = 0; i < 9; ++i) { const float a = TWO_PI * (float)i / 9.0f, b = TWO_PI * (float)(i + 1) / 9.0f;
         h.kit.pipe(K::Metal, Vec3(.28f * std::cos(a), 1.45f, v + .28f * std::sin(a)), Vec3(.28f * std::cos(b), 1.45f, v + .28f * std::sin(b)),
             .025f, ink::red, 3);
-        if (i % 3 == 0) h.kit.pipe(K::Metal, Vec3(0, 1.45f, v), Vec3(.28f * std::cos(a), 1.45f, v + .28f * std::sin(a)), .015f, ink::red, 3); }
+        if (i % 3 == 0) h.kit.pipe(K::Enamel, Vec3(0, 1.45f, v), Vec3(.28f * std::cos(a), 1.45f, v + .28f * std::sin(a)), .015f, ink::red, 3); }
     h.solid(-.26f, .26f, 0, 1.4f, v - .2f, v + .2f, Surface::Metal);
 }
 
@@ -144,8 +144,8 @@ void pumpHouse(Hand h) {
     for (float s : { -1.0f, 1.0f }) { flank(p, s, s * w, -d + .4f, d - .4f, 0, high, .4f, {}, out, in, Surface::Stone, true, fT); }
     for (const auto* l : { &front, &back }) for (const Way& o : *l) if (o.y0 > 1) { const float z = l == &front ? d - .2f : -d + .2f;
         for (float s : { 1.0f, -1.0f }) t.face(t.of(K::Metal), o.a, o.b, o.y0, 4.1f, z + .01f * s, kPane * 1.8f, s);
-        for (float x : { o.a + .66f, o.b - .66f }) k.slab(K::Metal, x - .03f, x + .03f, o.y0, 4.9f, z - .04f, z + .04f, ink::white);
-        for (float y : { 2.1f, 3.1f, 4.1f }) k.slab(K::Metal, o.a, o.b, y - .03f, y + .03f, z - .04f, z + .04f, ink::white, fAll); }
+        for (float x : { o.a + .66f, o.b - .66f }) k.slab(K::Enamel, x - .03f, x + .03f, o.y0, 4.9f, z - .04f, z + .04f, ink::white);
+        for (float y : { 2.1f, 3.1f, 4.1f }) k.slab(K::Enamel, o.a, o.b, y - .03f, y + .03f, z - .04f, z + .04f, ink::white, fAll); }
     gableEnd(p, -w, w, high, .0f, -d, d, out, in);
     for (float s : { -1.0f, 1.0f }) {
         t.sheet(t.of(K::Metal), Vec3(0, 1, s * .5f), Vec3(-w - .3f, high - .05f, s * (d + .4f)), Vec3(w + .3f, high - .05f, s * (d + .4f)),
@@ -167,29 +167,29 @@ void pumpHouse(Hand h) {
         for (int j = 0; j < 8; ++j) { const float a = TWO_PI * (float)j / 8.0f;
             h.bits.pipe(K::Metal, Vec3(x + .49f * std::cos(a), 1.0f + .49f * std::sin(a), -3.0f),
                 Vec3(x + .49f * std::cos(a), 1.0f + .49f * std::sin(a), -2.0f), .035f, green * 1.2f, 3); }
-        q.pipe(K::Metal, Vec3(0, 1.0f, -.1f), Vec3(0, 1.0f, .5f), .09f, ink::chrome, 7);
-        q.ball(K::Metal, 0, 1.0f, .85f, .62f, .62f, .38f, i == 2 ? ink::red * .8f : ink::blue, 7, 12);
+        q.pipe(K::Chrome, Vec3(0, 1.0f, -.1f), Vec3(0, 1.0f, .5f), .09f, ink::chrome, 7);
+        q.ball(K::Enamel, 0, 1.0f, .85f, .62f, .62f, .38f, i == 2 ? ink::red * .8f : ink::blue, 7, 12);
         q.pipe(K::Metal, Vec3(-.35f, 1.0f, .85f), Vec3(-.35f, 5.2f, .85f), .16f, ink::blue, 8);
         q.pipe(K::Metal, Vec3(.35f, .04f, .85f), Vec3(.35f, 1.0f, .85f), .2f, ink::blue, 8);
         q.pipe(K::Metal, Vec3(-.35f, 5.2f, .85f), Vec3(-.35f, 5.2f, -3.6f), .16f, ink::blue, 8);
         q.solid(-1.0f, 1.0f, 0, 1.6f, -1.5f, 1.5f, Surface::Metal);
-        for (float s : { -.3f, .3f }) { h.bits.disc(h.bits.of(K::Plaster), Vec3(x + s, 1.75f, -.55f), Vec3(0, .2f, 1), .13f, ink::white, 10);
+        for (float s : { -.3f, .3f }) { h.bits.disc(h.bits.of(K::Moulded), Vec3(x + s, 1.75f, -.55f), Vec3(0, .2f, 1), .13f, ink::white, 10);
             h.bits.pipe(K::Bronze, Vec3(x + s, 1.2f, -.6f), Vec3(x + s, 1.65f, -.6f), .02f, ink::brass, 4); }
     }
     for (float z : { -3.4f, 1.2f }) t.slab(K::Metal, -w + .4f, w - .4f, 5.5f, 5.75f, z - .08f, z + .08f, kSafety, fF | fB | fU | fT);
     t.slab(K::Metal, 1.4f, 1.8f, 5.75f, 6.1f, -3.6f, 1.4f, kSafety, fAll);
-    k.slab(K::Metal, 1.35f, 1.85f, 5.2f, 5.7f, -1.4f, -.8f, ink::red * .8f, fAll);
+    k.slab(K::Enamel, 1.35f, 1.85f, 5.2f, 5.7f, -1.4f, -.8f, ink::red * .8f, fAll);
     k.pipe(K::Ironwork, Vec3(1.6f, 3.2f, -1.1f), Vec3(1.6f, 5.2f, -1.1f), .015f, ink::iron, 3);
     k.slab(K::Metal, 1.5f, 1.7f, 2.95f, 3.2f, -1.17f, -1.03f, kSafety, fAll);
     // Whoever watches: a desk, a board of dials, a kettle, a chair turned to the pumps.
     Hand o = h.in(-7.0f, 0, 3.9f, 2); o.kit.slab(K::Wood, -.7f, .7f, .72f, .78f, -.4f, .3f, ink::oak, fAll);
     for (float x : { -.65f, .57f }) o.kit.slab(K::Wood, x, x + .08f, .04f, .72f, -.35f, .25f, ink::oak * .7f);
-    o.solid(-.7f, .7f, 0, .78f, -.4f, .3f, Surface::Wood); o.bits.slab(K::Plaster, -.4f, 0, .78f, .80f, -.2f, .1f, ink::white);
+    o.solid(-.7f, .7f, 0, .78f, -.4f, .3f, Surface::Wood); o.bits.slab(K::Moulded, -.4f, 0, .78f, .80f, -.2f, .1f, ink::white);
     nyshop::cup(o.bits, .3f, .78f, 0, ink::red); nyshop::chair(o.kit.in(0, .04f, .75f, 2), ink::walnut, false);
     o.seat(0, 0, .8f, 0, 1, "Sit and listen to the pumps");
-    Pen b = beside(k, -1, w - .4f); b.slab(K::Metal, 1.0f - .0f - 3.6f, .9f, 1.0f, 2.9f, .02f, .14f, ink::steel * .7f, fAll & ~fB);
+    Pen b = beside(k, -1, w - .4f); b.slab(K::Brushed, 1.0f - .0f - 3.6f, .9f, 1.0f, 2.9f, .02f, .14f, ink::steel * .7f, fAll & ~fB);
     for (int i = 0; i < 10; ++i) { const float x = -2.2f + .65f * (float)(i % 5), y = 1.5f + .8f * (float)(i / 5);
-        b.disc(b.of(K::Plaster), Vec3(x, y, .145f), Vec3(0, 0, 1), .24f, ink::cream, 14);
+        b.disc(b.of(K::Moulded), Vec3(x, y, .145f), Vec3(0, 0, 1), .24f, ink::cream, 14);
         nymesh::tri(b.of(K::Plaster), b.f.z, b.at(Vec3(x - .02f, y, .15f)), b.at(Vec3(x + .02f, y, .15f)),
             b.at(Vec3(x + .16f * std::sin((float)i * 1.3f), y + .16f * std::cos((float)i * 1.3f), .15f)), ink::black); }
     for (float x : { -4.5f, 4.5f }) hangingTube(h, x, 5.1f, 1.8f, 2.4f, true, 110);
@@ -223,7 +223,7 @@ void gasHolder(Hand h) {
 
 void flare(Hand h) {
     Pen &b = h.bulk, &t = h.trim; const float high = 44;
-    b.pipe(b.of(K::Metal), Vec3(0, 0, 0), Vec3(0, high, 0), .75f, .36f, ink::steel * .9f, 9);
+    b.pipe(b.of(K::Brushed), Vec3(0, 0, 0), Vec3(0, high, 0), .75f, .36f, ink::steel * .9f, 9);
     for (int i = 0; i < 4; ++i) b.pipe(K::Metal, Vec3(0, 31.0f + 3.0f * (float)i, 0), Vec3(0, 32.5f + 3.0f * (float)i, 0), .60f,
         i & 1 ? ink::white : ink::red, 9);
     for (int i = 0; i < 3; ++i) { const float a = TWO_PI * (float)i / 3.0f + .4f; const Vec3 f(9 * std::cos(a), 0, 9 * std::sin(a));
@@ -242,20 +242,20 @@ void flare(Hand h) {
 // A roof over two lanes where the tankers fill, a control box on legs in the middle.
 void loadingBay(Hand h) {
     Pen &b = h.bulk, &t = h.trim, &k = h.kit;
-    b.slab(K::Metal, -11, 11, 6.2f, 6.9f, -7, 7, ink::white * .9f, fAll);
-    t.slab(K::Metal, -11.05f, 11.05f, 6.4f, 6.7f, -7.05f, 7.05f, ink::red, fSides); h.solid(-11, 11, 6.2f, 6.9f, -7, 7, Surface::Metal);
-    for (int q : { 0, 2 }) { Pen f = t.in(0, 0, 0, q); f.slab(K::Metal, -4.4f, 4.4f, 6.9f, 8.3f, 6.6f, 6.8f, ink::white * .85f, fAll);
+    b.slab(K::Enamel, -11, 11, 6.2f, 6.9f, -7, 7, ink::white * .9f, fAll);
+    t.slab(K::Enamel, -11.05f, 11.05f, 6.4f, 6.7f, -7.05f, 7.05f, ink::red, fSides); h.solid(-11, 11, 6.2f, 6.9f, -7, 7, Surface::Metal);
+    for (int q : { 0, 2 }) { Pen f = t.in(0, 0, 0, q); f.slab(K::Enamel, -4.4f, 4.4f, 6.9f, 8.3f, 6.6f, 6.8f, ink::white * .85f, fAll);
         letters(f, "SALTWATER FUELS", 0, 7.6f, 6.815f, .8f, 8.0f, ink::red); }
     for (float x : { -8.0f, 0.0f, 8.0f }) { t.slab(K::Pavement, x - .7f, x + .7f, 0, .22f, -6, 6, kConcrete);
         h.solid(x - .7f, x + .7f, 0, .22f, -6, 6, Surface::Concrete);
-        for (float z : { -5.0f, 5.0f }) { t.slab(K::Metal, x - .15f, x + .15f, .22f, 6.2f, z - .15f, z + .15f, ink::white, fSides);
+        for (float z : { -5.0f, 5.0f }) { t.slab(K::Enamel, x - .15f, x + .15f, .22f, 6.2f, z - .15f, z + .15f, ink::white, fSides);
             h.solid(x - .15f, x + .15f, 0, 6.2f, z - .15f, z + .15f, Surface::Metal); }
         // Arms that swing over a tanker's hatches, meters below.
         for (float s : { -1.0f, 1.0f }) if (std::fabs(x + s * 3) < 9) for (float z : { -1.6f, 1.2f }) {
             k.pipe(K::Metal, Vec3(x + s * .3f, .22f, z), Vec3(x + s * .3f, 4.4f, z), .07f, kPipeGrey, 6);
             k.pipe(K::Metal, Vec3(x + s * .3f, 4.4f, z), Vec3(x + s * 2.8f, 4.6f, z + .5f), .06f, kPipeGrey, 6);
             k.pipe(K::Metal, Vec3(x + s * 2.8f, 4.6f, z + .5f), Vec3(x + s * 3.3f, 3.5f, z + .5f), .06f, kSafety, 6);
-            k.slab(K::Metal, x + s * .3f - .2f, x + s * .3f + .2f, 1.0f, 1.7f, z - .2f, z + .2f, ink::white, fAll); }
+            k.slab(K::Enamel, x + s * .3f - .2f, x + s * .3f + .2f, 1.0f, 1.7f, z - .2f, z + .2f, ink::white, fAll); }
         k.slab(k.glow(), x - .2f, x + .2f, 6.14f, 6.19f, -3, 3, kCool, fAll); h.street(x, 5.9f, 0, kCool, 160, 13); }
     lorry(h.in(-4.0f, 0, -.6f), Load::Tank, ink::white, ink::red, "SALTWATER");
     lorry(h.in(4.0f, 0, .8f, 2), Load::Tank, ink::red, ink::white, "SALTWATER");
@@ -296,9 +296,9 @@ void tankFarm(Sheets& s) {
     // Wire along the west side and the yard's road, with a gate standing open.
     { Hand h = at(s, 1981.5f, 1850, 3); mesh(h, -50, -8, 0, 2.6f, kPipeGrey, true); mesh(h, 2, 30, 0, 2.6f, kPipeGrey, true);
         board(h.trim, "SALTWATER FUELS", 15, 2.0f, .06f, 9, 1.5f, ink::white, ink::red, "NO SMOKING - NOT EVEN YOU");
-        h.kit.slab(K::Plaster, 3.0f, 5.2f, .0f, 2.6f, -4.4f, -2.2f, ink::white * .8f);
+        h.kit.slab(K::Moulded, 3.0f, 5.2f, .0f, 2.6f, -4.4f, -2.2f, ink::white * .8f);
         h.kit.face(h.kit.of(K::Metal), 3.3f, 4.9f, 1.1f, 2.1f, -2.18f, kPane);
-        h.kit.slab(K::Plaster, 2.8f, 5.4f, 2.6f, 2.75f, -4.6f, -2.0f, ink::red, fAll); h.solid(3.0f, 5.2f, 0, 2.7f, -4.4f, -2.2f);
+        h.kit.slab(K::Moulded, 2.8f, 5.4f, 2.6f, 2.75f, -4.6f, -2.0f, ink::red, fAll); h.solid(3.0f, 5.2f, 0, 2.7f, -4.4f, -2.2f);
         h.look(6.4f, 0, 1.2f, "Saltwater Fuels: no smoking, not even you"); }
 }
 
@@ -309,7 +309,7 @@ void cementWorks(Sheets& s) {
         b.turnedOn(K::Pavement, x, 0, z, { { 5.5f, 0 }, { 5.5f, 27 }, { 5.3f, 27.4f }, { 0, 27.4f } }, grey * (1 + .03f * (float)(i % 3)), 20);
         for (int j = 0; j < 7; ++j) t.turnedOn(K::Pavement, x, 3.5f * (float)(j + 1), z, { { 5.51f, 0 }, { 5.54f, .03f }, { 5.51f, .06f } }, dust,
             20); }
-    h.solid(-21.4f, 21.4f, 0, 27.4f, -10, 10, Surface::Concrete); b.slab(K::Metal, -21, 21, 27.4f, 31.5f, -4, 4, kSteel * 1.1f);
+    h.solid(-21.4f, 21.4f, 0, 27.4f, -10, 10, Surface::Concrete); b.slab(K::Brushed, -21, 21, 27.4f, 31.5f, -4, 4, kSteel * 1.1f);
     h.solid(-21, 21, 27.4f, 31.6f, -4, 4, Surface::Metal);
     for (int i = 0; i < 14; ++i) for (float q : { 1.0f, -1.0f }) t.face(t.of(K::Metal), -19.6f + 2.9f * (float)i, -18.2f + 2.9f * (float)i, 29,
         30.6f, q * 4.02f, kPane, q); 
@@ -324,12 +324,12 @@ void cementWorks(Sheets& s) {
     for (int i = 0; i < n; ++i) {
         const Vec3 u = lerp(a, e, (float)i / n), v = lerp(a, e, (float)(i + 1) / n), y(0, 2.3f, 0);
         for (float q : { -1.0f, 1.0f }) { const Vec3 w(0, 0, q * 1.3f);
-            b.sheet(b.of(K::Metal), Vec3(0, 0, q), u + w, v + w, v + w + y, u + w + y, kSteel * (i & 1 ? 1.0f : .93f));
+            b.sheet(b.of(K::Brushed), Vec3(0, 0, q), u + w, v + w, v + w + y, u + w + y, kSteel * (i & 1 ? 1.0f : .93f));
             t.sheet(t.of(K::Metal), Vec3(0, 0, q), lerp(u, v, .3f) + w * 1.01f + kUp * 1.1f, lerp(u, v, .7f) + w * 1.01f + kUp * 1.1f,
                 lerp(u, v, .7f) + w * 1.01f + kUp * 1.8f, lerp(u, v, .3f) + w * 1.01f + kUp * 1.8f, kPane); }
-        const Vec3 l(0, 0, 1.3f); b.sheet(b.of(K::Metal), kUp, u + y - l, v + y - l, v + y + l, u + y + l, kSteel * .8f);
-        b.sheet(b.of(K::Metal), -kUp, u - l, v - l, v + l, u + l, kSteel * .5f);
-        if (i % 3 == 1) { for (float q : { -2.0f, 2.0f }) b.pipe(K::Metal, Vec3(u.x, 0, q), Vec3(u.x, u.y, q * .6f), .16f, kSteel, 5);
+        const Vec3 l(0, 0, 1.3f); b.sheet(b.of(K::Brushed), kUp, u + y - l, v + y - l, v + y + l, u + y + l, kSteel * .8f);
+        b.sheet(b.of(K::Brushed), -kUp, u - l, v - l, v + l, u + l, kSteel * .5f);
+        if (i % 3 == 1) { for (float q : { -2.0f, 2.0f }) b.pipe(K::Brushed, Vec3(u.x, 0, q), Vec3(u.x, u.y, q * .6f), .16f, kSteel, 5);
             for (int j = 0; j < (int)(u.y / 3.4f); ++j) t.pipe(K::Metal, Vec3(u.x, 3.4f * (float)j, j & 1 ? 1.7f : -1.7f),
                 Vec3(u.x, 3.4f * (float)(j + 1), j & 1 ? -1.6f : 1.6f), .06f, kSteel, 4);
             h.solid(u.x - .2f, u.x + .2f, 0, u.y, -2.0f, 2.0f, Surface::Metal); }
@@ -346,17 +346,17 @@ void cementWorks(Sheets& s) {
             kSafety * .8f, true);
         t.sheet(t.of(K::Metal), Vec3(q, .5f, 0), Vec3(66.5f + q * 3.5f, 5.2f, -3), Vec3(66.5f + q * 3.5f, 5.2f, 3),
             Vec3(66.25f + q * 1.25f, 2.2f, .9f), Vec3(66.25f + q * 1.25f, 2.2f, -.9f), kSafety * .75f, true);
-        for (float x : { 63.2f, 69.8f }) t.pipe(K::Metal, Vec3(x, 0, q * 2.8f), Vec3(x, 5.2f, q * 2.8f), .12f, kSteel, 5);
+        for (float x : { 63.2f, 69.8f }) t.pipe(K::Brushed, Vec3(x, 0, q * 2.8f), Vec3(x, 5.2f, q * 2.8f), .12f, kSteel, 5);
     } h.solid(63, 70, 0, 5.2f, -3, 3, Surface::Metal);
     // Mixers under the silos' spouts, one being hosed down; the office; the way out over a scale.
     for (int i = 0; i < 4; ++i) lorry(h.in(-16.5f + 11.0f * (float)i, 0, i == 2 ? 20.0f : 17.0f, i & 1 ? 2 : 0), Load::Mixer,
         i & 1 ? ink::white : ink::red * .85f, i & 1 ? ink::red * .85f : grey * 1.2f, "GRANITE & SONS");
     for (int i = 0; i < 4; ++i) { const float x = -16.5f + 11.0f * (float)i;
-        t.pipe(t.of(K::Metal), Vec3(x, 5.4f, 10.5f), Vec3(x, 4.2f, 13.6f), .8f, .35f, kSteel, 8); h.street(x, 6, 11.4f, kCool, 170, 14); }
+        t.pipe(t.of(K::Brushed), Vec3(x, 5.4f, 10.5f), Vec3(x, 4.2f, 13.6f), .8f, .35f, kSteel, 8); h.street(x, 6, 11.4f, kCool, 170, 14); }
     Hand o = at(s, 2352, 1888, 2); o.bulk.slab(K::Brick, -8, 8, 0, 6.6f, -4, 4, Vec3(.42f, .36f, .28f)); o.solid(-8, 8, 0, 6.6f, -4, 4);
-    o.trim.slab(K::Stone, -8.1f, 8.1f, 6.6f, 7.0f, -4.1f, 4.1f, kConcrete, fAll);
+    o.trim.slab(K::BoardConcrete, -8.1f, 8.1f, 6.6f, 7.0f, -4.1f, 4.1f, kConcrete, fAll);
     for (float y : { 1.0f, 4.1f }) for (int i = 0; i < 6; ++i) { const float x = -6.6f + 2.64f * (float)i;
-        if (y < 2 && i == 3) { o.trim.slab(K::Wood, x - .55f, x + .55f, 0, 2.3f, 4, 4.06f, ink::red * .7f, fAll & ~fB); continue;
+        if (y < 2 && i == 3) { o.trim.slab(K::SignBoard, x - .55f, x + .55f, 0, 2.3f, 4, 4.06f, ink::red * .7f, fAll & ~fB); continue;
         } for (float q : { 1.0f, -1.0f }) o.trim.face(o.trim.of(K::Metal), x - .7f, x + .7f, y, y + 1.4f, q * 4.02f, kPane, q);
         o.kit.slab(K::Stone, x - .8f, x + .8f, y - .14f, y, 4, 4.12f, kLime, fAll & ~fB); }
     letters(o.trim, "GRANITE & SONS", 0, 3.35f, 4.03f, .6f, 9, ink::cream); parked(o, 6, 7.5f, HALF_PI, nystreet::Car::Pickup, ink::white * .9f);
@@ -412,7 +412,7 @@ void abutment(Sheets& s) {
         b.slab(K::Stone, -4.2f, 9.7f, 51, 52.6f, z - 2.7f, z + 2.7f, kStone * .9f, fStand);
         for (int i = 0; i < 4; ++i) for (float e : { -1.0f, 1.0f }) t.slab(K::Stone, -4.6f + 4.1f * (float)i, -2.6f + 4.1f * (float)i, 52.6f,
             53.9f, z + e * 2.4f - .5f, z + e * 2.4f + .5f, kStone, fStand);
-        Pen f = t.in(-4.5f, 0, z, 3); for (float y : { 35.0f, 42.0f }) { f.face(f.of(K::Plaster), -.45f, .45f, y, y + 3.2f, .02f, ink::black * 2);
+        Pen f = t.in(-4.5f, 0, z, 3); for (float y : { 35.0f, 42.0f }) { f.face(f.of(K::Moulded), -.45f, .45f, y, y + 3.2f, .02f, ink::black * 2);
             f.slab(K::Stone, -.75f, .75f, y - .3f, y, 0, .2f, kLime * .8f, fAll & ~fB);
             f.slab(K::Stone, -.75f, .75f, y + 3.2f, y + 3.6f, 0, .2f, kLime * .8f, fAll & ~fB); } }
     { Hand f = h.in(-2.5f, 0, 0, 3);

@@ -142,7 +142,7 @@ void flats(const Plot& p) {
             if (f == 0 && std::fabs(w.x(i)) < 5.15f) continue;
             const float x = w.x(i), y = w.y(f) - w.h, c = p.f01();
             if (c < .08f) slab(b, b[S::Metal], x - .31f, x + .31f, y, y + .38f, .05f, .42f, kVinyl * .9f, kFace3 | Top);
-            else if (c < .13f) { slab(k, k[S::Wood], x - w.w, x + w.w, y - .02f, y + .16f, .20f, .40f, kPine * .7f, kFace3 | Top);
+            else if (c < .13f) { slab(k, k[S::Softwood], x - w.w, x + w.w, y - .02f, y + .16f, .20f, .40f, kPine * .7f, kFace3 | Top);
                 for (int q = 0; q < 3; ++q) k.lathe(k[S::Plaster], x + w.w * (-.66f + .66f * (float)q), y + .16f, .30f, { { .17f, 0 }, { 0, .16f } },
                 kBloom[(h.look + f) % 7], 5); }
             // a rug, airing
@@ -156,7 +156,7 @@ void flats(const Plot& p) {
         const float end = std::min(p.room, 14.0f);
     if (end > 3.0f && h.out.x == 0) {
         q.flat(q[S::Stone], -H, 1.6f, H, end - .1f, .040f, kDrive * .8f);
-        slab(q, q[S::Plaster], -.8f, .8f, 0, 2.5f, 0, .26f, kWhite * .75f, kFace3 | Top);
+        slab(q, q[S::Moulded], -.8f, .8f, 0, 2.5f, 0, .26f, kWhite * .75f, kFace3 | Top);
         face(q, q[S::Ironwork], -.55f, .55f, .02f, 2.3f, .275f, kIron * 2);
         for (int i = 0; i < 2; ++i) bin(q, 2.0f + .72f * (float)i, .6f, i % 2 ? kCloth[0] : kIron * 2);
         const float cz = .5f * (1.6f + end);
@@ -264,8 +264,8 @@ void beyond(NyDetail& out) {
             { h * .35f, high + 8 }, { h * .35f, high + 11 }, { .1f, high + 15 }, { 0, high + 15.2f } }
                                    : std::vector<Ring>{ { h * 1.35f, high + .4f }, { h * .82f, high + 5 }, { .10f, high + 27 },
                                        { 0, high + 27.2f } }, roof, 8);
-        beam(q.of(S::Metal), o + kUp * (high + (i ? 15 : 27)), o + kUp * (high + (i ? 17.4f : 29.6f)), .09f, kGilt);
-        beam(q.of(S::Metal), o + Vec3(0, high + (i ? 16.5f : 28.7f), -.7f), o + Vec3(0, high + (i ? 16.5f : 28.7f), .7f), .09f, kGilt);
+        beam(q.of(S::GoldLeaf), o + kUp * (high + (i ? 15 : 27)), o + kUp * (high + (i ? 17.4f : 29.6f)), .09f, kGilt);
+        beam(q.of(S::GoldLeaf), o + Vec3(0, high + (i ? 16.5f : 28.7f), -.7f), o + Vec3(0, high + (i ? 16.5f : 28.7f), .7f), .09f, kGilt);
         Kit k(q, out, Frame::facing(o - Vec3(h, 0, 0), Vec3(-1, 0, 0)));
         for (float s : { -1.2f, 1.2f }) { slab(k, q.of(S::Stone), s - .7f, s + .7f, high - 8, high - 2.4f, 0, .06f, kIron, Front); }
         k.disc(q.of(S::Metal), Vec3(0, high - 11, .08f), Vec3(0, 0, 1), 1.3f, kVinyl, 12);

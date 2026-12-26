@@ -78,9 +78,9 @@ void lights(Shop& s, Pen p) {
             case Lights::Pendants: for (float k : { -.34f, .34f }) pendant(p, x + k * s.half * (rows == 1 ? 1.0f : .6f), s.ceil, z, .55f, shade, l.light, look); break;
             case Lights::Globes:   for (float k : { -.38f, .38f }) pendant(p, x + k * s.half * (rows == 1 ? 1.0f : .6f), s.ceil, z, .22f, ink::brass, l.light, 1); break;
             case Lights::Spots:
-                p.slab(S::Metal, x - .9f, x + .9f, s.ceil - .10f, s.ceil - .06f, z - .02f, z + .02f, ink::black, Whole);
+                p.slab(S::Enamel, x - .9f, x + .9f, s.ceil - .10f, s.ceil - .06f, z - .02f, z + .02f, ink::black, Whole);
                 for (float k : { -.7f, 0.0f, .7f }) {
-                    p.pipe(p.of(S::Metal), Vec3(x + k, s.ceil - .12f, z), Vec3(x + k * 1.25f, s.ceil - .30f, z), .03f, .055f, ink::black, 7);
+                    p.pipe(p.of(S::Enamel), Vec3(x + k, s.ceil - .12f, z), Vec3(x + k * 1.25f, s.ceil - .30f, z), .03f, .055f, ink::black, 7);
                     p.disc(p.glow(), Vec3(x + k * 1.25f, s.ceil - .30f, z), Vec3(k * .3f, -1, 0), .05f, l.light, 7);
                 }
                 break;
@@ -149,7 +149,7 @@ void dress(Shop& s) {
     // The way to the back: a casing, and a curtain of beads or a plain board over it.
     for (float x : { d0 - .10f, d1 }) p.slab(S::Wood, x, x + .10f, 0, 2.40f, z1 - .05f, z1, l.frame * 1.2f, Back | Left | Right);
     p.slab(S::Wood, d0 - .10f, d1 + .10f, 2.30f, 2.42f, z1 - .05f, z1, l.frame * 1.2f, Whole);
-    p.face(p.of(S::Plaster), s.backDoor - .34f, s.backDoor + .34f, 2.52f, 2.68f, z1 - .02f, ink::white, -1);
+    p.face(p.of(S::Moulded), s.backDoor - .34f, s.backDoor + .34f, 2.52f, 2.68f, z1 - .02f, ink::white, -1);
     p.text(p.of(S::Plaster), s.kind == ShopKind::Bar || s.kind == ShopKind::Diner ? "REST ROOM" : "STAFF", s.backDoor, 2.60f, z1 - .028f, .075f, ink::red, { .2f }, -1);
     if (l.tin) {                                              // pressed tin is in its tile; a cove runs along the walls
         for (float k : { -1.0f, 1.0f }) p.slab(S::SignBoard, k > 0 ? h - .09f : -h, k > 0 ? h : -h + .09f, s.ceil - .09f, s.ceil, z0, z1, l.ceiling * .85f, Left | Right | Under);

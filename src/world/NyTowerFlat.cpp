@@ -237,9 +237,9 @@ void settle(Storey& k, Flat& f, int hall, const LookOf& look_, const DoorSpec& f
     Mesh& m = q.of(K::Metal);
     const float side = x + .5f * d.wide + .17f < o.len - .08f ? x + .5f * d.wide + .15f : x - .5f * d.wide - .15f;
     bar(m, o, side - .03f, side + .03f, 1.18f, 1.32f, 0, .02f, kBrass, 0);
-    rod(q.of(K::Plaster), o.at(side, 1.25f, .02f), o.at(side, 1.25f, .032f), .012f, .012f, kPaper, 7);
+    rod(q.of(K::Paper), o.at(side, 1.25f, .02f), o.at(side, 1.25f, .032f), .012f, .012f, kPaper, 7);
     if (*f.no) written(m, o, x, d.high + .12f, .12f, .4f, f.no, .012f, kBrass);
-    crate(q.of(K::Plaster), o, x - .36f, x + .36f, .002f, .018f, .06f, .48f, kCard * .6f, 0);
+    crate(q.of(K::Paper), o, x - .36f, x + .36f, .002f, .018f, .06f, .48f, kCard * .6f, 0);
     char text[56];
     if (*f.no) std::snprintf(text, sizeof text, "Ring at %s", f.no); else std::snprintf(text, sizeof text, "Ring the bell");
     k.act(o, x, .72f, TowerAct::Bell, text, f.id, .85f);

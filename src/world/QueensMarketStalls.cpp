@@ -33,7 +33,7 @@ void grill(Pen& p, float x0, float x1, float y, float z) {
     p.slab(S::Ironwork, x0, x1, y, y + .14f, z - .19f, z + .19f, ink::iron, OnWall | nyshop::Back);
     p.sheet(p.glow(), kUp, Vec3(x0 + .02f, y + .10f, z - .17f), Vec3(x1 - .02f, y + .10f, z - .17f), Vec3(x1 - .02f, y + .10f, z + .17f),
         Vec3(x0 + .02f, y + .10f, z + .17f), Vec3(1.0f, .24f, .04f));
-    p.slab(S::Metal, x0 - .02f, x1 + .02f, y + .14f, y + .155f, z - .21f, z - .19f, ink::steel, Whole);
+    p.slab(S::Brushed, x0 - .02f, x1 + .02f, y + .14f, y + .155f, z - .21f, z - .19f, ink::steel, Whole);
 }
 
 void wares(Pen& p, Dice& g, Ware w, int look) {
@@ -43,21 +43,21 @@ void wares(Pen& p, Dice& g, Ware w, int look) {
     case Ware::Skewers:
         grill(p, -1.55f, -.45f, y, kFireZ);
         skewers(p, g, -1.5f, -.5f, y + .17f, kFireZ, Vec3(.40f, .18f, .08f));
-        p.slab(S::Metal, -.30f, 1.55f, y, y + .03f, -.52f, -.08f, ink::chrome, OnWall);
+        p.slab(S::Chrome, -.30f, 1.55f, y, y + .03f, -.52f, -.08f, ink::chrome, OnWall);
         skewers(p, g, -.20f, .40f, y + .035f, -.30f, Vec3(.56f, .20f, .14f)); skewers(p, g, .90f, 1.45f, y + .035f, -.30f, Vec3(.60f, .46f, .30f));
         break;
     case Ware::Dumplings: case Ware::Momo:
         steamers(p, kFireX, y, kFireZ, .24f, w == Ware::Momo ? 5 : 4, true); steamers(p, kFireX + .60f, y, kFireZ, .24f, 3, true);
         for (int i = 0; i < 4; ++i) {
             const float x = .20f + .38f * (float)i;
-            front(p, p.of(S::Wood), x, y, -.30f, { { .17f, 0 }, { .17f, .05f }, { 0, .045f } }, ink::pine, 4);
+            front(p, p.of(S::Softwood), x, y, -.30f, { { .17f, 0 }, { .17f, .05f }, { 0, .045f } }, ink::pine, 4);
             for (int k = 0; k < 4; ++k) front(p, p.of(S::Plaster), x + .09f * std::sin(1.26f * (float)k), y + .045f,
                 -.30f + .09f * std::cos(1.26f * (float)k), { { .042f, 0 }, { .035f, .03f }, { 0, .055f } }, i == 2 ? Vec3(.40f, .56f,
                 .30f) : ink::cream, 3);
         }
         break;
     case Ware::Cakes:
-        front(p, p.of(S::Metal), kFireX, y, kFireZ, { { .36f, 0 }, { .38f, .10f }, { 0, .10f } }, ink::black * 1.5f, 4);
+        front(p, p.of(S::Enamel), kFireX, y, kFireZ, { { .36f, 0 }, { .38f, .10f }, { 0, .10f } }, ink::black * 1.5f, 4);
         for (int k = 0; k < 5; ++k) front(p, p.of(S::Plaster), kFireX + .20f * std::sin(1.26f * (float)k), y + .10f,
             kFireZ + .20f * std::cos(1.26f * (float)k), { { .10f, 0 }, { .10f, .03f }, { 0, .035f } }, Vec3(.70f, .48f, .10f) * g.in(.7f, 1.05f), 3);
         for (int i = 0; i < 4; ++i) for (int k = 0; k < 3 - i % 2; ++k) front(p, p.of(S::Plaster), -.15f + .46f * (float)i, y + .05f * (float)k,
@@ -70,8 +70,8 @@ void wares(Pen& p, Dice& g, Ware w, int look) {
         p.slab(S::Metal, kFireX - .28f, kFireX + .28f, y, y + .52f, kFireZ - .16f, kFireZ + .16f, kLoud[10], Whole);
         for (float e : { .16f, .36f }) p.pipe(S::Metal, Vec3(kFireX - .22f, y + e, kFireZ + .18f), Vec3(kFireX + .22f, y + e, kFireZ + .18f), .075f,
             ink::chrome, 7);
-        p.pipe(p.of(S::Metal), Vec3(kFireX + .29f, y + .3f, kFireZ), Vec3(kFireX + .33f, y + .3f, kFireZ), .24f, .24f, ink::red, 12);
-        p.disc(p.of(S::Metal), Vec3(kFireX + .335f, y + .3f, kFireZ), Vec3(1, 0, 0), .24f, ink::red, 12);
+        p.pipe(p.of(S::Enamel), Vec3(kFireX + .29f, y + .3f, kFireZ), Vec3(kFireX + .33f, y + .3f, kFireZ), .24f, .24f, ink::red, 12);
+        p.disc(p.of(S::Enamel), Vec3(kFireX + .335f, y + .3f, kFireZ), Vec3(1, 0, 0), .24f, ink::red, 12);
         for (int i = 0; i < 14; ++i) { const float x = 1.50f - .055f * (float)(i % 7), z = -2.0f + .10f * (float)(i / 7);
             p.pipe(S::Plaster, Vec3(x, 0, z), Vec3(x + g.in(-.12f, .04f), g.in(1.9f, 2.2f), z - .15f), .022f, i & 1 ? Vec3(.36f, .42f,
             .12f) : Vec3(.46f, .20f, .26f), 4); }
@@ -86,31 +86,31 @@ void wares(Pen& p, Dice& g, Ware w, int look) {
         break;
     case Ware::Ice:
         p.slab(S::Metal, kFireX - .22f, kFireX + .22f, y, y + .16f, kFireZ - .2f, kFireZ + .2f, ink::sky, Whole);
-        p.pipe(S::Metal, Vec3(kFireX - .16f, y + .16f, kFireZ - .1f), Vec3(kFireX - .16f, y + .80f, kFireZ - .1f), .03f, ink::chrome, 5);
+        p.pipe(S::Chrome, Vec3(kFireX - .16f, y + .16f, kFireZ - .1f), Vec3(kFireX - .16f, y + .80f, kFireZ - .1f), .03f, ink::chrome, 5);
         p.slab(S::Plaster, kFireX - .13f, kFireX + .13f, y + .36f, y + .60f, kFireZ - .13f, kFireZ + .13f, Vec3(.62f, .72f, .76f), Whole);
         for (int i = 0; i < 5; ++i) { const float x = -.45f + .34f * (float)i; front(p, p.of(S::Plaster), x, y, -.26f, { { .05f, 0 }, { .10f, .10f },
-            { .10f, .12f }, { 0, .32f } }, ink::white, 4); front(p, p.of(S::Plaster), x, y + .16f, -.26f, { { .088f, 0 }, { .045f, .08f },
+            { .10f, .12f }, { 0, .32f } }, ink::white, 4); front(p, p.of(S::Moulded), x, y + .16f, -.26f, { { .088f, 0 }, { .045f, .08f },
             { 0, .17f } }, g.of(kLoud) * 1.1f, 4); }
         for (int i = 0; i < 7; ++i) front(p, p.of(S::Plaster), -.5f + .14f * (float)i, y, -.54f, { { .045f, 0 }, { .045f, .20f }, { .015f, .27f },
             { 0, .30f } }, kLoud[(i * 5) % 12], 3);
         break;
     case Ware::Spit:
         // The fire behind, the tray under; the meat itself turns: marketRide.
-        p.slab(S::Metal, kFireX - .34f, kFireX + .34f, y, y + .06f, kFireZ - .24f, kFireZ + .24f, ink::chrome, OnWall | nyshop::Back);
-        p.slab(S::Metal, kFireX - .30f, kFireX + .30f, y + .06f, y + .92f, kFireZ - .29f, kFireZ - .24f, ink::steel, Whole);
+        p.slab(S::Chrome, kFireX - .34f, kFireX + .34f, y, y + .06f, kFireZ - .24f, kFireZ + .24f, ink::chrome, OnWall | nyshop::Back);
+        p.slab(S::Brushed, kFireX - .30f, kFireX + .30f, y + .06f, y + .92f, kFireZ - .29f, kFireZ - .24f, ink::steel, Whole);
         for (float e = .14f; e < .85f; e += .18f) p.slab(p.glow(), kFireX - .24f, kFireX + .24f, y + e, y + e + .10f, kFireZ - .24f, kFireZ - .232f,
             Vec3(1.0f, .30f, .05f), nyshop::Front);
-        p.slab(S::Metal, kFireX - .34f, kFireX + .34f, y + .92f, y + .97f, kFireZ - .29f, kFireZ + .20f, ink::chrome, Whole);
+        p.slab(S::Chrome, kFireX - .34f, kFireX + .34f, y + .92f, y + .97f, kFireZ - .29f, kFireZ + .20f, ink::chrome, Whole);
         for (int i = 0; i < 5; ++i) { const float x = -.35f + .40f * (float)i; front(p, p.of(S::Metal), x, y, -.36f, { { .16f, 0 }, { .16f, .10f },
             { .14f, .10f }, { 0, .07f } }, ink::steel, 4); dome(p, p.of(S::Plaster), x, y + .08f, -.36f, .13f, .05f, .13f,
             kFruit[(i * 3 + look) % 8], 2, 3); }
         break;
     case Ware::Fry:
         for (int k = 0; k < 2; ++k) { front(p, p.of(S::Metal), kFireX + .58f * (float)k, y, kFireZ, { { .12f, 0 }, { .25f, .16f }, { .23f, .16f },
-            { .0f, .10f } }, ink::black * 1.6f, 4); p.disc(p.of(S::Metal), Vec3(kFireX + .58f * (float)k, y + .125f, kFireZ), kUp, .20f,
+            { .0f, .10f } }, ink::black * 1.6f, 4); p.disc(p.of(S::Enamel), Vec3(kFireX + .58f * (float)k, y + .125f, kFireZ), kUp, .20f,
             Vec3(.46f, .28f, .05f), 9); }
         flame(p, kFireX - .15f, kFireX + .15f, y - .01f, kFireZ + .27f);
-        p.slab(S::Metal, 0, 1.55f, y, y + .03f, -.52f, -.08f, ink::chrome, OnWall);
+        p.slab(S::Chrome, 0, 1.55f, y, y + .03f, -.52f, -.08f, ink::chrome, OnWall);
         for (int i = 0; i < 18; ++i) dome(p, p.of(S::Plaster), .12f + .15f * (float)(i % 9) + g.in(-.03f, .03f), y + .06f,
             -.42f + .20f * (float)(i / 9), .065f, .04f, .055f, Vec3(.60f, .36f, .10f) * g.in(.75f, 1.15f), 2, 3);
         break;
@@ -121,7 +121,7 @@ void wares(Pen& p, Dice& g, Ware w, int look) {
             const float x = .08f + .22f * (float)i;
             const Vec3 c = kFruit[(i * 3 + look) % 8] * .7f + Vec3(.20f, .16f, .12f);
             front(p, p.of(S::Plaster), x, y, -.26f, { { .055f, 0 }, { .075f, .19f }, { .06f, .21f }, { 0, .24f } }, c, 3);
-            p.pipe(S::Plaster, Vec3(x, y + .22f, -.26f), Vec3(x + .02f, y + .36f, -.25f), .010f, g.of(kLoud), 4);
+            p.pipe(S::Moulded, Vec3(x, y + .22f, -.26f), Vec3(x + .02f, y + .36f, -.25f), .010f, g.of(kLoud), 4);
         }
         break;
     case Ware::Toys:
@@ -138,7 +138,7 @@ void wares(Pen& p, Dice& g, Ware w, int look) {
                 y + .16f, z - .05f, z + .05f, ink::pane, OnWall); }
         }
         for (int i = 0; i < 7; ++i) { const float x = -1.4f + .46f * (float)i; p.pipe(S::Plaster, Vec3(x, 1.75f, .08f), Vec3(x, 2.3f, .08f), .004f,
-            ink::white, 3); dome(p, p.of(S::Plaster), x, 1.68f, .08f, .13f, .13f, .12f, kLoud[(i * 5 + look) % 12], 4, 3); }
+            ink::white, 3); dome(p, p.of(S::Moulded), x, 1.68f, .08f, .13f, .13f, .12f, kLoud[(i * 5 + look) % 12], 4, 3); }
         break;
     case Ware::Cases: case Ware::Watches:
         // A wall of them behind, a tilted board of them in front.
@@ -167,7 +167,7 @@ void wares(Pen& p, Dice& g, Ware w, int look) {
         p.pipe(p.of(S::Stone), Vec3(1.30f, y + .28f, -.36f), Vec3(1.37f, y + .28f, -.36f), .17f, .17f, ink::stone, 12);      // the wheel
         for (float e : { 1.30f, 1.37f }) p.disc(p.of(S::Stone), Vec3(e, y + .28f, -.36f), Vec3(e < 1.33f ? -1.0f : 1.0f, 0, 0), .17f,
             ink::stone * .8f, 12);
-        nyshop::shelves(p.in(0, 0, -2.34f), g, 3.1f, { 1.9f, .26f, 3, ink::walnut, S::Wood, .5f, true, false }, Stock::Crates, Stock::Gadgets);
+        nyshop::shelves(p.in(0, 0, -2.34f), g, 3.1f, { 1.9f, .26f, 3, ink::walnut, S::Varnished, .5f, true, false }, Stock::Crates, Stock::Gadgets);
         break;
     case Ware::Socks:
         nyshop::goods(p, g, Stock::Folded, x0, x1, y, -.08f, .46f, .28f);
@@ -190,7 +190,7 @@ void wares(Pen& p, Dice& g, Ware w, int look) {
     case Ware::Records:
         for (int i = 0; i < 6; ++i) {
             const float x = -1.35f + .54f * (float)i;
-            p.slab(S::Wood, x - .24f, x + .24f, y, y + .20f, -.60f, -.06f, ink::pine * .8f, OnWall | nyshop::Back);
+            p.slab(S::Softwood, x - .24f, x + .24f, y, y + .20f, -.60f, -.06f, ink::pine * .8f, OnWall | nyshop::Back);
             for (int k = 0; k < 7; ++k) { const float z = -.56f + .07f * (float)k; p.sheet(m, Vec3(0, .3f, 1), Vec3(x - .20f, y + .04f, z),
                 Vec3(x + .20f, y + .04f, z), Vec3(x + .20f, y + .33f, z - .05f), Vec3(x - .20f, y + .33f, z - .05f), g.of(kLoud), k == 0); }
         }
@@ -217,12 +217,12 @@ void stall(Pen& b, Pen& p, NyDetail& out, Ware w, int look) {
     const Vec3 a = kLoud[look % 4 ? t.cloth : (t.cloth + look) % 12], light = ink3(a) > .9f ? kLoud[0] : ink::cream;
     SimpleMeshData& cloth_ = b.of(S::Plaster);
     // The counter and its skirt; cloth behind and overhead; four poles.
-    b.slab(S::Wood, -H + .06f, H - .06f, kCounter - .05f, kCounter, -.64f, .04f, look & 1 ? ink::steel : ink::pine * .8f,
+    b.slab(S::Softwood, -H + .06f, H - .06f, kCounter - .05f, kCounter, -.64f, .04f, look & 1 ? ink::steel : ink::pine * .8f,
         nyshop::Front | nyshop::Top);
     b.face(cloth_, -H + .06f, H - .06f, .04f, kCounter - .05f, 0, a * .8f);
     b.face(cloth_, -H, H, .05f, 2.50f, back + .05f, a * .45f + Vec3(.03f, .03f, .03f));
     b.face(cloth_, -H, H, .05f, 2.50f, back + .03f, a * .5f, -1.0f);
-    for (float x : { -H + .04f, H - .04f }) b.slab(S::Metal, x - .022f, x + .022f, 0, 2.52f, -.022f, .022f, ink::steel,
+    for (float x : { -H + .04f, H - .04f }) b.slab(S::Brushed, x - .022f, x + .022f, 0, 2.52f, -.022f, .022f, ink::steel,
         nyshop::Front | nyshop::Left | nyshop::Right);
     const int stripes = look % 3 == 0 ? 1 : 3;
     for (int i = 0; i < stripes; ++i) {
@@ -237,19 +237,19 @@ void stall(Pen& b, Pen& p, NyDetail& out, Ware w, int look) {
     b.slab(S::Wood, -H + .25f, H - .25f, 2.46f, 2.92f, .50f, .56f, ground, nyshop::Front | nyshop::Top | nyshop::Back);
     if (look % 4 == 1) line(b, b.glow(), t.names[look % 3], 0, 2.69f, .570f, .27f, 2.85f, kNeon[look % 5]);
     else line(b, b.of(S::Plaster), t.names[look % 3], 0, 2.69f, .570f, .27f, 2.85f, inkOn(ground));
-    p.face(p.of(S::Plaster), -.42f, .42f, .40f, .78f, .012f, ink::cream);
-    line(p, p.of(S::Plaster), t.menu, 0, .59f, .020f, .20f, .74f, kLoud[look & 1 ? 0 : 3]);
+    p.face(p.of(S::Moulded), -.42f, .42f, .40f, .78f, .012f, ink::cream);
+    line(p, p.of(S::Moulded), t.menu, 0, .59f, .020f, .20f, .74f, kLoud[look & 1 ? 0 : 3]);
     // Bulbs under the roof; a shelf, sacks and gas behind; an apron on a hook.
-    for (float x : { -.9f, .9f }) { p.pipe(S::Metal, Vec3(x, 2.18f, -.35f), Vec3(x, 2.52f, -.35f), .006f, ink::black, 3);
+    for (float x : { -.9f, .9f }) { p.pipe(S::Enamel, Vec3(x, 2.18f, -.35f), Vec3(x, 2.52f, -.35f), .006f, ink::black, 3);
         nymesh::ball(p.glow(), p.f.at(x, 2.13f, -.35f), Vec3(.05f, .065f, .05f), ink::warm, 2, 5); }
     if (w <= Ware::Tea) {
         nyshop::menuBoard(p.in(0, 0, back + .06f), g, .75f, 1.72f, 1.3f, .62f, "MENU", look & 1 ? ink::black : kLoud[0], ink::cream);
         if (look % 3 == 0) bottleOfGas(p, -1.45f, -1.95f, look & 2 ? ink::blue * 1.5f : ink::orange);
-        p.slab(S::Wood, -.95f, 1.6f, .78f, .82f, back + .06f, back + .46f, ink::pine * .7f, Whole);
+        p.slab(S::Softwood, -.95f, 1.6f, .78f, .82f, back + .06f, back + .46f, ink::pine * .7f, Whole);
         if (look % 5 < 3) nyshop::goods(p, g, Stock::Jars, -.9f, 1.55f, .82f, back + .42f, .3f, .28f);
         for (int i = 0; i < 2; ++i) dome(p, p.of(S::Plaster), -.45f + .62f * (float)i, .22f, back + .32f, .24f, .24f, .18f, Vec3(.52f, .46f, .34f),
             3, 3);
-        p.face(p.of(S::Plaster), -1.42f, -1.10f, 1.05f, 1.72f, back + .07f, ink::white);
+        p.face(p.of(S::Moulded), -1.42f, -1.10f, 1.05f, 1.72f, back + .07f, ink::white);
     }
     lowStool(p, look & 4 ? .5f : -.3f, -1.35f, kLoud[(look / 2) % 7]);
     wares(p, g, w, look);

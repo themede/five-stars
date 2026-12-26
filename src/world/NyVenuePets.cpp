@@ -98,7 +98,7 @@ void bagsOf(VenueHouse& w, const Face& f, float a, float b, uint32_t seed) {  //
         const Vec3 c = col[g.n(6)];
         crate(q.of(K::Plaster), f, x - .17f, x + .17f, .115f, .66f, .10f, .42f, c, kNoFoot);
         crate(q.of(K::Plaster), f, x - .18f, x + .18f, .66f, .74f, .24f, .28f, c * .8f, 0);
-        panel(q.of(K::Plaster), f, x - .10f, x + .10f, .32f, .52f, .425f, kPaper);
+        panel(q.of(K::Paper), f, x - .10f, x + .10f, .32f, .52f, .425f, kPaper);
         blob(q.of(K::Plaster), f.at(x, .42f, .427f), f.r * .055f, kUp * .045f, f.n * .008f, c * .6f, 3, 8);
         for (int k = 0; k < 3; ++k) {
             const Vec3 t = f.at(x - .13f + .13f * (float)k, .885f, .2f), d = col[g.n(6)];
@@ -117,7 +117,7 @@ void bagsOf(VenueHouse& w, const Face& f, float a, float b, uint32_t seed) {  //
             }
         }
         const Vec3 t = f.at(x, 1.835f, .19f);                       // baskets for sleeping in
-        lathe(q.of(K::Wood), t, { { .14f, 0 }, { .17f, .12f }, { .15f, .12f }, { .12f, .05f }, { 0, .05f } }, i & 1 ? kTan : kStraw, 11);
+        lathe(q.of(K::Wicker), t, { { .14f, 0 }, { .17f, .12f }, { .15f, .12f }, { .12f, .05f }, { 0, .05f } }, i & 1 ? kTan : kStraw, 11);
     }
     solidOn(w.s, f, x0, x1, 0, 2.2f, 0, .48f);
 }
@@ -136,10 +136,10 @@ void shopFloor(VenueHouse& w, int room) {
             beam(q.of(K::Plaster), p, p + d + kUp * .015f, .004f, kStraw * g.in(.8f, 1.4f));
         }
         for (float x : { -1.44f, 1.44f })
-            for (float d : { -.61f, .61f }) crate(q.of(K::Metal), f, x - .015f, x + .015f, .40f, .86f, d - .015f, d + .015f, kChrome, 0);
+            for (float d : { -.61f, .61f }) crate(q.of(K::Chrome), f, x - .015f, x + .015f, .40f, .86f, d - .015f, d + .015f, kChrome, 0);
         for (float y : { .55f, .70f, .85f }) {
-            beam(q.of(K::Metal), f.at(-1.44f, y, .61f), f.at(1.44f, y, .61f), .008f, kChrome);
-            for (float x : { -1.44f, 1.44f }) beam(q.of(K::Metal), f.at(x, y, -.61f), f.at(x, y, .61f), .008f, kChrome);
+            beam(q.of(K::Chrome), f.at(-1.44f, y, .61f), f.at(1.44f, y, .61f), .008f, kChrome);
+            for (float x : { -1.44f, 1.44f }) beam(q.of(K::Chrome), f.at(x, y, -.61f), f.at(x, y, .61f), .008f, kChrome);
         }
         lathe(q.of(K::Metal), f.at(1.05f, .41f, .2f), { { .13f, 0 }, { .10f, .05f }, { .085f, .05f }, { 0, .02f } }, kCoral, 11);
         dogAt(q, f.at(-1.05f, .41f, .25f), f.r, f.n * -1.0f, .62f, { kCream, kPaper }, true, true);
@@ -212,7 +212,7 @@ void fishRoom(VenueHouse& w, int room) {
     const Face f = w.stand(.4f + .05f, kFoot, kSideV, kToRight), g = w.stand(kGreatAt.x, kFoot, kGreatAt.z - .05f, kToFront), r = w.wallOf(room, 1);
     const Vec3 water[4] = { { .05f, .34f, .55f }, { .06f, .42f, .46f }, { .10f, .28f, .60f }, { .05f, .36f, .40f } };
     for (int i = 0; i < 4; ++i) aquarium(w, f, kSide[i], 120u + (uint32_t)i, water[i], i < 2);
-    for (float x : { -2.36f, 0.0f, 2.36f }) crate(w.thing(f).of(K::Metal), f, x - .025f, x + .025f, 1.33f, 1.46f, .06f, .46f, kBlack * 1.6f, 0);
+    for (float x : { -2.36f, 0.0f, 2.36f }) crate(w.thing(f).of(K::Enamel), f, x - .025f, x + .025f, 1.33f, 1.46f, .06f, .46f, kBlack * 1.6f, 0);
     aquarium(w, g, kGreat, 140, Vec3(.03f, .30f, .62f), true);
     {   // in the great one a castle and the wreck of a very small ship
         const Vec3 o = g.at(-1.0f, .60f, .5f);
@@ -222,7 +222,7 @@ void fishRoom(VenueHouse& w, int room) {
             const float h = i == 1 ? .75f : .48f;
             rod(m, p, p + kUp * h, .11f, .10f, kSand * 1.1f, 9);
             lathe(m, p + kUp * h, { { .14f, 0 }, { 0, .20f } }, kCoral, 9);
-            panel(w.of3(o, K::Plaster), { p, g.r, g.n, 0 }, -.03f, .03f, .15f, .30f, .112f, kBlack);
+            panel(w.of3(o, K::Moulded), { p, g.r, g.n, 0 }, -.03f, .03f, .15f, .30f, .112f, kBlack);
         }
         const Vec3 s = g.at(1.1f, .72f, .5f);
         blob(w.of3(s, K::Wood), s, g.r * .42f + kUp * .10f, kUp * .13f, g.n * .15f, kTan * .8f, 5, 10);
@@ -242,7 +242,7 @@ void fishRoom(VenueHouse& w, int room) {
         for (float x : { -.42f, .39f }) crate(q.of(K::Wood), c, x, x + .03f, .85f, 1.45f, 0, .42f, kSand, 0);
         crate(q.of(K::Wood), c, -.42f, .42f, 1.45f, 1.50f, 0, .42f, kSand, 0);
         panel(q.glow, c, -.39f, .39f, .86f, 1.45f, .012f, i & 1 ? Vec3(.75f, .40f, .14f) : Vec3(.45f, .55f, .20f));
-        facing(q.of(K::Plaster), kUp, c.at(-.39f, .862f, .015f), c.at(.39f, .862f, .015f), c.at(.39f, .862f, .41f), c.at(-.39f, .862f, .41f), kStraw);
+        facing(q.of(K::Wicker), kUp, c.at(-.39f, .862f, .015f), c.at(.39f, .862f, .015f), c.at(.39f, .862f, .41f), c.at(-.39f, .862f, .41f), kStraw);
         ball(q.of(K::Granite), c.at(.18f, .89f, .2f), Vec3(.13f, .09f, .10f), kGranite, 4, 8);
         const Vec3 p = c.at(-.10f, .90f, .24f);
         const Vec3 skin = i & 1 ? kCoral : Vec3(.16f, .42f, .10f);
@@ -267,13 +267,13 @@ void parlour(VenueHouse& w, int room) {
         ball(w.thing(t).of(K::Plaster), t.at(g.in(-.68f, .68f), g.in(.52f, .62f), g.in(.12f, .60f)), Vec3(1, 1, 1) * g.in(.035f, .08f),
              kPaper * 1.05f, 3, 6);
     for (int i = 0; i < 3; ++i)
-        ball(w.thing(t).of(K::Plaster), t.at(.33f + .05f * (float)i, 1.10f + .02f * (float)(i % 2), .33f), Vec3(.06f, .05f, .06f), kPaper * 1.05f, 4,
+        ball(w.thing(t).of(K::Paper), t.at(.33f + .05f * (float)i, 1.10f + .02f * (float)(i % 2), .33f), Vec3(.06f, .05f, .06f), kPaper * 1.05f, 4,
              7);
     w.person(t, .1f, 1.15f, Act::Work, "wetter than the dog", true);
     w.person(t, -1.3f, .5f, Act::Look, "the owner, saying good boy, good boy");
     const Face c = w.stand(6.4f, kFoot, 18.2f, kToFront);          // the clipping table with a poodle half done
     crate(w.thing(c).of(K::Metal), c, -.6f, .6f, .82f, .88f, -.32f, .32f, kTealP * 1.5f, 0);
-    rod(w.thing(c).of(K::Metal), c.at(0, .05f, 0), c.at(0, .82f, 0), .07f, .05f, kChrome, 9);
+    rod(w.thing(c).of(K::Chrome), c.at(0, .05f, 0), c.at(0, .82f, 0), .07f, .05f, kChrome, 9);
     rod(w.thing(c).of(K::Metal), c.at(0, 0, 0), c.at(0, .05f, 0), .32f, .30f, kSteelDark * 2, 14);
     solidOn(w.s, c, -.6f, .6f, 0, .88f, -.32f, .32f);
     dogAt(w.thing(c), c.at(-.05f, .88f, 0), c.n * -1.0f, c.r, 1.2f, { kPaper, kPaper * .9f }, false, false);
@@ -281,13 +281,13 @@ void parlour(VenueHouse& w, int room) {
         ball(w.thing(c).of(K::Plaster), c.at(.12f + .05f * (float)(i % 3), 1.38f + .05f * (float)(i / 3), -.05f + .05f * (float)(i % 2)),
              Vec3(.06f, .055f, .06f), kPaper, 4, 7);
     for (float x : { -.22f, .10f })
-        for (float d : { -.07f, .07f }) ball(w.thing(c).of(K::Plaster), c.at(x, .95f, d), Vec3(.055f, .045f, .055f), kPaper, 4, 7);
-    beam(w.thing(c).of(K::Metal), c.at(.56f, .88f, -.25f), c.at(.56f, 1.9f, -.25f), .014f, kChrome);
-    beam(w.thing(c).of(K::Metal), c.at(.56f, 1.9f, -.25f), c.at(.2f, 1.9f, -.1f), .012f, kChrome);
+        for (float d : { -.07f, .07f }) ball(w.thing(c).of(K::Paper), c.at(x, .95f, d), Vec3(.055f, .045f, .055f), kPaper, 4, 7);
+    beam(w.thing(c).of(K::Chrome), c.at(.56f, .88f, -.25f), c.at(.56f, 1.9f, -.25f), .014f, kChrome);
+    beam(w.thing(c).of(K::Chrome), c.at(.56f, 1.9f, -.25f), c.at(.2f, 1.9f, -.1f), .012f, kChrome);
     beam(w.thing(c).of(K::Metal), c.at(.2f, 1.9f, -.1f), c.at(.16f, 1.44f, 0), .006f, kCoral);
     w.person(c, 0, -.85f, Act::Work, "making a cloud into a poodle");
     for (int i = 0; i < 40; ++i)
-        ball(w.thing(c).of(K::Plaster), c.at(g.in(-1.1f, 1.1f), .012f, g.in(-1.0f, 1.0f)), Vec3(.035f, .014f, .03f), kPaper * .95f, 2, 5);
+        ball(w.thing(c).of(K::Paper), c.at(g.in(-1.1f, 1.1f), .012f, g.in(-1.0f, 1.0f)), Vec3(.035f, .014f, .03f), kPaper * .95f, 2, 5);
     const Face k = shifted(r, w.x(room, 1, 18.4f), .05f);          // kennels two high: who is being fetched at five
     for (int i = 0; i < 3; ++i) for (int y = 0; y < 2; ++y) {
         const Face p = shifted(k, -1.0f + .95f * (float)i, 0, .10f + .92f * (float)y);
@@ -296,7 +296,7 @@ void parlour(VenueHouse& w, int room) {
         crate(q.of(K::Wood), p, -.45f, .45f, .88f, .91f, 0, .72f, kSand * .9f, 0);
         crate(q.of(K::Wood), p, -.43f, .43f, -.02f, .02f, 0, .71f, kSand * .9f, 0);
         for (int s = 0; s < 9; ++s)
-            beam(q.of(K::Metal), p.at(-.40f + .10f * (float)s, .02f, .70f), p.at(-.40f + .10f * (float)s, .88f, .70f), .006f, kChrome);
+            beam(q.of(K::Chrome), p.at(-.40f + .10f * (float)s, .02f, .70f), p.at(-.40f + .10f * (float)s, .88f, .70f), .006f, kChrome);
         if ((i + y) % 2 == 0)
             dogAt(q, p.at(0, .02f, .28f), p.r, p.n, .78f + .12f * (float)i,
                   { i == 0   ? kChoc
@@ -423,8 +423,8 @@ void petShopMoves(VenueMoves& m) {
         for (int i = 0; i < 18; ++i) {
             const float a = TWO_PI * (float)i / 18, b = TWO_PI * (float)(i + 1) / 18;
             const Vec3 d(0, std::sin(a), std::cos(a)), e(0, std::sin(b), std::cos(b));
-            for (float x : { -.045f, .045f }) beam(q.of(K::Metal), d * .15f + Vec3(x, 0, 0), e * .15f + Vec3(x, 0, 0), .004f, kChrome);
-            beam(q.of(K::Metal), d * .15f + Vec3(-.045f, 0, 0), d * .15f + Vec3(.045f, 0, 0), .004f, kChrome);
+            for (float x : { -.045f, .045f }) beam(q.of(K::Chrome), d * .15f + Vec3(x, 0, 0), e * .15f + Vec3(x, 0, 0), .004f, kChrome);
+            beam(q.of(K::Chrome), d * .15f + Vec3(-.045f, 0, 0), d * .15f + Vec3(.045f, 0, 0), .004f, kChrome);
             if (i % 6 == 0) beam(q.of(K::Metal), Vec3(-.045f, 0, 0), d * .15f + Vec3(-.045f, 0, 0), .005f, kCoral);
         }
         wheel = m.add(std::move(q), 10);
@@ -460,7 +460,7 @@ void petShopMoves(VenueMoves& m) {
     {
         NyPart q;
         rod(q.of(K::Plaster), Vec3(), Vec3(0, .20f, -.17f), .034f, .016f, kTan * .75f, 7);
-        ball(q.of(K::Plaster), Vec3(0, .20f, -.17f), Vec3(.03f, .03f, .03f), kPaper, 4, 7);
+        ball(q.of(K::Paper), Vec3(0, .20f, -.17f), Vec3(.03f, .03f, .03f), kPaper, 4, 7);
         tail = m.add(std::move(q), 16);
     }
     m.each([=, &m](VenueNow& n) {

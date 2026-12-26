@@ -174,14 +174,14 @@ void liftHall(Inside& h, std::vector<Box3>& voids) {
     for (const Face* f : { &l, &r }) for (int i = 0; i < 4; ++i) {   // between the doors, fans of glass
         const float x = 1.6f + 3.9f * (float)i + 2.7f;
         NyPart& p = h.thing(f->at(x, 0, 0));
-        for (int k = 0; k < 7; ++k) { const float t = PI * (.12f + .76f * (float)k / 6.0f); const Vec3 v = f->r * std::cos(t) + kUp * std::sin(t); block(k & 1 ? p.of(NySkin::Metal) : p.glow, f->at(x, 1.95f, .07f) + v * .36f, v * .27f, cross(v, f->n) * .06f, f->n * .035f, k & 1 ? kSteel : kWarm * .6f); }
-        rod(p.of(NySkin::Metal), f->at(x, 1.95f, 0), f->at(x, 1.95f, .14f), .13f, .11f, kSteel, 12);
+        for (int k = 0; k < 7; ++k) { const float t = PI * (.12f + .76f * (float)k / 6.0f); const Vec3 v = f->r * std::cos(t) + kUp * std::sin(t); block(k & 1 ? p.of(NySkin::Brushed) : p.glow, f->at(x, 1.95f, .07f) + v * .36f, v * .27f, cross(v, f->n) * .06f, f->n * .035f, k & 1 ? kSteel : kWarm * .6f); }
+        rod(p.of(NySkin::Brushed), f->at(x, 1.95f, 0), f->at(x, 1.95f, .14f), .13f, .11f, kSteel, 12);
     }
     // The end wall is one picture in fourteen woods: herons rising out of reeds.
     SimpleMeshData& w = q.of(NySkin::Wood);
     const float c = .5f * far_.len;
     panel(w, far_, c - 8, c + 8, .5f, 4.0f, .03f, Vec3(.20f, .09f, .04f));
-    casing(q.of(NySkin::Metal), far_, { c - 8, c + 8, .5f, 4.0f }, .14f, .08f, kSteel);
+    casing(q.of(NySkin::Brushed), far_, { c - 8, c + 8, .5f, 4.0f }, .14f, .08f, kSteel);
     for (int i = 0; i < 46; ++i) { const float x = c - 7.8f + 15.6f * h.s.rnd(), t = .5f + .9f + 1.3f * h.s.rnd(), lean = .5f * (h.s.rnd() - .5f); tri(w, far_.n, far_.at(x - .06f, .52f, .04f), far_.at(x + .06f, .52f, .04f), far_.at(clampf(x + lean, c - 7.9f, c + 7.9f), t, .04f), i % 3 ? Vec3(.46f, .28f, .11f) : Vec3(.58f, .42f, .20f)); }
     for (int i = 0; i < 5; ++i) {
         const float s = 1.0f - .1f * (float)(i % 3);
@@ -194,7 +194,7 @@ void liftHall(Inside& h, std::vector<Box3>& voids) {
     h.place(NyUse::Look, kMid, 0, b.v1 - 1.6f, kToBack, "Herons in fourteen woods");
     const Vec3 at_ = inPlan(h.p, l.at(1.6f + 7.8f + .75f, 0, -1.0f));
     h.lift(at_.x, 0, at_.z, kToRight, kMid, kClubY, kShaft.v0 + 1.0f, "Cumulus Club, 40th floor");
-    print(q.of(NySkin::Metal), l, 1.6f + 7.8f + .75f - .5f * textWidth("CUMULUS CLUB", .20f), 3.3f, .20f, "CUMULUS CLUB", .05f, kGold);
+    print(q.of(NySkin::GoldLeaf), l, 1.6f + 7.8f + .75f - .5f * textWidth("CUMULUS CLUB", .20f), 3.3f, .20f, "CUMULUS CLUB", .05f, kGold);
     // One long bench in the middle, a post with the building's mail chute at its end.
     pew(h, kMid, 0, 35.5f, kToRight, 6.6f, kWalnut * 1.8f);
     for (float v : { 29.0f, 35.0f, 41.0f }) for (float e : { -1.0f, 1.0f }) pendant(h, h.at(kMid + e * 7.6f, 4.75f, v), .75f, .42f, Light::Dish, e * (v - 35) >= 0 ? 160.0f : 0.0f);
@@ -256,7 +256,7 @@ void club(Inside& h) {
     for (const NyRect& r : nyWithout({ in.u0, in.v0, in.u1, in.v1 }, { { stepped.u0, stepped.v0, stepped.u1, stepped.v1 } })) { h.s.solid(r.x0, r.x1, y - .1f, y + .16f, r.z0, r.z1, Surface::Wood); flat(h, stone, r.x0, r.x1, r.z0, r.z1, y + .165f, true, kBlack * 2.6f); }
     for (int w = 0; w < 4; ++w) { const Face a = inner(h.p, in, w), z = inner(h.p, stepped, w); panel(stone, a, 0, a.len, y + .16f, rim, 0, kOnyx); panel(stone, z, 0, z.len, y, y + .16f, 0, kOnyx); bar(m, a, 0, a.len, rim - .03f, rim + .01f, 0, .03f, kSteel, 0); panel(q.glow, a, 0, a.len, y + .20f, y + .26f, .006f, kWarm * .35f); }
     tiles(h, q.of(NySkin::Carpet), b, rim + .015f, 1.0f, { in }, [](int i, int k, int, int) { return (i + k) % 4 == 0 ? Vec3(.16f, .21f, .30f) : (i - k + 60) % 4 == 0 ? Vec3(.30f, .24f, .12f) : Vec3(.075f, .105f, .17f); });
-    tiles(h, q.of(NySkin::Wood), stepped, y + .03f, .84f, { { c.u0, c.u1, 0, 0, c.v0, c.v1 } }, [](int i, int k, int nu, int nv) { const float r = std::fabs((float)i - .5f * (float)(nu - 1)) + std::fabs((float)k - .5f * (float)(nv - 1)); return (int)(r + .5f) % 3 == 0 ? kWalnut * 1.6f : (int)(r + .5f) % 3 == 1 ? kOak * 1.3f : kOak * .8f; });
+    tiles(h, q.of(NySkin::Varnished), stepped, y + .03f, .84f, { { c.u0, c.u1, 0, 0, c.v0, c.v1 } }, [](int i, int k, int nu, int nv) { const float r = std::fabs((float)i - .5f * (float)(nu - 1)) + std::fabs((float)k - .5f * (float)(nv - 1)); return (int)(r + .5f) % 3 == 0 ? kWalnut * 1.6f : (int)(r + .5f) % 3 == 1 ? kOak * 1.3f : kOak * .8f; });
     // Lifts, and on the back of their shaft the bar.
     const Face f = h.p.front(c.u0, c.u1, c.v0);
     const Box3 car = lifts(h, f, 3.15f, 2.3f, 1, 0, y, LiftArt::Fan);
@@ -268,12 +268,12 @@ void club(Inside& h) {
     h.s.box(stone, c.u0, c.u1, c.y1 - .02f, c.y1, c.v0, c.v1, kBlack * 2);
     Face back = h.p.back(c.u0, c.u1, c.v1); back.o.y = y;
     panel(q.glow, back, .5f, back.len - .5f, 1.15f, 2.9f, .012f, Vec3(.34f, .24f, .10f));
-    for (int i = 0; i < 3; ++i) { bar(h.thing(back.o).of(NySkin::Metal), back, .5f, back.len - .5f, 1.15f + .55f * (float)i, 1.18f + .55f * (float)i, .02f, .34f, kSteel, 0); for (int k = 0; k < 20; ++k) if (h.s.rnd() < .85f) lathe(h.thing(back.o).of(NySkin::Metal), back.at(.75f + .33f * (float)k, 1.18f + .55f * (float)i, .19f), { { .045f, 0 }, { .045f, .18f + .06f * (float)(k % 3 == 0) }, { .014f, .26f }, { .014f, .33f } }, k % 4 == 0 ? Vec3(.32f, .16f, .04f) : k % 4 == 1 ? Vec3(.06f, .16f, .08f) : k % 4 == 2 ? Vec3(.42f, .44f, .42f) : Vec3(.30f, .05f, .03f), 5); }
-    crate(h.thing(back.o).of(NySkin::Wood), back, .3f, back.len - .3f, 0, .95f, .02f, .42f, kWalnut);
+    for (int i = 0; i < 3; ++i) { bar(h.thing(back.o).of(NySkin::Brushed), back, .5f, back.len - .5f, 1.15f + .55f * (float)i, 1.18f + .55f * (float)i, .02f, .34f, kSteel, 0); for (int k = 0; k < 20; ++k) if (h.s.rnd() < .85f) lathe(h.thing(back.o).of(NySkin::Brushed), back.at(.75f + .33f * (float)k, 1.18f + .55f * (float)i, .19f), { { .045f, 0 }, { .045f, .18f + .06f * (float)(k % 3 == 0) }, { .014f, .26f }, { .014f, .33f } }, k % 4 == 0 ? Vec3(.32f, .16f, .04f) : k % 4 == 1 ? Vec3(.06f, .16f, .08f) : k % 4 == 2 ? Vec3(.42f, .44f, .42f) : Vec3(.30f, .05f, .03f), 5); }
+    crate(h.thing(back.o).of(NySkin::Varnished), back, .3f, back.len - .3f, 0, .95f, .02f, .42f, kWalnut);
     sign(h, back.moved(0, .30f), .5f * back.len, 2.62f, .30f, "CUMULUS", kBlack * 1.6f, kGold, true);
     const Face t{ back.at(.5f * back.len, 0, 1.75f), back.r, back.n, 0 };
     counter(h, t, -4.2f, 4.2f, 1.1f, .6f, NySkin::Stone, kNightBlue * 1.6f, kOnyx, 0);
-    for (int i = 0; i < 20; ++i) bar(i & 1 ? h.thing(t.o).of(NySkin::Metal) : h.thing(t.o).glow, t, -4.1f + .42f * (float)i, -3.95f + .42f * (float)i, .16f, 1.0f, 0, .03f, i & 1 ? kSteel : kWarm * .25f, 0);
+    for (int i = 0; i < 20; ++i) bar(i & 1 ? h.thing(t.o).of(NySkin::Brushed) : h.thing(t.o).glow, t, -4.1f + .42f * (float)i, -3.95f + .42f * (float)i, .16f, 1.0f, 0, .03f, i & 1 ? kSteel : kWarm * .25f, 0);
     for (int i = 0; i < 7; ++i) chair(h.thing(t.o), { t.at(-3.6f + 1.2f * (float)i, .03f, .6f), t.r, -t.n, 0 }, Seat::Stool, kFlame);
     till(h.thing(t.o), t, 3.4f, 1.1f, -.3f);
     // Tables for two and four by the glass, each with its lamp.
@@ -285,14 +285,14 @@ void club(Inside& h) {
         const Vec3 o = w.at(x, rim + .015f, 1.9f), uv = inPlan(h.p, o);
         NyPart& p = h.thing(o);
         roundTable(p, o, .46f, kLinen, true);
-        lathe(p.of(NySkin::Metal), o + kUp * .75f, { { .06f, 0 }, { .02f, .03f }, { .02f, .20f } }, kSteel, 6); lathe(p.glow, o + kUp * .93f, { { .10f, 0 }, { .05f, .12f } }, kWarm * .5f, 8);
+        lathe(p.of(NySkin::Brushed), o + kUp * .75f, { { .06f, 0 }, { .02f, .03f }, { .02f, .20f } }, kSteel, 6); lathe(p.glow, o + kUp * .93f, { { .10f, 0 }, { .05f, .12f } }, kWarm * .5f, 8);
         h.s.out.solid(o + kUp * .37f, Vec3(.40f, .38f, .40f), Surface::Wood);
         for (int k = 0; k < (i & 1 ? 2 : 3); ++k) { Face s = h.stand(uv.x, o.y, uv.z, std::atan2(dot(w.r, h.p.r), dot(w.r, -h.p.in)) + (k == 0 ? 0 : k == 1 ? PI : .5f * PI)); s.o = s.at(0, 0, -.95f); chair(p, s, Seat::Club, k & 1 ? Vec3(.28f, .055f, .05f) : Vec3(.07f, .13f, .16f)); }
     }
     // The band's corner: a grand piano, a microphone, two stands with the club's badge.
     piano(h, h.stand(in.u1 - 2.6f, y + .03f, in.v1 - 3.4f, kToBack + .5f * PI));
     const Vec3 mic = h.at(in.u1 - 6.2f, y + .03f, in.v1 - 2.2f);
-    lathe(h.thing(mic).of(NySkin::Metal), mic, { { .16f, 0 }, { .15f, .03f }, { .014f, .05f }, { .012f, 1.5f }, { .05f, 1.52f }, { .05f, 1.64f }, { 0, 1.67f } }, kSteel, 10);
+    lathe(h.thing(mic).of(NySkin::Brushed), mic, { { .16f, 0 }, { .15f, .03f }, { .014f, .05f }, { .012f, 1.5f }, { .05f, 1.52f }, { .05f, 1.64f }, { 0, 1.67f } }, kSteel, 10);
     for (int i = 0; i < 2; ++i) { const Face s = h.stand(in.u1 - 8.0f - 1.5f * (float)i, y + .03f, in.v1 - 1.4f, kToFront); NyPart& p = h.thing(s.o); crate(p.of(NySkin::Plaster), s, -.45f, .45f, 0, .85f, -.05f, .05f, kNightBlue * 1.8f); rod(p.of(NySkin::Metal), s.at(0, .5f, .05f), s.at(0, .5f, .07f), .22f, .22f, kGold, 14); Face r = s; r.o = s.at(0, 0, -.7f); chair(p, r, Seat::Slat, kBlack * 3); solidOn(h.s, s, -.45f, .45f, 0, .85f, -.1f, .1f); }
     pendant(h, h.at(kMid, b.y1 - .1f, 34.6f), 4.4f, 1.5f, Light::Sputnik, 240);
     for (float e : { -1.0f, 1.0f }) { pendant(h, h.at(kMid + e * 9.4f, b.y1 - .8f, 25), 4.6f, .9f, Light::Tiers, 190); pendant(h, h.at(kMid + e * 9.4f, b.y1 - .8f, 38), 4.6f, .9f, Light::Tiers, 190); }

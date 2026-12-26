@@ -13,7 +13,7 @@ struct Lines {
     void line(float x0, float z0, float x1, float z1, float half = .075f) const {
         const Vec3 a = c + Vec3(x0, 0, z0), b = c + Vec3(x1, 0, z1), u = normalizeSafe(b - a, Vec3(1, 0, 0)), s = cross(kUp, u) * half, e = u * half,
             y = kUp * .031f;
-        facing(g.of(a, S::Plaster), kUp, a - s - e + y, b - s + e + y, b + s + e + y, a + s - e + y, kWhite);
+        facing(g.of(a, S::Moulded), kUp, a - s - e + y, b - s + e + y, b + s + e + y, a + s - e + y, kWhite);
     }
     void arc(float x, float z, float rx, float rz, float from, float to, int n) const {
         for (int i = 0; i < n; ++i) { const float a = lerpf(from, to, (float)i / (float)n), b = lerpf(from, to, (float)(i + 1) / (float)n);
@@ -49,8 +49,8 @@ void sportsFields(Grounds& g) {
             for (int i = 0; i < 7; ++i) { const float t = (float)i / 7; beam(net, o + back * t + Vec3(0, 2.38f - 2.33f * t, -3.3f),
                 o + back * t + Vec3(0, 2.38f - 2.33f * t, 3.3f), .006f, kWhite * .8f); }
             g.disc(c + Vec3(s * (X - 1.6f), 0, 0), 0, 2.6f, .026f, Vec3(.30f, .22f, .14f), S::Pavement, NyFinish::Turf, 14);
-            for (float z : { -Z, Z }) { const Vec3 f = c + Vec3(s * X, 0, z); rod(g.fine(f, S::Metal), f, f + kUp * 1.5f, .015f, .015f, kWhite, 5);
-                cloth(g.fine(f, S::Plaster), f + kUp * 1.1f, f + kUp * 1.5f, f + Vec3(.4f, 1.45f, .1f), f + Vec3(.4f, 1.12f, .1f), kRed); }
+            for (float z : { -Z, Z }) { const Vec3 f = c + Vec3(s * X, 0, z); rod(g.fine(f, S::Enamel), f, f + kUp * 1.5f, .015f, .015f, kWhite, 5);
+                cloth(g.fine(f, S::Moulded), f + kUp * 1.1f, f + kUp * 1.5f, f + Vec3(.4f, 1.45f, .1f), f + Vec3(.4f, 1.12f, .1f), kRed); }
         }
         for (int i = 0; i < 4; ++i) {                                           // substitutes, and somebody's mother
             const Vec3 b = c + Vec3(-15 + 10.0f * (float)i, 0, Z + 2.0f);
@@ -70,7 +70,7 @@ void sportsFields(Grounds& g) {
             .019f, .019f, kOak * 1.5f, 6);
         beam(g.fine(c, S::Wood), c + Vec3(-.12f, .72f, s * 10.06f), c + Vec3(.12f, .72f, s * 10.06f), .012f, kOak);
         const Vec3 b = c + Vec3(0, 0, s * 37.5f);
-        block(g.of(b, S::Wood), b + kUp * 1.6f, Vec3(2.6f, 0, 0), kUp * 1.3f, Vec3(0, 0, .05f), kWhite);
+        block(g.of(b, S::SignBoard), b + kUp * 1.6f, Vec3(2.6f, 0, 0), kUp * 1.3f, Vec3(0, 0, .05f), kWhite);
         for (float x : { -2.0f, 2.0f }) beam(g.of(b, S::Wood), b + Vec3(x, 0, s * .9f), b + Vec3(x, 2.4f, 0), .05f, kOak);
         g.d.solid(b + kUp * 1.5f, Vec3(2.6f, 1.5f, .12f), Surface::Wood);
     }
@@ -173,7 +173,7 @@ void playground(Grounds& g) {
             const Vec3 a = onRing(o, 4.2f, (float)i, 8), t = o + kUp * 4.8f;
             beam(m, a, t, .02f, kRed);
             for (int k = 1; k < 7; ++k) { const float u = (float)k / 7; beam(g.fine(c, S::Plaster), lerp(a, t, u),
-                lerp(onRing(o, 4.2f, (float)i + 1, 8), t, u), .014f, kRed * 1.2f); beam(g.fine(c, S::Plaster), lerp(a, t, u - 1.0f / 7),
+                lerp(onRing(o, 4.2f, (float)i + 1, 8), t, u), .014f, kRed * 1.2f); beam(g.fine(c, S::Moulded), lerp(a, t, u - 1.0f / 7),
                 lerp(onRing(o, 4.2f, (float)i + 1, 8), t, u), .010f, kRed); }
         }
         for (float k : { 3.0f, 2.1f }) g.d.solid(o + kUp * (k > 2.5f ? .5f : 1.2f), Vec3(k * .8f, k > 2.5f ? .5f : 1.2f, k * .8f), Surface::Metal);
@@ -259,10 +259,10 @@ void carouselHouse(Grounds& g) {
     lathe(m, c + kUp * 7.7f, { { .2f, 0 }, { .07f, .25f }, { .2f, .5f }, { .03f, .8f }, { 0, 1.8f } }, kGilt, 9);
     for (int i = 0; i < 4; ++i) g.d.lamps.push_back({ onRing(c, 5, (float)i + .5f, 4, 3.3f), kWarm, 170, 12, 80, 40 });
     const Vec3 k = c + Vec3(-10.8f, 0, 3.5f);                                   // the ticket box
-    box(g.fine(k, S::Wood), k + kUp * 1.15f, Vec3(.8f, 1.15f, .8f), kRed * .8f);
+    box(g.fine(k, S::SignBoard), k + kUp * 1.15f, Vec3(.8f, 1.15f, .8f), kRed * .8f);
     hip(g.fine(k, S::Metal), k + kUp * 2.3f, .8f, .8f, .8f, .2f, cream);
     for (float s : { -1.0f, 1.0f }) { block(g.fine(k, S::Metal), k + Vec3(s * .81f, 1.45f, 0), Vec3(.01f, 0, 0), kUp * .35f, Vec3(0, 0, .5f), kPane);
-        text(g.fine(k, S::Metal), k + Vec3(0, 1.95f, s * .82f), Vec3(0, 0, s), .19f, "TICKETS", kGilt); }
+        text(g.fine(k, S::GoldLeaf), k + Vec3(0, 1.95f, s * .82f), Vec3(0, 0, s), .19f, "TICKETS", kGilt); }
     g.d.solid(k + kUp * 1.2f, Vec3(.8f, 1.2f, .8f), Surface::Wood);
     for (int i = 0; i < 3; ++i) append(g.small.at(k), anybody(i ? Pose::Stand : Pose::Hold, 41u + (uint32_t)i * 6u),
         nykit::pose(k + Vec3(.1f * (float)i, 0, 1.7f + .8f * (float)i), PI));
@@ -290,7 +290,7 @@ void aviary(Grounds& g) {
     for (int i = 0; i < cols; ++i) {                                            // the wall under it, a door to the west
         const Vec3 a = at(0, (float)i), b = at(0, (float)i + 1), a0(a.x, 0, a.z), b0(b.x, 0, b.z);
         if (i == 0) { beam(m, a0, a, .08f, bar); beam(m, b0, b, .08f, bar); continue; }
-        block(g.far_(c, S::Stone), (a0 + b0) * .5f + kUp * .6f, (b0 - a0) * .5f, kUp * .6f, normalize(cross(b0 - a0, kUp)) * .12f, kConcrete);
+        block(g.far_(c, S::BoardConcrete), (a0 + b0) * .5f + kUp * .6f, (b0 - a0) * .5f, kUp * .6f, normalize(cross(b0 - a0, kUp)) * .12f, kConcrete);
         g.d.solid((a0 + b0) * .5f + kUp * 1.6f, Vec3(.5f * std::fabs(b0.x - a0.x) + .1f, 1.6f, .5f * std::fabs(b0.z - a0.z) + .1f));
     }
     g.disc(c, 0, R - .1f, .024f, Vec3(.40f, .33f, .23f), S::Pavement, NyFinish::Turf, 28);

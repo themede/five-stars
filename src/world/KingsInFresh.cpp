@@ -181,27 +181,27 @@ void fishmonger(const nya::Plan& plan, NyDetail& out) {
     crate(q.of(K::Marble), B, -2.9f, 2.6f, .82f, .90f, .02f, .56f, kMarble, 0);
     for (float x : { -2.8f, -1.0f, .8f, 2.5f }) crate(q.of(K::Metal), B, x - .03f, x + .03f, 0, .82f, .06f, .50f, kZincWall, kNoFoot);
     solidOn(w.s, B, -2.9f, 2.6f, 0, .90f, 0, .56f, Surface::Stone);
-    crate(q.of(K::Wood), B, -1.9f, -1.0f, .90f, .95f, .08f, .50f, kPine, 0);
+    crate(q.of(K::Softwood), B, -1.9f, -1.0f, .90f, .95f, .08f, .50f, kPine, 0);
     fish(q.of(K::Plaster), B.at(-1.45f, .955f, .28f), B.r, kUp, .62f, Vec3(.18f, .26f, .30f), kSilver);
-    crate(q.of(K::Metal), B, -.6f, .9f, 1.62f, 1.67f, .004f, .02f, kBlack * 1.6f, 0);
+    crate(q.of(K::Enamel), B, -.6f, .9f, 1.62f, 1.67f, .004f, .02f, kBlack * 1.6f, 0);
     for (int i = 0; i < 8; ++i) {
         const float x = -.50f + .185f * (float)i, l = .16f + .035f * (float)((i * 3) % 5);
         facing(q.of(K::Metal), B.n, B.at(x - .018f, 1.655f, .026f), B.at(x + .022f, 1.655f, .026f), B.at(x + .012f, 1.655f - l, .026f),
             B.at(x - .018f, 1.655f - .8f * l, .026f), kChrome);
         crate(q.of(K::Wood), B, x - .014f, x + .014f, 1.655f, 1.77f, .020f, .036f, i % 2 ? kWalnut : kBlack * 1.5f, 0);
     }
-    rod(q.of(K::Plaster), B.at(1.5f, 1.12f, .24f), B.at(2.1f, 1.12f, .24f), .12f, .12f, kPaper, 13);
+    rod(q.of(K::Paper), B.at(1.5f, 1.12f, .24f), B.at(2.1f, 1.12f, .24f), .12f, .12f, kPaper, 13);
     crate(q.of(K::Ironwork), B, 1.42f, 2.18f, .90f, .96f, .10f, .40f, kIron * 2, 0);
     nyshop::clock(w.pen(shifted(w.free(u1 - 2.9f, 6.4f, kToLeft, kFoot), 0, 0, 2.0f)), 0, 0, 0, .20f);    // the hanging scale, a dial and a pan
     {
         const Vec3 c = w.h.at(u1 - 2.9f, kFoot + 2.0f, 6.4f);
         NyPart& s = w.h.things.at(c);
-        rod(s.of(K::Metal), c + kUp * .2f, Vec3(c.x, 3.5f, c.z), .010f, .010f, kChrome, 5);
+        rod(s.of(K::Chrome), c + kUp * .2f, Vec3(c.x, 3.5f, c.z), .010f, .010f, kChrome, 5);
         for (int i = 0; i < 3; ++i) {
             const float a = 2.1f * (float)i;
-            beam(s.of(K::Metal), c - kUp * .20f, c - kUp * .55f + Vec3(.17f * std::sin(a), 0, .17f * std::cos(a)), .004f, kChrome);
+            beam(s.of(K::Chrome), c - kUp * .20f, c - kUp * .55f + Vec3(.17f * std::sin(a), 0, .17f * std::cos(a)), .004f, kChrome);
         }
-        lathe(s.of(K::Metal), c - kUp * .60f, { { .08f, 0 }, { .19f, .05f }, { .18f, .055f }, { 0, .012f } }, kChrome, 13);
+        lathe(s.of(K::Chrome), c - kUp * .60f, { { .08f, 0 }, { .19f, .05f }, { .18f, .055f }, { 0, .012f } }, kChrome, 13);
     }
     // The tank: lobsters who have not been told.
     const Face T = w.wallAt(hall, 3, 3.0f);
@@ -211,8 +211,8 @@ void fishmonger(const nya::Plan& plan, NyDetail& out) {
     facing(tq.of(K::Plaster), kUp, T.at(-1.45f, .64f, .04f), T.at(1.45f, .64f, .04f), T.at(1.45f, .64f, .74f), T.at(-1.45f, .64f, .74f),
         Vec3(.26f, .24f, .18f));
     for (float x : { -1.47f, 1.47f })
-        for (float d : { .04f, .75f }) crate(tq.of(K::Metal), T, x - .025f, x + .025f, .62f, 1.34f, d - .025f, d + .025f, kChrome, 0);
-    for (float d : { .04f, .75f }) crate(tq.of(K::Metal), T, -1.47f, 1.47f, 1.30f, 1.35f, d - .025f, d + .025f, kChrome, 0);
+        for (float d : { .04f, .75f }) crate(tq.of(K::Chrome), T, x - .025f, x + .025f, .62f, 1.34f, d - .025f, d + .025f, kChrome, 0);
+    for (float d : { .04f, .75f }) crate(tq.of(K::Chrome), T, -1.47f, 1.47f, 1.30f, 1.35f, d - .025f, d + .025f, kChrome, 0);
     for (int i = 0; i < 9; ++i)
         lobster(tq.of(K::Plaster), T.at(-1.2f + .29f * (float)i, .645f, .22f + .17f * (float)(i % 3)),
             normalize(T.n * w.g.in(-1, 1) + T.r * w.g.in(-1, 1)), Vec3(.10f, .12f, .15f));
@@ -251,7 +251,7 @@ void fishmonger(const nya::Plan& plan, NyDetail& out) {
         for (int i = 0; i < 12; ++i) {
             const Vec3 c = w.h.at(4.8f + .31f * (float)i, 2.12f, z);
             NyPart& hq = w.h.things.at(c);
-            beam(hq.of(K::Metal), c + kUp * .30f, c + kUp * .43f, .004f, kSteel);
+            beam(hq.of(K::Brushed), c + kUp * .30f, c + kUp * .43f, .004f, kSteel);
             fish(hq.of(K::Plaster), c, kUp * -1.0f, plan.in * ((i + r) % 2 ? 1.0f : -1.0f), .56f, Vec3(.46f, .24f, .06f) * w.g.in(.8f, 1.1f),
                 Vec3(.56f, .36f, .10f));
         }
@@ -271,13 +271,13 @@ void fishmonger(const nya::Plan& plan, NyDetail& out) {
     crate(w.h.form(7.8f, 17.4f).of(K::Brick), O, -.95f, .95f, 0, 2.25f, .01f, .80f, kBrick * .8f, kNoFoot);
     for (float s : { -1.0f, 1.0f }) {
         crate(oq.of(K::Ironwork), O, s * .44f - .38f, s * .44f + .38f, .62f, 2.05f, .80f, .84f, kIron * 1.6f, 0);
-        crate(oq.of(K::Metal), O, s * .12f - .03f, s * .12f + .03f, 1.15f, 1.42f, .84f, .88f, kChrome, 0);
+        crate(oq.of(K::Chrome), O, s * .12f - .03f, s * .12f + .03f, 1.15f, 1.42f, .84f, .88f, kChrome, 0);
         crate(oq.of(K::Ironwork), O, s * .44f - .30f, s * .44f + .30f, .16f, .46f, .80f, .825f, kIron * 1.2f, 0);
         for (int i = 0; i < 5; ++i)
             crate(oq.glow, O, s * .44f - .24f, s * .44f + .24f, .21f + .045f * (float)i, .222f + .045f * (float)i, .826f, .830f, Vec3(1, .34f, .07f),
                 0);
     }
-    written(oq.of(K::Plaster), O, 0, 2.10f, .09f, 1.2f, "APPLE WOOD ONLY", .803f, kPaper);
+    written(oq.of(K::Paper), O, 0, 2.10f, .09f, 1.2f, "APPLE WOOD ONLY", .803f, kPaper);
     solidOn(w.s, O, -.95f, .95f, 0, 2.25f, 0, .84f, Surface::Concrete);
     w.moves(Mv::Steam, shifted(O, .3f, .9f, 2.0f), .3f, .5f, 0);
     const Face P = w.wallAt(smoke, 3, 17.4f);
@@ -305,15 +305,15 @@ void fishmonger(const nya::Plan& plan, NyDetail& out) {
             : i % 3 == 1 ? kPaper
                          : kYellow,
             9);
-        beam(w.thing(P).of(K::Plaster), c + kUp * .14f, P.at(x, 2.2f, .02f), .005f, kPaper);
+        beam(w.thing(P).of(K::Paper), c + kUp * .14f, P.at(x, 2.2f, .02f), .005f, kPaper);
     }
     const Face J = w.free(3.7f, 14.5f, kToFront, kFoot);
-    buffet(w, J, -.75f, .75f, .90f, .70f, K::Metal, kSteel * .8f, kSteel, 2);
+    buffet(w, J, -.75f, .75f, .90f, .70f, K::Brushed, kSteel * .8f, kSteel, 2);
     for (int i = 0; i < 5; ++i)
         fish(w.thing(J).of(K::Plaster), J.at(-.55f + .16f * (float)i, .945f, -.34f), normalize(J.n + J.r * .2f), J.r, .40f,
             Vec3(.16f, .22f, .28f) * w.g.in(.9f, 1.2f), Vec3(.60f, .60f, .58f));
-    crate(w.thing(J).of(K::Metal), J, .34f, .56f, .906f, .911f, -.50f, -.455f, kChrome, 0);
-    crate(w.thing(J).of(K::Wood), J, .21f, .34f, .905f, .925f, -.495f, -.46f, kWalnut, 0);
+    crate(w.thing(J).of(K::Chrome), J, .34f, .56f, .906f, .911f, -.50f, -.455f, kChrome, 0);
+    crate(w.thing(J).of(K::Varnished), J, .21f, .34f, .905f, .925f, -.495f, -.46f, kWalnut, 0);
     w.person(J, .2f, -1.15f, Act::Work, "guts forty before breakfast", true);
     hangCoats(w, w.wallAt(smoke, 0, 6.6f), -1.0f, 1.0f, 5);
     dish(w, 2.8f, 3.0f, 16.6f, 44, kNavy * 2, .6f);
@@ -347,7 +347,7 @@ void pharmacy(const nya::Plan& plan, NyDetail& out) {
     lathe(mq.of(K::Metal), F.at(1.0f, 4.03f, .75f),
         { { .16f, 0 }, { .10f, .07f }, { .12f, .12f }, { .25f, .30f }, { .29f, .52f }, { .32f, .54f }, { .27f, .54f }, { 0, .42f } }, kGold * 1.3f,
         16);
-    rod(mq.of(K::Metal), F.at(1.05f, 4.40f, .75f), F.at(1.30f, 4.98f, .85f), .045f, .035f, kGold * 1.2f, 8);
+    rod(mq.of(K::GoldLeaf), F.at(1.05f, 4.40f, .75f), F.at(1.30f, 4.98f, .85f), .045f, .035f, kGold * 1.2f, 8);
     for (int i = 0; i < 3; ++i) {    // the show globes in the window, coloured water with a lamp behind
         const Vec3 c = w.h.at(.9f + .62f * (float)i, .73f, .74f);
         static const Vec3 water[3] = { { .70f, .06f, .04f }, { .05f, .48f, .16f }, { .06f, .20f, .72f } };
@@ -376,10 +376,10 @@ void pharmacy(const nya::Plan& plan, NyDetail& out) {
             for (int i = 1; i <= 5; ++i) {
                 const float a = PI * (float)i / 5.0f;
                 const Vec3 n = C.at(x + s * (.05f + .08f * (1 - std::cos(a))), 1.34f + .08f * std::sin(a), -.30f);
-                beam(cq.of(K::Metal), p, n, .009f, kChrome);
+                beam(cq.of(K::Chrome), p, n, .009f, kChrome);
                 p = n;
             }
-            ball(cq.of(K::Plaster), C.at(x + s * .05f, 1.45f, -.24f), Vec3(.018f, .03f, .018f), s > 0 ? kRed : kBlack, 3, 6);
+            ball(cq.of(K::Moulded), C.at(x + s * .05f, 1.45f, -.24f), Vec3(.018f, .03f, .018f), s > 0 ? kRed : kBlack, 3, 6);
         }
         ball(cq.glow, C.at(x, 1.56f, -.30f), Vec3(.09f, .09f, .09f), kWarm * .8f, 5, 9);
         w.h.lamp(C.at(x, 1.80f, -.30f), 18, 4);
@@ -389,8 +389,8 @@ void pharmacy(const nya::Plan& plan, NyDetail& out) {
         const Vec3 c = C.at(-2.2f + .8f * (float)i, 1.02f, -.10f);
         lathe(cq.of(K::Metal), c, { { .035f, 0 }, { .012f, .02f }, { .015f, .05f }, { .042f, .19f }, { 0, .19f } }, soda[i % 4], 9);
         ball(cq.of(K::Plaster), c + kUp * .20f, Vec3(.040f, .03f, .040f), kFoam, 3, 7);
-        rod(cq.of(K::Plaster), c + kUp * .18f, c + kUp * .30f + C.r * .03f, .004f, .004f, i % 2 ? kRed : kPaper, 4);
-        if (i % 2) ball(cq.of(K::Plaster), c + kUp * .235f, Vec3(.012f, .012f, .012f), kRed, 3, 6);
+        rod(cq.of(K::Paper), c + kUp * .18f, c + kUp * .30f + C.r * .03f, .004f, .004f, i % 2 ? kRed : kPaper, 4);
+        if (i % 2) ball(cq.of(K::Moulded), c + kUp * .235f, Vec3(.012f, .012f, .012f), kRed, 3, 6);
     }
     const Face B = w.wallAt(hall, 3, 5.0f);
     backBar(w, B, -2.5f, 2.5f, kWalnut * 1.9f);
@@ -406,24 +406,24 @@ void pharmacy(const nya::Plan& plan, NyDetail& out) {
     // The weighing machine that also tells fortunes; a rack of cards; a telephone booth.
     const Face Z = w.wallAt(hall, 3, 9.0f);
     NyPart& zq = w.thing(Z);
-    crate(zq.of(K::Metal), Z, -.22f, .22f, 0, .14f, .05f, .70f, kRed, 0);
-    crate(zq.of(K::Metal), Z, -.13f, .13f, .14f, 1.30f, .06f, .24f, kRed, 0);
-    rod(zq.of(K::Metal), Z.at(0, 1.52f, .06f), Z.at(0, 1.52f, .22f), .24f, .24f, kChrome, 18);
-    rod(zq.of(K::Plaster), Z.at(0, 1.52f, .22f), Z.at(0, 1.52f, .226f), .20f, .20f, kPaper, 18);
-    beam(zq.of(K::Metal), Z.at(0, 1.52f, .232f), Z.at(.10f, 1.64f, .232f), .006f, kRed);
+    crate(zq.of(K::Enamel), Z, -.22f, .22f, 0, .14f, .05f, .70f, kRed, 0);
+    crate(zq.of(K::Enamel), Z, -.13f, .13f, .14f, 1.30f, .06f, .24f, kRed, 0);
+    rod(zq.of(K::Chrome), Z.at(0, 1.52f, .06f), Z.at(0, 1.52f, .22f), .24f, .24f, kChrome, 18);
+    rod(zq.of(K::Paper), Z.at(0, 1.52f, .22f), Z.at(0, 1.52f, .226f), .20f, .20f, kPaper, 18);
+    beam(zq.of(K::Enamel), Z.at(0, 1.52f, .232f), Z.at(.10f, 1.64f, .232f), .006f, kRed);
     solidOn(w.s, Z, -.22f, .22f, 0, 1.75f, .03f, .26f, Surface::Metal);
     look(w, Z, 0, .80f, "Your weight and your fortune");
     const Face T = w.wallAt(hall, 3, 10.6f);
     NyPart& tq = w.thing(T);
     for (float x : { -.50f, .50f }) {
-        crate(tq.of(K::Wood), T, x - .04f, x + .04f, 0, 2.2f, 0, .95f, kWalnut * 1.9f, kNoFoot);
+        crate(tq.of(K::Varnished), T, x - .04f, x + .04f, 0, 2.2f, 0, .95f, kWalnut * 1.9f, kNoFoot);
         solidOn(w.s, T, x - .04f, x + .04f, 0, 2.2f, 0, .95f);
     }
-    crate(tq.of(K::Wood), T, -.54f, .54f, 2.2f, 2.42f, 0, .97f, kWalnut * 1.9f, 0);
+    crate(tq.of(K::Varnished), T, -.54f, .54f, 2.2f, 2.42f, 0, .97f, kWalnut * 1.9f, 0);
     written(tq.of(K::Plaster), T, 0, 2.25f, .11f, .9f, "TELEPHONE", .976f, kGold * 1.4f);
-    crate(tq.of(K::Metal), T, -.16f, .16f, 1.10f, 1.62f, .02f, .16f, kBlack * 1.5f, 0);
-    rod(tq.of(K::Metal), T.at(.02f, 1.42f, .16f), T.at(.02f, 1.42f, .175f), .075f, .075f, kChrome, 12);
-    beam(tq.of(K::Plaster), T.at(-.21f, 1.25f, .10f), T.at(-.21f, 1.50f, .10f), .022f, kBlack);
+    crate(tq.of(K::Enamel), T, -.16f, .16f, 1.10f, 1.62f, .02f, .16f, kBlack * 1.5f, 0);
+    rod(tq.of(K::Chrome), T.at(.02f, 1.42f, .16f), T.at(.02f, 1.42f, .175f), .075f, .075f, kChrome, 12);
+    beam(tq.of(K::Moulded), T.at(-.21f, 1.25f, .10f), T.at(-.21f, 1.50f, .10f), .022f, kBlack);
     ball(tq.glow, T.at(0, 2.16f, .45f), Vec3(.07f, .03f, .07f), kWarm, 3, 8);
     w.h.lamp(T.at(0, 2.04f, .45f), 12, 3);
     look(w, T, 0, .55f, "It still takes a nickel");
@@ -446,7 +446,7 @@ void pharmacy(const nya::Plan& plan, NyDetail& out) {
         } else {
             for (float x : { -.06f, 0.0f, .06f })
                 rod(dq.of(K::Metal), c + D.r * x + kUp * .03f, c + D.r * x + kUp * .15f, .012f, .012f, liq[(i + 100 + (int)(x * 20)) % 5], 6);
-            crate(dq.of(K::Wood), { c, D.r, D.n, 0 }, -.09f, .09f, .09f, .105f, -.02f, .02f, kPine, 0);
+            crate(dq.of(K::Softwood), { c, D.r, D.n, 0 }, -.09f, .09f, .09f, .105f, -.02f, .02f, kPine, 0);
         }
     }
     ball(dq.glow, D.at(-.05f, 1.10f, .30f), Vec3(.014f, .05f, .014f), Vec3(.25f, .5f, 1.0f), 4, 6);

@@ -156,7 +156,7 @@ void slab(Site& s, float w) {
     for (float x : { c - 7.4f, c + 7.4f }) { bar(metal, f, x - .14f, x + .14f, lift, 3.7f, 10.0f, 10.28f, kBronze, kNoTop | kNoFoot); facing(metal, -f.n, f.at(x - .14f, lift, 10), f.at(x + .14f, lift, 10), f.at(x + .14f, 3.7f, 10), f.at(x - .14f, 3.7f, 10), kBronze); s.solid(l0 + x - .14f, l0 + x + .14f, 0, 3.7f, m0 - 10.28f, m0 - 10, Surface::Metal); }
     for (float x : { c - 4.6f, c, c + 4.6f }) { revolving(s, f.at(x, 0, 1.0f), 1.05f, lift, 2.35f, kBronze); s.solid(l0 + x - .8f, l0 + x + .8f, 0, 2.8f, m0 - 1.8f, m0); }
     for (float x : { c - 2.3f, c + 2.3f }) openDoors(s, f, x - .95f, x + .95f, lift, 3.7f, .06f, kBronze);
-    letters(s.fine.at(f.at(c, 0, 11)).of(NySkin::Metal), f, c, 4.3f, .75f, "THORNE PLAZA", 11.45f, kBlack);
+    letters(s.fine.at(f.at(c, 0, 11)).of(NySkin::Enamel), f, c, 4.3f, .75f, "THORNE PLAZA", 11.45f, kBlack);
     for (float x : { c - 4.6f, c + 4.6f }) s.lamp(f.at(x, 3.5f, 5.0f), 280, 18);
     for (float u : { u0 + 2.2f, u1 - 2.2f }) for (float v : { v0 + 5, v1 - 5 }) s.lamp(p.at(u, first - .3f, v), 330, 20);
 }
@@ -203,7 +203,7 @@ void sculpture(Site& s, float u, float v) {
         s.out.solid(f + up * 1.1f, Vec3(.7f, 1.1f, .7f), Surface::Metal);
     }
     s.box(s.small.at(c).of(NySkin::Bronze), u - 5.6f, u - 4.9f, kDeck, kDeck + .62f, v - 6.4f, v - 5.9f, kBronze);
-    letters(s.small.at(c).of(NySkin::Metal), p.front(u - 5.6f, u - 4.9f, v - 6.4f), .35f, kDeck + .36f, .09f, "TIDEWRACK", .012f, kGold);
+    letters(s.small.at(c).of(NySkin::GoldLeaf), p.front(u - 5.6f, u - 4.9f, v - 6.4f), .35f, kDeck + .36f, .09f, "TIDEWRACK", .012f, kGold);
 }
 
 // A square post with a glass head: the only lamp in a modern square.
@@ -289,7 +289,7 @@ void plaza(Site& s, float w) {
     // The name, cut in a block at the corner.
     SimpleMeshData& sign = s.fine.at(p.at(w - 8, 0, 4)).of(NySkin::Stone);
     s.box(sign, w - 12, w - 6.4f, kDeck, kDeck + 1.0f, 4.0f, 4.7f, Vec3(.16f, .23f, .19f));
-    letters(s.fine.at(p.at(w - 8, 0, 4)).of(NySkin::Metal), p.front(w - 12, w - 6.4f, 4.0f), 2.8f, kDeck + .36f, .42f, "THORNE PLAZA", .03f, kGold);
+    letters(s.fine.at(p.at(w - 8, 0, 4)).of(NySkin::GoldLeaf), p.front(w - 12, w - 6.4f, 4.0f), 2.8f, kDeck + .36f, .42f, "THORNE PLAZA", .03f, kGold);
     s.solid(w - 12, w - 6.4f, 0, kDeck + 1.0f, 4.0f, 4.7f);
 }
 
@@ -332,7 +332,7 @@ void court(Site& s, float w, float v0, float v1) {
         for (float q : { v0 + 2, r1 }) tri(s.body.glow, p.in * (q < r1 ? -1.0f : 1.0f), p.at(x0 + .1f, eave, q), p.at(x1 - .1f, eave, q), p.at(c, h - .05f, q), kRoom * 2.2f);
     }
     const Face back = p.back(a, b, r1);
-    letters(s.fine.at(back.at(20, 0, 0)).of(NySkin::Metal), back, .5f * back.len, 2.95f, .6f, "THE BIRCH ROOM", .22f, kGold);
+    letters(s.fine.at(back.at(20, 0, 0)).of(NySkin::GoldLeaf), back, .5f * back.len, 2.95f, .6f, "THE BIRCH ROOM", .22f, kGold);
     s.lamp(back.at(.5f * back.len, 4.4f, 1.2f), 240, 18);
     // The court: slate, birches in gravel beds, a long basin, tables outside.
     for (int i = 0; i < 14; ++i) for (int k = 0; k < 8; ++k) {

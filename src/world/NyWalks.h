@@ -32,7 +32,7 @@ inline NyWall nyWalk(NyZone zone, const Vec3& block, const Vec3& at) {
                  : zone == NyZone::Brownstone ? rows[dice % 5u]
                  : zone == NyZone::Midrise || zone == NyZone::Flats || zone == NyZone::Shops ? flats[dice % 5u] : homes[dice % 5u];
     const float s = k.grey * (.84f + .28f * unit(at, 42));
-    return { k.skin == NySkin::Pavement ? Vec3(s, s, s * .97f) : Vec3(s, s, s), k.skin };
+    return { k.skin == NySkin::Pavement ? Vec3(s, s, s * .97f) : k.skin == NySkin::Bluestone ? Vec3(s * 1.06f, s, s * .86f) : Vec3(s, s, s), k.skin };   // the sky makes a blue stone bluer
 }
 
 // The doors of the cellars: two leaves of tread plate in the pavement before a shop, each

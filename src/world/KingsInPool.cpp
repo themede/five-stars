@@ -45,7 +45,7 @@ void guardChair(House& w, const Face& f) {    // a high white seat with a ring a
     crate(m, f, -.42f, .42f, 1.72f, 1.78f, -.38f, .40f, kFoam, 0);
     crate(m, f, -.42f, .42f, 1.78f, 2.50f, -.40f, -.35f, kRed, 0);
     for (float x : { -.42f, .38f }) crate(m, f, x, x + .04f, 2.02f, 2.06f, -.36f, .36f, kFoam, 0);
-    rod(q.of(K::Metal), f.at(.40f, 1.78f, -.42f), f.at(.40f, 3.55f, -.42f), .02f, .02f, kSteel, 6);
+    rod(q.of(K::Brushed), f.at(.40f, 1.78f, -.42f), f.at(.40f, 3.55f, -.42f), .02f, .02f, kSteel, 6);
     for (int i = 0; i < 8; ++i) {
         const float a = TWO_PI * (float)i / 8.0f, b = TWO_PI * (float)(i + 1) / 8.0f;
         for (float s : { 1.0f, -1.0f })
@@ -163,14 +163,14 @@ void swimmingPool(const nya::Plan& plan, NyDetail& out) {
     {
         const Face k = w.wallAt(hall, 2, c);
         NyPart& p = w.thing(k);
-        crate(p.of(K::Wood), k, -2.4f, 2.4f, 1.3f, 2.9f, 0, .05f, kPine, 0);
+        crate(p.of(K::Softwood), k, -2.4f, 2.4f, 1.3f, 2.9f, 0, .05f, kPine, 0);
         for (int r = 0; r < 5; ++r)
             for (int i = 0; i < 16; ++i) {
                 const float x = -2.2f + .29f * (float)i, y = 2.72f - .30f * (float)r;
                 ball(p.of(K::Bronze), k.at(x, y, .06f), Vec3(.012f, .012f, .015f), kBrass, 3, 5);
                 if ((i * 7 + r * 3) % 5) {
                     crate(p.of(K::Plaster), k, x - .03f, x + .03f, y - .11f, y - .03f, .055f, .065f, kCloths[(i + r) % 6], 0);
-                    beam(p.of(K::Metal), k.at(x, y - .11f, .06f), k.at(x, y - .18f, .06f), .008f, kSteel);
+                    beam(p.of(K::Brushed), k.at(x, y - .11f, .06f), k.at(x, y - .18f, .06f), .008f, kSteel);
                 }
             }
         clockOn(w, k, 0, 3.55f, .34f);
@@ -205,9 +205,9 @@ void swimmingPool(const nya::Plan& plan, NyDetail& out) {
         for (int i = 0; i < 6; ++i) {
             const float x = -3.6f + 1.44f * (float)i;
             NyPart& p = w.thing(k);
-            rod(p.of(K::Metal), k.at(x, 1.1f, .06f), k.at(x, 2.55f, .06f), .016f, .016f, kChrome, 6);
-            beam(p.of(K::Metal), k.at(x, 2.55f, .06f), k.at(x, 2.6f, .42f), .015f, kChrome);
-            lathe(p.of(K::Metal), k.at(x, 2.50f, .42f), { { .10f, 0 }, { .10f, .02f }, { .03f, .08f }, { 0, .09f } }, kChrome, 10);
+            rod(p.of(K::Chrome), k.at(x, 1.1f, .06f), k.at(x, 2.55f, .06f), .016f, .016f, kChrome, 6);
+            beam(p.of(K::Chrome), k.at(x, 2.55f, .06f), k.at(x, 2.6f, .42f), .015f, kChrome);
+            lathe(p.of(K::Chrome), k.at(x, 2.50f, .42f), { { .10f, 0 }, { .10f, .02f }, { .03f, .08f }, { 0, .09f } }, kChrome, 10);
             w.moves(Mv::Drip, shifted(k, x, .42f, 2.48f), 2.3f);
             if (i == 1 || i == 4) w.person(k, x, .62f, Act::Dance, i == 1 ? "in and out, does not count" : "sings, for the echo");
         }
@@ -222,12 +222,12 @@ void swimmingPool(const nya::Plan& plan, NyDetail& out) {
                 { { .55f, 0 }, { .55f, .1f }, { .62f, .3f }, { .62f, 1.9f }, { .45f, 2.2f }, { .10f, 2.3f }, { .10f, 2.9f }, { 0, 2.9f } },
                 i ? kBottle * 2.0f : kSkyBlue, 14);
             w.s.solid(1.8f + 1.9f * (float)i, 3.0f + 1.9f * (float)i, kFoot, 2.4f, 8.4f, 9.6f, Surface::Metal);
-            rod(p.of(K::Metal), o + kUp * .5f + plan.in * .6f, o + kUp * .5f + plan.in * 2.2f, .09f, .09f, kSteel, 8);
+            rod(p.of(K::Brushed), o + kUp * .5f + plan.in * .6f, o + kUp * .5f + plan.in * 2.2f, .09f, .09f, kSteel, 8);
             nyshop::clock(w.pen(facingTo(o + kUp * 1.45f - plan.in * .63f, plan.in * -1.0f)), 0, 0, 0, .13f);
         }
         const Vec3 o = w.h.at(7.4f, kFoot, 9.8f);
         NyPart& p = w.h.things.at(o);
-        lathe(p.of(K::Metal), o + kUp * .4f, { { .28f, 0 }, { .32f, .12f }, { .28f, .3f }, { 0, .34f } }, kRed, 12);
+        lathe(p.of(K::Enamel), o + kUp * .4f, { { .28f, 0 }, { .32f, .12f }, { .28f, .3f }, { 0, .34f } }, kRed, 12);
         crate(p.of(K::Ironwork), w.free(7.4f, 9.8f, kToFront, kFoot), -.4f, .4f, 0, .4f, -.4f, .4f, kIron, kNoFoot);
         w.s.solid(7.0f, 7.8f, kFoot, .9f, 9.4f, 10.2f, Surface::Metal);
         w.moves(Mv::Wheel, w.free(7.4f, 9.32f, kToFront, .72f), .22f, 7.0f);
@@ -238,11 +238,11 @@ void swimmingPool(const nya::Plan& plan, NyDetail& out) {
     // The kitchen's floor is the deck's height at the window, so nobody has to stoop.
     {
         const Face k = w.wallAt(snack, 2, W - 5.0f);
-        w.s.box(w.h.form(W - 5, 10).of(K::Wood), W - 8.68f, W - 1.02f, kFoot, .60f, 10.0f, 11.24f, kPine * .8f);
+        w.s.box(w.h.form(W - 5, 10).of(K::Softwood), W - 8.68f, W - 1.02f, kFoot, .60f, 10.0f, 11.24f, kPine * .8f);
         w.s.solid(W - 8.7f, W - 1.0f, kFoot, .60f, 10.0f, 11.25f, Surface::Wood);
         for (int i = 0; i < 2; ++i) {
             const float y = .30f + .15f * (float)i, z = 9.4f + .3f * (float)i;
-            w.s.box(w.h.form(W - 5, 9.8f).of(K::Wood), W - 8.68f, W - 1.02f, kFoot, y, z, 9.995f, kPine * (.6f + .1f * (float)i));
+            w.s.box(w.h.form(W - 5, 9.8f).of(K::Softwood), W - 8.68f, W - 1.02f, kFoot, y, z, 9.995f, kPine * (.6f + .1f * (float)i));
             w.s.solid(W - 8.7f, W - 1.0f, kFoot, y, z, 10.0f, Surface::Wood);
         }
         w.person(shifted(k, 0, 0, .45f), -.9f, .75f, Act::Work, "shakes sugar on with both hands");
@@ -253,7 +253,7 @@ void swimmingPool(const nya::Plan& plan, NyDetail& out) {
         const Face o = shifted(w.outer(v, 2), w.on(v, 2, W - 5.0f));
         neon(w, o, 0, 3.85f, .42f, "FRIED DOUGH", .06f, Vec3(1.0f, .45f, .20f));
         serve(w, shifted(o, 0, 0, deck), .8f, .85f, NyUse::Shop, 3, "Fried dough, sugar to the elbows");
-        crate(w.thing(o).of(K::Wood), o, -2.9f, 2.9f, 1.84f, 1.90f, 0, .36f, kRed, 0);
+        crate(w.thing(o).of(K::SignBoard), o, -2.9f, 2.9f, 1.84f, 1.90f, 0, .36f, kRed, 0);
     }
 
     // ======== the deck: slabs of tile round two basins ========
@@ -394,12 +394,12 @@ void swimmingPool(const nya::Plan& plan, NyDetail& out) {
         const Face b = w.free(P1 + 1.6f, Q0 + 1.0f, kToLeft, deck);
         NyPart& p = w.thing(b);
         for (float x : { -.28f, .28f }) {
-            rod(p.of(K::Metal), b.at(x, .0f, -.9f), b.at(x, 1.1f, -.9f), .03f, .03f, kChrome, 7);
-            rod(p.of(K::Metal), b.at(x, 1.1f, -.9f), b.at(x, 1.1f, .4f), .025f, .025f, kChrome, 7);
-            rod(p.of(K::Metal), b.at(x, 0, .3f), b.at(x, 1.1f, .4f), .03f, .03f, kChrome, 7);
+            rod(p.of(K::Chrome), b.at(x, .0f, -.9f), b.at(x, 1.1f, -.9f), .03f, .03f, kChrome, 7);
+            rod(p.of(K::Chrome), b.at(x, 1.1f, -.9f), b.at(x, 1.1f, .4f), .025f, .025f, kChrome, 7);
+            rod(p.of(K::Chrome), b.at(x, 0, .3f), b.at(x, 1.1f, .4f), .03f, .03f, kChrome, 7);
         }
-        crate(p.of(K::Wood), b, -.24f, .24f, .62f, .68f, -1.0f, 2.6f, kPine * 1.2f, 0);
-        crate(p.of(K::Metal), b, -.3f, .3f, .013f, .62f, -.1f, .15f, kSteel, kNoFoot);
+        crate(p.of(K::Softwood), b, -.24f, .24f, .62f, .68f, -1.0f, 2.6f, kPine * 1.2f, 0);
+        crate(p.of(K::Brushed), b, -.3f, .3f, .013f, .62f, -.1f, .15f, kSteel, kNoFoot);
         solidOn(w.s, b, -.3f, .3f, 0, 1.1f, -1.0f, .4f, Surface::Metal);
         look(w, b, .9f, -.4f, "NO DIVING, says the diving board");
     }
@@ -486,9 +486,9 @@ void swimmingPool(const nya::Plan& plan, NyDetail& out) {
     for (int i = 0; i < 4; ++i) {
         const Face k = w.free(i & 1 ? W - 1.6f : 1.6f, i < 2 ? 18.6f : 44.0f, kToFront, deck);
         NyPart& p = w.thing(k);
-        rod(p.of(K::Metal), k.o, k.at(0, 6.4f, 0), .07f, .05f, kSteel, 8);
+        rod(p.of(K::Brushed), k.o, k.at(0, 6.4f, 0), .07f, .05f, kSteel, 8);
         for (float s : { -.3f, .3f }) { ball(p.glow, k.at(s, 6.4f, 0), Vec3(.17f, .17f, .17f), kDay, 6, 10); }
-        beam(p.of(K::Metal), k.at(-.3f, 6.2f, 0), k.at(.3f, 6.2f, 0), .025f, kSteel);
+        beam(p.of(K::Brushed), k.at(-.3f, 6.2f, 0), k.at(.3f, 6.2f, 0), .025f, kSteel);
         solidOn(w.s, k, -.08f, .08f, 0, 3, -.08f, .08f, Surface::Metal);
         w.s.out.lamps.push_back({ k.at(0, 5.9f, 0), kDay, 230, 22, 78, 40 });
     }

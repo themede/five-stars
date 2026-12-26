@@ -104,7 +104,7 @@ void theatre(const Plan& plan, NyDetail& out) {
     gala.dress.dadoSkin = K::Stone;
     gala.ceiling = kIvory;
     Finish hall = gala;
-    hall.ground = Ground::Carpet;
+    hall.ground = Ground::Figured;
     hall.fa = kPlush * .55f;
     hall.dress.wall = kIvory * .85f;
     hall.dress.dadoCol = kPlush;
@@ -205,10 +205,10 @@ void theatre(const Plan& plan, NyDetail& out) {
     }
     {
         const Face b = w.stand(2.2f, kFoot, 5.6f, kToRight);
-        buffet(w, b, -1.6f, 1.6f, 1.08f, .6f, K::Wood, kWalnut * 1.4f, kGilt, 3);
+        buffet(w, b, -1.6f, 1.6f, 1.08f, .6f, K::Varnished, kWalnut * 1.4f, kGilt, 3);
         NyPart& q = w.thing(b);
-        for (float x : { -1.55f, 0.0f, 1.55f }) crate(q.of(K::Metal), b, x - .03f, x + .03f, 1.08f, 2.3f, -.32f, -.26f, kGilt);
-        crate(q.of(K::Metal), b, -1.6f, 1.6f, 2.3f, 2.55f, -.4f, -.18f, kGilt, 0);
+        for (float x : { -1.55f, 0.0f, 1.55f }) crate(q.of(K::GoldLeaf), b, x - .03f, x + .03f, 1.08f, 2.3f, -.32f, -.26f, kGilt);
+        crate(q.of(K::GoldLeaf), b, -1.6f, 1.6f, 2.3f, 2.55f, -.4f, -.18f, kGilt, 0);
         written(q.of(K::Plaster), b, 0, 2.36f, .13f, 2.6f, "TICKETS", -.176f, kPlush);
         till(q, turnedBack(b), .6f, 1.08f, .35f);
         solidOn(w.s, b, -1.6f, 1.6f, 1.08f, 2.5f, -.33f, -.25f);
@@ -260,7 +260,7 @@ void theatre(const Plan& plan, NyDetail& out) {
         const Face b = shifted(w.wallOf(bar_, 3), w.x(bar_, 3, 18.0f), 1.6f);
         buffet(w, b, -3.4f, 3.4f, 1.10f, .55f, K::Wood, kWalnut * 1.3f, kBlack, 5);
         NyPart& q = w.thing(b);
-        rod(q.of(K::Metal), b.at(-3.4f, .18f, .18f), b.at(3.4f, .18f, .18f), .025f, .025f, kGilt, 7);
+        rod(q.of(K::GoldLeaf), b.at(-3.4f, .18f, .18f), b.at(3.4f, .18f, .18f), .025f, .025f, kGilt, 7);
         stock(w.h, shifted(w.wallOf(bar_, 3), w.x(bar_, 3, 18.0f), .035f), -2.6f, 2.6f, .95f, 3, .42f, .3f, Goods::Bottles, kWalnut * 1.4f);
         for (int i = 0; i < 5; ++i) {
             const Face c = shifted(b, -2.4f + 1.2f * (float)i, .55f);
@@ -298,7 +298,7 @@ void theatre(const Plan& plan, NyDetail& out) {
         for (int i = 0; i < 9; ++i) {
             const float x = a + (b - a) * ((float)i + .5f) / 9.0f;
             swag(hp, e, x - .8f, x + .8f, 4.45f, .28f, 1, .19f, kGilt, kGilt * .8f);
-            ball(hq.of(K::Metal), e.at(x - 1.18f, 4.15f, .2f), Vec3(.10f, .15f, .06f), kGilt * 1.2f, 5, 8);
+            ball(hq.of(K::GoldLeaf), e.at(x - 1.18f, 4.15f, .2f), Vec3(.10f, .15f, .06f), kGilt * 1.2f, 5, 8);
         }
         solidOn(w.s, e, a, b, 3.45f, 4.72f, 0, .22f, Surface::Wood);
         for (float x : { -8.0f, -3.0f, 3.0f, 8.0f }) ball(hq.glow, e.at(x, 3.38f, -1.8f), Vec3(.16f, .06f, .16f), kWarm * .8f, 4, 10);
@@ -355,7 +355,7 @@ void theatre(const Plan& plan, NyDetail& out) {
         for (int i = 0; i < 5; ++i) {
             const float y = kFoot + .19f * (float)(i + 1), v = 43.7f + .30f * (float)i;
             w.s.solid(7.0f, 8.6f, kFoot, y, v, v + .30f + (i == 4 ? .0f : 0));
-            w.s.box(w.h.form(8, 44).of(K::Wood), 7.0f, 8.6f, kFoot, y, v, 45.2f - .002f * (float)i, kWalnut * 1.5f);
+            w.s.box(w.h.form(8, 44).of(K::Varnished), 7.0f, 8.6f, kFoot, y, v, 45.2f - .002f * (float)i, kWalnut * 1.5f);
         }
     }
     for (int i = 0; i < 5; ++i) {
@@ -553,8 +553,8 @@ void cellar(const Plan& plan, NyDetail& out) {
         NyPart& q = w.h.form(6, 6);
         const float um = .5f * (4.85f + W - .4f), wd = W - .4f - 4.85f;
         w.s.solid(4.85f, W - .4f, -.6f, kFoot, 1.3f, 3.3f);
-        flat(w.h, q.of(K::Wood), 4.85f, W - .4f, 1.3f, 3.3f, kFoot, true, kWalnut * 1.6f);
-        flight(w.h, q.of(K::Wood), w.stand(um, y, 3.3f + 25 * .27f, kToFront), wd, 4.35f, 25, .27f, 0, kWalnut * 1.6f, kWalnut);
+        flat(w.h, q.of(K::Varnished), 4.85f, W - .4f, 1.3f, 3.3f, kFoot, true, kWalnut * 1.6f);
+        flight(w.h, q.of(K::Varnished), w.stand(um, y, 3.3f + 25 * .27f, kToFront), wd, 4.35f, 25, .27f, 0, kWalnut * 1.6f, kWalnut);
         Mesh& m = w.h.form(6, 8).of(K::Metal);
         for (float u : { 4.92f, W - .47f }) { rod(m, w.h.at(u, y + 1.0f, 10.0f), w.h.at(u, kFoot + .95f, 3.4f), .022f, .022f, kBrass, 7); }
         for (int i = 0; i < 3; ++i)
@@ -573,7 +573,7 @@ void cellar(const Plan& plan, NyDetail& out) {
         w.s.box(o, -6.58f, -2.4f, y, y + .18f, 14.4f, 22.2f, kWalnut);
         w.s.box(o, -6.57f, -2.75f, y + .18f, y + .36f, 14.7f, 21.9f, Vec3(.20f, .12f, .07f));
         const float b = y + .36f;
-        curtain(q.of(K::Plaster), w.wallOf(club, 3), w.x(club, 3, 14.6f), w.x(club, 3, 22.0f), .36f, 3.1f, .16f, .06f, .3f, Vec3(.20f, .02f, .06f));
+        curtain(q.of(K::Velvet), w.wallOf(club, 3), w.x(club, 3, 14.6f), w.x(club, 3, 22.0f), .36f, 3.1f, .16f, .06f, .3f, Vec3(.20f, .02f, .06f));
         piano(w, w.stand(-4.9f, b, 21.1f, kToFront), true);
         drums(w, w.stand(-5.4f, b, 17.6f, kToRight), Vec3(.40f, .05f, .04f));
         doubleBass(w, w.stand(-5.6f, b, 15.6f, kToRight));
@@ -618,7 +618,7 @@ void cellar(const Plan& plan, NyDetail& out) {
         }
     for (int i = 0; i < 6; ++i) {
         const float v = 13.3f + 1.95f * (float)i;
-        w.s.box(w.h.form(4, v).of(K::Wood), -6.59f, 14.19f, -1.14f, -.905f, v - .11f, v + .11f, kWalnut * .8f);
+        w.s.box(w.h.form(4, v).of(K::Varnished), -6.59f, 14.19f, -1.14f, -.905f, v - .11f, v + .11f, kWalnut * .8f);
     }
     for (int i = 0; i < 4; ++i) {
         const float v = 15.3f + 1.95f * (float)(i % 3);

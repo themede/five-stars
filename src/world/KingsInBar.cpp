@@ -72,7 +72,7 @@ void poolTable(House& w, const Face& f) {
         for (float x : { -a + .12f, a - .12f })
             lathe(o, f.at(x, 0, s * (b - .10f)), { { .10f, 0 }, { .06f, .06f }, { .10f, .35f }, { .11f, .58f } }, kWalnut * 1.3f, 9);
         for (float x : { -a + .02f, 0.0f, a - .02f })
-            lathe(q.of(K::Metal), f.at(x, .862f, s * (b - .01f)), { { 0, .004f }, { .058f, .004f }, { .070f, .008f } }, kBlack, 9);
+            lathe(q.of(K::Enamel), f.at(x, .862f, s * (b - .01f)), { { 0, .004f }, { .058f, .004f }, { .070f, .008f } }, kBlack, 9);
     }
     static const Vec3 ball_[8] = { { .74f, .72f, .66f }, { .74f, .52f, .05f }, { .05f, .10f, .40f }, { .60f, .06f, .04f }, { .22f, .06f, .26f },
         { .70f, .25f, .04f }, { .04f, .26f, .11f }, { .03f, .03f, .03f } };
@@ -139,11 +139,11 @@ void bar(const nya::Plan& plan, NyDetail& out) {
     for (int i = 0; i < 5; ++i) {    // beer pumps, mats, a bowl of nuts, glasses left standing
         const float x = -.55f + .26f * (float)i;
         lathe(cq.of(K::Bronze), C.at(x, 1.08f, -.42f), { { .035f, 0 }, { .03f, .16f }, { .02f, .18f } }, kBrass, 7);
-        lathe(cq.of(K::Wood), C.at(x, 1.26f, -.42f), { { .012f, 0 }, { .026f, .12f }, { .022f, .20f }, { 0, .21f } }, i % 2 ? kRed : kNavy * 2.0f, 7);
+        lathe(cq.of(K::SignBoard), C.at(x, 1.26f, -.42f), { { .012f, 0 }, { .026f, .12f }, { .022f, .20f }, { 0, .21f } }, i % 2 ? kRed : kNavy * 2.0f, 7);
     }
     for (int i = 0; i < 6; ++i) {
         const float x = -3.2f + 1.22f * (float)i;
-        crate(cq.of(K::Plaster), C, x - .05f, x + .05f, 1.08f, 1.086f, -.20f, -.10f, kPaper, 0);
+        crate(cq.of(K::Paper), C, x - .05f, x + .05f, 1.08f, 1.086f, -.20f, -.10f, kPaper, 0);
         if (i % 2 == 0) {
             lathe(
                 cq.of(K::Metal), C.at(x, 1.086f, -.15f), { { .028f, 0 }, { .040f, .15f }, { .034f, .145f }, { 0, .02f } }, Vec3(.44f, .24f, .05f), 8);
@@ -180,7 +180,7 @@ void bar(const nya::Plan& plan, NyDetail& out) {
                          : 8.35f),
             0, 1.55f, .34f, .46f, i == 1 ? Picture::Harbour : Picture::Portrait, kGold * .6f);
     const Face shelf = w.wallAt(room, 2, 12.4f);
-    crate(w.thing(shelf).of(K::Wood), shelf, -.35f, .35f, 2.35f, 2.39f, .0f, .26f, kWalnut * 1.4f, 0);
+    crate(w.thing(shelf).of(K::Varnished), shelf, -.35f, .35f, 2.35f, 2.39f, .0f, .26f, kWalnut * 1.4f, 0);
     ball(w.thing(shelf).of(K::Plaster), shelf.at(0, 2.56f, .13f), Vec3(.17f, .10f, .08f), kFoam, 5, 9);
     ball(w.thing(shelf).of(K::Plaster), shelf.at(.17f, 2.70f, .13f), Vec3(.05f, .05f, .05f), kMustard * 1.1f, 4, 7);
     beam(w.thing(shelf).of(K::Plaster), shelf.at(.19f, 2.69f, .13f), shelf.at(.32f, 2.66f, .13f), .011f, kSteel);
@@ -200,7 +200,7 @@ void bar(const nya::Plan& plan, NyDetail& out) {
     crates(w, shifted(w.wallAt(kitchen, 0, 8.3f), 0, .2f), 3, kPine, 7);
     hoodOver(w, w.wallAt(kitchen, 2, 9.2f), -.95f, .95f, 2.9f);
     panRack(w, w.wallAt(kitchen, 3, 14.6f), -.9f, .9f);
-    shelving(w, w.wallAt(kitchen, 0, 9.4f), -.55f, .55f, 1.9f, .36f, 4, Stock::Cans, Stock::Jars, kSteel, K::Metal);
+    shelving(w, w.wallAt(kitchen, 0, 9.4f), -.55f, .55f, 1.9f, .36f, 4, Stock::Cans, Stock::Jars, kSteel, K::Brushed);
     w.person(w.wallAt(kitchen, 2, 8.8f), 0, .95f, Act::Work, "turns the burgers");
     tubes(w, 9.6f, 2.9f, 15.0f, 1.3f, true, 60);
     // ---- the washroom, every inch of it written on
@@ -214,7 +214,7 @@ void bar(const nya::Plan& plan, NyDetail& out) {
     globe(w, 15.0f, 2.7f, 15.2f, .10f, 34, .25f);
 
     // ---- the garden: gravel, trestles under the lights, a counter in a shack
-    w.ground(K::Pavement, .15f, G - .02f, .15f, 18.9f, Vec3(.36f, .31f, .24f));
+    w.ground(K::Gravel, .15f, G - .02f, .15f, 18.9f, Vec3(.36f, .31f, .24f));
     fence(w, .10f, .12f, G - .02f, .12f, 1.75f, Fence::Boards, kGreenPaint * 2.0f, 4.6f, 6.0f);
     fence(w, .10f, 18.9f, .10f, .12f, 1.95f, Fence::Boards, kGreenPaint * 2.0f);
     fence(w, G - .02f, 18.85f, .10f, 18.85f, 1.95f, Fence::Boards, kGreenPaint * 2.0f, .5f, 1.9f);
@@ -224,10 +224,10 @@ void bar(const nya::Plan& plan, NyDetail& out) {
     w.person(w.free(2.5f, 7.08f, kToFront), 0, 0, Act::Sit, "has stopped listening", true);
     w.person(w.free(1.9f, 8.82f, kToBack), 0, 0, Act::Sit, "keeps a table for six", true);
     const Face S = w.free(1.7f, 15.7f, kToFront);    // the shack
-    buffet(w, S, -1.35f, 1.35f, 1.05f, .5f, K::Wood, kMustard * .8f, kPine, 4);
+    buffet(w, S, -1.35f, 1.35f, 1.05f, .5f, K::Softwood, kMustard * .8f, kPine, 4);
     NyPart& sq = w.thing(S);
     for (float x : { -1.4f, 1.4f })
-        for (float d : { .05f, -1.8f }) beam(sq.of(K::Wood), S.at(x, 0, d), S.at(x, 2.5f, d), .05f, kOldWood);
+        for (float d : { .05f, -1.8f }) beam(sq.of(K::Planks), S.at(x, 0, d), S.at(x, 2.5f, d), .05f, kOldWood);
     for (int i = 0; i < 12; ++i)
         for (float s : { 1.0f, -1.0f }) {
             const float a = -1.6f + 3.2f * (float)i / 12.0f, b = a + 3.2f / 12.0f;
@@ -244,10 +244,10 @@ void bar(const nya::Plan& plan, NyDetail& out) {
             w, { .1f, 3.0f, 1.6f + 3.5f * (float)i }, { G + .0f, 3.7f, 3.3f + 3.5f * (float)i }, .35f, 11, i % 2 ? Vec3(1.0f, .62f, .30f) : kWarm);
     for (int i = 0; i < 4; ++i) {
         const Vec3 p = w.h.at(.1f, 0, 1.6f + 3.5f * (float)i);
-        beam(w.h.form(.1f, 1.6f + 3.5f * (float)i).of(K::Wood), p, p + kUp * 3.05f, .045f, kOldWood);
+        beam(w.h.form(.1f, 1.6f + 3.5f * (float)i).of(K::Planks), p, p + kUp * 3.05f, .045f, kOldWood);
     }
     barrel(w, w.free(5.3f, 11.6f, kToFront), .30f, .92f, kOldWood * 1.2f);
-    lathe(w.thing(w.free(5.3f, 11.6f, kToFront)).of(K::Wood), w.h.at(5.3f, .92f, 11.6f), { { .46f, 0 }, { .46f, .04f }, { 0, .04f } }, kPine, 16);
+    lathe(w.thing(w.free(5.3f, 11.6f, kToFront)).of(K::Softwood), w.h.at(5.3f, .92f, 11.6f), { { .46f, 0 }, { .46f, .04f }, { 0, .04f } }, kPine, 16);
     barrel(w, w.free(6.1f, 14.9f, kToFront), .30f, .92f, kOldWood * 1.2f);
     w.person(w.free(5.3f, 10.9f, kToBack), 0, 0, Act::Stand, "leans on a barrel", true);
     w.person(w.free(5.9f, 12.0f, kToLeft), 0, 0, Act::Stand, "laughs louder than the joke", true);
@@ -282,7 +282,7 @@ void bar(const nya::Plan& plan, NyDetail& out) {
     bulkhead(w, M, w.on(house, 3, 13.4f), 3.95f, 45);
     dustbins(w, w.free(5.2f, 18.65f, kToFront), 3);
     for (float v : { 2.0f, 6.6f }) {
-        w.s.box(w.h.form(G, v).of(K::Wood), G - .55f, G - .06f, 0, .45f, v - .9f, v + .9f, kOldWood);
+        w.s.box(w.h.form(G, v).of(K::Planks), G - .55f, G - .06f, 0, .45f, v - .9f, v + .9f, kOldWood);
         w.s.solid(G - .55f, G - .06f, 0, .45f, v - .9f, v + .9f);
         for (int i = 0; i < 4; ++i) shrub(w, G - .30f, v - .66f + .44f * (float)i, .24f, 1.35f, i % 2 ? kHedge : kLeaf);
     }

@@ -243,7 +243,7 @@ void gatehouse(Grounds& g) {
         for (float x : { -.2f, .2f }) w.box(g.of(l, S::Wood), x, 1.75f, .08f, .025f, .7f, .02f, kIron); }
     const Side door(l + Vec3(3.2f, 0, 0), Vec3(1, 0, 0));
     door.box(g.of(l, S::Wood), 0, 1.1f, .02f, .55f, 1.1f, .05f, kParkGreen * 1.5f);
-    text(g.of(l, S::Metal), door.p(0, 2.4f, .06f), door.out, .22f, "KEEPER", kGilt);
+    text(g.of(l, S::GoldLeaf), door.p(0, 2.4f, .06f), door.out, .22f, "KEEPER", kGilt);
     append(g.small.at(l), anybody(Pose::Stand, 1871), nykit::pose(door.p(1.4f, .02f, 1.2f), HALF_PI));
     g.hold(2677.5f, 1090, 5, 13);
     poster(g, Vec3(2686.5f, 0, 1091.5f), Vec3(-1, 0, 0), "HILLREST CEMETERY", "GATES CLOSE AT DUSK");
@@ -294,7 +294,7 @@ void chapel(Grounds& g) {
     const Vec3 b = c + Vec3(0, high + 4.6f, -hz + .6f);
     for (float s : { -1.0f, 1.0f }) block(st, b + Vec3(s * .55f, .6f, 0), Vec3(.16f, 0, 0), kUp * .9f, Vec3(0, 0, .3f), wallTint);
     gable(p, b + kUp * 1.5f, Vec3(0, 0, 1), .4f, .7f, .8f, .12f, Vec3(.16f, .17f, .20f), S::Stone, wallTint);
-    lathe(p.of(S::Metal), b + kUp * .35f, { { .34f, 0 }, { .26f, .2f }, { .18f, .5f }, { 0, .62f } }, kGilt * .7f, 12);
+    lathe(p.of(S::GoldLeaf), b + kUp * .35f, { { .34f, 0 }, { .26f, .2f }, { .18f, .5f }, { 0, .62f } }, kGilt * .7f, 12);
     beam(st, b + kUp * 2.3f, b + kUp * 3.5f, .06f, kLime); beam(st, b + Vec3(-.35f, 3.05f, 0), b + Vec3(.35f, 3.05f, 0), .06f, kLime);
     for (int i = 0; i < 12; ++i) { auto w = [&](float k, float a) { return c + Vec3(k * std::cos(a), high + 1.3f + k * std::sin(a), -hz - .24f); };
         const float a0 = TWO_PI * (float)i / 12, a1 = TWO_PI * (float)(i + 1) / 12; tri(q.glow, Vec3(0, 0, -1), w(0, 0), w(.85f, a0), w(.85f, a1),
@@ -315,7 +315,7 @@ void chapel(Grounds& g) {
     box(q.of(S::Stone), a + kUp * .45f, Vec3(1.3f, .45f, .4f), kLime); box(q.of(S::Plaster), a + kUp * .92f, Vec3(1.4f, .025f, .45f), kWhite);
     g.d.solid(a + kUp * .47f, Vec3(1.4f, .47f, .45f));
     for (float x : { -1.05f, -.8f, .8f, 1.05f }) { lathe(q.of(S::Metal), a + Vec3(x, .945f, 0), { { .07f, 0 }, { .02f, .04f }, { .02f, .22f },
-        { .05f, .25f }, { 0, .25f } }, kGilt, 7); rod(q.of(S::Plaster), a + Vec3(x, 1.19f, 0), a + Vec3(x, 1.42f, 0), .02f, .02f, kWhite, 6);
+        { .05f, .25f }, { 0, .25f } }, kGilt, 7); rod(q.of(S::Moulded), a + Vec3(x, 1.19f, 0), a + Vec3(x, 1.42f, 0), .02f, .02f, kWhite, 6);
         ball(q.glow, a + Vec3(x, 1.47f, 0), Vec3(.015f, .035f, .015f), kWarm, 4, 5); }
     for (int i = 0; i < 9; ++i) ball(q.of(S::Plaster), a + Vec3(-.24f + .06f * (float)i, 1.1f + .05f * (float)(i % 3), 0), Vec3(.06f, .06f, .06f),
         i % 3 ? kWhite : kRed, 4, 6);

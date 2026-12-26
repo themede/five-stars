@@ -13,7 +13,7 @@ const Vec3 kIron(.07f, .072f, .078f);
 void side(Pen& p, float x0, float x1, float y0, float y1, float z, float to, const Face_& f) {
     if (x1 - x0 < .004f || y1 - y0 < .004f) return;
     const float split = some(f.low) ? clampf(f.lowTo, y0, y1) : y0;
-    if (split - y0 > .004f) p.face(p.of(f.skin), x0, x1, y0, split, z, f.low, to);
+    if (split - y0 > .004f) p.face(p.of(f.lowSkin == NySkin::Count ? f.skin : f.lowSkin), x0, x1, y0, split, z, f.low, to);
     if (y1 - split > .004f) p.face(p.of(f.skin), x0, x1, split, y1, z, f.col, to);
 }
 }
@@ -63,7 +63,7 @@ void Builder::joinery(Pen p, Pen q, const Gap& w, float h, int inside) {
     p.sheet(p.of(skin), Vec3(-1, 0, 0), Vec3(b, y0, -h), Vec3(b, y0, h), Vec3(b, y1, h), Vec3(b, y1, -h), lining);
     p.sheet(p.of(skin), Vec3(0, -1, 0), Vec3(a, y1, -h), Vec3(b, y1, -h), Vec3(b, y1, h), Vec3(a, y1, h), lining * .8f);
     if (window) p.sheet(p.of(skin), Vec3(0, 1, 0), Vec3(a, y0, -h), Vec3(b, y0, -h), Vec3(b, y0, h), Vec3(a, y0, h), lining * 1.05f);
-    else q.floor(K::Wood, a, b, -h, h, .002f, ink::walnut);
+    else q.floor(K::Varnished, a, b, -h, h, .002f, ink::walnut);
 
     auto casing = [&](float s) {                                   // boards round the hole on the side s
         const float z0 = s > 0 ? h : -h - .022f, z1 = z0 + .022f, c = .085f, foot = window ? y0 : 0.0f;

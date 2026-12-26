@@ -231,7 +231,10 @@ float distanceAttenuation(float d2, float range, float radius)
 // big enough to kill the acne would lift the shadow off the feet.
 float spotShadowFactor(int slot, float3 worldPos, float3 N)
 {
-    float4 lp = mul(float4(worldPos + N * 0.035, 1.0), gSpotViewProj[slot]);
+    // The offset grows with the texel: far from the lamp one texel is centimetres of
+    // wall, and a wall seen along the beam would show them as arcs.
+    float far_ = mul(float4(worldPos, 1.0), gSpotViewProj[slot]).w;
+    float4 lp = mul(float4(worldPos + N * (0.035 + max(far_, 0.0) * 0.012), 1.0), gSpotViewProj[slot]);
     if (lp.w <= 0.0) return 1.0;
     float3 sp = lp.xyz / lp.w;
     if (sp.z <= 0.0 || sp.z >= 1.0) return 1.0;

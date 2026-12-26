@@ -29,7 +29,7 @@ void hoops(House& w, float u0, float u1, float v0, float v1, Crop crop) {    // 
             facing(s, o * -1.0f, at(j, a, .024f), at(j + 1, a, .024f), at(j + 1, b, .024f), at(j, b, .024f), kFoam * .86f);
         }
     for (float u : { u0, u1 }) {
-        w.s.box(w.h.form(u, v0).of(K::Wood), u - .05f, u + .05f, 0, .5f, v0, v1, kOldWood * 1.5f);
+        w.s.box(w.h.form(u, v0).of(K::Planks), u - .05f, u + .05f, 0, .5f, v0, v1, kOldWood * 1.5f);
         w.s.solid(u - .06f, u + .06f, 0, 1.6f, v0, v1, Surface::Wood);
     }
     bedOf(w, u0 + .14f, c - .60f, v0 + .3f, v1 - .3f, .3f, crop);
@@ -54,7 +54,7 @@ void rooftopFarm(const nya::Plan& plan, NyDetail& out) {
     wall(a, a + .35f, 16.6f, z1 - .35f);
     w.ground(K::Pavement, a + .35f, b - .35f, z0 + .35f, z1 - .35f, kPave * .9f, .012f);
     for (int i = 0; i < 15; ++i)
-        w.ground(K::Wood, a + .5f + 2.1f * (float)i, a + 2.54f + 2.1f * (float)i, 15.5f, 16.7f, kOldWood * w.g.in(1.4f, 1.8f), .030f);
+        w.ground(K::Planks, a + .5f + 2.1f * (float)i, a + 2.54f + 2.1f * (float)i, 15.5f, 16.7f, kOldWood * w.g.in(1.4f, 1.8f), .030f);
     // Beds in the sun half; the crops the roof likes: things that do not mind wind.
     static const Crop c[8] = { Crop::Tomatoes, Crop::Cabbage, Crop::Beans, Crop::Sunflowers, Crop::Carrots, Crop::Corn, Crop::Pumpkins, Crop::Herbs };
     for (int i = 0; i < 4; ++i)
@@ -82,11 +82,11 @@ void rooftopFarm(const nya::Plan& plan, NyDetail& out) {
     // The stand by the stairs, tables, a string of bulbs, the hens behind wire.
     {
         const Face k = w.free(7.4f, 10.4f, kToBack, .012f);
-        counterTop(w, k, -1.6f, 1.6f, .92f, .7f, K::Wood, kLeaf * .55f, kPine);
+        counterTop(w, k, -1.6f, 1.6f, .92f, .7f, K::Softwood, kLeaf * .55f, kPine);
         NyPart& p = w.thing(k);
         for (int i = 0; i < 4; ++i) {
             const float x = -1.4f + .42f * (float)i;
-            crate(p.of(K::Wood), k, x, x + .38f, .94f, 1.06f, -.5f, -.08f, kPine * .8f, 0);
+            crate(p.of(K::Softwood), k, x, x + .38f, .94f, 1.06f, -.5f, -.08f, kPine * .8f, 0);
             for (int j = 0; j < 9; ++j)
                 ball(p.of(K::Plaster), k.at(x + .08f + .11f * (float)(j % 3), 1.09f, -.42f + .13f * (float)(j / 3)), Vec3(.05f, .045f, .05f),
                     i == 0   ? kRed
@@ -95,7 +95,7 @@ void rooftopFarm(const nya::Plan& plan, NyDetail& out) {
                              : Vec3(.30f, .07f, .26f),
                     4, 7);
         }
-        for (float x : { -1.55f, 1.55f }) beam(p.of(K::Wood), k.at(x, 0, -.6f), k.at(x, 2.4f, -.6f), .03f, kPine);
+        for (float x : { -1.55f, 1.55f }) beam(p.of(K::Softwood), k.at(x, 0, -.6f), k.at(x, 2.4f, -.6f), .03f, kPine);
         awning(w, shifted(k, 0, -.62f), -1.7f, 1.7f, 2.55f, 1.3f, kLeaf * .7f, kFoam, 9);
         menu(w, shifted(k, 0, -.60f), 0, 1.6f, 1.7f, .75f, "TODAY", kBottle, kFoam);
         w.person(k, .5f, -1.15f, Act::Work, "sells an egg like a jewel", true);

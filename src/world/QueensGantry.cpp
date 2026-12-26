@@ -22,7 +22,7 @@ void deck(Grounds& g, float x0, float x1, float z, float half, float y, float ev
     for (float x = x0 + .7f; x < x1; x += every)
         for (float s : { -1.0f, 1.0f }) {
             const Vec3 p(x, 0, z + s * (half - .35f));
-            rod(g.far_(p, S::Wood), p - kUp * 2.2f, p + kUp * (y - .3f), .21f, .19f, kPile, 7);
+            rod(g.far_(p, S::PierTimber), p - kUp * 2.2f, p + kUp * (y - .3f), .21f, .19f, kPile, 7);
             // weed to the tide's mark
             rod(g.of(p, S::Wood), p + Vec3(0, -.42f, 0), p + Vec3(0, -.12f, 0), .225f, .225f, Vec3(.13f, .16f, .08f), 7);
         }
@@ -62,7 +62,7 @@ void gantry(Grounds& g, float z, const char* river, const char* land) {
     for (float s : { -1.0f, 1.0f }) {
         for (float o : { -deep, deep }) {
             const Vec3 a = f.p(s * half, 0, o), b = f.p(s * (half - .5f), high, o);
-            box(g.far_(f.at, S::Stone), a + kUp * .3f, Vec3(.6f, .3f, .7f), kConcrete * .8f);
+            box(g.far_(f.at, S::BoardConcrete), a + kUp * .3f, Vec3(.6f, .3f, .7f), kConcrete * .8f);
             lattice(m, a, b, f.right * .32f, 9, .075f, kBlack);
             solidAt(g.d, f, s * (half - .1f), 3, o, .42f, 3, .16f, Surface::Metal);
         }
@@ -93,7 +93,7 @@ void gantry(Grounds& g, float z, const char* river, const char* land) {
     for (int i = 0; i < 6; ++i) for (float o : { -1.0f, 1.0f }) { const Side w(f.p(-4.2f + 1.68f * (float)i, high + 1.6f, o * (deep - .15f)),
         f.out * o); w.sheet(m, -.5f, .5f, -.4f, .5f, .015f, (i * 5 + (o > 0)) % 4 ? kPane : kIron * .5f); }
     gable(g.big.at(f.at), f.p(0, high + 2.45f, 0), f.right, half - 1.8f, deep - .15f, .8f, .25f, kRust * .65f, S::Metal, kRust * .8f);
-    railing(g.posts.at(f.at).of(S::Metal), f.p(-half, high + .64f, deep + .25f), f.p(half, high + .64f, deep + .25f), 1, 1.2f, kBlack, 2);
+    railing(g.posts.at(f.at).of(S::Enamel), f.p(-half, high + .64f, deep + .25f), f.p(half, high + .64f, deep + .25f), 1, 1.2f, kBlack, 2);
     // Out over the water: the float bridge, resting nose down.
     const float x0 = kEdge, x1 = 1887.0f;
     for (int i = 0; i < 5; ++i) beam(m, Vec3(x0, .02f, z - 3.2f + 1.6f * (float)i), Vec3(x1, -.16f, z - 3.2f + 1.6f * (float)i), .17f, kBlack);
@@ -142,9 +142,9 @@ void angler(Grounds& g, const Vec3& p, float yaw, uint32_t s) {
     append(g.small.at(p), anybody(Pose::Hold, s), nykit::pose(p, yaw));
     const Vec3 f = heading(yaw), a = p + f * .3f + kUp * 1.15f, b = a + f * 1.5f + kUp * 1.5f, c = p + f * 5.0f;
     rod(g.fine(p, S::Ironwork), a, b, .014f, .005f, kIron, 5);
-    beam(g.fine(p, S::Metal), b, Vec3(c.x, -.34f, c.z), .004f, kWhite);
-    ball(g.fine(p, S::Plaster), Vec3(c.x, -.33f, c.z), Vec3(.05f, .06f, .05f), kRed, 4, 6);
-    lathe(g.fine(p, S::Metal), p - f * .5f + cross(kUp, f) * .5f, { { .13f, 0 }, { .16f, .3f }, { .14f, .3f }, { 0, .05f } }, s & 1 ? kBlue : kWhite,
+    beam(g.fine(p, S::Enamel), b, Vec3(c.x, -.34f, c.z), .004f, kWhite);
+    ball(g.fine(p, S::Moulded), Vec3(c.x, -.33f, c.z), Vec3(.05f, .06f, .05f), kRed, 4, 6);
+    lathe(g.fine(p, S::Enamel), p - f * .5f + cross(kUp, f) * .5f, { { .13f, 0 }, { .16f, .3f }, { .14f, .3f }, { 0, .05f } }, s & 1 ? kBlue : kWhite,
         9);
 }
 
@@ -170,7 +170,7 @@ void pier(Grounds& g, int i) {
     if (i == 0) {
         for (int k = 0; k < 5; ++k) lounger(g, Vec3(x0 + 9 + 9.0f * (float)k, y, z + (k & 1 ? 3.0f : -2.2f)), seedAt((float)k, z));
         for (int k = 0; k < 4; ++k) { const Vec3 p(x0 + 13.5f + 9.0f * (float)k, y, z + (k & 1 ? -3.2f : 3.4f));
-            parasol(g.of(p, S::Plaster), p, 1.6f, 2.5f, kYellow, kWhite); }
+            parasol(g.of(p, S::Moulded), p, 1.6f, 2.5f, kYellow, kWhite); }
     } else if (i == 1) {
         // A bar in a steel box, stools, tables under sails.
         const Side f(mid + Vec3(4, 0, -4), Vec3(0, 0, 1));
@@ -192,11 +192,11 @@ void pier(Grounds& g, int i) {
             lathe(g.fine(p, S::Metal), p, { { .17f, 0 }, { .03f, .03f }, { .03f, .68f }, { .17f, .7f }, { .17f, .75f }, { 0, .75f } }, kStainless,
             9); if (k % 3 == 0) sitter(g, p + kUp * .76f, PI, 80u + (uint32_t)k); }
         for (int k = 0; k < 6; ++k) { const Vec3 p(x0 + 6 + 6.5f * (float)k, y, z + (k & 1 ? 3.8f : 2.0f)); table(g, p, true, seedAt(p.x, p.z));
-            if (k & 1) parasol(g.of(p, S::Plaster), p, 1.7f, 2.6f, kRed, kWhite); }
+            if (k & 1) parasol(g.of(p, S::Moulded), p, 1.7f, 2.6f, kRed, kWhite); }
         for (float x = x0 + 4; x < x1 - 4; x += 8) { const Vec3 a(x, y + 3.3f, z - half + .45f), b(x + 8, y + 3.3f, z + half - .4f);
             for (int k = 0; k < 7; ++k) ball(g.fine(a, S::Plaster),
             lerp(a, b, ((float)k + .5f) / 7) - kUp * (.5f * std::sin(PI * ((float)k + .5f) / 7)), Vec3(.05f, .07f, .05f), kWarm * .8f, 3, 5);
-            beam(g.fine(b, S::Metal), b - kUp * 3.3f, b, .03f, kBlack); }
+            beam(g.fine(b, S::Enamel), b - kUp * 3.3f, b, .03f, kBlack); }
     } else if (i == 2) {
         // Grass over the water: beds edged in oak, birches of iron-grey, a path that winds.
         for (int k = 0; k < 4; ++k) {
@@ -220,13 +220,13 @@ void pier(Grounds& g, int i) {
         for (int k = 0; k < 3; ++k) { const Vec3 p = f.p(-1.2f + .55f * (float)k, .97f, .05f); ball(g.fine(p, S::Metal), p, Vec3(.24f, .035f, .07f),
             kStainless * .9f, 4, 7); tri(g.fine(p, S::Metal), kUp, p + Vec3(.2f, .01f, 0), p + Vec3(.36f, .01f, .08f), p + Vec3(.36f, .01f, -.08f),
             kStainless * .7f); }
-        text(g.fine(mid, S::Metal), f.p(0, .6f, .46f), f.out, .18f, "MIND THE GULLS", kRed);
+        text(g.fine(mid, S::Enamel), f.p(0, .6f, .46f), f.out, .18f, "MIND THE GULLS", kRed);
         for (int k = 0; k < 7; ++k) { const float s = k & 1 ? 1.0f : -1.0f; const Vec3 p(x0 + 5 + 6.0f * (float)k, y, z + s * (half - .62f));
             angler(g, p, s > 0 ? 0 : PI, seedAt(p.x, p.z)); }
         for (int k = 0; k < 4; ++k) { const Vec3 p(x0 + 9 + 11.0f * (float)k, y, z); bench(g.d, g.small.at(p), p, k & 1 ? 0 : PI, kOak, kIron); }
         const Vec3 h(x0 + 2.6f, y, z + 2.6f);                                   // a hut, a light on it for boats
-        box(g.of(h, S::Wood), h + kUp * 1.25f, Vec3(1.1f, 1.25f, 1.1f), kWhite); hip(g.of(h, S::Wood), h + kUp * 2.5f, 1.1f, 1.1f, .9f, .2f,
-            kRed * .8f); rod(g.of(h, S::Metal), h + kUp * 3.3f, h + kUp * 5.2f, .05f, .05f, kWhite, 6); lathe(g.posts.at(h).glow, h + kUp * 5.2f,
+        box(g.of(h, S::SignBoard), h + kUp * 1.25f, Vec3(1.1f, 1.25f, 1.1f), kWhite); hip(g.of(h, S::SignBoard), h + kUp * 2.5f, 1.1f, 1.1f, .9f, .2f,
+            kRed * .8f); rod(g.of(h, S::Enamel), h + kUp * 3.3f, h + kUp * 5.2f, .05f, .05f, kWhite, 6); lathe(g.posts.at(h).glow, h + kUp * 5.2f,
             { { .14f, 0 }, { .14f, .3f }, { 0, .42f } }, kRed * 1.2f, 8);
         g.d.solid(h + kUp * 1.25f, Vec3(1.1f, 1.25f, 1.1f), Surface::Wood); g.d.lamps.push_back({ h + kUp * 5.4f, Vec3(1, .2f, .12f), 150, 14, 85,
             20 });
@@ -335,7 +335,7 @@ void promenade(Grounds& g) {
         nykit::pose(Vec3(1901.1f, 0, zz), -HALF_PI)); }
     // Bollards that ships were once tied to.
     for (float at = 975; at < 1970; at += 31) if (clear(at, 2)) { const Vec3 p(1902.2f, 0, at);
-        lathe(g.of(p, S::Metal), p, { { .26f, 0 }, { .17f, .12f }, { .15f, .42f }, { .27f, .5f }, { .27f, .58f }, { 0, .64f } }, kBlack, 10);
+        lathe(g.of(p, S::Enamel), p, { { .26f, 0 }, { .17f, .12f }, { .15f, .42f }, { .27f, .5f }, { .27f, .58f }, { 0, .64f } }, kBlack, 10);
         g.d.solid(p + kUp * .32f, Vec3(.2f, .32f, .2f), Surface::Metal); }
 }
 }

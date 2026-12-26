@@ -88,20 +88,20 @@ void hens(House& w, const Yard& y) {
     w.moves(Mv::Hen, w.free(1.15f, 27.2f, kToRight, .035f), .7f, 7, 2.6f);
     w.moves(Mv::Hen, w.free(5.6f, 24.5f, kToRight, .025f), 1.3f, 3, 1.8f);
     NyPart& q = w.h.thing(1.1f, 26);
-    lathe(q.of(K::Metal), w.h.at(1.0f, .03f, 25.2f), { { .20f, 0 }, { .21f, .05f }, { .10f, .06f }, { .10f, .30f }, { 0, .38f } }, kSteel, 11);
-    crate(q.of(K::Wood), w.free(.75f, 29.0f, kToRight), -.6f, .6f, .10f, .22f, -.12f, .12f, kPine * .8f, 0);
+    lathe(q.of(K::Brushed), w.h.at(1.0f, .03f, 25.2f), { { .20f, 0 }, { .21f, .05f }, { .10f, .06f }, { .10f, .30f }, { 0, .38f } }, kSteel, 11);
+    crate(q.of(K::Softwood), w.free(.75f, 29.0f, kToRight), -.6f, .6f, .10f, .22f, -.12f, .12f, kPine * .8f, 0);
     for (int i = 0; i < 3; ++i) {    // hives, each its own colour so that the bees know it
         const Face h = w.free(1.1f, 34.2f + 1.7f * (float)i, kToRight);
         static const Vec3 paint[3] = { { .62f, .60f, .54f }, { .56f, .48f, .16f }, { .28f, .44f, .54f } };
         NyPart& b = w.thing(h);
-        for (float x : { -.22f, .22f }) crate(b.of(K::Wood), h, x - .03f, x + .03f, 0, .28f, -.20f, .20f, kOldWood);
+        for (float x : { -.22f, .22f }) crate(b.of(K::Planks), h, x - .03f, x + .03f, 0, .28f, -.20f, .20f, kOldWood);
         for (int k = 0; k < 3 + i % 2; ++k)
             crate(b.of(K::Wood), h, -.29f, .29f, .28f + .22f * (float)k, .49f + .22f * (float)k, -.25f, .25f, paint[i] * (k & 1 ? .92f : 1.0f), 0);
         const float top = .28f + .22f * (float)(3 + i % 2);
-        crate(b.of(K::Metal), h, -.32f, .32f, top, top + .07f, -.28f, .28f, kSteel * .8f, 0);
-        crate(b.of(K::Wood), h, -.20f, .20f, .30f, .325f, .25f, .33f, kOldWood, 0);
+        crate(b.of(K::Brushed), h, -.32f, .32f, top, top + .07f, -.28f, .28f, kSteel * .8f, 0);
+        crate(b.of(K::Planks), h, -.20f, .20f, .30f, .325f, .25f, .33f, kOldWood, 0);
         for (int k = 0; k < 9; ++k)
-            ball(b.of(K::Plaster), h.at(w.g.in(-.4f, .4f), w.g.in(.3f, 1.3f), w.g.in(.3f, .9f)), Vec3(.012f, .010f, .014f), k % 3 ? kMustard : kBlack,
+            ball(b.of(K::Moulded), h.at(w.g.in(-.4f, .4f), w.g.in(.3f, 1.3f), w.g.in(.3f, .9f)), Vec3(.012f, .010f, .014f), k % 3 ? kMustard : kBlack,
                 2, 4);
         solidOn(w.s, h, -.29f, .29f, 0, top, -.25f, .25f, Surface::Wood);
     }
@@ -125,7 +125,7 @@ void court(House& w, const Yard& y) {
                 18.6f + 1.52f * (float)k, .030f + .002f * (float)((i + k) % 3), true, kLime * w.g.in(.72f, .92f));
     const float u0 = 14.2f, u1 = 23.6f, v0 = 28.4f, v1 = 33.0f;    // the booth
     Mesh& o = w.h.form(19, 31).of(K::Wood);
-    w.ground(K::Wood, u0 - .2f, u1 + .2f, v0 - .2f, v1 + .2f, kPine * .7f, .045f);
+    w.ground(K::Softwood, u0 - .2f, u1 + .2f, v0 - .2f, v1 + .2f, kPine * .7f, .045f);
     for (int i = 0; i < 5; ++i)
         for (float v : { v0, v1 }) {
             const float u = lerpf(u0, u1, .25f * (float)i);
@@ -143,7 +143,7 @@ void court(House& w, const Yard& y) {
     for (int i = 0; i < 18; ++i) {    // fruit and paper hung from the branches
         const Vec3 p = w.h.at(lerpf(u0 + .4f, u1 - .4f, ((float)i + .5f) / 18.0f), 2.22f - .06f * (float)(i % 3), lerpf(v0 + .5f, v1 - .5f, w.g.f()));
         NyPart& q = w.h.things.at(p);
-        rod(q.of(K::Plaster), p, p + kUp * .32f, .003f, .003f, kPaper, 3);
+        rod(q.of(K::Paper), p, p + kUp * .32f, .003f, .003f, kPaper, 3);
         static const Vec3 c[4] = { { .60f, .06f, .05f }, { .70f, .34f, .04f }, { .52f, .56f, .10f }, { .32f, .06f, .20f } };
         if (i % 3 == 2)
             for (int k = 0; k < 3; ++k) lathe(q.of(K::Plaster), p - kUp * (.06f * (float)k), { { .05f, 0 }, { .05f, .035f } }, c[(i + k) % 4], 7);
@@ -192,7 +192,7 @@ void court(House& w, const Yard& y) {
 void band(House& w, const Yard& y) {
     w.ground(K::Pavement, y.u0, y.u1, y.v0, y.v1, Vec3(.34f, .31f, .28f), .034f);
     const float u0 = 32.4f, u1 = 40.6f, v1 = 44.4f, v0 = 39.4f;    // a lean-to open to the south, boards for a floor
-    w.s.box(w.h.form(36, 42).of(K::Wood), u0, u1, 0, .18f, v0, v1, kOldWood * 1.2f);
+    w.s.box(w.h.form(36, 42).of(K::Planks), u0, u1, 0, .18f, v0, v1, kOldWood * 1.2f);
     w.s.solid(u0, u1, 0, .18f, v0, v1, Surface::Wood);
     const Face B = facingTo(w.h.at(.5f * (u0 + u1), .18f, v1 - .05f), w.s.plan.in * -1.0f);
     for (int i = 0; i < 34; ++i)
@@ -204,7 +204,7 @@ void band(House& w, const Yard& y) {
             kNoFoot);
     solidOn(w.s, B, -4.1f, 4.1f, 0, 2.45f, -.05f, .02f);
     for (float u : { u0 + .1f, u1 - .1f }) {
-        beam(w.h.form(u, 40).of(K::Wood), w.h.at(u, .18f, v0 + .15f), w.h.at(u, 2.95f, v0 + .15f), .06f, kOldWood);
+        beam(w.h.form(u, 40).of(K::Planks), w.h.at(u, .18f, v0 + .15f), w.h.at(u, 2.95f, v0 + .15f), .06f, kOldWood);
         w.s.solid(u - .07f, u + .07f, .18f, 2.9f, v0 + .08f, v0 + .22f, Surface::Wood);
     }
     for (float z : { 1.0f, -1.0f })
@@ -215,14 +215,14 @@ void band(House& w, const Yard& y) {
     w.person(w.free(37.0f, 43.95f, kToFront, .18f), 0, 0, Act::Dance, "drums on the edge of ten o'clock", true);
     for (int i = 0; i < 3; ++i) {    // amplifiers, their cloth torn, a lamp on each
         const Face a = w.free(33.3f + (i == 2 ? 6.3f : 1.05f * (float)i), 43.7f, kToFront, .18f);
-        crate(w.thing(a).of(K::Wood), a, -.42f, .42f, 0, .95f + .25f * (float)(i == 0), -.45f, 0, kBlack * 1.8f, 0);
+        crate(w.thing(a).of(K::SignBoard), a, -.42f, .42f, 0, .95f + .25f * (float)(i == 0), -.45f, 0, kBlack * 1.8f, 0);
         panel(w.thing(a).of(K::Plaster), a, -.36f, .36f, .08f, .68f + .25f * (float)(i == 0), .006f, i == 1 ? kMustard * .7f : kSlate * 1.6f);
         for (int k = 0; k < 6; ++k)
             lathe(w.thing(a).of(K::Metal), a.at(-.28f + .11f * (float)k, .80f + .25f * (float)(i == 0), 0),
                 { { .022f, 0 }, { .02f, .03f }, { 0, .03f } }, kCream, 6);
         ball(w.thing(a).glow, a.at(.34f, .82f + .25f * (float)(i == 0), .012f), Vec3(.014f, .014f, .01f), Vec3(1, .1f, .05f), 3, 5);
         solidOn(w.s, a, -.42f, .42f, 0, .95f + .25f * (float)(i == 0), -.45f, 0);
-        beam(w.thing(a).of(K::Plaster), a.at(0, .02f, .05f), a.at(w.g.in(-.5f, .9f), .02f, 1.9f), .008f, kBlack);
+        beam(w.thing(a).of(K::Moulded), a.at(0, .02f, .05f), a.at(w.g.in(-.5f, .9f), .02f, 1.9f), .008f, kBlack);
     }
     microphone(w, w.free(36.2f, 40.3f, kToFront, .18f), 1.5f);
     w.person(w.free(36.2f, 40.7f, kToFront, .18f), 0, 0, Act::Dance, "sings with the eyes shut", true);
@@ -326,7 +326,7 @@ void pond(House& w, const Yard& y) {
             f.at(-.92f, 1.545f, -.36f), kOldWood);
         static const char* const year[3] = { "1951", "1958", "1964" };
         crate(q.of(K::Plaster), f, -.18f, .18f, .82f, 1.00f, .505f, .515f, kSlate, 0);
-        written(q.of(K::Plaster), f, 0, .86f, .10f, .3f, year[s], .521f, kPaper);
+        written(q.of(K::Paper), f, 0, .86f, .10f, .3f, year[s], .521f, kPaper);
         solidOn(w.s, f, -.80f, .80f, 0, 1.40f, -.32f, .52f);
     }
     look(w, w.free(52.35f, 40.1f, kToLeft), 0, 1.3f, "Maple. Not to be touched until 1986");
@@ -345,9 +345,9 @@ void kitchenGarden(House& w, const Yard& y) {
         bedOf(w, u, u + 4.4f, v, v + 2.9f, .30f, crop[i], kOldWood * 1.2f);
         static const char* const what[8] = { "TOMATOES", "CABBAGE", "BEANS", "LETTUCE", "CARROTS", "TOMATOES", "PUMPKINS", "FOR HER" };
         NyPart& q = w.h.thing(u + .3f, v);
-        beam(q.of(K::Wood), w.h.at(u + .4f, .2f, v - .05f), w.h.at(u + .4f, .72f, v - .05f), .012f, kPine);
+        beam(q.of(K::Softwood), w.h.at(u + .4f, .2f, v - .05f), w.h.at(u + .4f, .72f, v - .05f), .012f, kPine);
         const Face c = w.free(u + .4f, v - .065f, kToFront);
-        crate(q.of(K::Plaster), c, -.24f, .24f, .60f, .74f, 0, .012f, kPaper, 0);
+        crate(q.of(K::Paper), c, -.24f, .24f, .60f, .74f, 0, .012f, kPaper, 0);
         written(q.of(K::Plaster), c, 0, .635f, .065f, .42f, what[i], .017f, kBottle * 1.5f);
     }
     // The glasshouse: white bars, seedlings on two shelves. One can stand in it.
@@ -382,7 +382,7 @@ void kitchenGarden(House& w, const Yard& y) {
     for (float s : { -1.0f, 1.0f })
         w.s.solid(s < 0 ? u0 + .1f : u1 - 1.4f, s < 0 ? u0 + 1.4f : u1 - .1f, 0, 2.0f, v0 - .03f, v0 + .03f, Surface::Glass);
     for (float u : { u0 + .45f, u1 - .45f }) {
-        for (float y2 : { .72f, 1.18f }) w.s.box(w.h.thing(u, 21.8f).of(K::Wood), u - .28f, u + .28f, y2, y2 + .03f, v0 + .3f, v1 - .3f, kPine * .9f);
+        for (float y2 : { .72f, 1.18f }) w.s.box(w.h.thing(u, 21.8f).of(K::Softwood), u - .28f, u + .28f, y2, y2 + .03f, v0 + .3f, v1 - .3f, kPine * .9f);
         w.s.solid(u - .30f, u + .30f, 0, 1.2f, v0 + .3f, v1 - .3f, Surface::Wood);
         for (int i = 0; i < 16; ++i)
             for (int k = 0; k < 2; ++k) {
@@ -399,18 +399,18 @@ void kitchenGarden(House& w, const Yard& y) {
     {
         const Vec3 o = w.h.at(59.15f, 0, 34.0f), r = w.s.plan.r;
         NyPart& q = w.h.things.at(o);    // the scarecrow
-        beam(q.of(K::Wood), o, o + kUp * 1.75f, .03f, kPine);
-        beam(q.of(K::Wood), o + kUp * 1.38f - r * .75f, o + kUp * 1.38f + r * .75f, .025f, kPine);
-        lathe(q.of(K::Plaster), o + kUp * .72f, { { .30f, 0 }, { .24f, .30f }, { .22f, .62f }, { .08f, .74f }, { 0, .75f } }, kNavy * 2.2f, 10);
+        beam(q.of(K::Softwood), o, o + kUp * 1.75f, .03f, kPine);
+        beam(q.of(K::Softwood), o + kUp * 1.38f - r * .75f, o + kUp * 1.38f + r * .75f, .025f, kPine);
+        lathe(q.of(K::Moulded), o + kUp * .72f, { { .30f, 0 }, { .24f, .30f }, { .22f, .62f }, { .08f, .74f }, { 0, .75f } }, kNavy * 2.2f, 10);
         for (float s : { -1.0f, 1.0f }) {
-            rod(q.of(K::Plaster), o + kUp * 1.38f + r * (.18f * s), o + kUp * 1.36f + r * (.66f * s), .085f, .10f, kNavy * 2.2f, 8);
+            rod(q.of(K::Moulded), o + kUp * 1.38f + r * (.18f * s), o + kUp * 1.36f + r * (.66f * s), .085f, .10f, kNavy * 2.2f, 8);
             for (int i = 0; i < 6; ++i)
                 beam(q.of(K::Plaster), o + kUp * 1.36f + r * (.66f * s),
                     o + kUp * (1.28f + .04f * (float)i) + r * (.86f * s) + w.s.plan.in * (.03f * (float)(i % 3 - 1)), .007f, kMustard);
         }
-        ball(q.of(K::Plaster), o + kUp * 1.66f, Vec3(.15f, .17f, .15f), kPaper * .8f, 6, 10);
-        lathe(q.of(K::Plaster), o + kUp * 1.76f, { { .27f, 0 }, { .27f, .02f }, { .15f, .03f }, { .14f, .16f }, { 0, .17f } }, kBlack * 1.8f, 13);
-        block(q.of(K::Plaster), o + kUp * 1.40f - w.s.plan.in * .20f, r * .07f, kUp * .035f, w.s.plan.in * .02f, kRed);
+        ball(q.of(K::Paper), o + kUp * 1.66f, Vec3(.15f, .17f, .15f), kPaper * .8f, 6, 10);
+        lathe(q.of(K::Moulded), o + kUp * 1.76f, { { .27f, 0 }, { .27f, .02f }, { .15f, .03f }, { .14f, .16f }, { 0, .17f } }, kBlack * 1.8f, 13);
+        block(q.of(K::Moulded), o + kUp * 1.40f - w.s.plan.in * .20f, r * .07f, kUp * .035f, w.s.plan.in * .02f, kRed);
         w.s.solid(59.0f, 59.3f, 0, 1.8f, 33.85f, 34.15f, Surface::Wood);
     }
     look(w, w.free(59.15f, 34.0f, kToFront), 0, .9f, "Its suit was at three weddings");
@@ -435,7 +435,7 @@ void bocce(House& w, const Yard& y) {
     w.ground(K::Plaster, a0, a1, c0, c1, Vec3(.56f, .48f, .36f), .035f);
     for (const Box3& k : { Box3{ a0 - .18f, a0, 0, .20f, c0 - .18f, c1 + .18f }, Box3{ a1, a1 + .18f, 0, .20f, c0 - .18f, c1 + .18f },
              Box3{ a0, a1, 0, .20f, c0 - .18f, c0 }, Box3{ a0, a1, 0, .20f, c1, c1 + .18f } })
-        w.s.box(w.h.form(78.6f, 33).of(K::Wood), k.u0, k.u1, k.y0, k.y1, k.v0, k.v1, kOldWood);
+        w.s.box(w.h.form(78.6f, 33).of(K::Planks), k.u0, k.u1, k.y0, k.y1, k.v0, k.v1, kOldWood);
     for (float v : { 27.0f, 40.0f }) line(w, a0 + .05f, v, a1 - .05f, v, .04f, kRed * .8f, .040f);
     static const Vec3 set[3] = { { .52f, .06f, .05f }, { .06f, .28f, .14f }, { .70f, .68f, .62f } };
     for (int i = 0; i < 9; ++i)
@@ -455,10 +455,10 @@ void bocce(House& w, const Yard& y) {
             w.s.box(w.h.form(u, v).of(K::Brick), u - .18f, u + .18f, 0, 2.5f, v - .18f, v + .18f, kBrickBuff);
             w.s.solid(u - .18f, u + .18f, 0, 2.5f, v - .18f, v + .18f);
         }
-    for (float u : { p0, p1 }) beam(w.h.form(u, 33).of(K::Wood), w.h.at(u, 2.60f, q0 - .5f), w.h.at(u, 2.60f, q1 + .5f), .09f, kOldWood);
+    for (float u : { p0, p1 }) beam(w.h.form(u, 33).of(K::Planks), w.h.at(u, 2.60f, q0 - .5f), w.h.at(u, 2.60f, q1 + .5f), .09f, kOldWood);
     for (int i = 0; i < 17; ++i) {
         const float v = lerpf(q0 - .3f, q1 + .3f, (float)i / 16.0f);
-        beam(w.h.form(70, v).of(K::Wood), w.h.at(p0 - .5f, 2.76f, v), w.h.at(p1 + .5f, 2.76f, v), .045f, kOldWood * 1.2f);
+        beam(w.h.form(70, v).of(K::Planks), w.h.at(p0 - .5f, 2.76f, v), w.h.at(p1 + .5f, 2.76f, v), .045f, kOldWood * 1.2f);
         Mesh& g = w.h.thing(70, v).of(K::Grass);    // the roof is seen from every yard, so it stays in
         for (int k = 0; k < 17; ++k)
             leafAt(g, w.h.at(lerpf(p0 - .4f, p1 + .4f, w.g.f()), 2.80f + .09f * w.g.f(), v + w.g.in(-.5f, .5f)),
@@ -552,16 +552,16 @@ void mending(House& w, const Yard& y) {
         const float x = -2.9f + .41f * (float)i;
         NyPart& q = w.thing(B);
         rod(q.of(K::Metal), B.at(x, 1.45f, .05f), B.at(x, 1.75f, .05f), .016f, .010f, i % 3 ? kSteel : kRed, 5);
-        lathe(q.of(K::Metal), B.at(x, 1.75f, .05f), { { .035f, 0 }, { .035f, .03f }, { 0, .03f } }, kSteel, 6);
+        lathe(q.of(K::Brushed), B.at(x, 1.75f, .05f), { { .035f, 0 }, { .035f, .03f }, { 0, .03f } }, kSteel, 6);
     }
-    crate(w.thing(B).of(K::Wood), B, -3.1f, 3.1f, 1.40f, 1.86f, .004f, .025f, kOldWood, 0);
+    crate(w.thing(B).of(K::Planks), B, -3.1f, 3.1f, 1.40f, 1.86f, .004f, .025f, kOldWood, 0);
     for (int i = 0; i < 6; ++i) {
         const Vec3 c = B.at(-2.7f + 1.05f * (float)i, .752f, .45f);
-        if (i % 2) lathe(w.thing(B).of(K::Metal), c, { { .09f, 0 }, { .09f, .22f }, { .03f, .27f }, { 0, .27f } }, i % 4 == 1 ? kRed : kMustard, 9);
-        else crate(w.thing(B).of(K::Metal), { c, B.r, B.n, 0 }, -.17f, .17f, 0, .15f, -.10f, .10f, i ? kSkyBlue * .7f : kRed * .9f, 0);
+        if (i % 2) lathe(w.thing(B).of(K::Enamel), c, { { .09f, 0 }, { .09f, .22f }, { .03f, .27f }, { 0, .27f } }, i % 4 == 1 ? kRed : kMustard, 9);
+        else crate(w.thing(B).of(K::Enamel), { c, B.r, B.n, 0 }, -.17f, .17f, 0, .15f, -.10f, .10f, i ? kSkyBlue * .7f : kRed * .9f, 0);
     }
     for (float s : { -1.0f, 1.0f }) {
-        beam(w.h.form(86, 19.5f).of(K::Wood), B.at(3.4f * s, 0, 2.4f), B.at(3.4f * s, 2.45f, 2.4f), .055f, kOldWood);
+        beam(w.h.form(86, 19.5f).of(K::Planks), B.at(3.4f * s, 0, 2.4f), B.at(3.4f * s, 2.45f, 2.4f), .055f, kOldWood);
         w.s.solid(86.4f + 3.4f * s - .06f, 86.4f + 3.4f * s + .06f, 0, 2.4f, 19.40f, 19.52f, Surface::Wood);
     }
     for (float z : { 1.0f, -1.0f })
@@ -586,11 +586,11 @@ void mending(House& w, const Yard& y) {
     for (int i = 0; i < 9; ++i)
         beam(w.h.form(86.6f, 31.4f).of(K::Metal), c + kUp * (3.15f - .13f * (float)i),
             c + kUp * (3.04f - .13f * (float)i) + r * (i & 1 ? .015f : -.015f), .010f, kSteel);
-    crate(w.h.thing(86.6f, 31.4f).of(K::Metal), w.free(86.6f, 31.4f, .4f), -.22f, .22f, 1.35f, 1.75f, -.17f, .17f, kSteel * .8f, 0);
+    crate(w.h.thing(86.6f, 31.4f).of(K::Brushed), w.free(86.6f, 31.4f, .4f), -.22f, .22f, 1.35f, 1.75f, -.17f, .17f, kSteel * .8f, 0);
     for (int i = 0; i < 6; ++i)
-        rod(w.h.thing(86.6f, 31.4f).of(K::Metal), c + kUp * (1.76f + .035f * (float)i), c + kUp * (1.775f + .035f * (float)i), .16f, .16f, kSteel,
+        rod(w.h.thing(86.6f, 31.4f).of(K::Brushed), c + kUp * (1.76f + .035f * (float)i), c + kUp * (1.775f + .035f * (float)i), .16f, .16f, kSteel,
             10);
-    flat(w.h, w.h.thing(86.6f, 31.4f).of(K::Plaster), 84.9f, 88.3f, 30.5f, 32.5f, .050f, true, kNavy * 1.8f);
+    flat(w.h, w.h.thing(86.6f, 31.4f).of(K::Moulded), 84.9f, 88.3f, 30.5f, 32.5f, .050f, true, kNavy * 1.8f);
     for (int i = 0; i < 22; ++i) {
         const Vec3 p = w.h.at(85.1f + .15f * (float)i, .05f, 30.7f + .23f * (float)((i * 5) % 8));
         Mesh& m = w.h.things.at(p).of(K::Metal);

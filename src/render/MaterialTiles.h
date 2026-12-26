@@ -127,4 +127,60 @@ inline constexpr Tile pressedtin {"pressedtin", 1.22f, 1024};                  /
 inline constexpr Tile dropceiling{"dropceiling",2.44f, 1024};                  // boards of two feet on rails
 inline constexpr Tile hexmosaic  {"hexmosaic",  1.02f, 1024};
 // ---- end of rooms
+// ---- goods (forge/lib/materials/goods.h): what things in rooms are made of
+inline constexpr Tile varnished  {"varnished",  1.20f, 1024};                  // walnut, mahogany
+inline constexpr Tile softwood   {"softwood",   1.00f, 1024};                  // pine: crates, shelves
+inline constexpr Tile chrome     {"chrome",      .80f, 512};
+inline constexpr Tile goldleaf   {"goldleaf",    .64f, 1024};
+inline constexpr Tile paper      {"paper",       .60f, 512};
+inline constexpr Tile linen      {"linen",       .50f, 1024};
+inline constexpr Tile hide       {"hide",        .60f, 1024};                  // seats
+// ---- end of goods
+// ---- street (forge/lib/materials/street.h)
+inline constexpr Tile roofshingle{"roofshingle",2.40f, 1024};                  // sloped roofs, near white
+inline constexpr Tile brickpave  {"brickpave",  2.40f, 2048};                  // herringbone, for squares
+inline constexpr Tile moulded    {"moulded",     .60f, 512};                   // plastic, gloss paint
+// ---- end of street
+// ---- coats (forge/lib/materials/coats.h)
+inline constexpr Tile steelpaint {"steelpaint", 1.20f, 1024};                  // any painted steel, near mid grey
+inline constexpr Tile wallpaint  {"wallpaint",  2.40f, 2048};                  // the walls of rooms, near white
+inline constexpr Tile stripepaper{"stripepaper",1.06f, 1024};                  // wallpaper, two lengths
+inline constexpr Tile damask     {"damask",     1.06f, 1024};
+inline constexpr Tile rustplate  {"rustplate",  1.20f, 1024};
+inline constexpr Tile velvet     {"velvet",      .60f, 512};
+inline constexpr Tile slateroof  {"slateroof",  2.40f, 1024};
+inline constexpr Tile piertimber {"piertimber", 1.60f, 1024};                  // the grain runs up
+inline constexpr Tile roadslab   {"roadslab",   4.80f, 2048};                  // concrete roadway: a slab
+inline constexpr Tile wetsand    {"wetsand",    3.00f, 2048};
+// ---- end of coats
+// ---- halls (forge/lib/materials/halls.h)
+inline constexpr Tile screed     {"screed",     3.60f, 2048};                  // polished concrete, cut every 1.8 m
+inline constexpr Tile blackmarble{"blackmarble",2.40f, 2048};
+inline constexpr Tile greenmarble{"greenmarble",2.40f, 2048};
+inline constexpr Tile quarrytile {"quarrytile", 1.22f, 1024};
+inline constexpr Tile figurecarpet{"figurecarpet",1.80f, 1024};                // near mid grey, two shades
+inline constexpr Tile brightcopper{"brightcopper",.80f, 1024};
+inline constexpr Tile blackrubber{"blackrubber", .60f, 512};
+inline constexpr Tile wicker     {"wicker",      .30f, 512};
+inline constexpr Tile wainscot   {"wainscot",   1.20f, 1024};                  // beaded boards, near white
+inline constexpr Tile dressedstone{"dressedstone",1.80f, 1024};               // a column, a sill, a step: one stone
+inline constexpr Tile brushpaint {"brushpaint",  .90f, 1024};                  // painted wood, near white; strokes along u
+// ---- end of halls
+// ---- lofts (forge/lib/materials/lofts.h)
+inline constexpr Tile floorstrip {"floorstrip", 1.60f, 2048};                  // oak strips, along u
+inline constexpr Tile rugfield   {"rugfield",   1.20f, 1024};                  // near mid grey
+inline constexpr Tile baize      {"baize",       .60f, 512};
+inline constexpr Tile slateboard {"slateboard", 1.80f, 1024};
+inline constexpr Tile burlap     {"burlap",      .24f, 512};
+inline constexpr Tile sienamarble{"sienamarble",2.40f, 2048};
+inline constexpr Tile rosemarble {"rosemarble", 2.40f, 2048};
+inline constexpr Tile plysheet   {"plysheet",   2.44f, 1024};
+inline constexpr Tile tarpaulin  {"tarpaulin",  2.40f, 1024};
+// ---- end of lofts
+// ---- outer (forge/lib/materials/outer.h)
+inline constexpr Tile woods      {"woods",     64.00f, 1024};                  // crowns of a far hill
+inline constexpr Tile rivetplate {"rivetplate", 1.60f, 2048};                  // rows of rivets along u, 0.2 m apart
+inline constexpr Tile quiltsteel {"quiltsteel",  .60f, 1024};
+inline constexpr Tile blackbag   {"blackbag",    .90f, 1024};
+// ---- end of outer
 } // namespace pm::tiles

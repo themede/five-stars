@@ -384,7 +384,7 @@ void rest(Site& s, float w, float v0, float v1) {
             tri(q.of(NySkin::Metal), -up, f->at(c, 4.12f, 0), edge(i, .08f) + up * 4.12f, edge(i + 1, .08f) + up * 4.12f, kShine * .8f);
             for (float g0 : { -.5f, -1.4f }) ball(q.glow, edge(i, g0) + (edge(i + 1, g0) - edge(i, g0)) * .5f + up * 4.08f, Vec3(.07f, .05f, .07f), kWarm * .7f, 3, 6);
         }
-        letters(q.of(NySkin::Metal), *f, c, 4.52f, .56f, f == &right ? "THE LONG WAY UPTOWN" : "MIDNIGHT FERRY", 2.36f, kBlack);
+        letters(q.of(NySkin::Enamel), *f, c, 4.52f, .56f, f == &right ? "THE LONG WAY UPTOWN" : "MIDNIGHT FERRY", 2.36f, kBlack);
         s.lamp(f->at(c - 3.4f, 4.0f, 1.0f), 260, 16);
         s.lamp(f->at(c + 3.4f, 4.0f, 1.0f), 260, 16);
         // The upright: letters one over the other on a fin.

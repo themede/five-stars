@@ -66,7 +66,7 @@ void barrow(VenueHouse& w, const Face& f, float x, uint32_t seed, const char* pr
         crate(q.of(K::Plaster), f, u, u + t, .62f, .62f + h, .20f + .32f * (float)r, .46f + .32f * (float)r, cloth[g.n(6)]);
         u += t + .006f;
     }
-    priceCard(q.of(K::Plaster), f, x, .62f, .86f, .3f, kPaper);
+    priceCard(q.of(K::Paper), f, x, .62f, .86f, .3f, kPaper);
     solidOn(w.s, f, x - 1.0f, x + 1.0f, 0, .85f, .15f, .85f);
     w.person(f, x + .3f, 1.3f, Act::Look, price, true);
 }

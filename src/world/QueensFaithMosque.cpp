@@ -44,7 +44,7 @@ void crescent(Pen& p, float x, float y, float z, float r) {
         auto at = [&](int k) { const float a = -PI * .5f + PI * 1.62f * ((float)k / 12.0f - .5f);
             return c + Vec3(r * std::cos(a), r * std::sin(a), 0); };
         auto thick = [&](int k) { return .02f * r + .15f * r * std::sin(PI * (float)k / 12.0f); };
-        p.pipe(p.of(K::Metal), at(i), at(i + 1), thick(i), thick(i + 1), kGold, 5);
+        p.pipe(p.of(K::GoldLeaf), at(i), at(i + 1), thick(i), thick(i + 1), kGold, 5);
     }
 }
 // Steps of little arches that carry a balcony or a cornice.
@@ -96,7 +96,7 @@ void portal(Hand& h) {
     for (float s : { -1.0f, 1.0f }) t.trim.slab(K::Wood, s * 1.26f - .05f, s * 1.26f + .05f, .05f, 2.6f, z0 - 1.75f, z0 - .4f,
         Vec3(.20f, .11f, .055f), fAll);
     letters(t.trim, "MOSQUE OF THE QUIET GARDEN", 0, 9.55f, z1 + .05f, .26f, 5.2f, kIvory, .2f);
-    t.kit.pipe(K::Metal, Vec3(0, 5.2f, -3.4f), Vec3(0, 8.9f, -3.4f), .012f, kGold, 3);
+    t.kit.pipe(K::GoldLeaf, Vec3(0, 5.2f, -3.4f), Vec3(0, 8.9f, -3.4f), .012f, kGold, 3);
     nymesh::lathe(t.trim.glow(), t.at(0, 4.6f, -3.4f), { { .12f, 0 }, { .24f, .2f }, { .24f, .45f }, { .08f, .62f } }, kWarm, 8);
     h.street(0, 4.4f, -3.4f, kWarm, 170, 13);
     t.solid(-w, w, 9.2f, high, z0, z1);
@@ -121,7 +121,7 @@ void court(Hand& h) {
         for (float d : { 5.5f, 8.45f, 11.35f, 14.25f, 16.8f }) column(t, s * in, -d, .15f, 2.9f, .19f);
         p.slab(K::Stone, s > 0 ? in - .2f : -kHalf, s > 0 ? kHalf : -in + .2f, high - .02f, high + .2f, z1, z0 - .4f, kPitch * 2, fT | fU);
         h.solid(s > 0 ? in : -kHalf, s > 0 ? kHalf : -in, high, high + .2f, z1, z0);
-        for (float d : { 7.0f, 12.8f }) { k.pipe(K::Metal, Vec3(s * 11.4f, 3.7f, -d), Vec3(s * 11.4f, high, -d), .01f, kGold, 3);
+        for (float d : { 7.0f, 12.8f }) { k.pipe(K::GoldLeaf, Vec3(s * 11.4f, 3.7f, -d), Vec3(s * 11.4f, high, -d), .01f, kGold, 3);
             nymesh::lathe(k.glow(), h.at(s * 11.4f, 3.3f, -d), { { .08f, 0 }, { .16f, .14f }, { .16f, .3f }, { .05f, .42f } }, kWarm, 7); }
         h.street(s * 11.4f, 3.2f, -10, kWarm, 80, 9);
     }
@@ -140,15 +140,15 @@ void court(Hand& h) {
     // The washing place in the right hand walk: stools of stone, taps, a channel.
     Hand w = h.in(kHalf - .42f, .15f, -10.8f, 3);
     tiled(w.trim, -4.4f, 4.4f, .15f, 2.0f, .02f, .44f, kIvory, kTurquoise, kCobalt);
-    w.trim.pipe(K::Metal, Vec3(-4.4f, .95f, .1f), Vec3(4.4f, .95f, .1f), .03f, ink::chrome, 6);
+    w.trim.pipe(K::Chrome, Vec3(-4.4f, .95f, .1f), Vec3(4.4f, .95f, .1f), .03f, ink::chrome, 6);
     w.trim.floor(K::Metal, -4.4f, 4.4f, .05f, .45f, .02f, Vec3(.16f, .20f, .21f));
     for (int i = 0; i < 7; ++i) {
         const float x = -3.9f + 1.3f * (float)i;
-        w.kit.pipe(K::Metal, Vec3(x, .95f, .1f), Vec3(x, .95f, .28f), .018f, ink::chrome, 5);
-        w.kit.pipe(K::Metal, Vec3(x, .95f, .28f), Vec3(x, .86f, .30f), .018f, ink::chrome, 5);
+        w.kit.pipe(K::Chrome, Vec3(x, .95f, .1f), Vec3(x, .95f, .28f), .018f, ink::chrome, 5);
+        w.kit.pipe(K::Chrome, Vec3(x, .95f, .28f), Vec3(x, .86f, .30f), .018f, ink::chrome, 5);
         w.kit.slab(K::Marble, x - .2f, x + .2f, 0, .40f, .68f, 1.05f, kMarble);
-        w.bits.pipe(K::Metal, Vec3(x + .4f, 1.4f, .02f), Vec3(x + .4f, 1.4f, .14f), .012f, ink::chrome, 4);
-        if (i % 2) w.kit.slab(K::Plaster, x + .3f, x + .55f, 1.0f, 1.42f, .05f, .10f, i % 4 == 1 ? ink::white : kTurquoise * 1.2f);
+        w.bits.pipe(K::Chrome, Vec3(x + .4f, 1.4f, .02f), Vec3(x + .4f, 1.4f, .14f), .012f, ink::chrome, 4);
+        if (i % 2) w.kit.slab(K::Moulded, x + .3f, x + .55f, 1.0f, 1.42f, .05f, .10f, i % 4 == 1 ? ink::white : kTurquoise * 1.2f);
     }
     w.solid(-4.4f, 4.4f, 0, .40f, .68f, 1.05f); w.seat(0, 0, 1.4f, 0, -1, "Sit at the washing place");
     // Shoes in the left hand walk, slippers for guests.
@@ -298,7 +298,7 @@ void hall(Hand& h) {
     for (float s : { -1.0f, 1.0f }) m.trim.turnedOn(K::Stone, s * 1.32f, 0, .66f, { { .17f, 0 }, { .10f, .15f }, { .09f, 2.5f }, { .18f, 2.75f } },
         kGold * .8f, 8);
     m.lamp(0, 4.0f, 1.8f, kWarm, 75, 8); m.look(0, 0, 1.6f, "The niche: this way, whichever door you came in by");
-    m.kit.slab(K::Metal, -.02f, .02f, 3.5f, 4.4f, .5f, .54f, kGold);
+    m.kit.slab(K::GoldLeaf, -.02f, .02f, 3.5f, 4.4f, .5f, .54f, kGold);
     nymesh::lathe(m.kit.glow(), m.at(0, 3.1f, .52f), { { .06f, 0 }, { .13f, .15f }, { .10f, .3f }, { .14f, .4f } }, kWarm, 7);
     Hand s2 = h.in(4.6f, y, z1 + 5.2f);
     stepsIn(s2, s2.trim, -.55f, .55f, 0, 0, .19f, .30f, 9, K::Wood, ink::oak * .8f);
@@ -306,26 +306,26 @@ void hall(Hand& h) {
     for (float s : { -1.0f, 1.0f }) {
         s2.trim.sheet(s2.trim.of(K::Wood), Vec3(s, 0, 0), Vec3(s * .56f, .1f, 0), Vec3(s * .56f, .9f, 0), Vec3(s * .56f, 2.6f, -2.7f),
             Vec3(s * .56f, 1.6f, -2.7f), ink::walnut, true);
-        for (float z : { -2.9f, -4.3f }) s2.trim.pipe(K::Wood, Vec3(s * .5f, 1.7f, z), Vec3(s * .5f, 4.0f, z), .05f, ink::walnut, 6);
+        for (float z : { -2.9f, -4.3f }) s2.trim.pipe(K::Varnished, Vec3(s * .5f, 1.7f, z), Vec3(s * .5f, 4.0f, z), .05f, ink::walnut, 6);
     }
     s2.trim.turnedOn(K::Wood, 0, 4.0f, -3.6f, { { .95f, 0 }, { .9f, .15f }, { .5f, .6f }, { .1f, 1.5f }, { 0, 1.5f } }, kDome * .8f, 8);
     crescent(s2.trim, 0, 5.4f, -3.6f, .16f);
     // Three rings of lamps, one above the other, under the middle of the dome.
     for (int r = 0; r < 3; ++r) {
         const float rr = 2.6f - .75f * (float)r, yy = 5.4f + .55f * (float)r;
-        t.turnedOn(K::Metal, 0, yy, kDomeZ, { { rr, 0 }, { rr + .05f, .05f }, { rr, .10f } }, kGold, 28);
-        t.turnedOn(K::Metal, 0, yy, kDomeZ, { { rr - .02f, .10f }, { rr - .04f, .05f }, { rr - .02f, 0 } }, kGold, 28);
+        t.turnedOn(K::GoldLeaf, 0, yy, kDomeZ, { { rr, 0 }, { rr + .05f, .05f }, { rr, .10f } }, kGold, 28);
+        t.turnedOn(K::GoldLeaf, 0, yy, kDomeZ, { { rr - .02f, .10f }, { rr - .04f, .05f }, { rr - .02f, 0 } }, kGold, 28);
         const int lamps = 20 - 5 * r;
         for (int i = 0; i < lamps; ++i) { const float a = TWO_PI * (float)i / (float)lamps;
             nymesh::lathe(k.glow(), h.at(rr * std::sin(a), yy + .11f, kDomeZ + rr * std::cos(a)), { { .05f, 0 }, { .08f, .10f }, { .05f, .2f } },
                 kWarm, 6); }
         for (int i = 0; i < 4; ++i) { const float a = HALF_PI * (float)i + .4f;
-            t.pipe(K::Metal, Vec3(rr * std::sin(a), yy + .08f, kDomeZ + rr * std::cos(a)), Vec3(0, 11.5f, kDomeZ), .010f, kGold, 3); }
+            t.pipe(K::GoldLeaf, Vec3(rr * std::sin(a), yy + .08f, kDomeZ + rr * std::cos(a)), Vec3(0, 11.5f, kDomeZ), .010f, kGold, 3); }
     }
-    t.pipe(K::Metal, Vec3(0, 11.5f, kDomeZ), Vec3(0, 19.1f, kDomeZ), .02f, kGold, 4);
+    t.pipe(K::GoldLeaf, Vec3(0, 11.5f, kDomeZ), Vec3(0, 19.1f, kDomeZ), .02f, kGold, 4);
     h.lamp(0, 5.0f, kDomeZ, kWarm, 260, 20);
     for (float s : { -1.0f, 1.0f }) for (float z : { z0 - 4.0f, z1 + 4.5f }) {
-        k.pipe(K::Metal, Vec3(s * 10.4f, 5.2f, z), Vec3(s * 10.4f, kHigh, z), .012f, kGold, 3);
+        k.pipe(K::GoldLeaf, Vec3(s * 10.4f, 5.2f, z), Vec3(s * 10.4f, kHigh, z), .012f, kGold, 3);
         nymesh::lathe(k.glow(), h.at(s * 10.4f, 4.7f, z), { { .10f, 0 }, { .2f, .2f }, { .2f, .4f }, { .06f, .55f } }, kWarm, 7);
         h.lamp(s * 10.4f, 4.4f, z, kWarm, 90, 11); }
     h.room(-kHalf + .5f, kHalf - .5f, y, kHigh, z1 + .5f, z0 - .5f, "Prayer hall", .28f, .6f);
@@ -413,7 +413,7 @@ void garden(Hand& h) {
             { K::Stone, kIvory }, Surface::Stone, false); c.trim.face(c.trim.of(K::Metal), x - .6f, x + .6f, y0, y0 + 1.95f, .02f, kPane);
     }
     c.trim.slab(K::Wood, -1.0f, 1.0f, .1f, 2.6f, 0, .06f, kDome * .7f);
-    c.trim.slab(K::Wood, -.015f, .015f, .1f, 2.6f, .06f, .075f, ink::black, fR | fL | fF);
+    c.trim.slab(K::SignBoard, -.015f, .015f, .1f, 2.6f, .06f, .075f, ink::black, fR | fL | fF);
     tiled(c.trim, -2.2f, 2.2f, 2.85f, 3.65f, .02f, .4f, kCobalt, kTurquoise, kIvory);
     board(c.trim, "COMMUNITY HALL", 0, 4.05f, .02f, 4.6f, .5f, kIvory, kDome * .6f);
     c.street(0, 2.75f, .9f, kWarm, 90, 9); c.trim.slab(K::Ironwork, -.2f, .2f, 2.62f, 2.8f, .0f, .5f, ink::iron, fAll);

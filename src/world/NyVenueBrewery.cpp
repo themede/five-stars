@@ -82,7 +82,7 @@ void sacks(VenueHouse& w, float u, float v, float turn, int wide, int rows, cons
     crate(q.of(K::Wood), f, -.42f * (float)wide, .42f * (float)wide, 0, .13f, -.55f, .55f, kOak, kNoFoot);
     for (int k = 0; k < rows; ++k) for (int i = 0; i < wide; ++i) {
         const Vec3 c = f.at(-.42f * (float)(wide - 1) + .84f * (float)i + g.in(-.04f, .04f), .24f + .20f * (float)k, g.in(-.05f, .05f));
-        blob(q.of(K::Plaster), c, f.r * .42f, kUp * .125f, f.n * .56f, kCard * g.in(1.1f, 1.5f), 5, 12);
+        blob(q.of(K::Paper), c, f.r * .42f, kUp * .125f, f.n * .56f, kCard * g.in(1.1f, 1.5f), 5, 12);
         if (k == rows - 1) written(q.of(K::Plaster), { c, f.r, normalize(f.n + kUp * .3f), 0 }, 0, -.04f, .09f, .5f, mark, .56f, kInk);
     }
     solidOn(w.s, f, -.42f * (float)wide, .42f * (float)wide, 0, .13f + .2f * (float)rows, -.55f, .55f, Surface::Default);
@@ -118,7 +118,7 @@ void taproom(VenueHouse& w, int room) {
     for (int i = 0; i < 11; ++i) {
         const float x = -2.1f + .42f * (float)i;
         beam(q.of(K::Bronze), c.at(x, 1.60f, -.25f), c.at(x, 1.50f, -.17f), .013f, kBrass);
-        rod(q.of(K::Wood), c.at(x, 1.68f, -.30f), c.at(x, 1.92f, -.27f), .018f, .030f, i % 3 == 0 ? kRed : i % 3 == 1 ? kHop * 1.6f : kAmber, 8);
+        rod(q.of(K::SignBoard), c.at(x, 1.68f, -.30f), c.at(x, 1.92f, -.27f), .018f, .030f, i % 3 == 0 ? kRed : i % 3 == 1 ? kHop * 1.6f : kAmber, 8);
     }
     for (int i = 0; i < 14; ++i)
         glassAt(q.of(K::Metal), c.at(-4.3f + .17f * (float)(i % 7) + (i > 6 ? 7.4f : 0.0f), 1.08f, i & 1 ? -.30f : -.12f), .17f,
@@ -139,7 +139,7 @@ void taproom(VenueHouse& w, int room) {
                                              "BARGE BITTER",  "FOGHORN STOUT",  "PIER RYE", "HARBOR SOUR" };
         for (int i = 0; i < 8; ++i) {
             const float x = i < 4 ? -4.05f : .35f, y = 3.92f - .43f * (float)(i % 4);
-            print(w.thing(m).of(K::Plaster), m, x, y, .25f, beer[i], .062f, i % 3 == 1 ? kAmber * 1.3f : kPaper);
+            print(w.thing(m).of(K::Paper), m, x, y, .25f, beer[i], .062f, i % 3 == 1 ? kAmber * 1.3f : kPaper);
             char p[4]; std::snprintf(p, sizeof p, "%d", 6 + i % 3);
             print(w.thing(m).of(K::Plaster), m, x + 3.5f, y, .25f, p, .062f, kAmber * 1.4f);
         }
@@ -184,7 +184,7 @@ void taproom(VenueHouse& w, int room) {
             const Vec3 p = w.h.at(u, 2.9f, v);
             lathe(w.of3(p, K::Metal), p, { { .36f, 0 }, { .34f, .03f }, { .12f, .22f }, { .05f, .34f } }, kCopper, 14);
             ball(w.h.things.at(p).glow, p + kUp * .02f, Vec3(.08f, .07f, .08f), kWarm, 4, 8);
-            beam(w.of3(p, K::Metal), p + kUp * .34f, w.h.at(u, kTap, v), .010f, kBlack);
+            beam(w.of3(p, K::Enamel), p + kUp * .34f, w.h.at(u, kTap, v), .010f, kBlack);
             if (i % 2 == 0) w.h.lamp(p - kUp * .25f, 90, 9);
         }
     }
@@ -259,7 +259,7 @@ void brewhouse(VenueHouse& w, int room) {
         joist(w, .4f, v, 23.6f, v, kHigh, .7f, kInk * 3);
         for (float u : { 3.2f, 8.6f, 14.4f, 20.0f }) dish(w, u, kHigh, v + 1.6f, 85, kCopper * .8f, 1.8f);
     }
-    named(w.h.form(2, 20).of(K::Plaster), l, w.x(room, 3, 20.4f), 5.0f, .9f, 10.0f, "HALF MOON FERRY", .03f, kPaper);
+    named(w.h.form(2, 20).of(K::Paper), l, w.x(room, 3, 20.4f), 5.0f, .9f, 10.0f, "HALF MOON FERRY", .03f, kPaper);
     for (int i = 0; i < 4; ++i) bill(w, r, w.x(room, 1, 24.0f + .8f * (float)i), 2.1f, .6f, .85f, 1050u + (uint32_t)i);
 }
 void packing(VenueHouse& w, int room, int cold) {
@@ -325,7 +325,7 @@ void packing(VenueHouse& w, int room, int cold) {
         const Vec3 t = w.h.at(20.2f, kFoot, 36.4f);
         barrel(w.h.things.at(t), t, .38f, .95f, kOak * 1.2f, kIron);
         w.s.solid(19.9f, 20.5f, kFoot, kFoot + .95f, 36.1f, 36.7f);
-        rod(w.of3(t, K::Plaster), t + kUp * .95f, t + kUp * 1.08f, .02f, .02f, kPaper, 7);
+        rod(w.of3(t, K::Paper), t + kUp * .95f, t + kUp * 1.08f, .02f, .02f, kPaper, 7);
         ball(w.h.things.at(t).glow, t + kUp * 1.11f, Vec3(.010f, .022f, .010f), kNeonGold, 3, 6);
         for (int i = 0; i < 3; ++i)
             glassAt(w.of3(t, K::Metal), t + kUp * .95f + Vec3(.22f * std::cos(2.1f * (float)i), 0, .22f * std::sin(2.1f * (float)i)), .13f,
@@ -434,14 +434,14 @@ void breweryMoves(VenueMoves& m) {
         NyPart q;
         bottleAt(q.of(K::Metal), Vec3(), .25f, k ? Vec3(.20f, .09f, .03f) : Vec3(.30f, .20f, .10f));
         if (k) {
-            lathe(q.of(K::Plaster), Vec3(0, .04f, 0), { { .0335f, 0 }, { .0335f, .08f } }, kPaper, 9);
+            lathe(q.of(K::Paper), Vec3(0, .04f, 0), { { .0335f, 0 }, { .0335f, .08f } }, kPaper, 9);
             rod(q.of(K::Bronze), Vec3(0, .245f, 0), Vec3(0, .262f, 0), .016f, .016f, kBrass, 7);
         }
         (k ? full : bottle) = m.add(std::move(q), 22);
     }
     {
         NyPart q;                                                  // the wheel: twelve bottles under twelve spouts
-        rod(q.of(K::Metal), Vec3(0, -.06f, 0), Vec3(0, 0, 0), .60f, .60f, kChrome, 24);
+        rod(q.of(K::Chrome), Vec3(0, -.06f, 0), Vec3(0, 0, 0), .60f, .60f, kChrome, 24);
         for (int i = 0; i < 12; ++i) {
             const float a = TWO_PI * (float)i / 12;
             const Vec3 p(.50f * std::cos(a), 0, .50f * std::sin(a));
@@ -453,7 +453,7 @@ void breweryMoves(VenueMoves& m) {
     }
     {
         NyPart q;
-        rod(q.of(K::Metal), Vec3(0, .08f, 0), Vec3(0, .75f, 0), .045f, .045f, kChrome, 9);
+        rod(q.of(K::Chrome), Vec3(0, .08f, 0), Vec3(0, .75f, 0), .045f, .045f, kChrome, 9);
         rod(q.of(K::Bronze), Vec3(), Vec3(0, .08f, 0), .03f, .05f, kBrass, 9);
         cap = m.add(std::move(q), 22);
     }
@@ -468,7 +468,7 @@ void breweryMoves(VenueMoves& m) {
     }
     {
         NyPart q;
-        rod(q.of(K::Plaster), Vec3(), Vec3(0, .10f, 0), .24f, .24f, kPaper, 18);
+        rod(q.of(K::Paper), Vec3(), Vec3(0, .10f, 0), .24f, .24f, kPaper, 18);
         for (int i = 0; i < 9; ++i) {
             const float a = TWO_PI * (float)i / 9;
             block(q.of(K::Plaster), Vec3(.242f * std::cos(a), .05f, .242f * std::sin(a)), Vec3(-std::sin(a), 0, std::cos(a)) * .045f, kUp * .036f,

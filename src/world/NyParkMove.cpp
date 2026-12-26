@@ -132,7 +132,7 @@ struct ParkMover : NyMover {
         for (int i = 0; i < 4; ++i) {
             NyPart h = horse(coats[i], manes[i], tacks[i], true);
             // Its brass pole goes with it, through the floor and into the canopy.
-            rod(h.of(NySkin::Metal), Vec3(0, -.5f, .02f), Vec3(0, 3.95f, .02f), .025f, .025f, kGilt, 6);
+            rod(h.of(NySkin::GoldLeaf), Vec3(0, -.5f, .02f), Vec3(0, 3.95f, .02f), .025f, .025f, kGilt, 6);
             coat[i] = add(std::move(h), 130);
         }
         {

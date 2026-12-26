@@ -187,7 +187,7 @@ void openWindow(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     case 2:
         k.box(k[S::Metal], -side * h * .4f, .07f, .13f, .13f, .07f, .05f, Vec3(.50f, .10f, .06f), nystreet::Whole);
         k.disc(k[S::Metal], Vec3(-side * h * .4f + .06f, .07f, .182f), Vec3(0, 0, 1), .045f, kDark, 9);
-        k.pipe(k[S::Metal], Vec3(-side * h * .4f - .10f, .14f, .13f), Vec3(-side * h * .4f - .20f, .40f, .16f), .004f, kSteel, 3);
+        k.pipe(k[S::Brushed], Vec3(-side * h * .4f - .10f, .14f, .13f), Vec3(-side * h * .4f - .20f, .40f, .16f), .004f, kSteel, 3);
         break; // a radio
     case 3:
         k.ball(m, -side * h * .4f, .085f, .13f, .075f, .085f, .10f, Vec3(.42f, .24f, .10f), 5, 8);
@@ -204,7 +204,7 @@ void washLine(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     const std::vector<Vec3> l = hanging(Vec3(-h, 0, 0), Vec3(h, 0, 0), .28f, 10), u = hanging(Vec3(-h, .14f, 0), Vec3(h, .14f, 0), .16f, 8);
     wire(k, l, .006f, kWhite * .7f);
     wire(k, u, .005f, kWhite * .7f);
-    for (float e : { -h, h }) k.disc(k[S::Metal], Vec3(e, .07f, .01f), Vec3(0, 0, 1), .08f, kSteel, 9);
+    for (float e : { -h, h }) k.disc(k[S::Brushed], Vec3(e, .07f, .01f), Vec3(0, 0, 1), .08f, kSteel, 9);
     float x = -h + .7f;
     while (x < h - .9f) {
         const float y = -.28f * (1.0f - sq(x / h)) * 1.0f;
@@ -260,9 +260,9 @@ void nestBox(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         q.sheet(q[S::Wood], Vec3(e, 1, 0), Vec3(e * .125f, .235f, -.01f), Vec3(e * .125f, .235f, .22f), Vec3(0, .35f, .22f), Vec3(0, .35f, -.01f),
                 c * .5f, true);
     q.tri(q[S::Wood], Vec3(0, 0, 1), Vec3(-.09f, .26f, .175f), Vec3(.09f, .26f, .175f), Vec3(0, .345f, .175f), c);
-    q.disc(q[S::Plaster], Vec3(0, .16f, .178f), Vec3(0, 0, 1), .028f, kDark, 9);
+    q.disc(q[S::Moulded], Vec3(0, .16f, .178f), Vec3(0, 0, 1), .028f, kDark, 9);
     q.pipe(q[S::Wood], Vec3(0, .10f, .17f), Vec3(0, .10f, .24f), .007f, kWood, 4);
-    star(q, q[S::Plaster], Vec3(.05f, .06f, .178f), .025f, .4f, 5, .002f, kWhite, rnd(rng));
+    star(q, q[S::Moulded], Vec3(.05f, .06f, .178f), .025f, .4f, 5, .002f, kWhite, rnd(rng));
 }
 
 // ---- cleaning ----------------------------------------------------------------------------

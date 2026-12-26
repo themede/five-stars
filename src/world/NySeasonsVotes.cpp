@@ -123,7 +123,7 @@ void yardSigns(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     const int n = p.size.x > .7f ? 2 : 1;
     for (int i = 0; i < n; ++i) {
         Kit q = k.in(n > 1 ? -.45f + .9f * (float)i : 0.0f, 0, pick(rng, -.05f, .05f), pick(rng, -.25f, .25f));
-        for (float e : { -.22f, .22f }) q.pipe(q[S::Metal], Vec3(e, 0, 0), Vec3(e, .55f, 0), .005f, kSteel, 3);
+        for (float e : { -.22f, .22f }) q.pipe(q[S::Brushed], Vec3(e, 0, 0), Vec3(e, .55f, 0), .005f, kSteel, 3);
         sheetOf(q, Vec3(0, .58f, .004f), .32f, .22f, standing(p.seed + (uint32_t)i), 1);
         Kit b = q.in(0, 0, 0, PI);
         sheetOf(b, Vec3(0, .58f, .004f), .32f, .22f, standing(p.seed + (uint32_t)i), 1);

@@ -192,8 +192,8 @@ void canteenFloor(Storey& k, const Looks& l, const Ring& r) {
     const Face line = k.wall(big, 3);
     {
         const Face c = shifted(line, 0, 2.05f);
-        buffet(k.w, c, 1.4f, line.len - 2.7f, .92f, .70f, K::Metal, kSteel, kSteel * 1.1f, 6);
-        buffet(k.w, shifted(line, 0, .62f), 1.4f, line.len - 2.7f, .90f, .60f, K::Metal, kSteel * .9f, kSteel, 5);
+        buffet(k.w, c, 1.4f, line.len - 2.7f, .92f, .70f, K::Brushed, kSteel, kSteel * 1.1f, 6);
+        buffet(k.w, shifted(line, 0, .62f), 1.4f, line.len - 2.7f, .90f, .60f, K::Brushed, kSteel * .9f, kSteel, 5);
         NyPart& q = k.part(shifted(c, .5f * line.len));
         for (float x = 1.8f; x < line.len - 3.4f; x += .55f) crate(q.of(K::Plaster), c, x, x + .42f, .925f, .96f, -.56f, -.16f, lerp(Vec3(.52f, .22f, .05f), Vec3(.22f, .34f, .07f), k.g.f()), 0);
         till(q, c, line.len - 3.0f, .92f, -.3f);
@@ -207,9 +207,9 @@ void canteenFloor(Storey& k, const Looks& l, const Ring& r) {
     for (int i = 0; i < nu; ++i) for (int j = 0; j < nv; ++j) {
         const Face t = k.at(lerpf(t0, t1, ((float)i + .5f) / (float)nu), lerpf(h.v0 + .5f, h.v1 - 2.4f, ((float)j + .5f) / (float)nv), kToFront);
         NyPart& q = k.part(t);
-        crate(q.of(K::Plaster), t, -.60f, .60f, .71f, .745f, -.38f, .38f, kPaper, 0);
-        rod(q.of(K::Metal), t.at(0, 0, 0), t.at(0, .71f, 0), .04f, .04f, kSteel, 8);
-        rod(q.of(K::Metal), t.at(-.05f, .745f, 0), t.at(-.05f, .86f, 0), .024f, .018f, kChrome, 6);
+        crate(q.of(K::Paper), t, -.60f, .60f, .71f, .745f, -.38f, .38f, kPaper, 0);
+        rod(q.of(K::Brushed), t.at(0, 0, 0), t.at(0, .71f, 0), .04f, .04f, kSteel, 8);
+        rod(q.of(K::Chrome), t.at(-.05f, .745f, 0), t.at(-.05f, .86f, 0), .024f, .018f, kChrome, 6);
         k.solid(t, -.56f, .56f, 0, .745f, -.34f, .34f);
         spotsAround(k, t, .60f, .38f, 2, false, Seat::Slat, kOak, FolkAct::SitEat, TowerUse::Lunch, "at lunch");
     }
@@ -222,7 +222,7 @@ void canteenFloor(Storey& k, const Looks& l, const Ring& r) {
         k.door(o, way, h.v1 - 1.4f, glazedDoor(side ? "BARBER" : "KITCHEN", false));
         if (!side) {
             const Face f = k.wall(o, 3), s = k.wall(o, 0);
-            buffet(k.w, shifted(f, 0, .72f), .3f, f.len - .3f, .90f, .70f, K::Metal, kSteel, kIron * 2, 6);
+            buffet(k.w, shifted(f, 0, .72f), .3f, f.len - .3f, .90f, .70f, K::Brushed, kSteel, kIron * 2, 6);
             for (float x : { .3f, .7f }) { TowerSpot& p = k.spot(f, x * f.len, 1.12f, FolkAct::Cook, TowerUse::Work, "cook", true); p.from = 6; p.to = 15; p.table = .9f; }
             duct(k.w, f.at(.4f, 2.6f, .5f), f.at(f.len - .4f, 2.6f, .5f), .24f, kSteel);
             rack(k, s, .2f, s.len - .9f, 1.9f, .45f, 3);
@@ -286,7 +286,7 @@ void vacantFloor(Storey& k, const Looks& l, const Ring& r) {
             const Face f = k.at(.5f * (x.u0 + x.u1), .5f * (x.v0 + x.v1), kToFront);
             NyPart& q = k.part(f);
             const size_t from = q.of(K::Plaster).verts.size();
-            crate(q.of(K::Plaster), f, -.8f, .8f, .02f, .80f, -.45f, .45f, kLinen * .7f);
+            crate(q.of(K::Linen), f, -.8f, .8f, .02f, .80f, -.45f, .45f, kLinen * .7f);
             smooth(q.of(K::Plaster), from, .1f);
             k.solid(f, -.8f, .8f, 0, .8f, -.45f, .45f);
             crates(k.w, k.wall(o, w), 1.0f, .5f, 2, 3, Vec3(.42f, .31f, .18f), (uint32_t)(k.n + w * 3));

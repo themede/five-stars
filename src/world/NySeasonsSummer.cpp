@@ -84,7 +84,7 @@ void cafeParasol(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         const float x = i ? .16f : -.15f;
         k.lathe(t, x, .745f, .05f - .1f * (float)i, { { .028f, 0 }, { .036f, .13f }, { .034f, .13f }, { 0, .10f } },
                 i ? Vec3(.62f, .40f, .06f) : Vec3(.58f, .16f, .14f), 8);
-        k.pipe(k[S::Plaster], Vec3(x, .80f, .05f - .1f * (float)i), Vec3(x + .03f, .95f, .06f - .1f * (float)i), .004f, kWhite, 3);
+        k.pipe(k[S::Moulded], Vec3(x, .80f, .05f - .1f * (float)i), Vec3(x + .03f, .95f, .06f - .1f * (float)i), .004f, kWhite, 3);
     }
     k.solid(0, .4f, 0, .34f, .4f, .34f);
 }
@@ -154,7 +154,7 @@ void lemonTable(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     static const char* const says[3] = { "LEMONADE 1", "ICE COLD", "SAVING FOR A DOG" };
     words(k, m, says[p.seed % 3u], Vec3(0, .40f, .365f), .10f, Vec3(.10f, .24f, .52f), .82f);
     words(k, m, p.seed & 4 ? "PAY WHAT YOU LIKE" : "ALL REAL LEMONS", Vec3(0, .27f, .365f), .05f, kRibbon, .80f);
-    canopy(k, .1f, -.30f, .85f, 1.75f, .34f, c, kWhite); k.pipe(k[S::Metal], Vec3(.1f, 0, -.42f), Vec3(.1f, 2.1f, -.30f), .017f, kWhite, 5);
+    canopy(k, .1f, -.30f, .85f, 1.75f, .34f, c, kWhite); k.pipe(k[S::Enamel], Vec3(.1f, 0, -.42f), Vec3(.1f, 2.1f, -.30f), .017f, kWhite, 5);
     for (float e : { -.35f, .40f }) { k.lathe(m, e, 0, -.62f, { { .15f, 0 }, { .12f, .36f }, { 0, .36f } }, kSix[(p.seed + (e > 0)) % 6u], 9); }
     k.solid(0, .32f, 0, .6f, .32f, .34f, Surface::Wood);
     (void)rng;
@@ -203,7 +203,7 @@ void deckChairs(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         deckChair(q, kSix[(p.seed + (uint32_t)i) % 6u], kWhite);
     }
     k.box(k[S::Plaster], p.size.x + .05f, .17f, .1f, .22f, .16f, .16f, Vec3(.08f, .25f, .46f), nystreet::Whole);
-    k.box(k[S::Plaster], p.size.x + .05f, .35f, .1f, .23f, .025f, .17f, kWhite, nystreet::Whole); // the cool box
+    k.box(k[S::Moulded], p.size.x + .05f, .35f, .1f, .23f, .025f, .17f, kWhite, nystreet::Whole); // the cool box
 }
 
 // ---- on roofs --------------------------------------------------------------------------------
@@ -265,7 +265,7 @@ void roofLounge(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         }
     }
     canopy(k, 0, -.3f, 1.15f, 2.05f, .42f, kSix[p.seed % 6u], kWhite);
-    k.pipe(k[S::Metal], Vec3(0, 0, -.3f), Vec3(0, 2.4f, -.3f), .022f, kWhite, 6);
+    k.pipe(k[S::Enamel], Vec3(0, 0, -.3f), Vec3(0, 2.4f, -.3f), .022f, kWhite, 6);
     k.solid(0, .2f, .2f, 1.05f, .2f, .8f, Surface::Wood);
 }
 void grill(Kit& k, uint32_t& rng) {
@@ -296,7 +296,7 @@ void roofGrill(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     for (int i = 0; i < 6; ++i)
         k.lathe(k[S::Metal], .60f + .13f * (float)i, .745f, pick(rng, -.25f, .1f),
                 { { .027f, 0 }, { .027f, .15f }, { .010f, .19f }, { .010f, .23f } }, i & 1 ? Vec3(.05f, .16f, .07f) : Vec3(.22f, .10f, .03f), 7);
-    k.lathe(k[S::Plaster], 1.25f, .745f, .08f, { { .08f, 0 }, { .13f, .07f }, { 0, .05f } }, kWhite, 10);
+    k.lathe(k[S::Moulded], 1.25f, .745f, .08f, { { .08f, 0 }, { .13f, .07f }, { 0, .05f } }, kWhite, 10);
     for (float e : { -1.7f, 1.8f }) k.pipe(k[S::Ironwork], Vec3(e, 0, -.6f), Vec3(e, 2.5f, -.6f), .020f, kIron, 5);
     const std::vector<Vec3> l = hanging(Vec3(-1.7f, 2.45f, -.6f), Vec3(1.8f, 2.45f, -.6f), .3f, 9);
     wire(k, l, .006f, kDark);
@@ -342,7 +342,7 @@ void buntingAcross(Kit& k, const SeasonPlace& p, uint32_t& rng) {
 }
 void windowFanCloth(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     fan(k, Vec3(0, -.03f, .10f), p.size.x, kThree, 3, 8);
-    star(k, k[S::Plaster], Vec3(0, -.12f, .185f), p.size.x * .13f, .4f, 5, .01f, kWhite);
+    star(k, k[S::Moulded], Vec3(0, -.12f, .185f), p.size.x * .13f, .4f, 5, .01f, kWhite);
     (void)rng;
 }
 void townFlag(Kit& k, float w, float h, float phase) {
@@ -394,7 +394,7 @@ void postFlags(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     for (float e : { -.32f, .32f }) {
         const Vec3 a(0, y, 0), b(.42f * s + .1f, y + .92f * s, e);
         k.pipe(k[S::Wood], a, b, .015f, kWood, 5);
-        k.ball(k[S::Metal], b.x, b.y + .03f, b.z, .03f, .03f, .03f, kGold, 3, 6);
+        k.ball(k[S::GoldLeaf], b.x, b.y + .03f, b.z, .03f, .03f, .03f, kGold, 3, 6);
         Kit q = k.in(b.x - .05f, b.y - .05f, b.z, e > 0 ? -.35f : .35f);
         townFlag(q, 1.05f * s, .66f * s, rnd(rng) * 6);
     }
@@ -448,8 +448,8 @@ void longTable(Kit& k, const SeasonPlace& p, uint32_t& rng) {
                 k.box(m, cx, .45f, z, .19f, .012f, .18f, Vec3(.60f, .58f, .52f), nystreet::Whole);
                 k.box(m, cx, .72f, z + dir * .19f, .19f, .11f, .010f, Vec3(.60f, .58f, .52f), nystreet::Whole);
                 for (float q : { -.17f, .17f }) {
-                    k.pipe(k[S::Metal], Vec3(cx + q, 0, z - dir * .17f), Vec3(cx + q, .84f, z + dir * .20f), .010f, kSteel, 4);
-                    k.pipe(k[S::Metal], Vec3(cx + q, 0, z + dir * .22f), Vec3(cx + q, .44f, z - dir * .15f), .010f, kSteel, 4);
+                    k.pipe(k[S::Brushed], Vec3(cx + q, 0, z - dir * .17f), Vec3(cx + q, .84f, z + dir * .20f), .010f, kSteel, 4);
+                    k.pipe(k[S::Brushed], Vec3(cx + q, 0, z + dir * .22f), Vec3(cx + q, .44f, z - dir * .15f), .010f, kSteel, 4);
                 }
             }
     }

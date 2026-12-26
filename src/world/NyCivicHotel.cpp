@@ -17,7 +17,7 @@ void guestRoom(Works& w, int room, float bedV, const Vec3& cloth, uint32_t seed)
     for (float e : { -1.25f, 1.25f }) { // night tables, a lamp on each
         const Face n = shifted(h, x + e);
         NyPart& q = w.thing(n);
-        crate(q.of(K::Wood), n, -.24f, .24f, 0, .55f, .02f, .44f, kWalnut * 1.4f);
+        crate(q.of(K::Varnished), n, -.24f, .24f, 0, .55f, .02f, .44f, kWalnut * 1.4f);
         bar(q.of(K::Bronze), n, -.05f, .05f, .38f, .40f, .44f, .46f, kBrass, 0);
         solidOn(w.s, n, -.24f, .24f, 0, .55f, 0, .44f);
         lathe(q.of(K::Plaster), n.at(0, .55f, .22f), { { .07f, 0 }, { .09f, .10f }, { .03f, .22f }, { .02f, .30f } }, cloth * 1.4f, 9);
@@ -49,7 +49,7 @@ void hotel(const Plan& plan, NyDetail& out) {
     lob.dress.trim = kGold;
     lob.dress.crown = .4f;
     lob.grain = .7f;
-    Finish hall = finish(kRose * 1.2f, 1.0f, kWalnut * 1.3f, Ground::Carpet, kGreen, Vec3());
+    Finish hall = finish(kRose * 1.2f, 1.0f, kWalnut * 1.3f, Ground::Figured, kGreen, Vec3());
     hall.dress.trim = kChampagne;
     Finish room = finish(Vec3(.52f, .50f, .40f), .0f, kWalnut, Ground::Boards, kOak * 1.3f, kOak * 1.05f);
     Finish wet = finish(kTileWhite, 1.4f, kGreen * 1.6f, Ground::Checks, kTileWhite, kBlack * 2);
@@ -99,8 +99,8 @@ void hotel(const Plan& plan, NyDetail& out) {
         quoins(w, f, 0, 5.4f, 25.2f, .8f, kLime, false);
         quoins(w, f, W, 5.4f, 25.2f, .8f, kLime, true);
         // A canopy to the kerb's side of the walk, on two brass posts; a carpet under it.
-        bar(q.of(K::Plaster), f, 7.0f, 10.0f, 3.10f, 3.26f, 0, 2.6f, kGreen * 1.3f, 0);
-        bar(q.of(K::Plaster), f, 7.0f, 10.0f, 2.80f, 3.10f, 2.57f, 2.6f, kGreen * 1.3f, 0);
+        bar(q.of(K::Moulded), f, 7.0f, 10.0f, 3.10f, 3.26f, 0, 2.6f, kGreen * 1.3f, 0);
+        bar(q.of(K::Moulded), f, 7.0f, 10.0f, 2.80f, 3.10f, 2.57f, 2.6f, kGreen * 1.3f, 0);
         written(q.of(K::Plaster), f, 8.5f, 2.87f, .17f, 2.7f, "HOTEL GRAYLING", 2.605f, kGold);
         for (float x : { 7.1f, 9.9f }) {
             rod(m, f.at(x, 0, 2.5f), f.at(x, 3.1f, 2.5f), .03f, .03f, kBrass, 8);
@@ -162,16 +162,16 @@ void hotel(const Plan& plan, NyDetail& out) {
         buffet(w, d, -2.5f, 2.5f, 1.12f, .6f, K::Marble, kGreen * 1.2f, kMarble, 4);
         NyPart& q = w.thing(d);
         lathe(q.of(K::Bronze), d.at(.9f, 1.12f, -.2f), { { .07f, 0 }, { .06f, .03f }, { .02f, .055f }, { 0, .07f } }, kBrass * 1.2f, 10);
-        crate(q.of(K::Plaster), d, -.5f, .1f, 1.12f, 1.16f, -.45f, -.1f, kLeather, 0);
-        crate(q.of(K::Plaster), d, -.47f, .07f, 1.16f, 1.17f, -.42f, -.13f, kPaper, 0);
+        crate(q.of(K::Hide), d, -.5f, .1f, 1.12f, 1.16f, -.45f, -.1f, kLeather, 0);
+        crate(q.of(K::Paper), d, -.47f, .07f, 1.16f, 1.17f, -.42f, -.13f, kPaper, 0);
         deskLamp(q, d.at(-1.6f, 1.12f, -.25f), d.r, kGreen * 2);
         serve(w, d, .3f, .85f, NyUse::Work, kGuide, "Guests who want to see the town");
         const Face b1 = w.wallOf(lobby, 1);
         const float x = w.x(lobby, 1, 9.6f);
         NyPart& k = w.h.things.at(b1.at(x, 0, 0));
-        bar(k.of(K::Wood), b1, x - 1.9f, x + 1.9f, 1.05f, 2.45f, 0, .05f, kWalnut * 1.2f, 0);
+        bar(k.of(K::Varnished), b1, x - 1.9f, x + 1.9f, 1.05f, 2.45f, 0, .05f, kWalnut * 1.2f, 0);
         for (int i = 0; i <= 12; ++i)
-            bar(k.of(K::Wood), b1, x - 1.86f + .31f * (float)i - .012f, x - 1.86f + .31f * (float)i + .012f, 1.08f, 2.42f, .05f, .24f, kWalnut * 1.7f,
+            bar(k.of(K::Varnished), b1, x - 1.86f + .31f * (float)i - .012f, x - 1.86f + .31f * (float)i + .012f, 1.08f, 2.42f, .05f, .24f, kWalnut * 1.7f,
                     0);
         for (int i = 0; i <= 5; ++i)
             bar(k.of(K::Wood), b1, x - 1.86f, x + 1.86f, 1.08f + .265f * (float)i - .010f, 1.08f + .265f * (float)i + .010f, .05f, .235f,
@@ -184,7 +184,7 @@ void hotel(const Plan& plan, NyDetail& out) {
                     rod(k.of(K::Bronze), b1.at(cx, y + .20f, .06f), b1.at(cx, y + .20f, .13f), .008f, .008f, kBrass, 5);
                     bar(k.of(K::Bronze), b1, cx - .022f, cx + .022f, y + .08f, y + .20f, .10f, .115f, kBrass * 1.2f, 0);
                 }
-                if (g.chance(.3f)) bar(k.of(K::Plaster), b1, cx - .10f, cx + .06f, y + .005f, y + .10f, .07f, .20f, kPaper, 0);
+                if (g.chance(.3f)) bar(k.of(K::Paper), b1, cx - .10f, cx + .06f, y + .005f, y + .10f, .07f, .20f, kPaper, 0);
             }
         for (int i = 0; i < 4; ++i) {
             const float cx = x - 1.5f + 1.0f * (float)i;
@@ -231,8 +231,8 @@ void hotel(const Plan& plan, NyDetail& out) {
                 rod(m, c.at(-.55f * std::cos(g0), 1.5f + .4f * std::sin(g0), d), c.at(-.55f * std::cos(g1), 1.5f + .4f * std::sin(g1), d), .018f,
                         .018f, kBrass * 1.2f, 6);
             }
-        crate(q.of(K::Plaster), c, -.5f, .3f, .2f, .48f, -.25f, .22f, kLeather * 1.5f, 0);
-        crate(q.of(K::Plaster), c, -.4f, .35f, .48f, .72f, -.22f, .2f, kGreen * 1.6f, 0);
+        crate(q.of(K::Hide), c, -.5f, .3f, .2f, .48f, -.25f, .22f, kLeather * 1.5f, 0);
+        crate(q.of(K::Moulded), c, -.4f, .35f, .48f, .72f, -.22f, .2f, kGreen * 1.6f, 0);
         crate(q.of(K::Plaster), c, -.1f, .28f, .72f, .98f, -.15f, .15f, kOak, 0);
         solidOn(w.s, c, -.6f, .6f, 0, 1.0f, -.32f, .32f, Surface::Metal);
     }
@@ -251,15 +251,15 @@ void hotel(const Plan& plan, NyDetail& out) {
         for (float x : { -.52f, .52f }) crate(o, p, x - .03f, x + .03f, 0, 2.25f, .02f, .85f, kWalnut * 1.5f);
         crate(o, p, -.55f, .55f, 2.25f, 2.45f, .02f, .9f, kWalnut * 1.5f, 0);
         written(q.glow, p, 0, 2.29f, .11f, .9f, "PHONE", .905f, kWarm);
-        crate(q.of(K::Metal), p, -.16f, .16f, 1.15f, 1.65f, .02f, .16f, kBlack * 1.4f, 0);
-        rod(q.of(K::Metal), p.at(0, 1.38f, .16f), p.at(0, 1.38f, .17f), .09f, .09f, kChrome, 12);
-        rod(q.of(K::Plaster), p.at(-.22f, 1.22f, .13f), p.at(-.22f, 1.58f, .13f), .025f, .025f, kBlack, 6);
+        crate(q.of(K::Enamel), p, -.16f, .16f, 1.15f, 1.65f, .02f, .16f, kBlack * 1.4f, 0);
+        rod(q.of(K::Chrome), p.at(0, 1.38f, .16f), p.at(0, 1.38f, .17f), .09f, .09f, kChrome, 12);
+        rod(q.of(K::Moulded), p.at(-.22f, 1.22f, .13f), p.at(-.22f, 1.58f, .13f), .025f, .025f, kBlack, 6);
         crate(o, p, -.45f, .45f, .88f, .92f, .02f, .35f, kWalnut * 1.8f, 0);
         solidOn(w.s, p, -.55f, .55f, 0, 2.4f, 0, .35f);
     }
     {
         const Face d = shifted(w.wallOf(pass, 1), w.x(pass, 1, 24.0f), 1.7f);
-        buffet(w, d, -1.5f, 1.5f, 1.05f, .5f, K::Wood, kWalnut * 1.3f, kMarble, 3);
+        buffet(w, d, -1.5f, 1.5f, 1.05f, .5f, K::Varnished, kWalnut * 1.3f, kMarble, 3);
         rail(w, shifted(w.wallOf(pass, 1), w.x(pass, 1, 24.0f), .45f), -1.4f, 1.4f, 13, 3);
         look(w, d, 0, .75f, "Coats, two hundred of them");
         painting(w.h, w.wallOf(pass, 1), w.x(pass, 1, 19.4f), 1.4f, 1.6f, 1.1f, Picture::Harbour, kGold);
@@ -300,7 +300,7 @@ void hotel(const Plan& plan, NyDetail& out) {
                 NyPart& g = w.h.things.at(b1.at(x, 0, 0));
                 archSheet(g.of(K::Metal), b1, { x, 1.05f, 1.3f, 3.6f, 1.05f }, .03f, Vec3(.30f, .33f, .34f));
                 archRing(g.of(K::Plaster), b1, { x, 1.05f, 1.3f, 3.6f, 1.05f }, .16f, .01f, .10f, kGold);
-                archBars(g.of(K::Metal), b1, { x, 1.05f, 1.3f, 3.6f, 1.05f }, 3, .8f, .02f, .035f, .06f, kGold);
+                archBars(g.of(K::GoldLeaf), b1, { x, 1.05f, 1.3f, 3.6f, 1.05f }, 3, .8f, .02f, .035f, .06f, kGold);
                 sconce(w.h, b1, x + 2.7f, 2.9f, .55f, Light::Lantern);
             }
         for (int i = 0; i < 7; ++i) {
@@ -311,12 +311,12 @@ void hotel(const Plan& plan, NyDetail& out) {
         sit(w, w.stand(18.2f, kFoot, 40.75f, kToFront), 0, .0f, "A table by the dance floor");
         w.s.solid(1.4f, 10.6f, kFoot, kFoot + .19f, 47.6f, 51.6f);
         w.s.solid(1.7f, 10.3f, kFoot + .19f, kFoot + .38f, 47.9f, 51.6f);
-        w.s.box(w.h.form(C, 49).of(K::Wood), 1.4f, 10.6f, kFoot, kFoot + .19f, 47.6f, 51.59f, kWalnut * 1.4f);
-        w.s.box(w.h.form(C, 49).of(K::Wood), 1.7f, 10.3f, kFoot + .19f, kFoot + .38f, 47.9f, 51.58f, kWalnut * 1.8f);
+        w.s.box(w.h.form(C, 49).of(K::Varnished), 1.4f, 10.6f, kFoot, kFoot + .19f, 47.6f, 51.59f, kWalnut * 1.4f);
+        w.s.box(w.h.form(C, 49).of(K::Varnished), 1.7f, 10.3f, kFoot + .19f, kFoot + .38f, 47.9f, 51.58f, kWalnut * 1.8f);
         const float y = kFoot + .38f;
         const Face bk = w.wallOf(dance, 2);
-        curtain(w.h.form(C, 50).of(K::Plaster), bk, w.x(dance, 2, 1.8f), w.x(dance, 2, 10.2f), .40f, 5.6f, .16f, .07f, .36f, kRose);
-        swag(w.h.form(C, 50).of(K::Plaster), bk, w.x(dance, 2, 1.6f), w.x(dance, 2, 10.4f), 5.9f, .7f, 5, .26f, kRose * 1.2f, kGold);
+        curtain(w.h.form(C, 50).of(K::Velvet), bk, w.x(dance, 2, 1.8f), w.x(dance, 2, 10.2f), .40f, 5.6f, .16f, .07f, .36f, kRose);
+        swag(w.h.form(C, 50).of(K::Velvet), bk, w.x(dance, 2, 1.6f), w.x(dance, 2, 10.4f), 5.9f, .7f, 5, .26f, kRose * 1.2f, kGold);
         for (int i = 0; i < 6; ++i) {
             const Face s = w.stand(3.0f + 1.45f * (float)(i % 5) + (i == 5 ? 1.6f : 0), y, i == 5 ? 50.5f : 48.7f, kToFront);
             if (i == 5) {
@@ -324,7 +324,7 @@ void hotel(const Plan& plan, NyDetail& out) {
                 break;
             }
             NyPart& p = w.thing(s);
-            crate(p.of(K::Plaster), s, -.38f, .38f, 0, .92f, .0f, .06f, kGreen * 1.4f, 0);
+            crate(p.of(K::Moulded), s, -.38f, .38f, 0, .92f, .0f, .06f, kGreen * 1.4f, 0);
             crate(p.of(K::Plaster), s, -.42f, .42f, .92f, .97f, -.18f, .08f, kGold, 0);
             written(p.of(K::Plaster), s, 0, .42f, .26f, .5f, "HG", .065f, kGold);
             chair(p, w.stand(3.0f + 1.45f * (float)i, y, 49.5f, kToFront), Seat::Slat, kGold);
@@ -351,12 +351,12 @@ void hotel(const Plan& plan, NyDetail& out) {
             const Face& e = d.side == 1 ? r : l;
             const float x = w.x(corr, d.side, d.v);
             NyPart& q = w.h.things.at(e.at(x, 0, 0));
-            casing(q.of(K::Wood), e, { x - .5f, x + .5f, 0, 2.15f }, .10f, .06f, kWalnut * 1.4f);
-            bar(q.of(K::Wood), e, x - .5f, x + .5f, 0, 2.15f, 0, .04f, kWalnut * 1.8f, 0);
+            casing(q.of(K::Varnished), e, { x - .5f, x + .5f, 0, 2.15f }, .10f, .06f, kWalnut * 1.4f);
+            bar(q.of(K::Varnished), e, x - .5f, x + .5f, 0, 2.15f, 0, .04f, kWalnut * 1.8f, 0);
             for (int i = 0; i < 2; ++i)
-                bar(q.of(K::Wood), e, x - .36f, x + .36f, .2f + .95f * (float)i, .95f + 1.0f * (float)i, .04f, .055f, kWalnut * 2.2f, 0);
+                bar(q.of(K::Varnished), e, x - .36f, x + .36f, .2f + .95f * (float)i, .95f + 1.0f * (float)i, .04f, .055f, kWalnut * 2.2f, 0);
             ball(q.of(K::Bronze), e.at(x + .4f, 1.02f, .09f), Vec3(.035f, .035f, .035f), kBrass, 4, 7);
-            written(q.of(K::Metal), e, x, 1.62f + .28f, .09f, .3f, d.n, .06f, kGold);
+            written(q.of(K::GoldLeaf), e, x, 1.62f + .28f, .09f, .3f, d.n, .06f, kGold);
         }
         for (auto& d : { std::pair<float, const char*>{ 8.0f, "401" }, { 21.5f, "407" } })
             signOver(w, r, w.x(corr, 1, d.first), 1.6f, .10f, d.second, kGreen, kGold);
@@ -369,10 +369,10 @@ void hotel(const Plan& plan, NyDetail& out) {
         const float x = w.x(k, 3, o ? 3.4f : 24.6f), v = o ? 3.4f : 24.6f;
         // Across from the bed: a long low chest, a screen over it, a desk by the window.
         NyPart& q = w.h.things.at(e.at(x, 0, .3f));
-        crate(q.of(K::Wood), e, x - .9f, x + .9f, .08f, .74f, .02f, .5f, kWalnut * 1.4f);
+        crate(q.of(K::Varnished), e, x - .9f, x + .9f, .08f, .74f, .02f, .5f, kWalnut * 1.4f);
         for (int i = 0; i < 6; ++i) {
             const float a0 = x - .86f + .58f * (float)(i % 3), y = .13f + .30f * (float)(i / 3);
-            bar(q.of(K::Wood), e, a0, a0 + .55f, y, y + .27f, .5f, .515f, kWalnut * 1.8f, 0);
+            bar(q.of(K::Varnished), e, a0, a0 + .55f, y, y + .27f, .5f, .515f, kWalnut * 1.8f, 0);
             bar(q.of(K::Bronze), e, a0 + .2f, a0 + .35f, y + .13f, y + .145f, .515f, .54f, kBrass, 0);
         }
         solidOn(w.s, e, x - .9f, x + .9f, 0, .74f, 0, .5f);

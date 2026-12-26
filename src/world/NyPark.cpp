@@ -387,7 +387,7 @@ void buildSigns(Lawn& l) {
         l.d.solid(p + kUp * .95f, Vec3(std::fabs(out.x) * .8f + .06f, .95f, std::fabs(out.z) * .8f + .06f), Surface::Metal);
         const Vec3 q = l.settle(at - r * 5.0f, .8f);
         lathe(l.small(q, NySkin::Stone), q, { { .34f, 0 }, { .34f, .1f }, { .18f, .2f }, { .16f, .7f }, { .36f, .86f }, { .38f, .95f }, { .30f, .95f }, { 0, .88f } }, kStone, 14);
-        rod(l.small(q, NySkin::Metal), q + Vec3(.2f, .9f, 0), q + Vec3(.12f, 1.05f, 0), .018f, .014f, kGilt, 6);
+        rod(l.small(q, NySkin::GoldLeaf), q + Vec3(.2f, .9f, 0), q + Vec3(.12f, 1.05f, 0), .018f, .014f, kGilt, 6);
         l.d.solid(q + kUp * .47f, Vec3(.3f, .47f, .3f));
     }
 }

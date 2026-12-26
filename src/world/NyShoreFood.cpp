@@ -68,27 +68,27 @@ void palace(Sheets& s) {
     // Within: the island where it all happens, griddles, taps, a wall of tiles, tables on one leg.
     for (float x : { -7.0f, 7.0f }) {
         q.counter(x, -2.0f, 5.4f, .4f, hue::green, hue::steel);
-        q.wall(S::Metal, x, .46f, -6.2f, 5.0f, .46f, .45f, hue::steel, Surface::Metal);
+        q.wall(S::Brushed, x, .46f, -6.2f, 5.0f, .46f, .45f, hue::steel, Surface::Metal);
         q.box(S::Ironwork, x, .95f, -6.2f, 3.0f, .03f, .42f, hue::iron);
         for (int i = 0; i < 36; ++i)
             q.orb(S::Plaster, x - 2.7f + .155f * (float)i, 1.0f, -6.35f + .3f * (float)(i % 2), .022f, .022f, .11f,
                 hue::rust * (1.3f + .1f * (float)(i % 3)), 4, 6);
-        q.box(S::Metal, x, 2.75f, -6.3f, 3.4f, .35f, .6f, hue::steel);
-        q.box(S::Metal, x, 3.8f, -6.4f, .4f, .75f, .35f, hue::steel);
+        q.box(S::Brushed, x, 2.75f, -6.3f, 3.4f, .35f, .6f, hue::steel);
+        q.box(S::Brushed, x, 3.8f, -6.4f, .4f, .75f, .35f, hue::steel);
         for (int i = 0; i < 5; ++i) {
             const float X = x + 3.5f + .28f * (float)i;
             q.turned(S::Metal, X, .92f, -6.2f, { { .09f, 0 }, { .10f, .4f }, { 0, .42f } }, paintOf(i), 8);
         }
         for (int i = 0; i < 3; ++i) {
             const float X = x - 3.4f + 3.4f * (float)i;
-            q.box(S::Wood, X, 3.75f, -2.0f, 1.5f, .45f, .03f, hue::red * .8f);
+            q.box(S::SignBoard, X, 3.75f, -2.0f, 1.5f, .45f, .03f, hue::red * .8f);
             static const char* const menu[3] = { "FRANK 4", "KRINKLES 3", "ROOT FIZZ 2" };
             q.words(menu[i], X, 3.66f, -1.96f, .22f, hue::cream);
             for (float e : { -1.0f, 1.0f }) q.bar(S::Ironwork, Vec3(X + e, 4.2f, -2.0f), Vec3(X + e, 4.55f, -2.0f), .01f, hue::iron);
         }
         for (float X : { x - 3.0f, x + 3.0f }) q.lamp(X, 4.2f, -4.0f, hue::warm, 190, 9, true);
         q.place(NyUse::Shop, x, 0, -1.0f, 1.8f, PI, "Kaspar Franks", 1);
-        for (float e : { -5.6f, 5.6f }) q.wall(S::Metal, x + e, .5f, -4.2f, .06f, .5f, 1.7f, hue::steel, Surface::Metal);
+        for (float e : { -5.6f, 5.6f }) q.wall(S::Brushed, x + e, .5f, -4.2f, .06f, .5f, 1.7f, hue::steel, Surface::Metal);
     }
     for (int i = 0; i < 9; ++i) {
         const float x = -14.0f + 3.5f * (float)i;
@@ -97,7 +97,7 @@ void palace(Sheets& s) {
             i & 1 ? hue::red : hue::yellow, 12);
         q.solid(x, .55f, -11.0f, .3f, .55f, .3f, Surface::Metal);
         q.turned(
-            S::Plaster, x + .1f, 1.09f, -11.1f, { { .03f, 0 }, { .035f, .12f }, { .01f, .17f }, { 0, .18f } }, i % 3 ? hue::red : hue::yellow, 7);
+            S::Moulded, x + .1f, 1.09f, -11.1f, { { .03f, 0 }, { .035f, .12f }, { .01f, .17f }, { 0, .18f } }, i % 3 ? hue::red : hue::yellow, 7);
     }
     q.counter(-9.0f, -14.4f, 6.0f, .25f, hue::yellow, hue::steel);
     q.counter(9.0f, -14.4f, 6.0f, .25f, hue::yellow, hue::steel);
@@ -123,24 +123,24 @@ void clamBar(Sheets& s) {
     const float y = kWalkY, w = .5f * (p.x1 - p.x0), d = p.z1 - p.z0;
     Hand h(s, s.mid, Frame(Vec3(.5f * (p.x0 + p.x1), y, p.z0), PI)), q(s, s.fine, h.f);
     // Deck from the walk's edge back, and its skirt.
-    h.wall(S::Wood, 0, -.5f * y, -.5f * d + 2.0f, w, .5f * y, .5f * d + 2.0f, hue::timber);
+    h.wall(S::Planks, 0, -.5f * y, -.5f * d + 2.0f, w, .5f * y, .5f * d + 2.0f, hue::timber);
     h.floor(S::Planks, -w, -d, w, 4.0f, .012f, hue::plank * 1.1f);
     const float hi = 3.1f;
     for (int i = 0; i <= 6; ++i)
         for (float z : { -.2f, -d + .2f }) {
             const float x = lerpf(-w + .2f, w - .2f, (float)i / 6);
-            h.box(S::Wood, x, .5f * hi, z, .10f, .5f * hi, .10f, hue::white);
+            h.box(S::SignBoard, x, .5f * hi, z, .10f, .5f * hi, .10f, hue::white);
             h.solid(x, .5f * hi, z, .1f, .5f * hi, .1f);
         }
     for (float e : { -1.0f, 1.0f }) {
         h.wall(S::Wood, e * (w - .1f), .45f, -.5f * d, .07f, .45f, .5f * d - .3f, hue::sky);
-        for (int i = 1; i < 4; ++i) h.box(S::Wood, e * (w - .1f), .5f * hi, -d * (float)i / 4, .085f, .5f * hi, .085f, hue::white);
+        for (int i = 1; i < 4; ++i) h.box(S::SignBoard, e * (w - .1f), .5f * hi, -d * (float)i / 4, .085f, .5f * hi, .085f, hue::white);
     }
     h.wall(S::Wood, 0, .5f * hi, -d + .1f, w - .3f, .5f * hi, .07f, hue::sky);
     for (int i = 0; i < 12; ++i)
-        h.box(S::Wood, lerpf(-w + 1.4f, w - 1.4f, (float)i / 11), .5f * hi, -d + .18f, .5f, .5f * hi - .1f, .01f, i & 1 ? hue::white : hue::sky);
+        h.box(S::SignBoard, lerpf(-w + 1.4f, w - 1.4f, (float)i / 11), .5f * hi, -d + .18f, .5f, .5f * hi - .1f, .01f, i & 1 ? hue::white : hue::sky);
     h.hip(S::Metal, 0, hi, -.5f * d, w, .5f * d, 2.3f, .8f, hue::blue * 1.2f);
-    h.ceiling(S::Wood, -w, -d, w, 0, hi - .02f, hue::white * .8f);
+    h.ceiling(S::SignBoard, -w, -d, w, 0, hi - .02f, hue::white * .8f);
     // A scallop shell twice a man's height stands on the eaves.
     for (int side = 0; side < 2; ++side) {
         Hand g = h.in(0, hi + .6f, side ? -d - .1f : .55f, side ? PI : 0);
@@ -168,10 +168,10 @@ void clamBar(Sheets& s) {
     q.box(S::Metal, 0, 1.09f, -5.0f, 3.6f, .03f, .28f, hue::white * 1.3f);
     for (int i = 0; i < 70; ++i) {
         const float x = pick(rng, -3.5f, 3.5f), z = pick(rng, -5.24f, -4.76f);
-        if (i % 9 == 0) q.orb(S::Plaster, x, 1.15f, z, .04f, .035f, .05f, hue::yellow * 1.2f, 4, 6);
+        if (i % 9 == 0) q.orb(S::Moulded, x, 1.15f, z, .04f, .035f, .05f, hue::yellow * 1.2f, 4, 6);
         else if (i % 13 == 0) {
-            q.orb(S::Plaster, x, 1.16f, z, .06f, .04f, .11f, hue::red * 1.3f, 4, 7);
-            for (float e : { -1.0f, 1.0f }) q.orb(S::Plaster, x + e * .07f, 1.15f, z + .13f, .035f, .025f, .06f, hue::red * 1.3f, 3, 6);
+            q.orb(S::Moulded, x, 1.16f, z, .06f, .04f, .11f, hue::red * 1.3f, 4, 7);
+            for (float e : { -1.0f, 1.0f }) q.orb(S::Moulded, x + e * .07f, 1.15f, z + .13f, .035f, .025f, .06f, hue::red * 1.3f, 3, 6);
         } else {
             q.orb(S::Plaster, x, 1.13f, z, .05f, .018f, .04f, i & 1 ? hue::stone : hue::steel, 3, 7);
         }
@@ -208,7 +208,7 @@ void kiosks(Sheets& s) {
         Hand q(s, s.fine, Frame(Vec3(x, kWalkY, -803.4f), PI));
         const Vec3 c = paintOf(k * 3 + 1);
         q.wall(S::Wood, 0, .75f, 0, 1.0f, .32f, .5f, c);
-        q.box(S::Metal, 0, 1.09f, 0, 1.05f, .025f, .55f, hue::steel);
+        q.box(S::Brushed, 0, 1.09f, 0, 1.05f, .025f, .55f, hue::steel);
         for (float e : { -1.0f, 1.0f }) {
             for (int i = 0; i < 14; ++i) {
                 const float a = TWO_PI * (float)i / 14, b = TWO_PI * (float)(i + 1) / 14;
@@ -216,11 +216,11 @@ void kiosks(Sheets& s) {
                     Vec3(.45f + .45f * std::sin(b), .47f + .45f * std::cos(b), e * .58f), .022f, hue::red);
                 if (i % 2)
                     q.bar(
-                        S::Metal, Vec3(.45f, .47f, e * .58f), Vec3(.45f + .45f * std::sin(a), .47f + .45f * std::cos(a), e * .58f), .010f, hue::gold);
+                        S::GoldLeaf, Vec3(.45f, .47f, e * .58f), Vec3(.45f + .45f * std::sin(a), .47f + .45f * std::cos(a), e * .58f), .010f, hue::gold);
             }
             q.bar(S::Wood, Vec3(-.8f, 0, e * .45f), Vec3(-.8f, .5f, e * .45f), .025f, c);
-            q.bar(S::Wood, Vec3(-.9f, 1.1f, e * .48f), Vec3(-.9f, 2.2f, e * .48f), .02f, hue::white);
-            q.bar(S::Wood, Vec3(.9f, 1.1f, e * .48f), Vec3(.9f, 2.2f, e * .48f), .02f, hue::white);
+            q.bar(S::SignBoard, Vec3(-.9f, 1.1f, e * .48f), Vec3(-.9f, 2.2f, e * .48f), .02f, hue::white);
+            q.bar(S::SignBoard, Vec3(.9f, 1.1f, e * .48f), Vec3(.9f, 2.2f, e * .48f), .02f, hue::white);
         }
         for (int i = 0; i < 5; ++i)
             q.cloth(S::Plaster, Vec3(-1.25f + .5f * (float)i, 2.2f, .75f), Vec3(-.75f + .5f * (float)i, 2.2f, .75f),
@@ -309,16 +309,16 @@ void arcade(Sheets& s) {
                     m.f.r * .022f, kUp * .018f, m.f.f * .004f, bulbOf(i + k));
             m.box(S::Metal, 0, .94f, .16f, .33f, .02f, .15f, hue::black * 2);
             for (float x : { -.18f, .10f }) {
-                m.bar(S::Metal, Vec3(x, .95f, .18f), Vec3(x, 1.04f, .18f), .008f, hue::steel);
-                m.orb(S::Plaster, x, 1.06f, .18f, .022f, .022f, .022f, hue::red, 3, 6);
-                m.orb(S::Plaster, x + .10f, .965f, .19f, .018f, .01f, .018f, hue::yellow, 3, 6);
+                m.bar(S::Brushed, Vec3(x, .95f, .18f), Vec3(x, 1.04f, .18f), .008f, hue::steel);
+                m.orb(S::Moulded, x, 1.06f, .18f, .022f, .022f, .022f, hue::red, 3, 6);
+                m.orb(S::Moulded, x + .10f, .965f, .19f, .018f, .01f, .018f, hue::yellow, 3, 6);
             }
             block(m.glow(), m.f.p(0, 1.74f, -.08f), m.f.r * .30f, kUp * .08f, m.f.f * .02f, bulbOf(k + 1) * .8f);
             m.solid(0, .9f, -.12f, .36f, .9f, .36f);
             break;
         case 2:    // pinball: a tilted table and a backglass
             for (float e : { -.27f, .27f })
-                for (float z : { -.65f, .55f }) m.bar(S::Metal, Vec3(e, 0, z), Vec3(e, .75f, z), .02f, hue::steel);
+                for (float z : { -.65f, .55f }) m.bar(S::Brushed, Vec3(e, 0, z), Vec3(e, .75f, z), .02f, hue::steel);
             block(m.of(S::Wood), m.f.p(0, .84f, -.05f), m.f.r * .30f, m.f.d(0, .11f, -.01f), m.f.d(0, -.05f, .66f), c);
             block(m.glow(), m.f.p(0, .955f, -.06f), m.f.r * .26f, m.f.d(0, .003f, 0), m.f.d(0, -.05f, .60f), scr * .7f);
             for (int i = 0; i < 9; ++i)
@@ -331,15 +331,15 @@ void arcade(Sheets& s) {
         case 3:    // a claw over a heap of bears
             m.box(S::Metal, 0, .40f, 0, .45f, .40f, .45f, c);
             for (float e : { -.43f, .43f })
-                for (float z : { -.43f, .43f }) m.bar(S::Metal, Vec3(e, .8f, z), Vec3(e, 1.85f, z), .02f, hue::steel);
+                for (float z : { -.43f, .43f }) m.bar(S::Brushed, Vec3(e, .8f, z), Vec3(e, 1.85f, z), .02f, hue::steel);
             m.box(S::Metal, 0, 1.95f, 0, .46f, .10f, .46f, c);
             for (int i = 0; i < 9; ++i)
                 m.orb(S::Plaster, -.25f + .25f * (float)(i % 3), .92f + .03f * (float)(i % 2), -.25f + .25f * (float)(i / 3), .13f, .12f, .13f,
                     paintOf(i * 7 + k), 4, 7);
-            m.bar(S::Metal, Vec3(.1f, 1.85f, .05f), Vec3(.1f, 1.42f, .05f), .01f, hue::steel);
+            m.bar(S::Brushed, Vec3(.1f, 1.85f, .05f), Vec3(.1f, 1.42f, .05f), .01f, hue::steel);
             for (int i = 0; i < 3; ++i) {
                 const float a = 2.09f * (float)i;
-                m.bar(S::Metal, Vec3(.1f, 1.42f, .05f), Vec3(.1f + .09f * std::sin(a), 1.30f, .05f + .09f * std::cos(a)), .008f, hue::steel);
+                m.bar(S::Brushed, Vec3(.1f, 1.42f, .05f), Vec3(.1f + .09f * std::sin(a), 1.30f, .05f + .09f * std::cos(a)), .008f, hue::steel);
             }
             block(m.glow(), m.f.p(0, 1.95f, .465f), m.f.r * .38f, kUp * .07f, m.f.f * .006f, bulbOf(k));
             m.solid(0, 1.0f, 0, .45f, 1.0f, .45f);
@@ -347,10 +347,10 @@ void arcade(Sheets& s) {
         default:    // coin pusher: a round table of light
             m.turned(S::Metal, 0, 0, 0, { { .70f, 0 }, { .70f, .72f }, { .76f, .78f }, { .62f, .82f }, { 0, .82f } }, c, 12);
             m.turned(S::Metal, 0, 1.75f, 0, { { .55f, 0 }, { .72f, .12f }, { .70f, .3f }, { 0, .34f } }, c, 12);
-            m.pole(S::Metal, Vec3(0, .8f, 0), Vec3(0, 1.75f, 0), .16f, hue::gold, 10);
+            m.pole(S::GoldLeaf, Vec3(0, .8f, 0), Vec3(0, 1.75f, 0), .16f, hue::gold, 10);
             for (int i = 0; i < 40; ++i) {
                 const float a = 2.4f * (float)i, r = .20f + .065f * std::sqrt((float)i);
-                m.turned(S::Metal, r * std::sin(a), .825f, r * std::cos(a), { { .024f, 0 }, { .024f, .006f }, { 0, .006f } }, hue::gold * 1.1f, 6);
+                m.turned(S::GoldLeaf, r * std::sin(a), .825f, r * std::cos(a), { { .024f, 0 }, { .024f, .006f }, { 0, .006f } }, hue::gold * 1.1f, 6);
             }
             for (int i = 0; i < 10; ++i) {
                 const float a = .628f * (float)i;
@@ -380,8 +380,8 @@ void arcade(Sheets& s) {
     // Skee alleys along the west wall, a change booth in the middle, the desk with what the tickets buy.
     for (int i = 0; i < 8; ++i) {
         Hand m = q.in(w - .5f, 0, -13.0f - 1.15f * (float)i, -HALF_PI);
-        m.box(S::Wood, 0, .30f, 1.6f, .45f, .30f, 1.6f, i & 1 ? hue::red : hue::blue);
-        block(m.of(S::Wood), m.f.p(0, .72f, .15f), m.f.r * .44f, m.f.d(0, .05f, .02f), m.f.d(0, -.18f, .35f), hue::plank * 1.4f);
+        m.box(S::SignBoard, 0, .30f, 1.6f, .45f, .30f, 1.6f, i & 1 ? hue::red : hue::blue);
+        block(m.of(S::Planks), m.f.p(0, .72f, .15f), m.f.r * .44f, m.f.d(0, .05f, .02f), m.f.d(0, -.18f, .35f), hue::plank * 1.4f);
         m.box(S::Wood, 0, 1.0f, -.25f, .43f, 1.0f, .10f, hue::cream);
         for (int k = 0; k < 4; ++k)
             m.pole(S::Metal, Vec3(0, .95f + .22f * (float)k, -.14f), Vec3(0, .95f + .22f * (float)k, -.06f), .13f - .018f * (float)k,
@@ -391,7 +391,7 @@ void arcade(Sheets& s) {
     }
     q.wall(S::Wood, 0, .55f, -18.5f, 1.4f, .55f, 1.0f, hue::gold * .7f);
     for (float e : { -1.3f, 1.3f })
-        for (float z : { -19.4f, -17.6f }) q.bar(S::Metal, Vec3(e, 1.1f, z), Vec3(e, 2.6f, z), .03f, hue::gold);
+        for (float z : { -19.4f, -17.6f }) q.bar(S::GoldLeaf, Vec3(e, 1.1f, z), Vec3(e, 2.6f, z), .03f, hue::gold);
     q.hip(S::Metal, 0, 2.6f, -18.5f, 1.4f, 1.0f, .5f, .2f, hue::red);
     for (float z : { 1.0f, -1.0f }) {
         Hand m = q.in(0, 0, -18.5f + z * 1.02f, z > 0 ? 0 : PI);
@@ -403,7 +403,7 @@ void arcade(Sheets& s) {
     k.box(S::Wood, 0, 1.7f, -1.9f, 4.2f, 1.7f, .10f, hue::plum);
     k.neon("PRIZES", 0, 3.6f, -1.75f, .55f, bulbOf(1));
     for (int row = 0; row < 3; ++row) {
-        k.box(S::Wood, 0, .85f + .8f * (float)row, -1.6f, 4.0f, .025f, .22f, hue::white);
+        k.box(S::SignBoard, 0, .85f + .8f * (float)row, -1.6f, 4.0f, .025f, .22f, hue::white);
         for (int i = 0; i < 13; ++i) {
             const float x = -3.7f + .615f * (float)i, y = .88f + .8f * (float)row;
             const Vec3 c = paintOf(dice(rng, 10));
@@ -416,7 +416,7 @@ void arcade(Sheets& s) {
             case 2: k.turned(S::Metal, x, y, -1.6f, { { .07f, 0 }, { .15f, .25f }, { .13f, .4f }, { 0, .41f } }, c, 9); break;
             default:
                 k.box(S::Ironwork, x, y + .11f, -1.6f, .19f, .10f, .10f, hue::iron);
-                k.pole(S::Metal, Vec3(x - .08f, y + .11f, -1.5f), Vec3(x - .08f, y + .11f, -1.48f), .07f, hue::steel, 9);
+                k.pole(S::Brushed, Vec3(x - .08f, y + .11f, -1.5f), Vec3(x - .08f, y + .11f, -1.48f), .07f, hue::steel, 9);
                 break;
             }
         }

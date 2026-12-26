@@ -18,7 +18,7 @@ void pin(NyPart& q, const Vec3& o, int sides) {
     lathe(q.of(K::Plaster), o,
           { { .026f, 0 }, { .060f, .115f }, { .046f, .20f }, { .023f, .255f }, { .032f, .335f }, { .016f, .378f }, { 0, .381f } },
           Vec3(.74f, .72f, .66f), sides);
-    for (float y : { .238f, .268f }) lathe(q.of(K::Plaster), o, { { .031f, y }, { .031f, y + .013f } }, kRed, sides);
+    for (float y : { .238f, .268f }) lathe(q.of(K::Moulded), o, { { .031f, y }, { .031f, y + .013f } }, kRed, sides);
 }
 void ballRack(VenueHouse& w, const Face& f, float half, uint32_t seed) {
     static const Vec3 shine[7] = { { .05f, .05f, .06f }, { .50f, .06f, .05f }, { .06f, .14f, .46f }, { .10f, .36f, .20f },
@@ -28,7 +28,7 @@ void ballRack(VenueHouse& w, const Face& f, float half, uint32_t seed) {
     for (float x : { -half, half }) crate(q.of(K::Wood), f, x - .03f, x + .03f, 0, .98f, 0, .42f, kPlum * 1.4f, kNoFoot);
     for (int k = 0; k < 2; ++k) {
         const float y = .30f + .42f * (float)k;
-        for (float d : { .12f, .32f }) rod(q.of(K::Metal), f.at(-half, y, d), f.at(half, y, d), .014f, .014f, kChrome, 6);
+        for (float d : { .12f, .32f }) rod(q.of(K::Chrome), f.at(-half, y, d), f.at(half, y, d), .014f, .014f, kChrome, 6);
         for (float x = -half + .16f; x < half - .1f; x += .235f) if (g.chance(.86f)) {
             const Vec3 c = f.at(x, y + .118f, .22f);
             ball(q.of(K::Metal), c, Vec3(.108f, .108f, .108f), shine[g.n(7)], 6, 10);
@@ -54,24 +54,24 @@ void pinball(VenueHouse& w, const Face& f, const char* name, const Vec3& col, co
     crate(q.of(K::Wood), f, -.34f, .34f, .92f, 1.72f, 0, .16f, col, 0);
     panel(q.glow, f, -.30f, .30f, 1.12f, 1.66f, .165f, light * .8f);
     written(c, f, 0, 1.34f, .13f, .54f, name, .172f, kBlack);
-    for (int i = 0; i < 3; ++i) panel(q.of(K::Plaster), f, -.22f + .16f * (float)i, -.10f + .16f * (float)i, 1.18f, 1.27f, .172f, kBlack * 1.5f);
+    for (int i = 0; i < 3; ++i) panel(q.of(K::Moulded), f, -.22f + .16f * (float)i, -.10f + .16f * (float)i, 1.18f, 1.27f, .172f, kBlack * 1.5f);
     solidOn(w.s, f, -.33f, .33f, 0, 1.1f, 0, 1.32f);
     w.person(f, 0, 1.75f, Act::Work, "shaking a pinball table", true);
 }
 void jukebox(VenueHouse& w, const Face& f) {
     NyPart& q = w.thing(f);
-    crate(q.of(K::Wood), f, -.42f, .42f, 0, 1.0f, 0, .58f, kWalnut * 1.8f, kNoFoot);
+    crate(q.of(K::Varnished), f, -.42f, .42f, 0, 1.0f, 0, .58f, kWalnut * 1.8f, kNoFoot);
     for (int i = 0; i < 10; ++i) {                                 // the arch of coloured tubes
         const float a = PI * (float)i / 10.0f, b = PI * (float)(i + 1) / 10.0f;
         const Vec3 p = f.at(.36f * std::cos(a), 1.0f + .42f * std::sin(a), .56f), r = f.at(.36f * std::cos(b), 1.0f + .42f * std::sin(b), .56f);
         rod(q.glow, p, r, .05f, .05f, i & 1 ? kNeonGold : kNeonPink, 7);
-        tri(q.of(K::Wood), f.n, f.at(0, 1.0f, .5f), p, r, kWalnut * 2.2f);
-        facing(q.of(K::Wood), p - f.at(0, 1, .56f), p - f.n * .56f, r - f.n * .56f, r, p, kWalnut * 1.6f);
+        tri(q.of(K::Varnished), f.n, f.at(0, 1.0f, .5f), p, r, kWalnut * 2.2f);
+        facing(q.of(K::Varnished), p - f.at(0, 1, .56f), p - f.n * .56f, r - f.n * .56f, r, p, kWalnut * 1.6f);
     }
     for (float x : { -.36f, .36f }) rod(q.glow, f.at(x, .10f, .56f), f.at(x, 1.0f, .56f), .05f, .05f, kNeonCyan, 7);
-    for (int i = 0; i < 7; ++i) bar(q.of(K::Metal), f, -.26f + .08f * (float)i, -.22f + .08f * (float)i, .12f, .66f, .58f, .60f, kChrome, 0);
+    for (int i = 0; i < 7; ++i) bar(q.of(K::Chrome), f, -.26f + .08f * (float)i, -.22f + .08f * (float)i, .12f, .66f, .58f, .60f, kChrome, 0);
     panel(q.glow, f, -.28f, .28f, .74f, .94f, .585f, kWarm * .7f);
-    rod(q.of(K::Plaster), f.at(0, 1.05f, .5f), f.at(0, 1.07f, .5f), .22f, .22f, kBlack, 14);
+    rod(q.of(K::Moulded), f.at(0, 1.05f, .5f), f.at(0, 1.07f, .5f), .22f, .22f, kBlack, 14);
     solidOn(w.s, f, -.42f, .42f, 0, 1.45f, 0, .62f);
     look(w, f, 0, 1.0f, "The jukebox plays nothing newer than you");
     w.person(f, .2f, 1.05f, Act::Look, "choosing a record", true);
@@ -106,9 +106,9 @@ void lanesAndDeck(VenueHouse& w, int hall) {
         w.s.solid(u - .525f, u + .525f, kFoot, kDeck, kFoulV, kMaskV, Surface::Wood);
         // The pin deck: white and bright, black sides, a curtain at the back.
         NyPart& q = w.h.form(u, 35);
-        panel(q.of(K::Plaster), w.stand(u, kFoot, kEndV - .35f, kToFront), -.725f, .725f, 0, 1.0f, 0, kBlack * 1.6f);
+        panel(q.of(K::Moulded), w.stand(u, kFoot, kEndV - .35f, kToFront), -.725f, .725f, 0, 1.0f, 0, kBlack * 1.6f);
         const Face d = w.stand(u, kFoot, kMaskV + .1f, kToFront);
-        for (float s : { -1.0f, 1.0f }) crate(q.of(K::Wood), d, s * .725f - .03f, s * .725f + .03f, 0, .98f, -2.3f, 0, kWhitewash, kNoFoot);
+        for (float s : { -1.0f, 1.0f }) crate(q.of(K::SignBoard), d, s * .725f - .03f, s * .725f + .03f, 0, .98f, -2.3f, 0, kWhitewash, kNoFoot);
         bar(q.glow, d, -.68f, .68f, .90f, .96f, -.20f, -.16f, kCool, 0);
         w.person(u, kDeck, 15.5f + .7f * (float)(l % 3), kToBack, l % 2 ? Act::Look : Act::Work, l % 2 ? "watching his ball" : "about to bowl");
     }
@@ -119,7 +119,7 @@ void lanesAndDeck(VenueHouse& w, int hall) {
     const Face m = w.stand(7.1f, kFoot, kMaskV, kToFront);
     NyPart& q = w.h.form(7.1f, 34);
     bar(q.of(K::Plaster), m, -5.45f, 5.5f, .98f, kHigh - kFoot, 0, .05f, kPlum, 0);
-    bar(q.of(K::Metal), m, -5.45f, 5.5f, .98f, 1.06f, .05f, .09f, kChrome, 0);
+    bar(q.of(K::Chrome), m, -5.45f, 5.5f, .98f, 1.06f, .05f, .09f, kChrome, 0);
     Dice g(5);
     for (int i = 0; i < 40; ++i) {
         const float x = g.in(-5.2f, 5.2f), y = g.in(1.4f, 4.2f), r = g.in(.02f, .06f);
@@ -169,10 +169,10 @@ void pairOfLanes(VenueHouse& w, int k) {
     {   // the desk with the paper on it, a lamp over it
         const Face f = w.stand(c, kFoot, 13.95f, kToFront);
         NyPart& q = w.thing(f);
-        rod(q.of(K::Metal), f.at(0, 0, 0), f.at(0, .74f, 0), .04f, .04f, kChrome, 8);
+        rod(q.of(K::Chrome), f.at(0, 0, 0), f.at(0, .74f, 0), .04f, .04f, kChrome, 8);
         crate(q.of(K::Wood), f, -.5f, .5f, .74f, .78f, -.2f, .2f, kCreamy, 0);
         for (float x : { -.24f, .24f }) {
-            panel(q.of(K::Plaster), { f.at(x, 0, 0), f.r, f.n, 0 }, -.18f, .18f, 0, 0, 0, kPaper);
+            panel(q.of(K::Paper), { f.at(x, 0, 0), f.r, f.n, 0 }, -.18f, .18f, 0, 0, 0, kPaper);
             facing(q.of(K::Plaster), kUp, f.at(x - .18f, .785f, -.14f), f.at(x + .18f, .785f, -.14f), f.at(x + .18f, .785f, .12f),
                    f.at(x - .18f, .785f, .12f), kPaper);
             for (int i = 0; i < 4; ++i)
@@ -186,9 +186,9 @@ void pairOfLanes(VenueHouse& w, int k) {
         const Face f = w.stand(c, 0, 17.4f, kToFront);
         NyPart& q = w.h.form(c, 17.4f);
         for (float e : { -.92f, .92f }) {
-            crate(q.of(K::Metal), f, e - .82f, e + .82f, 3.0f, 3.72f, -.12f, 0, kBlack * 2, 0);
+            crate(q.of(K::Enamel), f, e - .82f, e + .82f, 3.0f, 3.72f, -.12f, 0, kBlack * 2, 0);
             panel(q.glow, f, e - .77f, e + .77f, 3.05f, 3.67f, .006f, Vec3(.04f, .09f, .16f));
-            rod(q.of(K::Metal), f.at(e, 3.72f, -.06f), f.at(e, kHigh, -.06f), .02f, .02f, kChrome, 6);
+            rod(q.of(K::Chrome), f.at(e, 3.72f, -.06f), f.at(e, kHigh, -.06f), .02f, .02f, kChrome, 6);
             for (int r = 0; r < 3; ++r) {
                 static const char* const who[6] = { "MAX", "RUTH", "SAL", "DOT", "IRV", "BEA" };
                 print(q.glow, f, e - .73f, 3.49f - .19f * (float)r, .11f, who[(r + 2 * k + (e > 0 ? 3 : 0)) % 6], .012f, kNeonGold);
@@ -209,8 +209,8 @@ void machines(VenueHouse& w, int pit) {
         crate(m, f, -.56f, .56f, .25f, 1.05f, -.56f, .13f, kAqua * .8f, 0);
         for (float x : { -.6f, .56f }) crate(m, f, x, x + .04f, 0, 1.9f, -.6f, .15f, kSteelDark * 1.5f, kNoFoot);
         crate(m, f, -.6f, .6f, 1.80f, 1.9f, -.6f, .15f, kSteelDark * 1.5f, 0);
-        rod(q.of(K::Plaster), f.at(-.38f, .62f, .13f), f.at(-.38f, .62f, .19f), .16f, .16f, kRed, 12);
-        beam(q.of(K::Plaster), f.at(-.38f, .78f, .21f), f.at(.1f, 1.5f, .21f), .02f, kRubber);
+        rod(q.of(K::Moulded), f.at(-.38f, .62f, .13f), f.at(-.38f, .62f, .19f), .16f, .16f, kRed, 12);
+        beam(q.of(K::Moulded), f.at(-.38f, .78f, .21f), f.at(.1f, 1.5f, .21f), .02f, kRubber);
         gauge(q, f, .32f, .78f, .20f, .09f);
         print(q.of(K::Plaster), f, -.08f, .35f, .2f, std::to_string(l + 1), .155f, kCreamy);
         solidOn(w.s, f, -.62f, .62f, 0, 1.9f, -.6f, .2f, Surface::Metal);
@@ -253,7 +253,7 @@ void lanes(const Plan& plan, NyDetail& out) {
     // ---- the front: a pin two storeys high with a ball about to take it
     const Face o = w.outer(house, 0);
     NyPart& s = w.s.fine.at(o.at(6, 0, 0));
-    bar(s.of(K::Metal), o, 0, W, 3.75f, 3.95f, 0, .5f, kChrome, 0);
+    bar(s.of(K::Chrome), o, 0, W, 3.75f, 3.95f, 0, .5f, kChrome, 0);
     bar(s.of(K::Metal), o, 0, W, 3.95f, 5.6f, 0, .20f, kTang, 0);
     neon(s, o, 4.9f, 4.38f, .78f, "TENPIN ALLEY", .30f, kNeonGold, .13f);
     neonBox(s, o, .15f, 9.6f, 4.05f, 5.5f, .24f, kNeonPink);
@@ -271,7 +271,7 @@ void lanes(const Plan& plan, NyDetail& out) {
               Vec3(.72f, .70f, .64f), 18);
         for (float y : { 2.38f, 2.68f }) lathe(s.glow, c, { { .315f, y }, { .315f, y + .14f } }, kNeonRed, 18);
         beam(s.of(K::Ironwork), o.at(11.3f, 5.2f, 0), o.at(11.3f, 5.2f, .3f), .08f, kIron);
-        ball(s.of(K::Metal), o.at(10.25f, 4.6f, .75f), Vec3(.62f, .62f, .62f), kBlack * 2.5f, 10, 16);
+        ball(s.of(K::Enamel), o.at(10.25f, 4.6f, .75f), Vec3(.62f, .62f, .62f), kBlack * 2.5f, 10, 16);
         for (int i = 0; i < 3; ++i)
             rod(s.glow, o.at(8.6f - .1f * (float)i, 4.2f + .4f * (float)i, .7f), o.at(9.45f, 4.2f + .4f * (float)i, .7f), .03f, .03f, kNeonCyan, 6);
         for (int i = 0; i < 11; ++i) ball(s.glow, o.at(.6f + 1.19f * (float)i, 3.72f, .35f), Vec3(.05f, .05f, .05f), kWarm, 3, 6);
@@ -287,7 +287,7 @@ void lanes(const Plan& plan, NyDetail& out) {
         till(w.thing(c), turnedBack(c), 1.3f, 1.05f, .28f);
         Dice g(3);
         shop::ShelfLook k;
-        k.high = 2.3f; k.rows = 7; k.col = kWalnut * 1.8f; k.skin = K::Wood; k.deep = .32f;
+        k.high = 2.3f; k.rows = 7; k.col = kWalnut * 1.8f; k.skin = K::Varnished; k.deep = .32f;
         shop::shelves(w.pen(shifted(l, w.x(front, 3, 4.4f), .05f)), g, 5.0f, k, shop::Stock::Shoes, shop::Stock::Shoes);
         for (int i = 0; i < 4; ++i)
             for (float e : { -.06f, .06f })
@@ -310,7 +310,7 @@ void lanes(const Plan& plan, NyDetail& out) {
         for (int i = 0; i < 7; ++i)
             lathe(t, bk.at(w.x(front, 2, 4.4f + .7f * (float)i), 3.28f, .16f),
                   { { .07f, 0 }, { .02f, .05f }, { .03f, .10f }, { .09f, .16f }, { .10f, .28f }, { .08f, .28f }, { 0, .18f } }, kGold, 9);
-        bar(w.h.things.at(w.h.at(7, 0, 7)).of(K::Wood), bk, w.x(front, 2, 9.1f), w.x(front, 2, 3.9f), 3.22f, 3.28f, .02f, .3f, kWalnut * 1.8f, 0);
+        bar(w.h.things.at(w.h.at(7, 0, 7)).of(K::Varnished), bk, w.x(front, 2, 9.1f), w.x(front, 2, 3.9f), 3.22f, 3.28f, .02f, .3f, kWalnut * 1.8f, 0);
     }
     // ---- the hall
     lanesAndDeck(w, main_);
@@ -363,14 +363,14 @@ void lanesMoves(VenueMoves& m) {
     { NyPart q; for (int i = 0; i < 10; ++i) { float u, v; pinSpot(i, u, v); pin(q, Vec3(u, 0, v), 7); } rack = m.add(std::move(q), 34); }
     {
         NyPart q;                                                  // half red, half cream, so that one sees it roll
-        ball(q.of(K::Metal), Vec3(), Vec3(.108f, .108f, .108f), kRed * 1.1f, 7, 12);
+        ball(q.of(K::Enamel), Vec3(), Vec3(.108f, .108f, .108f), kRed * 1.1f, 7, 12);
         lathe(q.of(K::Metal), Vec3(), { { .1085f, -.022f }, { .1105f, 0 }, { .1085f, .022f } }, kCreamy, 14);
         ball_ = m.add(std::move(q), 40);
     }
     {
         NyPart q;
         const Face f{ Vec3(), Vec3(1, 0, 0), Vec3(0, 0, -1), 0 };
-        crate(q.of(K::Metal), f, -.68f, .68f, 0, .17f, -.03f, .03f, kSteel, 0);
+        crate(q.of(K::Brushed), f, -.68f, .68f, 0, .17f, -.03f, .03f, kSteel, 0);
         for (int i = 0; i < 6; ++i)
             facing(q.of(K::Plaster), f.n, f.at(-.62f + .22f * (float)i, .02f, .034f), f.at(-.52f + .22f * (float)i, .02f, .034f),
                    f.at(-.46f + .22f * (float)i, .15f, .034f), f.at(-.56f + .22f * (float)i, .15f, .034f), kTang);

@@ -155,9 +155,9 @@ face brick 2.1, stone 2.0 and as much again in the parts made by hand, grass 1.6
 
 ## Journal
 
-Recipes: `forge/lib/materials/{bricks,stones,walks,timber,metals}.h`. A tile of these brings its own colour; the
+Recipes: `forge/lib/materials/{bricks,stones,walks,timber,metals,works,rooms,goods,street,coats,halls,lofts,outer}.h`. A tile of these brings its own colour; the
 tint given with it is a grey as bright as the tile (`NyWalls.h`, `NyWalks.h`). Bake with
-`forge textures bricks stones walks timber metals --export`, one family at a time.
+`forge textures <family> --export`, where a family is one of those files.
 
 | round | tile | before | after | repeat, FAIL over 1.85 |
 |---|---|---|---|---|
@@ -191,8 +191,90 @@ tint given with it is a grey as bright as the tile (`NyWalls.h`, `NyWalks.h`). B
 | 28 | `spangled` | grey iron | zinc crystals: ducts, fans, tanks | ok |
 | 29 | `zincsheet` | grey iron | soldered squares | 1.35 |
 | 30 | `treadplate` | - | hatch of a cellar, two leaves before a shop | ok |
+| 31 | `kerbstone` | limestone blocks | granite, a stone every 2.4 m | ok |
+| 32 | `silverroof` | felt in grey | aluminium paint over felt | ok |
+| 33 | `ballast` | felt | river gravel on the large roofs | ok |
+| 34 | `stucco` | boards | rendered houses of the second borough | ok |
+| 35 | `cinderblock` | brick | garages | ok |
+| 36 | `hoarding` | plaster | painted plywood round building sites | 1.27 |
+| 37 | `awningcloth` | plaster, like leather | woven cloth with seams | ok |
+| 38 | `enamel` | plaster | enamel and gloss paint on steel | ok |
+| 39 | `signboard` | wall stone behind the letters | painted boards, strokes of the brush | ok |
+| 40 | `sheetlino` | checks | marbled linoleum | ok |
+| 41 | `herringbone` | loose boards, hundreds of triangles | oak parquet in one sheet | ok |
+| 42 | `pressedtin` | crossed ribs | pressed tin, bars and bakeries | ok |
+| 43 | `dropceiling` | plaster | mineral boards on rails, offices | ok |
+| 44 | `hexmosaic` | plain squares | small hexagons, bathrooms and bakeries | ok |
+| 45 | `varnished` | oak in brown | walnut and mahogany | 1.16 |
+| 46 | `softwood` | oak in yellow | pine with knots: crates, shelves | see below |
+| 47 | `brushedsteel` | grey iron | the tile was there, now steel things wear it | - |
+| 48 | `chrome` | grey iron | polished, with the marks of wiping | ok |
+| 49 | `goldleaf` | grey iron in yellow | leaf over red clay | ok |
+| 50 | `paper` | plaster | paper and card | ok |
+| 51 | `linen` | plaster | sheets, towels, table cloths | ok |
+| 52 | `hide` | plaster | seats | 1.59 |
+| 53 | `roofshingle` | plaster | asphalt shingles on gables and sheds | 1.26 |
+| 54 | `brickpave` | concrete | herringbone of worn bricks, the park square | 1.17 |
+| 55 | `moulded` | plaster | plastic: bins, phones, toys | ok |
+| 56 | `steelpaint` | grey iron | all plain metal: one coat of paint, small dents | ok |
+| 57 | `wallpaint` | plaster | the walls of every room; no slow waves in its relief, eight bits turn them into rings | ok |
+| 58 | `stripepaper` | plaster | striped paper: flats, hotel passages | ok |
+| 59 | `damask` | plaster | figured paper: parlours, hotel rooms | ok |
+| 60 | `rustplate` | brown iron | rust in scales | 1.40 |
+| 61 | `velvet` | plaster | stage and window curtains | ok |
+| 62 | `slateroof` | lead | mansards of towers and the records hall | 1.60 |
+| 63 | `piertimber` | boards | tarred piles | 1.57 |
+| 64 | `roadslab` | concrete | the apron of the airfield, slabs with tarred joints | ok |
+| 65 | `wetsand` | dry sand made darker | the strip the waves reach | 1.26 |
+| 66 | `setts` in the river streets | stones of the wall tile laid flat | real setts in lengths of 7-13 m, old tram rails | ok |
+| 67 | `rollgate` | iron | shutters over shops | ok |
+| 68 | awnings | moulded plastic, looked like hide | woven cloth | - |
+| 69 | `screed` | pavement slabs in rooms | ground concrete, saw cuts, hair cracks | ok |
+| 70 | `blackmarble` | limestone in black | black, white and gold threads | 1.30 |
+| 71 | `greenmarble` | limestone in green | serpentine, healed cracks | 1.50 |
+| 72 | `quarrytile` | linoleum in red | burnt clay tiles | ok |
+| 73 | `figurecarpet` | plain carpet | a pattern: hotels, theatre, sale room | ok |
+| 74 | `brightcopper` | orange enamel | kettles, stills, bar tops | ok |
+| 75 | `blackrubber` | plastic | tyres, mats, hoses | ok |
+| 76 | `wicker` | boards | laundry baskets, bread baskets, straw hats | ok |
+| 77 | `wainscot` | floor boards on the wall | beaded boards under the wallpaper | ok |
+| 78 | `dressedstone` | joints of blockwork cut across columns and sills | one stone: columns, sills, steps, mouldings | 0.62 |
+| 79 | `brushpaint` | floor boards in blue and white | painted wood, brush marks along the piece | 0.43 |
+| 80 | front doors | one brown | nine coats, by the house | - |
+| 81 | `floorstrip` | wide boards | oak strips, broken joints | 1.59 |
+| 82 | `rugfield` | plain carpet | the field of a woven rug | ok |
+| 83 | `baize` | painted plaster | card and billiard tables | ok |
+| 84 | `slateboard` | painted plaster | blackboards wiped with a dry cloth | 1.23 |
+| 85 | `burlap` | plaster | sacks | ok |
+| 86 | `sienamarble` | limestone in yellow | yellow, violet threads | ok |
+| 87 | `rosemarble` | limestone in pink | pink, cloudy | ok |
+| 88 | `plysheet` | narrow boards | sheets with the flame of cut-round wood | ok |
+| 89 | `tarpaulin` | plaster | covers over things in yards | ok |
+| 90 | `woods` | lawn in violet | crowns of an autumn wood on the hills over the river | 1.60 |
+| 91 | roofs of far and tall houses | stone blockwork | tarred roofing, by colour, width and height | - |
+| 92 | `rivetplate` | grey iron | plates with rows of rivets: the elevated railway, five bridges | ok |
+| 93 | `quiltsteel` | brushed steel | quilted steel: ovens, food carts, kitchen walls | ok |
+| 94 | `blackbag` | plaster | rubbish bags on the kerb | ok |
+| 95 | `pavers` on the esplanade | concrete slabs | granite setts and slabs | ok |
+| 96 | `gravel` | concrete | the museum court, a beer garden, heaps in the yard | ok |
+| 97 | `corrugated` | grey iron | freight containers, the fence of a yard | ok |
+| 98 | painted walls out of doors | plaster of a room | render, by shape | - |
+| 99 | timber of the roller coaster | boards across a beam | one piece of pine, grain along it | - |
+| 100 | `rockface` on the river wall | sawn limestone | rough granite blocks | ok |
+| 101 | brown, gold, marble under paint | twice as orange as meant | the tile keeps only the hue of pale stone | - |
+
+### Kinds told by colour and shape
+
+Most things say only "metal", "wood", "stone", "plaster". `src/world/NyKinds.h` settles what they are when a part
+goes to the card: a clear colour on metal is enamel, black is ironwork, brown is rust; plaster in a room is painted
+wall; a post, a door or a table top is one piece of wood with its grain along it, painted or bare; a column, a sill
+or a step is one dressed stone. The test does the same and then prints, for each plain surface, the colours that
+still wear the most square metres: the next to get a tile of their own.
 
 ### Traps
+
+- The shader divides a tile by its mean brightness, not by its mean colour. A brown tile under brown paint is twice
+  brown. Paint a tile grey, or name its kind in `paintedTrue` in main.cpp.
 
 - On a wall of the game v grows upwards: a tile hangs upside down. Whatever has a top is painted with `v = 1 - v`.
 - A new kind goes at the end of `NySkin`, its tile at the same place in `kinds` in main.cpp, its name in

@@ -121,7 +121,7 @@ void front(Site& s, float w) {
         facing(stone, Vec3(0, -1, 0), f.at(l, 4.4f, -1.5f), f.at(r, 4.4f, -1.5f), f.at(r, 4.4f, -.6f), f.at(l, 4.4f, -.6f), kLimeDark);
         facing(stone, Vec3(0, 1, 0), f.at(l, kOrder + .5f, -.6f), f.at(r, kOrder + .5f, -.6f), f.at(r, kOrder + .5f, 0), f.at(l, kOrder + .5f, 0), kLimeDark);
         for (int j = 0; j < 3; ++j) openDoors(s, f, l + 2.9f * (float)j + (j ? .35f : 0), l + 2.9f * (float)(j + 1) - (j < 2 ? .35f : 0), 0, 4.4f, -1.2f, kBronze);
-        letters(near_.of(NySkin::Metal), f, a.cx, 4.72f, .5f, i == 0 ? "TICKETS" : i == 1 ? "TO ALL TRAINS" : "BAGGAGE", -.55f, kGold);
+        letters(near_.of(NySkin::GoldLeaf), f, a.cx, 4.72f, .5f, i == 0 ? "TICKETS" : i == 1 ? "TO ALL TRAINS" : "BAGGAGE", -.55f, kGold);
         const float y = 5.0f, reach = 4.4f;
         SimpleMeshData& iron = near_.of(NySkin::Metal);
         for (int k = 0; k <= 8; ++k) {
@@ -155,8 +155,8 @@ void front(Site& s, float w) {
         s.solid(1 + c - half, 1 + c + half, 0, kOrder, kFront, kFront + 1.8f);
         urn(stone, f.at(c, kAttic + 1.0f, -.6f), 2.6f, kLime);
     }
-    letters(near_.of(NySkin::Metal), f, mid, kEnt + 1.25f, 1.0f, "HARLAN", .32f, kGold);
-    for (float e : { -1.0f, 1.0f }) letters(near_.of(NySkin::Metal), f, mid + e * 16, kEnt + 1.25f, 1.0f, e < 0 ? "ANNO 1911" : "TERMINAL", .32f, kGold);
+    letters(near_.of(NySkin::GoldLeaf), f, mid, kEnt + 1.25f, 1.0f, "HARLAN", .32f, kGold);
+    for (float e : { -1.0f, 1.0f }) letters(near_.of(NySkin::GoldLeaf), f, mid + e * 16, kEnt + 1.25f, 1.0f, e < 0 ? "ANNO 1911" : "TERMINAL", .32f, kGold);
     clockGroup(s, f, mid, kAttic + .3f);
 }
 

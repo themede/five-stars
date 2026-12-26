@@ -239,10 +239,10 @@ void gateway(Sheets& s) {
     // Ticket booths each side of the way.
     for (float k : { -1.0f, 1.0f }) {
         Hand b(s, s.fine, Frame(h.f.p(k * 5.6f, 0, -6.5f), 0));
-        b.wall(S::Wood, 0, .55f, 0, .95f, .55f, .8f, hue::red);
+        b.wall(S::SignBoard, 0, .55f, 0, .95f, .55f, .8f, hue::red);
         for (float x : { -.9f, .9f })
             for (float z : { -.75f, .75f }) b.bar(S::Wood, Vec3(x, 1.1f, z), Vec3(x, 2.5f, z), .05f, hue::cream);
-        b.box(S::Metal, 0, 1.13f, .82f, .7f, .03f, .16f, hue::steel);
+        b.box(S::Brushed, 0, 1.13f, .82f, .7f, .03f, .16f, hue::steel);
         b.hip(S::Metal, 0, 2.5f, 0, .95f, .8f, .7f, .3f, hue::teal);
         b.board("TICKETS", 0, 2.72f, 1.12f, .8f, .2f, hue::navy, bulbOf(0), 1);
         b.globe(0, 2.3f, 0, .09f, hue::warm, 60, 6);
@@ -325,7 +325,7 @@ void backdrop(Sheets& s) {
     for (float a = -925; a > -1540; a *= 1.08f) z.push_back(a);
     for (size_t k = 0; k + 1 < z.size(); ++k)
         for (float x = 3300; x < 3599; x += 50) {
-            shaded(far_.at(Vec3(x, 0, z[k])).of(S::Sand), Vec3(x, sandAt(z[k]) + .02f, z[k]), Vec3(x + 50, sandAt(z[k]) + .02f, z[k]),
+            shaded(far_.at(Vec3(x, 0, z[k])).of(z[k] < -889 ? S::WetSand : S::Sand), Vec3(x, sandAt(z[k]) + .02f, z[k]), Vec3(x + 50, sandAt(z[k]) + .02f, z[k]),
                 Vec3(x + 50, sandAt(z[k + 1]) + .02f, z[k + 1]), Vec3(x, sandAt(z[k + 1]) + .02f, z[k + 1]));
         }
     far_.into(s.out);

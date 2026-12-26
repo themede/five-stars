@@ -19,7 +19,7 @@ float ribY(float x, float deep) {                // the lower chord; the upper i
 
 void bridge(const NewYork& city, NyDetail& out) {
     NyPart steel, stone;
-    SimpleMeshData& m = steel.of(NySkin::Metal);
+    SimpleMeshData& m = steel.of(NySkin::RivetPlate);
     SimpleMeshData& s = stone.of(NySkin::Stone);
     auto deckAt = [&](float x) {
         DeckHit h;

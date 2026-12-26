@@ -118,7 +118,7 @@ HomeFurniture::HomeFurniture() {
         p.ball(NySkin::Plaster, 0, 0, 0, .007f, h, l, kFin[k][0], 5, 7);
         p.sheet(p.of(NySkin::Plaster), Vec3(1, 0, 0), Vec3(0, 0, -l * .8f), Vec3(0, .016f, -l * 1.8f), Vec3(0, -.016f, -l * 1.8f), Vec3(0, 0, -l * .8f), kFin[k][1], true);
         p.sheet(p.of(NySkin::Plaster), Vec3(1, 0, 0), Vec3(0, h * .8f, l * .3f), Vec3(0, h * 1.6f, -l * .5f), Vec3(0, h * .7f, -l * .7f), Vec3(0, h * .7f, -l * .7f), kFin[k][1], true);
-        for (float s : { -1.0f, 1.0f }) { p.ball(NySkin::Plaster, s * .0055f, h * .2f, l * .68f, .002f, .0025f, .0025f, ink::black, 2, 5); p.sheet(p.of(NySkin::Plaster), Vec3(s, 0, 0), Vec3(s * .0074f, -h * .85f, l * .10f), Vec3(s * .0074f, h * .85f, l * .10f), Vec3(s * .0074f, h * .8f, -l * .16f), Vec3(s * .0074f, -h * .8f, -l * .16f), kFin[k][1]); }
+        for (float s : { -1.0f, 1.0f }) { p.ball(NySkin::Moulded, s * .0055f, h * .2f, l * .68f, .002f, .0025f, .0025f, ink::black, 2, 5); p.sheet(p.of(NySkin::Moulded), Vec3(s, 0, 0), Vec3(s * .0074f, -h * .85f, l * .10f), Vec3(s * .0074f, h * .85f, l * .10f), Vec3(s * .0074f, h * .8f, -l * .16f), Vec3(s * .0074f, -h * .8f, -l * .16f), kFin[k][1]); }
         models.push_back(modelOf(std::move(part)));
     }
     // An engine, and a carriage in two colours.
@@ -126,12 +126,12 @@ HomeFurniture::HomeFurniture() {
     for (int k = 0; k < 3; ++k) {
         NyPart part; Pen p(part, none, Frame{});
         const Vec3 col = k ? (k == 1 ? ink::red * .9f : ink::cream) : ink::green * 1.4f;
-        p.slab(NySkin::Metal, -.013f, .013f, .010f, .016f, -.034f, .034f, ink::black, Whole);
+        p.slab(NySkin::Enamel, -.013f, .013f, .010f, .016f, -.034f, .034f, ink::black, Whole);
         for (float s : { -1.0f, 1.0f }) for (float z : { -.022f, 0.0f, .022f }) p.pipe(p.of(NySkin::Ironwork), Vec3(s * .010f, .007f, z), Vec3(s * .0135f, .007f, z), .007f, .007f, k ? ink::iron : ink::red, 8);
         if (!k) {
             p.pipe(p.of(NySkin::Metal), Vec3(0, .027f, -.012f), Vec3(0, .027f, .032f), .0105f, .0105f, col, 9);
-            p.slab(NySkin::Metal, -.014f, .014f, .016f, .043f, -.034f, -.012f, col, Whole); p.slab(NySkin::Metal, -.016f, .016f, .043f, .046f, -.037f, -.008f, ink::black, Whole);
-            p.pipe(p.of(NySkin::Metal), Vec3(0, .035f, .022f), Vec3(0, .050f, .022f), .0035f, .005f, ink::black, 7); p.ball(NySkin::Metal, 0, .038f, .004f, .005f, .006f, .005f, ink::brass, 4, 6);
+            p.slab(NySkin::Enamel, -.014f, .014f, .016f, .043f, -.034f, -.012f, col, Whole); p.slab(NySkin::Enamel, -.016f, .016f, .043f, .046f, -.037f, -.008f, ink::black, Whole);
+            p.pipe(p.of(NySkin::Enamel), Vec3(0, .035f, .022f), Vec3(0, .050f, .022f), .0035f, .005f, ink::black, 7); p.ball(NySkin::Enamel, 0, .038f, .004f, .005f, .006f, .005f, ink::brass, 4, 6);
             p.disc(p.glow(), Vec3(0, .030f, .0325f), Vec3(0, 0, 1), .004f, ink::warm, 7);
         } else {
             p.slab(NySkin::Ironwork, -.014f, .014f, .016f, .042f, -.034f, .034f, col, Whole); p.slab(NySkin::Ironwork, -.0125f, .0125f, .042f, .046f, -.035f, .035f, ink::iron, Whole);
@@ -148,7 +148,7 @@ HomeFurniture::HomeFurniture() {
         models.push_back(modelOf(std::move(part)));
     }
     m_hands = (int)models.size();
-    for (int k = 0; k < 2; ++k) { NyPart part; Pen p(part, none, Frame{}); const float l = k ? .118f : .078f, w = k ? .0035f : .0055f; p.slab(NySkin::Metal, -w, w, -.02f, l, 0, .0025f, ink::black, Whole); models.push_back(modelOf(std::move(part))); }
+    for (int k = 0; k < 2; ++k) { NyPart part; Pen p(part, none, Frame{}); const float l = k ? .118f : .078f, w = k ? .0035f : .0055f; p.slab(NySkin::Enamel, -w, w, -.02f, l, 0, .0025f, ink::black, Whole); models.push_back(modelOf(std::move(part))); }
     m_pendulum = (int)models.size();
     { NyPart part; Pen p(part, none, Frame{}); bar(p, Vec3(0, 0, 0), Vec3(0, -.58f, 0), .003f, ink::brass); p.pipe(p.of(NySkin::Bronze), Vec3(0, -.60f, -.006f), Vec3(0, -.60f, .006f), .045f, .045f, ink::brass * 1.15f, 16); models.push_back(modelOf(std::move(part))); }
     m_lava = (int)models.size();

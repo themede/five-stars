@@ -48,7 +48,7 @@ void island(VenueHouse& w, float u, float v, float hu, float hv, float y, const 
     crate(q.of(K::Wood), f, -hu + .1f, hu - .1f, 2.62f, 2.95f, -hv + .1f, hv - .1f, wood * 1.3f, 0);
     for (float a : { -1.0f, 1.0f })
         for (float b : { -1.0f, 1.0f })
-            rod(q.of(K::Metal), f.at(a * (hu - .25f), 1.0f, b * (hv - .25f)), f.at(a * (hu - .25f), 2.62f, b * (hv - .25f)), .022f, .022f, kGilt, 7);
+            rod(q.of(K::GoldLeaf), f.at(a * (hu - .25f), 1.0f, b * (hv - .25f)), f.at(a * (hu - .25f), 2.62f, b * (hv - .25f)), .022f, .022f, kGilt, 7);
     for (int i = 0; i < 4; ++i) {
         const Face s = w.s.plan.wall(i, u - hu + .1f, u + hu - .1f, v - hv + .1f, v + hv - .1f);
         written(q.of(K::Plaster), shifted(s, 0, 0, y), .5f * s.len, 2.71f, .15f, s.len - .3f, brand, .008f, kGilt);
@@ -65,7 +65,7 @@ void display(VenueHouse& w, float u, int theme) {
     Dice g(700u + (uint32_t)theme);
     const Face f = w.stand(u, y, 1.45f, kToFront);
     NyPart& q = w.thing(f);
-    crate(q.of(K::Wood), f, -2.25f, 2.25f, 0, .34f, -.75f, .85f, kWalnut * 1.4f, kNoFoot);
+    crate(q.of(K::Varnished), f, -2.25f, 2.25f, 0, .34f, -.75f, .85f, kWalnut * 1.4f, kNoFoot);
     crate(q.of(K::Plaster), f, -2.25f, 2.25f, .34f, 2.9f, -.75f, -.68f, theme & 1 ? kTeal * 1.3f : kRose * .8f, 0);
     solidOn(w.s, f, -2.25f, 2.25f, 0, 2.9f, -.75f, .85f);
     static const Vec3 cloth[6] = { { .48f, .05f, .07f }, { .06f, .10f, .24f }, { .60f, .54f, .42f },
@@ -109,7 +109,7 @@ void foldTable(VenueHouse& w, float u, float y, float v, const Vec3& wood, uint3
             crate(q.of(K::Plaster), f, x - .15f + g.in(-.01f, .01f), x + .15f, .78f + .045f * (float)j, .82f + .045f * (float)j, d - .19f, d + .19f,
                   c * (j & 1 ? 1.12f : .95f));
     }
-    priceCard(q.of(K::Plaster), f, 0, .80f, .49f, .16f, kPaper);
+    priceCard(q.of(K::Paper), f, 0, .80f, .49f, .16f, kPaper);
     w.person(f, .2f, .95f, Act::Look, "feeling the wool", true);
 }
 void toyShelf(VenueHouse& w, const Face& f, float x0, float x1, uint32_t seed) {
@@ -179,7 +179,7 @@ void carpets(VenueHouse& w) {
                 if (e < 0) { g.r = f.r * -1.0f; g.n = f.n * -1.0f; }
                 for (int k = 0; k < 2; ++k) print(m, g, -.2f, 11.2f - 1.8f * (float)k, .62f, k == 0 ? "L" : "D", .012f, kGilt * 1.2f);
             }
-            rod(w.h.form(u, 6).of(K::Metal), f.at(-.45f, 12.62f, 0), f.at(.45f, 12.62f, 0), .02f, .02f, kGilt, 6);
+            rod(w.h.form(u, 6).of(K::GoldLeaf), f.at(-.45f, 12.62f, 0), f.at(.45f, 12.62f, 0), .02f, .02f, kGilt, 6);
         }
     }
     for (int i = 0; i < 3; ++i)
@@ -196,24 +196,24 @@ void furnishTop(VenueHouse& w, int hall, float W) {
     {
         NyPart& q = w.thing(t);
         crate(q.of(K::Wood), t, -1.5f, 1.5f, .62f, .70f, -.95f, .95f, kOak * 1.3f, 0);
-        panel(q.of(K::Wood), { t.o, t.r, t.n, 0 }, -1.45f, 1.45f, 0, .62f, .88f, kRed * .8f);
-        crate(q.of(K::Wood), t, -1.45f, 1.45f, 0, .62f, -.88f, .88f, kRed * .8f, kNoFoot | kNoTop | kNoFront);
+        panel(q.of(K::SignBoard), { t.o, t.r, t.n, 0 }, -1.45f, 1.45f, 0, .62f, .88f, kRed * .8f);
+        crate(q.of(K::SignBoard), t, -1.45f, 1.45f, 0, .62f, -.88f, .88f, kRed * .8f, kNoFoot | kNoTop | kNoFront);
         flat(w.h, q.of(K::Grass), kTrainTable.x - 1.46f, kTrainTable.x + 1.46f, kTrainTable.z - .91f, kTrainTable.z + .91f, y + .706f, true,
              Vec3(.6f, .8f, .5f));
         for (int i = 0; i < 40; ++i) {                             // sleepers round the oval, two rails over them
             const float a = TWO_PI * (float)i / 40.0f, b = TWO_PI * (float)(i + 1) / 40.0f;
             auto at = [&](float g, float r) { return t.at((1.15f + r) * std::cos(g), .725f, (.62f + r) * std::sin(g)); };
-            beam(q.of(K::Wood), at(a, -.06f) - kUp * .012f, at(a, .06f) - kUp * .012f, .012f, kWalnut);
-            for (float r : { -.035f, .035f }) beam(q.of(K::Metal), at(a, r), at(b, r), .005f, kChrome);
+            beam(q.of(K::Varnished), at(a, -.06f) - kUp * .012f, at(a, .06f) - kUp * .012f, .012f, kWalnut);
+            for (float r : { -.035f, .035f }) beam(q.of(K::Chrome), at(a, r), at(b, r), .005f, kChrome);
         }
         for (int i = 0; i < 9; ++i) {                              // a village and its wood inside the line
             const float x = -.7f + .175f * (float)i, d = i & 1 ? .22f : -.2f;
             if (i % 3) {
-                rod(q.of(K::Wood), t.at(x, .70f, d), t.at(x, .76f, d), .008f, .008f, kWalnut, 4);
+                rod(q.of(K::Varnished), t.at(x, .70f, d), t.at(x, .76f, d), .008f, .008f, kWalnut, 4);
                 lathe(q.of(K::Grass), t.at(x, .75f, d), { { .05f, 0 }, { 0, .13f } }, kLeafCol * .8f, 6);
                 continue;
             }
-            crate(q.of(K::Plaster), t, x - .06f, x + .06f, .70f, .79f, d - .05f, d + .05f, kPaper);
+            crate(q.of(K::Paper), t, x - .06f, x + .06f, .70f, .79f, d - .05f, d + .05f, kPaper);
             for (float e : { 1.0f, -1.0f })
                 facing(q.of(K::Plaster), t.n * e + kUp, t.at(x - .07f, .79f, d + .06f * e), t.at(x + .07f, .79f, d + .06f * e),
                        t.at(x + .07f, .85f, d), t.at(x - .07f, .85f, d), kRed);
@@ -249,7 +249,7 @@ void furnishTop(VenueHouse& w, int hall, float W) {
         bed(w, shifted(r, w.x(hall, 1, v)), Bed::Hotel, i == 1 ? kTeal * 1.8f : i ? kRose : kNavy * 2.2f);
         const Vec3 o = r.at(w.x(hall, 1, v + 1.35f), 0, .35f);
         NyPart& q = w.h.things.at(o);
-        crate(q.of(K::Wood), { o, r.r, r.n, 0 }, -.24f, .24f, 0, .52f, -.2f, .2f, kWalnut * 1.5f, kNoFoot);
+        crate(q.of(K::Varnished), { o, r.r, r.n, 0 }, -.24f, .24f, 0, .52f, -.2f, .2f, kWalnut * 1.5f, kNoFoot);
         lathe(q.of(K::Stone), o + kUp * .52f, { { .07f, 0 }, { .09f, .12f }, { .02f, .26f }, { .02f, .30f } }, kTeal * 2, 9);
         lathe(q.glow, o + kUp * .80f, { { .16f, 0 }, { .10f, .20f } }, kWarm * .6f, 12);
         if (i < 2) {
@@ -278,7 +278,7 @@ void furnishTop(VenueHouse& w, int hall, float W) {
     {   // wireless sets and televisions, all on the same programme
         const Face b = w.wallOf(hall, 2);
         const float x0 = w.x(hall, 2, 20.0f), x1 = w.x(hall, 2, 27.0f);
-        buffet(w, shifted(b, 0, .62f), x0, x1, .55f, .55f, K::Wood, kWalnut * 1.5f, kWalnut * 2, 8);
+        buffet(w, shifted(b, 0, .62f), x0, x1, .55f, .55f, K::Varnished, kWalnut * 1.5f, kWalnut * 2, 8);
         for (int k = 0; k < 2; ++k)
             for (int i = 0; i < 5; ++i)
                 monitorOn(w, b, lerpf(x0, x1, ((float)i + .5f) / 5.0f), .62f + .92f * (float)k, 1.15f, .42f - .3f * (float)k, 3);
@@ -382,16 +382,16 @@ static void storeHouse(const Plan& plan, NyDetail& out) {
     course(w, o, 0, W, 4.2f, .5f, .42f, kLime);
     dentils(st, o, .1f, W - .1f, 13.35f, .20f, .20f, .20f, 0, .3f, kLime);
     course(w, o, 0, W, 13.6f, .9f, .85f, kLime);
-    named(w.s.fine.at(o.at(15, 0, 0)).of(K::Metal), o, .5f * W, 3.62f, .42f, 5.3f, "LINDQUIST AND DAHL", .10f, kGilt * 1.2f);
+    named(w.s.fine.at(o.at(15, 0, 0)).of(K::GoldLeaf), o, .5f * W, 3.62f, .42f, 5.3f, "LINDQUIST AND DAHL", .10f, kGilt * 1.2f);
     canopy(w.s, o, 12.9f, 18.2f, 3.28f, 2.2f, kGilt * .8f);
     for (float u : bay) awning(w, o, u - 2.35f, u + 2.35f, 4.1f, 1.35f, .75f, Vec3(.06f, .20f, .19f), kIvoryWall, 9);
     {
         const Vec3 c = o.at(.5f * W, 8.9f, .55f);                 // the clock people meet under
-        dial(w.s.fine.at(c).of(K::Metal), w.s.fine.at(c).glow, c, o.r, o.n, .8f, kGilt);
+        dial(w.s.fine.at(c).of(K::GoldLeaf), w.s.fine.at(c).glow, c, o.r, o.n, .8f, kGilt);
         for (float e : { -.7f, .7f }) beam(w.s.fine.at(c).of(K::Ironwork), o.at(.5f * W + e, 9.7f, 0), o.at(.5f * W + e * .6f, 9.6f, .5f), .05f, kIron);
         for (float x : { 6.8f, 24.3f }) {
             const Vec3 a = o.at(x, 12.6f, .3f), b = o.at(x, 14.4f, 2.3f);
-            rod(w.s.fine.at(a).of(K::Metal), a, b, .05f, .03f, kGilt, 7);
+            rod(w.s.fine.at(a).of(K::GoldLeaf), a, b, .05f, .03f, kGilt, 7);
             Mesh& m = w.s.fine.at(a).of(K::Plaster);
             for (int i = 0; i < 5; ++i) for (float e : { 1.0f, -1.0f }) {
                 auto at = [&](int k, float y) { return lerp(a, b, .45f + .11f * (float)k) - kUp * y + o.r * (.10f * std::sin(1.7f * (float)k)); };
@@ -421,7 +421,7 @@ static void storeHouse(const Plan& plan, NyDetail& out) {
         const Face l = w.wallOf(f[0], 3), r = w.wallOf(f[0], 1);
         Dice g(41);
         shop::ShelfLook look_;
-        look_.high = 2.3f; look_.rows = 4; look_.col = kWalnut * 1.8f; look_.skin = K::Wood; look_.header = true;
+        look_.high = 2.3f; look_.rows = 4; look_.col = kWalnut * 1.8f; look_.skin = K::Varnished; look_.header = true;
         shop::shelves(w.pen(shifted(l, w.x(f[0], 3, 12.0f))), g, 6.0f, look_, shop::Stock::Hats, shop::Stock::Hats);
         signOver(w, l, w.x(f[0], 3, 12.0f), 2.6f, .26f, "HATS", kTeal, kGilt);
         shop::shelves(w.pen(shifted(r, w.x(f[0], 1, 12.0f))), g, 6.0f, look_, shop::Stock::Folded, shop::Stock::Folded);
@@ -439,7 +439,7 @@ static void storeHouse(const Plan& plan, NyDetail& out) {
     {   // what the back wall of the ground floor is for: wrapping, and the way up written large
         const Face b = w.wallOf(f[0], 2);
         const float x = w.x(f[0], 2, 21.0f);
-        buffet(w, shifted(b, x, 1.5f), -2.2f, 2.2f, 1.0f, .6f, K::Wood, kWalnut * 1.6f, kMarble, 6);
+        buffet(w, shifted(b, x, 1.5f), -2.2f, 2.2f, 1.0f, .6f, K::Varnished, kWalnut * 1.6f, kMarble, 6);
         NyPart& q = w.thing(shifted(b, x));
         till(q, turnedBack(shifted(b, x, 1.5f)), -1.6f, 1.0f, .3f);
         for (int i = 0; i < 6; ++i)
@@ -489,7 +489,7 @@ static void storeHouse(const Plan& plan, NyDetail& out) {
         w.person(r, w.x(f[1], 1, 23.0f), .75f, Act::Work, "fetching the other size");
         for (int i = 0; i < 4; ++i) mirrorOn(w, l, w.x(f[1], 3, 13.0f + 4.2f * (float)i), w.x(f[1], 3, 14.4f + 4.2f * (float)i), .2f, 2.2f, kGilt);
         for (int i = 0; i < 3; ++i) { rail(w, shifted(l, w.x(f[1], 3, 15.8f + 4.2f * (float)i), .45f), -.95f, .95f, 12, 350u + (uint32_t)i); }
-        buffet(w, shifted(b, w.x(f[1], 2, 22.0f), 1.5f), -1.6f, 1.6f, 1.0f, .6f, K::Wood, kWalnut * 1.6f, kMarble, 4);
+        buffet(w, shifted(b, w.x(f[1], 2, 22.0f), 1.5f), -1.6f, 1.6f, 1.0f, .6f, K::Varnished, kWalnut * 1.6f, kMarble, 4);
         till(w.thing(shifted(b, w.x(f[1], 2, 22.0f))), turnedBack(shifted(b, w.x(f[1], 2, 22.0f), 1.5f)), 1.0f, 1.0f, .3f);
         serve(w, shifted(b, w.x(f[1], 2, 22.0f), 1.5f), 0, .8f, NyUse::Shop, (int)ShopKind::Clothes, "Clothes at Lindquist & Dahl");
         w.person(shifted(b, w.x(f[1], 2, 22.0f), 1.5f), 0, -.95f, Act::Work, "folding");
@@ -506,8 +506,8 @@ static void storeHouse(const Plan& plan, NyDetail& out) {
             crate(q.of(K::Wood), b, x - .03f, x + .03f, .1f, 2.2f, 0, 1.7f, kIvoryWall, 0);
             solidOn(w.s, b, x - .04f, x + .04f, 0, 2.2f, 0, 1.7f);
         }
-        rod(q.of(K::Metal), b.at(-1.0f, 2.15f, 1.68f), b.at(1.0f, 2.15f, 1.68f), .016f, .016f, kGilt, 6);
-        curtain(q.of(K::Plaster), b, -.95f, i % 2 ? -.35f : .55f, .15f, 2.13f, 1.68f, .05f, .16f, i & 1 ? kTeal * 1.8f : kRose, true);
+        rod(q.of(K::GoldLeaf), b.at(-1.0f, 2.15f, 1.68f), b.at(1.0f, 2.15f, 1.68f), .016f, .016f, kGilt, 6);
+        curtain(q.of(K::Velvet), b, -.95f, i % 2 ? -.35f : .55f, .15f, 2.13f, 1.68f, .05f, .16f, i & 1 ? kTeal * 1.8f : kRose, true);
         mirrorOn(w, b, -.45f, .45f, .3f, 2.0f, kGilt);
         chair(q, shifted(b, .7f, .4f), Seat::Stool, kRose);
         if (i % 2) w.person(b, 0, .9f, Act::Look, "looking at himself in it", true);
@@ -561,9 +561,9 @@ void storeMoves(VenueMoves& m) {
         NyPart q;
         const Plan p = ownPlan();
         const Face f{ Vec3(), Vec3(1, 0, 0), Vec3(0, 0, 1), 0 };
-        crate(q.of(K::Metal), f, -.045f, .045f, .03f, .05f, -.13f, .13f, kBlack * 1.5f, 0);
-        rod(q.of(K::Metal), Vec3(0, .085f, -.03f), Vec3(0, .085f, .13f), .038f, .038f, kRed, 10);
-        crate(q.of(K::Metal), f, -.045f, .045f, .05f, .15f, -.13f, -.03f, kRed * 1.2f, 0);
+        crate(q.of(K::Enamel), f, -.045f, .045f, .03f, .05f, -.13f, .13f, kBlack * 1.5f, 0);
+        rod(q.of(K::Enamel), Vec3(0, .085f, -.03f), Vec3(0, .085f, .13f), .038f, .038f, kRed, 10);
+        crate(q.of(K::Enamel), f, -.045f, .045f, .05f, .15f, -.13f, -.03f, kRed * 1.2f, 0);
         rod(q.of(K::Bronze), Vec3(0, .12f, .09f), Vec3(0, .165f, .09f), .012f, .018f, kBrass, 7);
         for (float z : { -.08f, 0.0f, .08f }) rod(q.of(K::Bronze), Vec3(-.05f, .028f, z), Vec3(.05f, .028f, z), .025f, .025f, kBrass, 8);
         engine = m.add(std::move(q), 14);
@@ -573,8 +573,8 @@ void storeMoves(VenueMoves& m) {
             for (int i = 0; i < 4; ++i)
                 facing(r.of(K::Plaster), Vec3(x, 0, 0), Vec3(x * 1.02f, .08f, -.1f + .05f * (float)i), Vec3(x * 1.02f, .08f, -.07f + .05f * (float)i),
                        Vec3(x * 1.02f, .115f, -.07f + .05f * (float)i), Vec3(x * 1.02f, .115f, -.1f + .05f * (float)i), kPaper);
-        crate(r.of(K::Metal), f, -.05f, .05f, .13f, .142f, -.125f, .125f, kBlack * 2, 0);
-        for (float z : { -.08f, .08f }) rod(r.of(K::Metal), Vec3(-.05f, .022f, z), Vec3(.05f, .022f, z), .02f, .02f, kBlack * 2, 7);
+        crate(r.of(K::Enamel), f, -.05f, .05f, .13f, .142f, -.125f, .125f, kBlack * 2, 0);
+        for (float z : { -.08f, .08f }) rod(r.of(K::Enamel), Vec3(-.05f, .022f, z), Vec3(.05f, .022f, z), .02f, .02f, kBlack * 2, 7);
         wagon = m.add(std::move(r), 14);
         (void)p;
     }

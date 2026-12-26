@@ -23,6 +23,7 @@ void storey(Builder& b, float W, float D, const Vec3& brick, const Vec3& ceiling
 }
 Face_ room(const Vec3& col, const Vec3& skirt) { Face_ f; f.col = col; f.skirt = skirt; return f; }
 Face_ dado(const Vec3& col, const Vec3& low, float to, const Vec3& skirt) { Face_ f = room(col, skirt); f.low = low; f.lowTo = to; return f; }
+Face_ papered(Face_ f, bool stripes) { f.skin = stripes ? K::StripePaper : K::Damask; f.lowSkin = K::Wainscot; return f; }     // paper above, painted boards below
 Face_ outside(const Vec3& brick) { Face_ f; f.skin = K::Brick; f.col = brick; return f; }
 Face_ tiled(const Vec3& tile, const Vec3& above) { Face_ f; f.col = above; f.low = tile; f.lowTo = 1.35f; f.skirt = tile * .6f; return f; }
 // Four walls round a storey; the gaps of each in the home's own metres.
@@ -33,12 +34,12 @@ void around(Builder& b, float W, float D, float t, const Face_& in, const Face_&
 // Bulbs on a wire between two points, for a roof on a warm night.
 void bulbs(Pen p, const Vec3& a, const Vec3& b, float sag, int n) {
     auto at = [&](float t) { return lerp(a, b, t) - Vec3(0, sag * 4 * t * (1 - t), 0); };
-    for (int i = 0; i < n; ++i) { const float t0 = (float)i / (float)n, t1 = (float)(i + 1) / (float)n; bar(p, at(t0), at(t1), .006f, ink::black, K::Plaster, 3); const Vec3 m = at(.5f * (t0 + t1)); nymesh::ball(p.glow(), p.at(m - Vec3(0, .06f, 0)), Vec3(.032f, .042f, .032f), ink::warm, 4, 6); }
+    for (int i = 0; i < n; ++i) { const float t0 = (float)i / (float)n, t1 = (float)(i + 1) / (float)n; bar(p, at(t0), at(t1), .006f, ink::black, K::Moulded, 3); const Vec3 m = at(.5f * (t0 + t1)); nymesh::ball(p.glow(), p.at(m - Vec3(0, .06f, 0)), Vec3(.032f, .042f, .032f), ink::warm, 4, 6); }
 }
 void washing(Pen p, Dice& g, float len) {
     for (float x : { 0.0f, len }) { bar(p, Vec3(x, 0, 0), Vec3(x, 1.9f, 0), .025f, ink::iron); bar(p, Vec3(x, 1.8f, -.25f), Vec3(x, 1.8f, .25f), .016f, ink::iron); }
     static const Vec3 kCloth[5] = { { .66f, .66f, .62f }, { .50f, .16f, .12f }, { .20f, .32f, .50f }, { .60f, .54f, .38f }, { .30f, .40f, .30f } };
-    for (float z : { -.2f, .2f }) { bar(p, Vec3(0, 1.82f, z), Vec3(len, 1.78f, z), .004f, ink::white, K::Plaster, 3); float x = .2f; while (x < len - .6f) { const float w = g.in(.28f, .55f), h = g.in(.35f, .75f); p.sheet(p.of(K::Plaster), Vec3(0, 0, 1), Vec3(x, 1.80f - h, z + .02f), Vec3(x + w, 1.80f - h, z + .05f), Vec3(x + w, 1.80f, z), Vec3(x, 1.80f, z), g.of(kCloth), true); x += w + g.in(.04f, .25f); } }
+    for (float z : { -.2f, .2f }) { bar(p, Vec3(0, 1.82f, z), Vec3(len, 1.78f, z), .004f, ink::white, K::Moulded, 3); float x = .2f; while (x < len - .6f) { const float w = g.in(.28f, .55f), h = g.in(.35f, .75f); p.sheet(p.of(K::Moulded), Vec3(0, 0, 1), Vec3(x, 1.80f - h, z + .02f), Vec3(x + w, 1.80f - h, z + .05f), Vec3(x + w, 1.80f, z), Vec3(x, 1.80f, z), g.of(kCloth), true); x += w + g.in(.04f, .25f); } }
 }
 void planter(Pen p, Dice& g, float len, const Vec3& box) {
     p.slab(K::Wood, 0, len, 0, .42f, 0, .38f, box); p.floor(K::Wood, .03f, len - .03f, .03f, .35f, .43f, Vec3(.05f, .035f, .025f)); p.solid(0, len, 0, .42f, 0, .38f);
@@ -50,7 +51,7 @@ void buildWalkup(Builder& b) {
     b.high = 2.7f; b.trim = Vec3(.58f, .56f, .48f); b.curtain = Vec3(.42f, .16f, .10f);
     const Vec3 brick(.36f, .26f, .24f), wall(.58f, .53f, .40f), skirt(.36f, .33f, .27f);
     storey(b, 11, 8, brick, Vec3(.62f, .60f, .53f));
-    const Face_ in = room(wall, skirt), out = outside(brick), bath = tiled(Vec3(.50f, .58f, .54f), Vec3(.60f, .58f, .50f));
+    const Face_ in = papered(room(wall, skirt), true), out = outside(brick), bath = tiled(Vec3(.50f, .58f, .54f), Vec3(.60f, .58f, .50f));
     around(b, 11, 8, .25f, in, out, {}, { sash(6.35f, 7.65f), sash(9.90f, 10.55f) }, {}, { sash(1.3f, 2.55f), sash(2.85f, 4.1f), leaf(4.6f, 5.7f), sash(6.0f, 7.1f) });
     b.wallX(2.80f, .25f, 2.85f, .1f, in, bath); b.wallZ(2.80f, .25f, 2.75f, .1f, in, bath, { door(1.45f, 2.60f) });
     b.floor(.25f, 10.75f, .25f, 7.75f, Boards::Along, Vec3(.40f, .25f, .13f), Vec3(.28f, .17f, .09f));
@@ -84,12 +85,12 @@ void buildRailroad(Builder& b) {
     const Face_ out = outside(brick);
     const std::vector<Gap> north[5] = { {}, { sash(6.4f, 7.6f) }, { sash(12.6f, 13.9f) }, { sash(15.2f, 16.4f), sash(17.6f, 18.8f) }, {} };
     for (int i = 0; i < 5; ++i) {                                  // wall by wall, so that each room keeps its paper
-        const Face_ in = i == 4 ? tiled(Vec3(.40f, .52f, .56f), paper[4]) : dado(paper[i], paper[i] * .55f, .95f, skirt);
+        const Face_ in = i == 4 ? tiled(Vec3(.40f, .52f, .56f), paper[4]) : papered(dado(paper[i], paper[i] * .55f, .95f, skirt), i % 2 == 0);
         const float a = i ? at[i] : 0, c = i == 4 ? W : at[i + 1];
         b.wallX(.125f, a, c, .25f, in, out); b.wallX(D - .125f, a, c, .25f, out, in, north[i], -1);
         if (i == 0) b.wallZ(.125f, .25f, 7.05f, .25f, in, out, { sash(1.25f, 2.5f), sash(3.0f, 4.25f), sash(4.75f, 6.0f) }, 1);
         if (i == 4) b.wallZ(W - .125f, .25f, 7.05f, .25f, out, in, { sash(2.4f, 3.4f, 1.15f, 2.2f) }, -1);
-        if (i < 4) b.wallZ(at[i + 1], .25f, 7.05f, .1f, i == 3 ? tiled(Vec3(.40f, .52f, .56f), paper[4]) : dado(paper[i + 1], paper[i + 1] * .55f, .95f, skirt), in, { i == 3 ? door(4.9f, 6.05f) : arch(4.5f, 5.75f) });
+        if (i < 4) b.wallZ(at[i + 1], .25f, 7.05f, .1f, i == 3 ? tiled(Vec3(.40f, .52f, .56f), paper[4]) : papered(dado(paper[i + 1], paper[i + 1] * .55f, .95f, skirt), i % 2 != 0), in, { i == 3 ? door(4.9f, 6.05f) : arch(4.5f, 5.75f) });
     }
     b.floor(.25f, 9.35f, .25f, 7.05f, Boards::Along, Vec3(.34f, .20f, .10f), Vec3(.25f, .14f, .07f)); b.floor(9.40f, 14.40f, .25f, 7.05f, Boards::Checks, Vec3(.60f, .58f, .50f), Vec3(.24f, .07f, .05f));
     b.floor(14.45f, 19.95f, .25f, 7.05f, Boards::Along, Vec3(.34f, .20f, .10f), Vec3(.25f, .14f, .07f)); b.floor(20.0f, 22.05f, .25f, 7.05f, Boards::Tiles, Vec3(.60f, .60f, .56f), Vec3(.06f, .07f, .09f));
@@ -101,7 +102,7 @@ void buildRailroad(Builder& b) {
     b.ceilingLamp(2.7f, 3.7f, 2.75f, Ceil::Globe, 90, 9); b.ceilingLamp(7.2f, 3.8f, 2.75f, Ceil::Shade, 70, 8); b.ceilingLamp(12.0f, 3.6f, 2.75f, Ceil::Tube, 95, 9, Vec3(.92f, .96f, .90f)); b.ceilingLamp(17.1f, 3.8f, 2.75f, Ceil::Shade, 80, 9); b.ceilingLamp(21.0f, 3.4f, 2.75f, Ceil::Bulb, 50, 7);
     // Tin roses pressed in the parlour's ceiling, and a line across the bathroom.
     Pen q = b.t(); for (int j = 0; j < 9; ++j) for (int i = 0; i < 7; ++i) q.disc(q.of(K::Plaster), Vec3(.60f + .69f * (float)i, 2.742f, .62f + .76f * (float)j), Vec3(0, -1, 0), .16f, Vec3(.50f, .47f, .39f), 6);
-    { Pen w = b.t(20.05f, 0, 6.6f); bar(w, Vec3(0, 2.2f, 0), Vec3(1.95f, 2.18f, 0), .004f, ink::white, K::Plaster, 3); for (int i = 0; i < 4; ++i) w.sheet(w.of(K::Plaster), Vec3(0, 0, 1), Vec3(.2f + .42f * (float)i, 1.75f - .1f * (float)(i % 2), .02f), Vec3(.52f + .42f * (float)i, 1.75f - .1f * (float)(i % 2), .03f), Vec3(.52f + .42f * (float)i, 2.19f, 0), Vec3(.2f + .42f * (float)i, 2.19f, 0), i % 2 ? ink::sky : ink::white, true); }
+    { Pen w = b.t(20.05f, 0, 6.6f); bar(w, Vec3(0, 2.2f, 0), Vec3(1.95f, 2.18f, 0), .004f, ink::white, K::Moulded, 3); for (int i = 0; i < 4; ++i) w.sheet(w.of(K::Moulded), Vec3(0, 0, 1), Vec3(.2f + .42f * (float)i, 1.75f - .1f * (float)(i % 2), .02f), Vec3(.52f + .42f * (float)i, 1.75f - .1f * (float)(i % 2), .03f), Vec3(.52f + .42f * (float)i, 2.19f, 0), Vec3(.2f + .42f * (float)i, 2.19f, 0), i % 2 ? ink::sky : ink::white, true); }
     chimney(b.s(9.3f, 2.97f, 6.4f), 1.3f, .6f, 1.2f, brick * .9f); aerial(b.f(3.0f, 2.97f, 2.0f), 2.2f); aerial(b.f(18.0f, 2.97f, 4.5f), 2.0f);
     furnitureLedges(b, ink::oak); b.rooms(.38f, .50f);
     b.street(Vec3(442.9f, 0, -330.0f), "61", false, Vec3()); b.lifts("Railroad flat, top floor", "the avenue");

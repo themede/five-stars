@@ -75,7 +75,7 @@ struct Turning : Ride {
                 block(n, Vec3(0, -1.95f, s * 1.23f), Vec3(1.15f, 0, 0), Vec3(0, .45f, 0), Vec3(0, 0, .03f), col);
                 for (float t : { -1.1f, 0.0f, 1.1f }) beam(n, Vec3(s * 1.12f, -1.5f, t), Vec3(s * 1.12f, -.45f, t), .028f, kFrame);
                 for (float t : { -.55f, .55f }) beam(n, Vec3(t, -1.5f, s * 1.22f), Vec3(t, -.45f, s * 1.22f), .022f, kFrame);
-                block(q.of(NySkin::Wood), Vec3(s * .75f, -1.92f, 0), Vec3(.30f, 0, 0), Vec3(0, .04f, 0), Vec3(0, 0, 1.1f), kPlank);
+                block(q.of(NySkin::Planks), Vec3(s * .75f, -1.92f, 0), Vec3(.30f, 0, 0), Vec3(0, .04f, 0), Vec3(0, 0, 1.1f), kPlank);
             }
             hip(n, Vec3(0, -.45f, 0), 1.15f, 1.25f, .42f, .14f, col);
             beam(n, Vec3(0, -.1f, 0), Vec3(0, .1f, 0), .09f, kIron * 2);

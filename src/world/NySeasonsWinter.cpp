@@ -13,7 +13,7 @@ namespace {
 // The wire is fixed in the walls of two houses; what hangs from it is as heavy as it looks.
 void anchor(Kit& k, const Vec3& p, float side) {
     k.box(k[S::Ironwork], p.x + side * .03f, p.y, p.z, .03f, .10f, .10f, kIron, nystreet::Whole);
-    k.pipe(k[S::Metal], p, p - Vec3(side * .16f, 0, 0), .022f, kSteel, 5);
+    k.pipe(k[S::Brushed], p, p - Vec3(side * .16f, 0, 0), .022f, kSteel, 5);
 }
 void icicleRow(Kit& k, const std::vector<Vec3>& line, float every, int colour) {
     // Short strings of unequal length under the long one, as sold by the metre.
@@ -183,7 +183,7 @@ void wreathOf(Kit& k, float r, uint32_t& rng, int lit, const Vec3& ribbon) {
     if (r > .4f) for (int i = 0; i < 5; ++i) {                  // cones and gilt balls between the twigs
         const float a = 1.0f + 1.05f * (float)i;
         const Vec3 c(r * std::sin(a), r * std::cos(a), .10f + r * .42f);
-        k.ball(k[S::Metal], c.x, c.y, c.z, r * .09f, r * .09f, r * .09f, i & 1 ? kGold : kSilver, 4, 7);
+        k.ball(k[S::GoldLeaf], c.x, c.y, c.z, r * .09f, r * .09f, r * .09f, i & 1 ? kGold : kSilver, 4, 7);
     }
 }
 void doorWreath(Kit& k, const SeasonPlace& p, uint32_t& rng) {
@@ -217,7 +217,7 @@ void paneBulbs(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         for (int i = 0; i < (int)(h * 3.0f); ++i) {
             const Vec3 c(pick(rng, -h * .9f, h * .9f), pick(rng, y * .35f, y * .92f), .012f);
             const float r = pick(rng, .07f, .15f);
-            star(k, k[S::Plaster], c, r, .28f, 6, .004f, kWhite, rnd(rng));
+            star(k, k[S::Moulded], c, r, .28f, 6, .004f, kWhite, rnd(rng));
         }
     }
 }
@@ -229,13 +229,13 @@ void windowCandles(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     if (look <= 1) {
         for (int i = 0; i < 7; ++i) {
             const float x = -.30f + .10f * (float)i, up = .10f + .17f * (1.0f - sq(x / .34f));
-            k.pipe(k[S::Plaster], Vec3(x, 0, .10f), Vec3(x, up, .10f), .011f, kWhite, 5);
+            k.pipe(k[S::Moulded], Vec3(x, 0, .10f), Vec3(x, up, .10f), .011f, kWhite, 5);
             bulb(k, Vec3(x, up + .025f, .10f), .020f, kWarm);
         }
         k.box(k[S::Wood], 0, .02f, .10f, .34f, .02f, .03f, kRibbon * .9f, nystreet::Whole);
     } else if (look == 2) {
         for (float e : { -1.0f, 1.0f }) {
-            k.pipe(k[S::Plaster], Vec3(e * h * .7f, 0, .10f), Vec3(e * h * .7f, .22f, .10f), .013f, kWhite, 5);
+            k.pipe(k[S::Moulded], Vec3(e * h * .7f, 0, .10f), Vec3(e * h * .7f, .22f, .10f), .013f, kWhite, 5);
             bulb(k, Vec3(e * h * .7f, .25f, .10f), .026f, kWarm);
         }
     } else {
@@ -319,15 +319,15 @@ void yardFigure(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     case 1: {                                                   // a snowman blown up with air, lit from inside
         const float w[3] = { .44f, .33f, .24f }, y[3] = { .40f, .98f, 1.44f };
         for (int i = 0; i < 3; ++i)
-            k.ball(i == 1 ? k[S::Plaster] : k.glow(), 0, y[i], 0, w[i], w[i] * .95f, w[i], i == 1 ? kWhite * 1.1f : Vec3(.62f, .66f, .72f), 8, 12);
-        k.lathe(k[S::Plaster], 0, 1.62f, 0, { { .30f, 0 }, { .30f, .03f }, { .19f, .035f }, { .20f, .30f }, { 0, .31f } }, kDark, 12);
+            k.ball(i == 1 ? k[S::Moulded] : k.glow(), 0, y[i], 0, w[i], w[i] * .95f, w[i], i == 1 ? kWhite * 1.1f : Vec3(.62f, .66f, .72f), 8, 12);
+        k.lathe(k[S::Moulded], 0, 1.62f, 0, { { .30f, 0 }, { .30f, .03f }, { .19f, .035f }, { .20f, .30f }, { 0, .31f } }, kDark, 12);
         k.lathe(k[S::Plaster], 0, 1.655f, 0, { { .197f, 0 }, { .203f, .07f } }, kRibbon, 12);
         k.lathe(k[S::Plaster], 0, 1.18f, 0, { { .24f, 0 }, { .27f, .05f }, { .24f, .11f } }, kRibbon, 10);
         k.sheet(k[S::Plaster], Vec3(0, 0, 1), Vec3(.05f, 1.20f, .28f), Vec3(.20f, 1.20f, .26f), Vec3(.24f, .78f, .33f), Vec3(.10f, .78f, .35f),
                 kRibbon * .9f, true);
         k.pipe(k[S::Plaster], Vec3(0, 1.45f, .22f), Vec3(0, 1.43f, .46f), .035f, Vec3(.75f, .25f, .03f), 5);
-        for (float e : { -.09f, .09f }) k.ball(k[S::Plaster], e, 1.52f, .215f, .028f, .028f, .02f, kDark, 3, 5);
-        for (int i = 0; i < 3; ++i) k.ball(k[S::Plaster], 0, .84f + .13f * (float)i, .325f, .03f, .03f, .02f, kDark, 3, 5);
+        for (float e : { -.09f, .09f }) k.ball(k[S::Moulded], e, 1.52f, .215f, .028f, .028f, .02f, kDark, 3, 5);
+        for (int i = 0; i < 3; ++i) k.ball(k[S::Moulded], 0, .84f + .13f * (float)i, .325f, .03f, .03f, .02f, kDark, 3, 5);
         break;
     }
     case 2: {                                                   // three sticks of sugar and a sledge of parcels
@@ -340,8 +340,8 @@ void yardFigure(Kit& k, const SeasonPlace& p, uint32_t& rng) {
                            .035f, s & 1 ? kWhite : kRedLight, 6);
         }
         Kit q = k.in(.52f, 0, 0, .3f);
-        for (float e : { -.20f, .20f }) q.pipe(q[S::Metal], Vec3(e, .06f, -.5f), Vec3(e, .06f, .5f), .018f, kSteel, 5);
-        for (float e : { -.20f, .20f }) q.pipe(q[S::Metal], Vec3(e, .06f, .5f), Vec3(e, .34f, .62f), .018f, kSteel, 5);
+        for (float e : { -.20f, .20f }) q.pipe(q[S::Brushed], Vec3(e, .06f, -.5f), Vec3(e, .06f, .5f), .018f, kSteel, 5);
+        for (float e : { -.20f, .20f }) q.pipe(q[S::Brushed], Vec3(e, .06f, .5f), Vec3(e, .34f, .62f), .018f, kSteel, 5);
         q.box(q[S::Wood], 0, .20f, 0, .25f, .02f, .48f, kRibbon, nystreet::Whole);
         giftBox(q, Vec3(-.04f, .22f, -.24f), .17f, .13f, .17f, Vec3(.05f, .20f, .30f), kGold, .2f);
         giftBox(q, Vec3(.04f, .22f, .18f), .16f, .18f, .13f, kRibbon, kWhite, -.1f);
@@ -349,9 +349,9 @@ void yardFigure(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         break;
     }
     case 3: {                                                   // a post box for letters to the north
-        k.pipe(k[S::Wood], Vec3(-.35f, 0, 0), Vec3(-.35f, .95f, 0), .05f, kWhite, 4);
+        k.pipe(k[S::SignBoard], Vec3(-.35f, 0, 0), Vec3(-.35f, .95f, 0), .05f, kWhite, 4);
         k.box(k[S::Metal], -.35f, 1.08f, .06f, .16f, .15f, .26f, kRibbon, nystreet::Whole);
-        words(k, k[S::Plaster], "NORTH", Vec3(-.35f, 1.10f, .327f), .06f, kWhite, .28f);
+        words(k, k[S::Moulded], "NORTH", Vec3(-.35f, 1.10f, .327f), .06f, kWhite, .28f);
         Kit q = k.in(.38f, 0, -.02f);
         Fir f; f.high = 1.7f; f.wide = .52f; f.tiers = 6; f.sides = 8; f.lights = 60; f.colour = 2; f.balls = .8f; f.stem = .12f;
         fir(q, Vec3(0, 0, 0), f, rng);

@@ -202,7 +202,7 @@ struct Hall {
         for (float r : { 1.2f, 2.9f }) surround(m, f, Open{ 0, 6.2f, 6.2f, r, 0 }, -.07f, .07f, -.8f, -.62f, kPaint, 10, false);
         brickArch(f, big, .9f);
         surround(s.fineAt(f.at(0, 6), NySkin::Stone), f, big, .5f, .75f, 0, .24f, kBand, 12, false);
-        slab(s.midAt(f.at(0, 5), NySkin::Wood), f, -4.3f, 4.3f, 3.35f, 4.15f, -.6f, -.5f, kPaint * .6f);
+        slab(s.midAt(f.at(0, 5), NySkin::SignBoard), f, -4.3f, 4.3f, 3.35f, 4.15f, -.6f, -.5f, kPaint * .6f);
         text(s.midAt(f.at(0, 5), NySkin::Plaster), f, 0, 3.52f, .46f, west ? "FISH - FRUIT - FLOWERS" : "TO THE YARD", kCream, -.5f, -.45f);
         // Stepped gable with bands of stone, a round window or the clock.
         const int steps = 5;
@@ -224,7 +224,7 @@ struct Hall {
         } else {
             disc(metal, f, 0, 16.2f, 1.35f, .03f, kGlass, 20);
             ring(s.fineAt(f.at(0, 16), NySkin::Stone), f, 0, 16.2f, 1.35f, 1.75f, 0, .22f, kBand, 20);
-            for (int k = 0; k < 4; ++k) { const float a = PI * (float)k / 4.0f; bar(s.fineAt(f.at(0, 16), NySkin::Metal), f, -std::sin(a) * 1.35f, 16.2f - std::cos(a) * 1.35f, std::sin(a) * 1.35f, 16.2f + std::cos(a) * 1.35f, .05f, .03f, .1f, kPaint); }
+            for (int k = 0; k < 4; ++k) { const float a = PI * (float)k / 4.0f; bar(s.fineAt(f.at(0, 16), NySkin::Enamel), f, -std::sin(a) * 1.35f, 16.2f - std::cos(a) * 1.35f, std::sin(a) * 1.35f, 16.2f + std::cos(a) * 1.35f, .05f, .03f, .1f, kPaint); }
         }
         sign(f, 0, 11.85f, .62f, "TANNERY MARKET", kPaint * .7f, Vec3(.66f, .52f, .20f), .28f);
         // Lower walls either side, one arch each, up to the lean-to roofs.
@@ -295,8 +295,8 @@ struct Hall {
         const float y = 4.9f;
         for (int k = 0; k < 2; ++k) {
             const float c0 = lerpf(a0, a1, .5f * (float)k), c1 = lerpf(a0, a1, .5f * (float)(k + 1));
-            block(s.big(NySkin::Metal), s.at(.5f * (c0 + c1), w0 + 2.1f, y), Vec3(.5f * (c1 - c0), 0, 0), kUp * .1f, Vec3(0, 0, 2.1f), kPaint);
-            slab(s.midAt(s.at(.5f * (c0 + c1), w0), NySkin::Metal), Face(s.at(0, w0 + 4.2f), kNorth), -c1, -c0, y - .3f, y + .16f, 0, .06f, kPaint * 1.3f);
+            block(s.big(NySkin::Enamel), s.at(.5f * (c0 + c1), w0 + 2.1f, y), Vec3(.5f * (c1 - c0), 0, 0), kUp * .1f, Vec3(0, 0, 2.1f), kPaint);
+            slab(s.midAt(s.at(.5f * (c0 + c1), w0), NySkin::Enamel), Face(s.at(0, w0 + 4.2f), kNorth), -c1, -c0, y - .3f, y + .16f, 0, .06f, kPaint * 1.3f);
         }
         for (float a = a0 + 2; a < a1; a += 6.0f) {       // hung on rods from the wall
             beam(s.midAt(s.at(a, w0), NySkin::Ironwork), s.at(a, w0 + .1f, 7.2f), s.at(a, w0 + 3.9f, y + .1f), .03f, kIron);
@@ -409,7 +409,7 @@ struct Hall {
         // The scales, and stock behind.
         rod(s.tinyAt(p, NySkin::Ironwork), f.at(1.0f, 2.45f, .1f), f.at(1.0f, 1.75f, .1f), .008f, .008f, kIron, 4);
         lathe(s.tinyAt(p, NySkin::Metal), f.at(1.0f, 1.62f, .1f), { { .03f, 0 }, { .19f, .06f }, { .19f, .09f }, { 0, .03f } }, kTin * 1.6f, 8);
-        disc(s.tinyAt(p, NySkin::Metal), f, 1.0f, 1.92f, .1f, .13f, kCream, 8);
+        disc(s.tinyAt(p, NySkin::Enamel), f, 1.0f, 1.92f, .1f, .13f, kCream, 8);
         solidStall(f);
     }
     void solidStall(const Face& f) { s.solid(f, -1.45f, 1.45f, 0, .95f, -.3f, .66f, Surface::Wood); }
@@ -436,16 +436,15 @@ struct Hall {
             slab(w, f, q * .53f - .02f, q * .53f + .02f, .62f, .85f, -.95f, .95f, kPaint);
             rod(w, f.at(q * .45f, .6f, -.95f), f.at(q * .45f, .85f, -1.7f), .025f, .025f, kOak * 1.8f, 6);
             const Face side(f.at(q * .62f, 0), f.u * q), in(f.at(q * .62f, 0), f.u * -q);
-            for (const Face* g : { &side, &in }) { ring(s.tinyAt(p, NySkin::Wood), *g, 0, .42f, .36f, .42f, -.02f, .03f, kPaint * 1.5f, 14, false); for (int k = 0; k < 4; ++k) { const float a = PI * (float)k / 4.0f; bar(w, *g, -std::sin(a) * .37f, .42f - std::cos(a) * .37f, std::sin(a) * .37f, .42f + std::cos(a) * .37f, .015f, -.01f, .02f, kPaint * 1.5f); } }
+            for (const Face* g : { &side, &in }) { ring(s.tinyAt(p, NySkin::SignBoard), *g, 0, .42f, .36f, .42f, -.02f, .03f, kPaint * 1.5f, 14, false); for (int k = 0; k < 4; ++k) { const float a = PI * (float)k / 4.0f; bar(w, *g, -std::sin(a) * .37f, .42f - std::cos(a) * .37f, std::sin(a) * .37f, .42f + std::cos(a) * .37f, .015f, -.01f, .02f, kPaint * 1.5f); } }
         }
         s.solid(f, -.62f, .62f, 0, .85f, -.95f, .95f, Surface::Wood);
     }
 
     void outside() {
-        const Vec3 setts(.30f, .285f, .27f);
-        s.paving(.4f, kFrontA, -31, 31, setts);
-        s.joints(.4f, kFrontA, -31, 31, 3.1f, setts * .7f);
-        s.paving(kFrontA, s.len - .4f, -31, -kAisle, setts * 1.1f);
+        const Vec3 setts(.215f, .205f, .195f);
+        s.paving(.4f, kFrontA, -31, 31, setts, .035f, NySkin::Setts);
+        s.paving(kFrontA, s.len - .4f, -31, -kAisle, setts * 1.1f, .035f, NySkin::Setts);
         // The street of stalls along the south side, their backs to the kerb.
         const char* const words[] = { "APPLES", "MOORE AND SON", "SQUASH", "GREENS", "PLUMS 5", "HERBS" };
         const float bay = (kBackA - kFrontA) / (float)kBays;
@@ -480,9 +479,8 @@ struct Hall {
     }
 
     void yard() {
-        const Vec3 setts(.27f, .26f, .25f);
-        s.paving(kBackA, s.len - .4f, -kAisle, 31, setts);
-        s.joints(kBackA + 1, s.len - .4f, -kAisle, 31, 4.0f, setts * .7f);
+        const Vec3 setts(.190f, .182f, .172f);
+        s.paving(kBackA, s.len - .4f, -kAisle, 31, setts, .035f, NySkin::Setts);
         // The ice house: blind arcades, a corbelled cornice, a tall chimney.
         const float a0 = 144, a1 = 171, w0 = -20, w1 = 0, h = 11.0f;
         const std::vector<Vec3> plan = rect(s.at(a0, w0), s.at(a1, w1));

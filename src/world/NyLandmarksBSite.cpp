@@ -40,8 +40,8 @@ void Site::done() {
 }
 
 // ================================= ground ====================================
-void Site::paving(float a0, float a1, float w0, float w1, const Vec3& col, float y) {
-    lid(big(NySkin::Pavement), rect(at(a0, w0), at(a1, w1)), y, col);
+void Site::paving(float a0, float a1, float w0, float w1, const Vec3& col, float y, NySkin skin) {
+    lid(big(skin), rect(at(a0, w0), at(a1, w1)), y, col);
 }
 void Site::joints(float a0, float a1, float w0, float w1, float pitch, const Vec3& col) {
     for (float a = a0 + pitch; a < a1 - 0.1f; a += pitch) lid(tinyAt(at(a, 0.5f * (w0 + w1)), NySkin::Pavement), rect(at(a - .09f, w0), at(a + .09f, w1)), 0.05f, col);

@@ -355,7 +355,7 @@ void buildZoo(Lawn& l) {
         }
     }
     box(m, c + Vec3(12.5f, 2.95f, 0), Vec3(.02f, .31f, 2.3f), kGreen);
-    text(l.small(c, NySkin::Metal), c + Vec3(12.55f, 2.7f, 0), Vec3(1, 0, 0), .5f, "MENAGERIE", kGilt, .03f);
+    text(l.small(c, NySkin::GoldLeaf), c + Vec3(12.55f, 2.7f, 0), Vec3(1, 0, 0), .5f, "MENAGERIE", kGilt, .03f);
     for (float s : { -1.0f, 1.0f }) { const Vec3 g = c + Vec3(12.5f, 0, s * 2.6f); box(p.of(NySkin::Brick), g + kUp * 1.5f, Vec3(.35f, 1.5f, .35f), brick); box(st, g + kUp * 3.05f, Vec3(.45f, .07f, .45f), kStone); ball(st, g + kUp * 3.35f, Vec3(.25f, .25f, .25f), kStone, 6, 10); l.d.solid(g + kUp * 1.5f, Vec3(.35f, 1.5f, .35f)); }
     for (float y : { 2.62f, 3.28f }) beam(m, c + Vec3(12.5f, y, -2.3f), c + Vec3(12.5f, y, 2.3f), .03f, kIron);
     for (float s : { -4.0f, 4.0f }) bench(l.d, l.fine.at(c), c + Vec3(10.9f, 0, s), -HALF_PI, kOak, kIron);

@@ -207,7 +207,7 @@ struct Reach { float a, b; };
 // A lattice girder along z: chords that carry, straps that only stiffen.
 void lattice(Kit& k, float x, float z0, float z1, float top, float deep) {
     const Vec3 mid(x, top, 0.5f * (z0 + z1));
-    SimpleMeshData& b = k.base.at(mid).of(NySkin::Metal);
+    SimpleMeshData& b = k.base.at(mid).of(NySkin::RivetPlate);
     const float lo = top - deep;
     bar(b, Vec3(x, top - 0.05f, z0), Vec3(x, top - 0.05f, z1), X * 0.15f, Y * 0.05f, kSteel);
     bar(b, Vec3(x, lo + 0.05f, z0), Vec3(x, lo + 0.05f, z1), X * 0.15f, Y * 0.05f, kSteel);
@@ -227,12 +227,12 @@ void lattice(Kit& k, float x, float z0, float z1, float top, float deep) {
 
 void column(Kit& k, float x, float z, float in) {
     const Vec3 foot(x, 0, z);
-    SimpleMeshData& b = k.base.at(foot).of(NySkin::Metal);
+    SimpleMeshData& b = k.base.at(foot).of(NySkin::RivetPlate);
     const float y0 = 0.46f, mid = 0.5f * (y0 + kBentLow), h = 0.5f * (kBentLow - y0);
     for (int s : { -1, 1 }) bar(b, Vec3(x + 0.17f * (float)s, y0, z), Vec3(x + 0.17f * (float)s, kBentTop - 0.1f, z), X * 0.03f, Z * 0.19f, kSteel);
-    box(k.base.at(foot).of(NySkin::Stone), Vec3(x, 0.2f, z), Vec3(0.34f, 0.23f, 0.34f), kConcrete);
+    box(k.base.at(foot).of(NySkin::BoardConcrete), Vec3(x, 0.2f, z), Vec3(0.34f, 0.23f, 0.34f), kConcrete);
     // Lacing between the two channels, back and front.
-    SimpleMeshData& f = k.fine.at(foot).of(NySkin::Metal);
+    SimpleMeshData& f = k.fine.at(foot).of(NySkin::RivetPlate);
     box(f, Vec3(x, y0 - 0.03f, z), Vec3(0.29f, 0.03f, 0.29f), kSteelDark);
     const int n = 8;
     for (int i = 0; i < n; ++i) {
@@ -266,7 +266,7 @@ void column(Kit& k, float x, float z, float in) {
 void bent(Kit& k, float z) {
     for (int s : { -1, 1 }) column(k, kX + kColumn * (float)s, z, (float)-s);
     const Vec3 mid(kX, kBentTop, z);
-    SimpleMeshData& b = k.base.at(mid).of(NySkin::Metal);
+    SimpleMeshData& b = k.base.at(mid).of(NySkin::RivetPlate);
     const float w = kColumn + 0.24f;
     for (float y : { kBentTop - 0.05f, kBentLow + 0.05f }) {
         bar(b, Vec3(kX - w, y, z), Vec3(kX + w, y, z), Z * 0.17f, Y * 0.05f, kSteel);
@@ -306,7 +306,7 @@ void layViaduct(const Plan& plan, Kit& k) {
         if (s.mezz) {
             // Over a mezzanine the girders are shallow plates, for the headroom.
             for (float x : { -2.85f, -1.35f, 1.35f, 2.85f })
-                bar(k.base.at(mid).of(NySkin::Metal), Vec3(kX + x, 8.425f, s.z0), Vec3(kX + x, 8.425f, s.z1), X * 0.09f, Y * 0.225f, kSteel);
+                bar(k.base.at(mid).of(NySkin::Brushed), Vec3(kX + x, 8.425f, s.z0), Vec3(kX + x, 8.425f, s.z1), X * 0.09f, Y * 0.225f, kSteel);
             continue;
         }
         const float deep = s.street ? 1.72f : 1.18f, low = kGirderTop - deep + 0.12f;
@@ -329,9 +329,9 @@ void layViaduct(const Plan& plan, Kit& k) {
     // The end of the deck at either terminal: a girder across it and a fence.
     for (float z : { kZ0, kZ1 }) {
         const float in = z < 0 ? 1.0f : -1.0f;
-        bar(k.base.at(Vec3(kX, 0, z + in)).of(NySkin::Metal), Vec3(kX - 4.3f, 8.45f, z + 0.1f * in), Vec3(kX + 4.3f, 8.45f, z + 0.1f * in), Z * 0.08f, Y * 0.2f, kSteel);
+        bar(k.base.at(Vec3(kX, 0, z + in)).of(NySkin::Brushed), Vec3(kX - 4.3f, 8.45f, z + 0.1f * in), Vec3(kX + 4.3f, 8.45f, z + 0.1f * in), Z * 0.08f, Y * 0.2f, kSteel);
         for (float x : { -2.85f, -1.35f, 1.35f, 2.85f })
-            bar(k.base.at(Vec3(kX, 0, z + in)).of(NySkin::Metal), Vec3(kX + x, 8.42f, z), Vec3(kX + x, 8.42f, z + 2.4f * in), X * 0.09f, Y * 0.22f, kSteel);
+            bar(k.base.at(Vec3(kX, 0, z + in)).of(NySkin::Brushed), Vec3(kX + x, 8.42f, z), Vec3(kX + x, 8.42f, z + 2.4f * in), X * 0.09f, Y * 0.22f, kSteel);
         const Vec3 a(kX - 4.3f, kTieTop, z + 0.15f * in), b(kX + 4.3f, kTieTop, z + 0.15f * in);
         railing(k, a, b, 1.1f, 1.4f, kSteel);
         railingSolid(k, a, b, 1.1f);
@@ -374,7 +374,7 @@ void layTrack(const Plan&, Kit& k) {
             const Vec3 at(kX, 0, 0.5f * (a + b));
             for (float x : { -0.52f, 0.52f }) {
                 bar(k.fine.at(at).of(NySkin::Metal), Vec3(kX + x, kRailY + 0.05f, a), Vec3(kX + x, kRailY + 0.05f, b), X * 0.04f, Y * 0.05f, kRust * 1.6f);
-                bar(k.fine.at(at).of(NySkin::Wood), Vec3(kX + x * 0.92f, kRailY + 0.20f, a), Vec3(kX + x * 0.92f, kRailY + 0.20f, b), X * 0.12f, Y * 0.02f, kPlank * 1.3f);
+                bar(k.fine.at(at).of(NySkin::Planks), Vec3(kX + x * 0.92f, kRailY + 0.20f, a), Vec3(kX + x * 0.92f, kRailY + 0.20f, b), X * 0.12f, Y * 0.02f, kPlank * 1.3f);
                 for (float z = a + 1.0f; z < b; z += 2.5f) {
                     box(k.close.at(at).of(NySkin::Metal), Vec3(kX + x * 0.72f, kTieTop + 0.16f, z), Vec3(0.02f, 0.16f, 0.05f), kSteelDark);
                     box(k.close.at(at).of(NySkin::Stone), Vec3(kX + x, kTieTop + 0.07f, z), Vec3(0.06f, 0.06f, 0.06f), kCream);
@@ -389,7 +389,7 @@ void layTrack(const Plan&, Kit& k) {
         if (b - a < 1.0f) continue;
         const Vec3 at(kX, 0, 0.5f * (a + b));
         for (float s : { -1.0f, 1.0f }) {
-            bar(k.base.at(at).of(NySkin::Wood), Vec3(kX + 3.86f * s, kTieTop - 0.01f, a), Vec3(kX + 3.86f * s, kTieTop - 0.01f, b), X * 0.40f, Y * 0.03f, kPlank);
+            bar(k.base.at(at).of(NySkin::Planks), Vec3(kX + 3.86f * s, kTieTop - 0.01f, a), Vec3(kX + 3.86f * s, kTieTop - 0.01f, b), X * 0.40f, Y * 0.03f, kPlank);
             for (float z = a + 0.6f; z < b; z += 2.4f) {
                 strap(k.fine.at(at).of(NySkin::Metal), Vec3(kX + 2.95f * s, 8.1f, z), Vec3(kX + 4.28f * s, kTieTop - 0.08f, z), Y * 0.04f, kSteelDark);
                 strap(k.fine.at(at).of(NySkin::Metal), Vec3(kX + 2.95f * s, 8.77f, z), Vec3(kX + 4.28f * s, 8.77f, z), Y * 0.04f, kSteelDark);

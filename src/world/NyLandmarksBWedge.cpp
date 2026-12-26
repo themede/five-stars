@@ -436,7 +436,7 @@ struct Wedge {
         const Vec3 foot = s.at(kApexA, kSouthW) + side * 5.0f;
         for (int i = 0; i < 9; ++i) {
             const Vec3 p = foot + along * (8.0f * (float)i + 4.0f), q = p + along * 8.0f;
-            facing(s.big(NySkin::Pavement), kUp, p - side * 2.6f + kUp * .035f, q - side * 2.6f + kUp * .035f, q + side * 2.6f + kUp * .035f, p + side * 2.6f + kUp * .035f, i & 1 ? sett : sett * 1.1f);
+            facing(s.big(NySkin::Setts), kUp, p - side * 2.6f + kUp * .035f, q - side * 2.6f + kUp * .035f, q + side * 2.6f + kUp * .035f, p + side * 2.6f + kUp * .035f, i & 1 ? sett : sett * 1.1f);
             for (float k : { -2.7f, 2.7f }) beam(s.tinyAt(p, NySkin::Granite), p + side * k + kUp * .0f, q + side * k, .055f, kGranite);
         }
         // North of the lane: a terrace of tables under trees, two stands, a lawn.

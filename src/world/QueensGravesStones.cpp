@@ -268,8 +268,8 @@ void monuments(Grounds& g, const Hill& hill) {
             uint32_t s = seedAt((float)(x * 7 + i), (float)y, 61);
             const float u = -half + .31f + .62f * (float)x, v = .38f + .54f * (float)y;
             f.sheet(g.fine(f.p(u, 0, 0), S::Stone), u - .27f, u + .27f, v - .23f, v + .23f, .815f, kStoneTint[dice(s, 7)] * 1.05f);
-            f.sheet(g.fine(f.p(u, 0, 0), S::Metal), u - .16f, u + .16f, v + .02f, v + .07f, .822f, kGilt);
-            if (rnd(s) < .14f) ball(g.fine(f.p(u, 0, 0), S::Plaster), f.p(u + .12f, v - .12f, .88f), Vec3(.06f, .06f, .05f), s & 8 ? kRed : kWhite,
+            f.sheet(g.fine(f.p(u, 0, 0), S::GoldLeaf), u - .16f, u + .16f, v + .02f, v + .07f, .822f, kGilt);
+            if (rnd(s) < .14f) ball(g.fine(f.p(u, 0, 0), S::Moulded), f.p(u + .12f, v - .12f, .88f), Vec3(.06f, .06f, .05f), s & 8 ? kRed : kWhite,
                 3, 5);
         }
     }
@@ -283,8 +283,8 @@ void monuments(Grounds& g, const Hill& hill) {
     // The next one: earth on a sheet, planks round the dark, the men who dug it at their ease.
     const Vec3 o(2690, 0, 1041);
     mat(g.of(o, S::Asphalt), o.x - .5f, o.z - 1.15f, o.x + .5f, o.z + 1.15f, .055f, Vec3(.03f, .028f, .025f));
-    for (float s : { -1.0f, 1.0f }) { box(g.fine(o, S::Wood), o + Vec3(s * .72f, .07f, 0), Vec3(.22f, .05f, 1.6f), kPlank * (s > 0 ? 1.0f : .85f));
-        box(g.fine(o, S::Wood), o + Vec3(0, .13f, s * 1.3f), Vec3(1.2f, .03f, .15f), kPlank * .9f); }
+    for (float s : { -1.0f, 1.0f }) { box(g.fine(o, S::Planks), o + Vec3(s * .72f, .07f, 0), Vec3(.22f, .05f, 1.6f), kPlank * (s > 0 ? 1.0f : .85f));
+        box(g.fine(o, S::Planks), o + Vec3(0, .13f, s * 1.3f), Vec3(1.2f, .03f, .15f), kPlank * .9f); }
     crag(g.of(o, S::Pavement), o + Vec3(2.7f, 0, .2f), Vec3(1.4f, .95f, 1.9f), 15u, Vec3(.24f, .16f, .10f), 11);
     g.d.solid(o + Vec3(2.7f, .35f, .2f), Vec3(.95f, .35f, 1.3f), Surface::Dirt);
     for (int i = 0; i < 2; ++i) { const Vec3 h = o + Vec3(2.4f + .5f * (float)i, .6f, -.6f + 1.2f * (float)i);

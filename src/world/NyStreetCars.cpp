@@ -31,7 +31,7 @@ const Shape kShape[(int)Car::Count] = {
 void wheel(Kit& k, float x, float z, float r, float side) {
     SimpleMeshData& m = k[S::Plaster];
     k.disc(m, Vec3(x, r, z), Vec3(side, 0, 0), r, ink::black, 10);
-    k.disc(k[S::Metal], Vec3(x + side * .012f, r, z), Vec3(side, 0, 0), r * .62f, ink::steel, 7);
+    k.disc(k[S::Brushed], Vec3(x + side * .012f, r, z), Vec3(side, 0, 0), r * .62f, ink::steel, 7);
     for (int i = 0; i < 10; ++i) {
         const float a = TWO_PI * (float)i / 10.0f, b = TWO_PI * (float)(i + 1) / 10.0f;
         const Vec3 p(0, r * std::cos(a), r * std::sin(a)), q(0, r * std::cos(b), r * std::sin(b)), c(x, r, z), in(-side * .21f, 0, 0);

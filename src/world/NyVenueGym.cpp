@@ -70,7 +70,7 @@ void ring(VenueHouse& w) {
         const Vec3 p = f.at(i ? -h + .75f : h - .75f, kDeckY, i ? -h + .75f : h - .75f);
         chair(w.h.things.at(p), { p, f.r, f.n, 0 }, Seat::Stool, i ? kNavyBlue * 2 : kRed);
         const Vec3 b = p + f.r * (i ? .40f : -.40f);
-        lathe(w.of3(b, K::Metal), b, { { .10f, 0 }, { .13f, .24f }, { .12f, .24f }, { .10f, .05f }, { 0, .05f } }, kChrome, 12);
+        lathe(w.of3(b, K::Chrome), b, { { .10f, 0 }, { .13f, .24f }, { .12f, .24f }, { .10f, .05f }, { 0, .05f } }, kChrome, 12);
         bottleAt(w.of3(b, K::Metal), b + f.r * (i ? .2f : -.2f), .24f, Vec3(.40f, .52f, .60f));
     }
     const Face up = shifted(f, 0, 0, kDeckY);
@@ -131,7 +131,7 @@ void hall(VenueHouse& w, int room) {
             for (int i = 0; i < 8; ++i) {
                 const float s = .045f + .0055f * (float)(k ? 7 - i : 8);
                 const Vec3 c = d.at(-1.5f + .43f * (float)i, .40f + .45f * (float)k + s, .28f + .1f * (1 - (float)k));
-                rod(q.of(K::Metal), c - d.n * .12f, c + d.n * .12f, .014f, .014f, kChrome, 6);
+                rod(q.of(K::Chrome), c - d.n * .12f, c + d.n * .12f, .014f, .014f, kChrome, 6);
                 for (float e : { -1.0f, 1.0f }) rod(q.of(K::Ironwork), c + d.n * (.06f * e), c + d.n * (.14f * e), s, s, kIron * 1.3f, 8);
             }
         }
@@ -140,10 +140,10 @@ void hall(VenueHouse& w, int room) {
         w.person(d, .6f, 1.1f, Act::Work, "curling and looking at his arm", true);
         const Face p = w.stand(4.0f, kFoot, 22.2f, kToLeft);       // the bench press, loaded
         NyPart& z = w.thing(p);
-        crate(z.of(K::Plaster), p, -.16f, .16f, .38f, .46f, -.75f, .75f, kOxblood, 0);
+        crate(z.of(K::Hide), p, -.16f, .16f, .38f, .46f, -.75f, .75f, kOxblood, 0);
         for (float e : { -.6f, .6f }) crate(z.of(K::Metal), p, -.14f, .14f, 0, .38f, e - .03f, e + .03f, kSteelDark, kNoFoot);
         for (float x : { -.55f, .55f }) crate(z.of(K::Metal), p, x - .03f, x + .03f, 0, 1.12f, -.72f, -.66f, kSteelDark, kNoFoot);
-        rod(z.of(K::Metal), p.at(-1.05f, 1.15f, -.64f), p.at(1.05f, 1.15f, -.64f), .014f, .014f, kChrome, 7);
+        rod(z.of(K::Chrome), p.at(-1.05f, 1.15f, -.64f), p.at(1.05f, 1.15f, -.64f), .014f, .014f, kChrome, 7);
         for (float x : { -.86f, .80f, -.94f, .88f })
             rod(z.of(K::Metal), p.at(x, 1.15f, -.64f), p.at(x + .06f, 1.15f, -.64f), std::fabs(x) > .87f ? .16f : .22f,
                 std::fabs(x) > .87f ? .16f : .22f, kIron * 1.4f, 16);
@@ -170,8 +170,8 @@ void hall(VenueHouse& w, int room) {
     }
     for (int i = 0; i < 3; ++i) bill(w, f0, w.x(room, 0, 1.4f + 1.35f * (float)i), 1.5f, .9f, 1.4f, 950u + (uint32_t)i);
     for (int i = 0; i < 6; ++i) bill(w, l, w.x(room, 3, 7.0f + 2.5f * (float)i), 1.7f, .8f, 1.2f, 960u + (uint32_t)i);
-    named(w.h.form(2, 14).of(K::Plaster), l, w.x(room, 3, 13.4f), 4.9f, .8f, 14.0f, "HANDS UP CHIN DOWN BREATHE", .02f, kOxblood * 1.6f);
-    named(w.h.form(7, 24).of(K::Plaster), b, w.x(room, 2, 7.0f), 4.4f, .6f, 9.0f, "NOBODY OWES YOU A ROUND", .02f, kPaper);
+    named(w.h.form(2, 14).of(K::Hide), l, w.x(room, 3, 13.4f), 4.9f, .8f, 14.0f, "HANDS UP CHIN DOWN BREATHE", .02f, kOxblood * 1.6f);
+    named(w.h.form(7, 24).of(K::Paper), b, w.x(room, 2, 7.0f), 4.4f, .6f, 9.0f, "NOBODY OWES YOU A ROUND", .02f, kPaper);
     for (float v : { 7.0f, 12.2f, 17.4f, 22.6f }) joist(w, .4f, v, 13.4f, v, kHall, .8f, kOxblood * 1.3f);
     for (float v : { 8.2f, 18.8f, 23.4f }) dish(w, 2.8f, kHall, v, 95, kSteelDark, 2.0f);
     for (float v : { 19.0f, 23.4f }) dish(w, 10.6f, kHall, v, 95, kSteelDark, 2.0f);
@@ -195,18 +195,18 @@ void lobby(VenueHouse& w, int room) {
     {   // the glass case: cups, belts, a pair of old brown gloves
         const Face c = shifted(b, w.x(room, 2, 3.4f), .05f);
         NyPart& q = w.thing(c);
-        crate(q.of(K::Wood), c, -1.5f, 1.5f, 0, .55f, 0, .5f, kWalnut * 1.7f, kNoFoot);
-        crate(q.of(K::Wood), c, -1.5f, 1.5f, 2.15f, 2.3f, 0, .5f, kWalnut * 1.7f, 0);
-        for (float x : { -1.47f, -.02f, 1.43f }) crate(q.of(K::Wood), c, x, x + .04f, .55f, 2.15f, .44f, .5f, kWalnut * 1.7f, 0);
+        crate(q.of(K::Varnished), c, -1.5f, 1.5f, 0, .55f, 0, .5f, kWalnut * 1.7f, kNoFoot);
+        crate(q.of(K::Varnished), c, -1.5f, 1.5f, 2.15f, 2.3f, 0, .5f, kWalnut * 1.7f, 0);
+        for (float x : { -1.47f, -.02f, 1.43f }) crate(q.of(K::Varnished), c, x, x + .04f, .55f, 2.15f, .44f, .5f, kWalnut * 1.7f, 0);
         panel(q.of(K::Plaster), c, -1.48f, 1.48f, .55f, 2.15f, .02f, kNavyBlue * .8f);
         for (int k = 0; k < 2; ++k) {
-            if (k) crate(q.of(K::Wood), c, -1.46f, 1.46f, 1.32f, 1.35f, .03f, .43f, kWalnut * 2, 0);
+            if (k) crate(q.of(K::Varnished), c, -1.46f, 1.46f, 1.32f, 1.35f, .03f, .43f, kWalnut * 2, 0);
             for (int i = 0; i < 7; ++i) {
                 const float s = .7f + .12f * (float)((i * 3 + k) % 4);
                 const Vec3 o = c.at(-1.25f + .41f * (float)i, k ? 1.35f : .55f, .24f);
                 if (i == 3) {
                     for (float e : { -1.0f, 1.0f })
-                        glove(q.of(K::Plaster), o + c.r * (.09f * e) + kUp * .02f, kUp + c.r * (.1f * e), c.r * e, 1.1f, kLeather * 2.2f);
+                        glove(q.of(K::Hide), o + c.r * (.09f * e) + kUp * .02f, kUp + c.r * (.1f * e), c.r * e, 1.1f, kLeather * 2.2f);
                     continue;
                 }
                 lathe(q.of(K::Metal), o,
@@ -245,10 +245,10 @@ void lockersAndBath(VenueHouse& w, int room, int bath) {
     w.person(m, -.8f, .22f, Act::Sit, "staring at the floor after a loss");
     w.person(shifted(l, w.x(room, 3, 30.4f), 1.05f), 0, 0, Act::Stand, "looking for his other shoe", true);
     const Face t = w.stand(6.6f, kFoot, 32.0f, kToFront);          // the rubbing table
-    crate(w.thing(t).of(K::Plaster), t, -1.0f, 1.0f, .68f, .80f, -.36f, .36f, kOxblood * 1.3f, 0);
+    crate(w.thing(t).of(K::Hide), t, -1.0f, 1.0f, .68f, .80f, -.36f, .36f, kOxblood * 1.3f, 0);
     for (float x : { -.85f, .85f })
         for (float d : { -.28f, .28f }) crate(w.thing(t).of(K::Wood), t, x - .04f, x + .04f, 0, .68f, d - .04f, d + .04f, kOak, kNoFoot);
-    crate(w.thing(t).of(K::Plaster), t, -.95f, -.5f, .80f, .86f, -.25f, .25f, kPaper, 0);
+    crate(w.thing(t).of(K::Paper), t, -.95f, -.5f, .80f, .86f, -.25f, .25f, kPaper, 0);
     solidOn(w.s, t, -1.0f, 1.0f, 0, .82f, -.36f, .36f, Surface::Default);
     w.person(t, .3f, .7f, Act::Work, "laying out liniment", true);
     for (float v : { 28.0f, 31.6f }) tubes(w, 4.2f, 3.4f, v, 1.6f, true, 80);
@@ -266,7 +266,7 @@ void boxing(const Plan& plan, NyDetail& out) {
     VenueHouse w(NyVenue::Boxing, out, plan, 681, 24, 42);
     const float W = plan.w, D = plan.deep, R = W - .4f;
     const int house = w.volume({ 0, W, 0, 8.4f, .4f, D }, K::Brick, kBrickDark * 1.2f, .9f);
-    w.base(house, K::Stone, kConcrete * .8f, .7f);
+    w.base(house, K::BoardConcrete, kConcrete * .8f, .7f);
     Finish raw = finish(kBrick * .9f, 0, kOak, Ground::Boards, kOak * 1.35f, kOak * 1.1f);
     raw.dress.skin = K::Brick; raw.dress.crown = 0; raw.ceiling = kWalnut * 1.6f; raw.grain = .16f;
     Finish front = finish(kMustard * .8f, 1.2f, kOxblood, Ground::Checks, kPaper * .9f, kOxblood);
@@ -291,11 +291,11 @@ void boxing(const Plan& plan, NyDetail& out) {
     const Face o = w.outer(house, 0);
     NyPart& s = w.s.fine.at(o.at(6, 0, 0));
     course(w, o, 0, W, 4.35f, .35f, .22f, kLimeDark);
-    named(s.of(K::Plaster), o, .5f * W, 3.72f, .46f, 11.0f, "CORNERMAN BOXING GYM", .03f, kPaper);
+    named(s.of(K::Paper), o, .5f * W, 3.72f, .46f, 11.0f, "CORNERMAN BOXING GYM", .03f, kPaper);
     course(w, o, 0, W, 7.9f, .5f, .4f, kLimeDark);
     blade(w, o, W - .9f, 4.9f, 7.9f, 1.2f, "BOX", kOxblood, kPaper);
     for (float e : { -1.0f, 1.0f })
-        glove(s.of(K::Plaster), o.at(3.2f + .32f * e, 7.1f, .75f), kUp * -1.0f + o.r * (.2f * e), o.r * e, 3.2f, kRed);    // a pair the size of a man
+        glove(s.of(K::Moulded), o.at(3.2f + .32f * e, 7.1f, .75f), kUp * -1.0f + o.r * (.2f * e), o.r * e, 3.2f, kRed);    // a pair the size of a man
     for (float e : { -1.0f, 1.0f }) beam(s.of(K::Ironwork), o.at(3.2f + .3f * e, 7.05f, .75f), o.at(3.2f, 7.8f, .06f), .018f, kIron);
     w.s.lamp(o.at(6.9f, 2.9f, .8f), 65, 7);
     for (int i = 0; i < 3; ++i) bill(w, o, 5.55f, 1.0f + .62f * (float)i, .42f, .56f, 970u + (uint32_t)i);
@@ -315,15 +315,15 @@ void boxingMoves(VenueMoves& m) {
     for (const Bag& b : kBags) {                                   // hung from the origin by four chains and a swivel
         NyPart q;
         const float top = -(kBeamY - kFoot - .75f - b.len);
-        beam(q.of(K::Metal), Vec3(), Vec3(0, top + .32f, 0), .011f, kSteel);
+        beam(q.of(K::Brushed), Vec3(), Vec3(0, top + .32f, 0), .011f, kSteel);
         for (int i = 0; i < 4; ++i) {
             const float a = HALF_PI * (float)i;
-            beam(q.of(K::Metal), Vec3(0, top + .32f, 0), Vec3(b.r * .85f * std::cos(a), top, b.r * .85f * std::sin(a)), .007f, kSteel);
+            beam(q.of(K::Brushed), Vec3(0, top + .32f, 0), Vec3(b.r * .85f * std::cos(a), top, b.r * .85f * std::sin(a)), .007f, kSteel);
         }
         const float low = top - b.len;
         lathe(q.of(K::Plaster), Vec3(0, low, 0),
               { { 0, 0 }, { .85f * b.r, .03f }, { b.r, .10f }, { b.r * 1.03f, .4f * b.len }, { b.r, .74f * b.len } }, hide[b.col], 16);
-        lathe(q.of(K::Plaster), Vec3(0, low, 0), { { b.r, .74f * b.len }, { b.r, .82f * b.len } }, kPaper, 16);
+        lathe(q.of(K::Paper), Vec3(0, low, 0), { { b.r, .74f * b.len }, { b.r, .82f * b.len } }, kPaper, 16);
         lathe(q.of(K::Plaster), Vec3(0, low, 0), { { b.r, .82f * b.len }, { b.r * .96f, b.len - .02f }, { 0, b.len } }, hide[b.col], 16);
         for (int i = 0; i < 3; ++i) {
             const float a = 2.1f * (float)i, y = low + (.35f + .1f * (float)i) * b.len;
@@ -335,7 +335,7 @@ void boxingMoves(VenueMoves& m) {
     int small, rope, red, green, hand;
     {
         NyPart q;
-        rod(q.of(K::Metal), Vec3(0, -.06f, 0), Vec3(), .014f, .02f, kChrome, 7);
+        rod(q.of(K::Chrome), Vec3(0, -.06f, 0), Vec3(), .014f, .02f, kChrome, 7);
         lathe(q.of(K::Plaster), Vec3(0, -.42f, 0), { { 0, 0 }, { .075f, .02f }, { .115f, .10f }, { .10f, .20f }, { .04f, .32f }, { .015f, .37f } },
               kOxblood * 1.6f, 13);
         small = m.add(std::move(q), 22);
@@ -346,7 +346,7 @@ void boxingMoves(VenueMoves& m) {
         for (int i = 1; i <= 14; ++i) {
             const float a = PI * (float)i / 14;
             const Vec3 n(-.42f * std::cos(a), -1.02f * std::pow(std::max(0.0f, std::sin(a)), .8f), 0);
-            rod(q.of(K::Plaster), p, n, .009f, .009f, kPaper, 5);
+            rod(q.of(K::Paper), p, n, .009f, .009f, kPaper, 5);
             p = n;
         }
         rope = m.add(std::move(q), 24);
@@ -358,8 +358,8 @@ void boxingMoves(VenueMoves& m) {
     }
     {
         NyPart q;                                                  // the round clock: a white face, one long hand, three minutes to a turn
-        rod(q.of(K::Metal), Vec3(0, 0, -.02f), Vec3(0, 0, .04f), .50f, .50f, kBlack * 1.5f, 24);
-        rod(q.of(K::Plaster), Vec3(0, 0, -.026f), Vec3(0, 0, -.02f), .46f, .46f, kPaper, 24);
+        rod(q.of(K::Enamel), Vec3(0, 0, -.02f), Vec3(0, 0, .04f), .50f, .50f, kBlack * 1.5f, 24);
+        rod(q.of(K::Paper), Vec3(0, 0, -.026f), Vec3(0, 0, -.02f), .46f, .46f, kPaper, 24);
         for (int i = 0; i < 12; ++i) {
             const float a = TWO_PI * (float)i / 12;
             const Vec3 d(std::sin(a), std::cos(a), 0), t(d.y, -d.x, 0);
@@ -368,7 +368,7 @@ void boxingMoves(VenueMoves& m) {
         }
         const int face = m.add(std::move(q), 40);
         NyPart h;
-        block(h.of(K::Plaster), Vec3(0, .15f, -.036f), Vec3(.014f, 0, 0), Vec3(0, .22f, 0), Vec3(0, 0, .002f), kRed);
+        block(h.of(K::Moulded), Vec3(0, .15f, -.036f), Vec3(.014f, 0, 0), Vec3(0, .22f, 0), Vec3(0, 0, .002f), kRed);
         hand = m.add(std::move(h), 40);
         m.each([=](VenueNow& n) {
             const float at = std::fmod(n.t, 240.0f);               // three minutes of work, one of rest

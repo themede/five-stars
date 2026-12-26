@@ -153,7 +153,7 @@ NyPart containerStack(int wide, int high, int deep, uint32_t seed) {
             for (int j = 0; j < n; ++j) {
                 const Vec3 col = paint[dice(seed, 7)] * pick(seed, .8f, 1.15f);
                 const Vec3 c(((float)i - .5f * (float)(wide - 1)) * (W + .12f), H * ((float)j + .5f), ((float)k - .5f * (float)(deep - 1)) * (L + .5f));
-                box(m, c, Vec3(.5f * W, .5f * H - .02f, .5f * L), col);
+                box(p.of(NySkin::Corrugated), c, Vec3(.5f * W, .5f * H - .02f, .5f * L), col);
                 // Ribs only where they can be seen: the outer walls and the doors.
                 for (float s : { -1.0f, 1.0f }) {
                     if ((s < 0 && i == 0) || (s > 0 && i == wide - 1))
@@ -314,7 +314,7 @@ NyPart mainSail(const SailPlan& s, int look) {
     NyPart p;
     SimpleMeshData& m = p.of(NySkin::Plaster);
     const float y = 1.75f, foot = .40f * s.len, top = s.mast - .3f;
-    beam(p.of(NySkin::Metal), Vec3(0, y - .06f, 0), Vec3(0, y - .06f, -foot), .05f, kWhite * .85f);
+    beam(p.of(NySkin::Enamel), Vec3(0, y - .06f, 0), Vec3(0, y - .06f, -foot), .05f, kWhite * .85f);
     // Panels, narrowing up the mast with a round leech; every other one a shade darker for the seams.
     const Vec3 cloth = look % 4 == 2 ? Vec3(.42f, .12f, .07f) : Vec3(.70f, .69f, .64f);
     const int n = 7;

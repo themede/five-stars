@@ -38,7 +38,7 @@ void crest(Site& s, const Face& f, float len, float y, const Grid& g, float high
             bar(m, f, a, b, y, y + .72f * high, -.4f, .06f, kLimeDark, kNoFoot);
             for (int k = 0; k < 3; ++k) {                       // three steel reeds to a bay
                 const float c = a + (b - a) * ((float)k + .5f) / 3.0f;
-                bar(s.fine.at(f.at(c, 0, 0)).of(NySkin::Metal), f, c - .16f, c + .16f, y - 1.3f, y + (k == 1 ? .95f : .6f) * high, .06f, .20f, kSteel, kNoFoot);
+                bar(s.fine.at(f.at(c, 0, 0)).of(NySkin::Brushed), f, c - .16f, c + .16f, y - 1.3f, y + (k == 1 ? .95f : .6f) * high, .06f, .20f, kSteel, kNoFoot);
             }
         }
     }
@@ -87,7 +87,7 @@ void vitrines(Site& s, const Face& f, float x0, float x1, float high) {
         bar(p.of(NySkin::Bronze), f, a + .14f, b - .14f, 3.6f, 3.68f, .10f, .16f, kBronze, kNoEnds);
         for (int k = 0; k < 3; ++k) {                              // stepped plaque over it
             const float w = .5f * (b - a) - .35f * (float)k, c = .5f * (a + b);
-            bar(p.of(NySkin::Metal), f, c - w, c + w, 4.7f + .16f * (float)k, 4.86f + .16f * (float)k, 0, .14f - .03f * (float)k, kSteel * .8f, kNoFoot);
+            bar(p.of(NySkin::Brushed), f, c - w, c + w, 4.7f + .16f * (float)k, 4.86f + .16f * (float)k, 0, .14f - .03f * (float)k, kSteel * .8f, kNoFoot);
         }
     }
 }

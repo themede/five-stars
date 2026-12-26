@@ -70,7 +70,7 @@ void roofStorey(Storey& k) {
         const Face f = k.at(p.x, p.z, kToFront);
         NyPart& q = k.part(f);
         Mesh& m = q.of(K::Metal);
-        crate(q.of(K::Stone), f, -.62f, .62f, 0, .22f, -.62f, .62f, kConcrete, kNoFoot);
+        crate(q.of(K::BoardConcrete), f, -.62f, .62f, 0, .22f, -.62f, .62f, kConcrete, kNoFoot);
         rod(m, f.at(-.12f, .72f, 0), f.at(.12f, .72f, 0), .46f, .46f, kSage * 1.5f, 20);
         rod(m, f.at(.12f, .72f, 0), f.at(.60f, .72f, 0), .22f, .22f, kSlate * 2, 12);
         k.solid(f, -.6f, .6f, 0, 1.15f, -.6f, .6f, Surface::Metal);
@@ -125,7 +125,7 @@ void roofStorey(Storey& k) {
         Face f = inner(k.t.plan, { b.u0, b.u1, k.y, k.y + 3, b.v0, b.v1 }, i);
         f.o.y = k.y;
         NyPart& p = k.w.h.form(i == 1 ? b.u1 - 1 : i == 3 ? b.u0 + 1 : k.cu, i == 0 ? b.v0 + 1 : i == 2 ? b.v1 - 1 : k.cv);
-        crate(p.of(K::Stone), f, 0, f.len, 0, .82f, 0, .28f, kConcrete * 1.1f, kNoFoot);
+        crate(p.of(K::BoardConcrete), f, 0, f.len, 0, .82f, 0, .28f, kConcrete * 1.1f, kNoFoot);
         crate(p.of(K::Stone), f, 0, f.len, .82f, .90f, -.04f, .34f, kLimeDark, 0);
         k.solid(f, 0, f.len, 0, 1.12f, 0, .30f, Surface::Stone);
         railing(k.w.h, f.at(.14f, .90f, .14f), f.at(f.len - .14f, .90f, .14f), .34f, nya::Rail::Iron, false);

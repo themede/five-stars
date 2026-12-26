@@ -71,9 +71,9 @@ void awning(House& w, const Face& f, float x0, float x1, float y, float out, con
         const Vec3 o = f.r * (x == x0 ? -1.0f : 1.0f);
         tri(m, o, f.at(x, y, .02f), f.at(x, y - drop, .02f), f.at(x, y - drop, out), a * .85f);
         tri(m, -o, f.at(x, y, .02f), f.at(x, y - drop, .02f), f.at(x, y - drop, out), a * .5f);
-        rod(q.of(K::Metal), f.at(x, y - drop - .02f, .02f), f.at(x, y - drop - .02f, out - .02f), .012f, .012f, kSteel, 5);
+        rod(q.of(K::Brushed), f.at(x, y - drop - .02f, .02f), f.at(x, y - drop - .02f, out - .02f), .012f, .012f, kSteel, 5);
     }
-    rod(q.of(K::Metal), f.at(x0, y - drop - .02f, out - .02f), f.at(x1, y - drop - .02f, out - .02f), .014f, .014f, kSteel, 5);
+    rod(q.of(K::Brushed), f.at(x0, y - drop - .02f, out - .02f), f.at(x1, y - drop - .02f, out - .02f), .014f, .014f, kSteel, 5);
 }
 void neon(House& w, const Face& f, float cx, float y, float size, const char* t, float d, const Vec3& light) {
     NyPart& q = w.h.things.at(f.at(cx, 0, d));
@@ -101,7 +101,7 @@ void aBoard(House& w, const Face& f, const char* top, const char* line_, const V
     for (float s : { -1.0f, 1.0f }) {
         const Vec3 n = f.n * s, up = normalize(kUp * .95f - n * .22f), out = normalize(n + kUp * .23f);
         const Face k{ f.o + n * .20f + kUp * .47f, cross(n, kUp), n, 0 };
-        block(q.of(K::Wood), k.o, k.r * .31f, up * .47f, out * .012f, kWalnut * 1.3f);
+        block(q.of(K::Varnished), k.o, k.r * .31f, up * .47f, out * .012f, kWalnut * 1.3f);
         const Vec3 c = k.o + out * .0135f;
         facing(q.of(K::Plaster), out, c - k.r * .27f - up * .42f, c + k.r * .27f - up * .42f, c + k.r * .27f + up * .42f, c - k.r * .27f + up * .42f,
             col);
@@ -109,7 +109,7 @@ void aBoard(House& w, const Face& f, const char* top, const char* line_, const V
         for (int i = 0; i < 2; ++i) {
             const char* t = i ? line_ : top;
             const float size = std::min(i ? .10f : .15f, .46f / nyshop::textWidth(t, 1.0f));
-            p.textOn(q.of(K::Plaster), t, c + out * .003f + up * (i ? -.12f : .14f), k.r, up, size, kPaper);
+            p.textOn(q.of(K::Paper), t, c + out * .003f + up * (i ? -.12f : .14f), k.r, up, size, kPaper);
         }
     }
     solidOn(w.s, f, -.30f, .30f, 0, .9f, -.22f, .22f);
@@ -197,12 +197,12 @@ void upstairs(House& w, int v, float y0, float storey, int floors, int n, float 
                 bar(m, f, x - .08f, x + .08f, b + .40f, b + .66f, .0f, .15f, stone * 1.08f);
             }
             if ((k * 7 + i * 3) % 5 == 1) {    // a window box somebody looks after
-                bar(q.of(K::Wood), f, x - .45f * wide, x + .45f * wide, a - .02f, a + .16f, .12f, .34f, kOldWood);
+                bar(q.of(K::Planks), f, x - .45f * wide, x + .45f * wide, a - .02f, a + .16f, .12f, .34f, kOldWood);
                 for (int j = 0; j < 4; ++j)
                     ball(q.of(j & 1 ? K::Plaster : K::Grass), f.at(x + (-.33f + .22f * (float)j) * wide, a + .24f, .24f), Vec3(.09f, .09f, .09f),
                         j & 1 ? kRed : kHedge, 3, 5);
             } else if ((k * 5 + i) % 7 == 3) {    // a box that hums all summer
-                bar(q.of(K::Metal), f, x - .30f, x + .30f, a, a + .38f, .0f, .36f, kWhitewash * .8f);
+                bar(q.of(K::Enamel), f, x - .30f, x + .30f, a, a + .38f, .0f, .36f, kWhitewash * .8f);
                 for (int j = 0; j < 5; ++j)
                     bar(q.of(K::Metal), f, x - .26f, x + .26f, a + .05f + .06f * (float)j, a + .07f + .06f * (float)j, .36f, .37f, kSlate, kNoEnds);
             }
@@ -265,9 +265,9 @@ void booth(House& w, const Face& f, float x0, float x1, const Vec3& seat, const 
     }
     const float c0 = .5f * (x0 + x1);
     crate(m, f, c0 - .30f, c0 + .30f, .71f, .75f, .02f, 1.06f, top, 0);
-    crate(q.of(K::Metal), f, c0 - .305f, c0 + .305f, .705f, .745f, 1.06f, 1.075f, kChrome, 0);
-    rod(q.of(K::Metal), f.at(c0, 0, .8f), f.at(c0, .71f, .8f), .035f, .035f, kChrome, 8);
-    lathe(q.of(K::Metal), f.at(c0 - .1f, .75f, .16f), { { .03f, 0 }, { .035f, .08f }, { .02f, .11f }, { 0, .12f } }, kChrome, 7);
+    crate(q.of(K::Chrome), f, c0 - .305f, c0 + .305f, .705f, .745f, 1.06f, 1.075f, kChrome, 0);
+    rod(q.of(K::Chrome), f.at(c0, 0, .8f), f.at(c0, .71f, .8f), .035f, .035f, kChrome, 8);
+    lathe(q.of(K::Chrome), f.at(c0 - .1f, .75f, .16f), { { .03f, 0 }, { .035f, .08f }, { .02f, .11f }, { 0, .12f } }, kChrome, 7);
     lathe(c, f.at(c0 + .05f, .75f, .17f), { { .03f, 0 }, { .032f, .10f }, { .012f, .17f }, { 0, .18f } }, kRed, 7);
     solidOn(w.s, f, c0 - .30f, c0 + .30f, 0, .75f, .02f, 1.06f);
 }
@@ -432,7 +432,7 @@ void lampOn(House& w, const Face& f, float power, const Vec3& shade) {
 }
 void hangCoats(House& w, const Face& f, float x0, float x1, int n) {
     NyPart& q = w.h.things.at(f.at(.5f * (x0 + x1), 0, 0));
-    crate(q.of(K::Wood), f, x0, x1, 1.62f, 1.72f, .005f, .03f, kWalnut * 1.5f, 0);
+    crate(q.of(K::Varnished), f, x0, x1, 1.62f, 1.72f, .005f, .03f, kWalnut * 1.5f, 0);
     static const Vec3 coat[5] = { { .07f, .08f, .11f }, { .22f, .14f, .07f }, { .28f, .05f, .05f }, { .11f, .15f, .10f }, { .40f, .36f, .28f } };
     for (int i = 0; i < n; ++i) {
         const float x = lerpf(x0, x1, ((float)i + .5f) / (float)n), l = w.g.in(.62f, .95f);
@@ -531,7 +531,7 @@ void panRack(House& w, const Face& f, float x0, float x1) {
         beam(m, f.at(x, 1.90f, .10f), f.at(x, 1.90f - l, .07f), .010f, kBlack);
         rod(m, f.at(x, 1.90f - l - r, .025f), f.at(x, 1.90f - l - r, .085f), r, r * .85f, col, 11);
     }
-    crate(q.of(K::Wood), f, x0, x1, 1.28f, 1.31f, .0f, .24f, kPine, 0);
+    crate(q.of(K::Softwood), f, x0, x1, 1.28f, 1.31f, .0f, .24f, kPine, 0);
     nyshop::Pen p = w.pen(f);
     nyshop::goods(p, w.g, Stock::Jars, -x1 + .02f, -x0 - .02f, 1.31f, .22f, .18f, .22f);
 }
@@ -554,7 +554,7 @@ void pictures(House& w, const Face& f, float x0, float x1, float y, int n, uint3
     for (int i = 0; i < n; ++i) {
         const float x = lerpf(x0, x1, ((float)i + .5f) / (float)n), a = d.in(.09f, .15f), b = d.in(.10f, .17f), c = y + d.in(-.16f, .16f),
                     g = d.in(.7f, 1.1f);
-        crate(q.of(K::Wood), f, x - a - .02f, x + a + .02f, c - b - .02f, c + b + .02f, .004f, .019f, i % 3 ? kBlack * 1.4f : kGold * .8f, 0);
+        crate(q.of(K::SignBoard), f, x - a - .02f, x + a + .02f, c - b - .02f, c + b + .02f, .004f, .019f, i % 3 ? kBlack * 1.4f : kGold * .8f, 0);
         panel(q.of(K::Plaster), f, x - a, x + a, c - b, c + b, .024f, Vec3(.46f, .43f, .38f) * g);
         panel(q.of(K::Plaster), f, x - a, x + a, c - b, c - .25f * b, .029f, Vec3(.20f, .19f, .17f) * g);
         for (int k = 0; k < 1 + i % 3; ++k) {    // whoever stood for it, in dark coats
@@ -581,7 +581,7 @@ void mantel(House& w, const Face& f, float cx, const Vec3& stone, bool fire) {
     for (float y : { .08f, .22f }) rod(c, f.at(cx - .32f, y, .20f), f.at(cx + .32f, y, .20f), .010f, .010f, kIron, 4);
     for (int i = 0; i < 4; ++i) {
         const Vec3 a = f.at(cx - .24f + .12f * (float)i, .13f + .05f * (float)(i & 1), .11f), d = (f.r * .13f + f.n * (.02f * (float)(i - 1)));
-        rod(q.of(K::Wood), a - d, a + d, .04f, .035f, kOldWood * .6f, 6);
+        rod(q.of(K::Planks), a - d, a + d, .04f, .035f, kOldWood * .6f, 6);
         if (fire) ball(q.glow, a + kUp * (.09f + .03f * (float)(i % 3)), Vec3(.05f, .10f, .03f), Vec3(1.0f, .42f, .08f), 3, 5);
     }
     if (fire) w.h.lamp(f.at(cx, .55f, .55f), 26, 5, Vec3(1.0f, .50f, .20f));

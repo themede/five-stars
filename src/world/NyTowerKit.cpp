@@ -306,7 +306,7 @@ void Storey::draw(size_t r) {
             for (const NyRect& e : nyWithout(one, cut)) flat(w.h, q.of(K::Wood), e.x0, e.x1, e.z0, e.z1, b.y0, true, col);
         }
     } else {
-        const bool sheet_ = f.ground == Ground::Plain || f.ground == Ground::Carpet;
+        const bool sheet_ = f.ground == Ground::Plain || carpeted(f.ground);
         // A floor of five hundred square metres is not laid in tiles of a hand's width.
         const float grain = sheet_ ? 8.0f : std::max(f.grain, std::sqrt(du * dv / 900.0f));
         tiles(w.h, q.of(floorSkin(f)), b, b.y0, grain, me.holes, [&](int i, int k, int, int) {

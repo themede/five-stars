@@ -184,7 +184,7 @@ void turkey(Kit& k, const Vec3& foot, float s, uint32_t& rng) {
 void harvestBoard(Kit& k, const SeasonPlace& p, uint32_t& rng) {
     // Before a butcher or a market: a turkey as tall as a child, a board that takes orders.
     k.box(k[S::Wood], -.35f, .09f, 0, .55f, .09f, .36f, kWood);
-    k.flat(k[S::Plaster], -.88f, -.34f, .18f, .34f, .185f, kStraw);
+    k.flat(k[S::Wicker], -.88f, -.34f, .18f, .34f, .185f, kStraw);
     turkey(k, Vec3(-.35f, .19f, -.02f), 1.15f, rng);
     Kit q = k.in(.72f, 0, .05f, -.2f);
     q.box(q[S::Wood], 0, .62f, .02f, .36f, .50f, .015f, kDark, nystreet::Whole);
@@ -193,9 +193,9 @@ void harvestBoard(Kit& k, const SeasonPlace& p, uint32_t& rng) {
         q.pipe(q[S::Wood], Vec3(e, 1.1f, 0), Vec3(e, 0, -.40f), .016f, kWood, 4);
     }
     static const char* const says[3] = { "ORDER YOUR BIRD", "PIES FROM NOON", "OPEN TO NINE" };
-    words(q, q[S::Plaster], says[p.seed % 3u], Vec3(0, .98f, .038f), .10f, kWhite, .60f);
+    words(q, q[S::Moulded], says[p.seed % 3u], Vec3(0, .98f, .038f), .10f, kWhite, .60f);
     words(q, q[S::Plaster], "FRESH 3 A POUND", Vec3(0, .78f, .038f), .08f, kGold, .58f);
-    words(q, q[S::Plaster], "SQUASH  ROOTS", Vec3(0, .62f, .038f), .08f, kWhite, .54f);
+    words(q, q[S::Moulded], "SQUASH  ROOTS", Vec3(0, .62f, .038f), .08f, kWhite, .54f);
     words(q, q[S::Plaster], "CLOSED THURSDAY", Vec3(0, .44f, .038f), .07f, kGold, .58f);
     pumpkin(k, Vec3(.25f, 0, .34f), .15f, 0, rng);
     pumpkin(k, Vec3(-.98f, 0, .30f), .19f, 0, rng);

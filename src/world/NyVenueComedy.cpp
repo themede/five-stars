@@ -40,10 +40,10 @@ void candleTable(VenueHouse& w, const Seatings& s, int i) {
 void theStage(VenueHouse& w, int club) {
     const Face b = w.stand(6.0f, kDown, kStageV, kToFront);
     NyPart& q = w.h.form(6, 28);
-    crate(q.of(K::Wood), b, -3.6f, 3.6f, 0, .36f, -3.0f, 0, kWalnut * 1.5f, kNoFoot);
+    crate(q.of(K::Varnished), b, -3.6f, 3.6f, 0, .36f, -3.0f, 0, kWalnut * 1.5f, kNoFoot);
     w.s.solid(2.4f, 9.6f, kDown, kDown + .18f, kStageV - .3f, 29.4f, Surface::Wood);
     w.s.solid(2.4f, 9.6f, kDown + .18f, kDown + .36f, kStageV, 29.4f, Surface::Wood);
-    crate(q.of(K::Wood), b, -3.6f, 3.6f, 0, .18f, 0, .3f, kWalnut * 1.2f, kNoFoot);
+    crate(q.of(K::Varnished), b, -3.6f, 3.6f, 0, .18f, 0, .3f, kWalnut * 1.2f, kNoFoot);
     bar(q.of(K::Bronze), b, -3.6f, 3.6f, .30f, .36f, 0, .02f, kBrass, 0);
     // The wall every joke is told against: loose bricks standing out of it.
     const Face k = w.wallOf(club, 2);
@@ -72,7 +72,7 @@ void theStage(VenueHouse& w, int club) {
         speaker(w, shifted(p, 0, 0, 1.5f), 0, 0, .55f, .9f, .5f, 2);
         crate(w.thing(p).of(K::Wood), p, -.3f, .3f, 0, 1.5f, 0, .5f, kLacquer * 2.4f, kNoFoot);
         solidOn(w.s, p, -.3f, .3f, 0, 1.5f, 0, .5f);
-        curtain(w.h.form(6, 28).of(K::Plaster), w.stand(6 + 3.55f * s, kDown, 29.2f, s < 0 ? kToRight : kToLeft), -.1f, 1.4f, .36f, 3.1f, .02f, .08f,
+        curtain(w.h.form(6, 28).of(K::Velvet), w.stand(6 + 3.55f * s, kDown, 29.2f, s < 0 ? kToRight : kToLeft), -.1f, 1.4f, .36f, 3.1f, .02f, .08f,
                 .22f, kRed * .8f, true);
     }
     spotlight(w, w.h.at(6.0f, kTopY - .25f, 19.6f), w.h.at(kStageMid.x, kDown + 1.6f, kStageMid.z), Vec3(1.0f, .90f, .70f), 1.2f);
@@ -81,7 +81,7 @@ void theStage(VenueHouse& w, int club) {
                   u < 5 ? Vec3(1.0f, .55f, .4f) : Vec3(.5f, .65f, 1.0f), .9f);
     {   // the clock only he can see: the light over it goes red (moves)
         const Face c = w.stand(6.0f, kDown, 15.0f, kToBack);
-        crate(w.h.form(6, 15).of(K::Metal), c, -.35f, .35f, 2.72f, 3.0f, -.06f, 0, kBlack * 1.6f, 0);
+        crate(w.h.form(6, 15).of(K::Enamel), c, -.35f, .35f, 2.72f, 3.0f, -.06f, 0, kBlack * 1.6f, 0);
         for (float x : { -.25f, .25f })
             rod(w.h.form(6, 15).of(K::Metal), c.at(x, 3.0f, -.03f), c.at(x, kTopY - kDown, -.03f), .012f, .012f, kSteelDark, 5);
         written(w.h.form(6, 15).glow, c, -.08f, 2.79f, .14f, .4f, "0 45", .008f, kNeonRed);
@@ -97,7 +97,7 @@ void cellarBar(VenueHouse& w, int club) {
     crate(q.of(K::Wood), l, -2.0f, 2.0f, 2.55f, 2.62f, -.7f, .1f, kLacquer * 3, 0);
     for (int i = 0; i < 14; ++i) {
         const Vec3 o = l.at(-1.85f + .285f * (float)i, 2.55f, -.3f);
-        lathe(q.of(K::Metal), o, { { .035f, 0 }, { .035f, -.01f }, { .006f, -.02f }, { .006f, -.10f }, { .045f, -.16f }, { .035f, -.24f } }, kChrome,
+        lathe(q.of(K::Chrome), o, { { .035f, 0 }, { .035f, -.01f }, { .006f, -.02f }, { .006f, -.10f }, { .045f, -.16f }, { .035f, -.24f } }, kChrome,
               7);
     }
     for (float x : { -1.3f, 0.0f, 1.3f })
@@ -112,12 +112,12 @@ void faces(VenueHouse& w, int club) {
         for (int i = 0; i < 18; ++i) {
             const float v = 18.6f + .82f * (float)(i / 2), x = w.x(club, side ? 1 : 3, v), y = 1.25f + .66f * (float)(i % 2), h = .24f;
             crate(q.of(K::Wood), f, x - .21f, x + .21f, y, y + .54f, 0, .025f, kLacquer * (i % 3 ? 2.0f : 5.0f), 0);
-            panel(q.of(K::Plaster), f, x - .17f, x + .17f, y + .04f, y + .50f, .028f, kPaper * g.in(.5f, .85f));
+            panel(q.of(K::Paper), f, x - .17f, x + .17f, y + .04f, y + .50f, .028f, kPaper * g.in(.5f, .85f));
             blob(q.of(K::Plaster), f.at(x, y + h + .06f, .03f), f.r * .07f, kUp * .09f, f.n * .012f, kSkinTone * g.in(.5f, 1.2f), 4, 8);
             blob(q.of(K::Plaster), f.at(x, y + .10f, .03f), f.r * .12f, kUp * .07f, f.n * .010f, kSlate * g.in(.8f, 2.2f), 3, 8);
             if (g.chance(.5f))
                 blob(q.of(K::Plaster), f.at(x, y + h + .13f, .032f), f.r * .08f, kUp * .035f, f.n * .012f, kWalnut * g.in(.4f, 2.0f), 3, 7);
-            beam(q.of(K::Plaster), f.at(x - .03f, y + h + .02f, .044f), f.at(x + .03f, y + h + .02f, .044f), .006f, kRed * .7f);
+            beam(q.of(K::Moulded), f.at(x - .03f, y + h + .02f, .044f), f.at(x + .03f, y + h + .02f, .044f), .006f, kRed * .7f);
         }
         for (int i = 0; i < 3; ++i) sconce(w.h, f, w.x(club, side ? 1 : 3, 18.2f + 2.5f * (float)i), 2.45f, .22f, nya::Light::Lantern);
         for (int i = 0; i < 3; ++i) w.h.lamp(f.at(w.x(club, side ? 1 : 3, 18.2f + 2.5f * (float)i), 2.2f, .6f), 26, 5, Vec3(1.0f, .6f, .35f));
@@ -190,8 +190,8 @@ void comedy(const Plan& plan, NyDetail& out) {
     {
         const float um = .5f * (7.25f + W - .4f), wd = W - .4f - 7.25f;
         w.s.solid(7.25f, W - .4f, -.6f, kFoot, .8f, 2.9f);
-        flat(w.h, w.h.form(9.5f, 6).of(K::Wood), 7.25f, W - .4f, .8f, 2.9f, kFoot, true, kWalnut * 1.6f);
-        flight(w.h, w.h.form(9.5f, 6).of(K::Wood), w.stand(um, kDown, 2.9f + 24 * .30f, kToFront), wd, kFoot - kDown, 24, .30f, 0, kWalnut * 1.6f,
+        flat(w.h, w.h.form(9.5f, 6).of(K::Varnished), 7.25f, W - .4f, .8f, 2.9f, kFoot, true, kWalnut * 1.6f);
+        flight(w.h, w.h.form(9.5f, 6).of(K::Varnished), w.stand(um, kDown, 2.9f + 24 * .30f, kToFront), wd, kFoot - kDown, 24, .30f, 0, kWalnut * 1.6f,
                kPeel * .7f);
         Mesh& m = w.h.form(9.5f, 6).of(K::Metal);
         for (float u : { 7.33f, W - .48f }) rod(m, w.h.at(u, kDown + 1.0f, 9.9f), w.h.at(u, kFoot + .95f, 3.0f), .022f, .022f, kBrass, 7);
@@ -217,7 +217,7 @@ void comedy(const Plan& plan, NyDetail& out) {
         pipeRun(w, { w.h.at(11.6f, kTopY - .35f, 12.8f), w.h.at(11.6f, kTopY - .35f, 26.0f), w.h.at(11.6f, kDown + .4f, 26.0f) }, .06f,
                 kSteelDark * 2);
         const Face d = w.stand(10.4f, kDown, 14.4f, kToBack);     // the man with the light and the sound
-        buffet(w, d, -1.0f, 1.0f, 1.0f, .6f, K::Wood, kLacquer * 2.4f, kBlack * 2, 3);
+        buffet(w, d, -1.0f, 1.0f, 1.0f, .6f, K::SignBoard, kLacquer * 2.4f, kBlack * 2, 3);
         NyPart& q = w.thing(d);
         crate(q.of(K::Metal), d, -.7f, .5f, 1.0f, 1.12f, -.5f, -.1f, kSteelDark, 0);
         for (int i = 0; i < 12; ++i) {
@@ -243,7 +243,7 @@ void comedy(const Plan& plan, NyDetail& out) {
         w.h.lamp(r.at(w.x(green, 1, 7.6f), 1.8f, .9f), 45, 5);
         w.person(r, w.x(green, 1, 7.6f), 1.05f, Act::Look, "making a face at the glass", true);
         rail(w, shifted(f, w.x(green, 0, 5.0f), .5f), -.9f, .9f, 9, 5);
-        written(w.of3(f.at(2, 0, 0), K::Plaster), f, w.x(green, 0, 2.2f), 1.7f, .22f, 2.2f, "BE BRIEF", .012f, kRed * .8f);
+        written(w.of3(f.at(2, 0, 0), K::Moulded), f, w.x(green, 0, 2.2f), 1.7f, .22f, 2.2f, "BE BRIEF", .012f, kRed * .8f);
         serve(w, shifted(l, w.x(green, 3, 10.0f), .1f), 0, .7f, NyUse::Work, kFinds, "Lost: a notebook of jokes");
         tubes(w, 3.6f, -1.1f, 8.4f, 1.4f, true, 70);
         for (int i = 0; i < 5; ++i) bill(w, l, w.x(green, 3, 9.3f + .52f * (float)i), 1.3f + .1f * (float)(i % 2), .44f, .6f, 760u + (uint32_t)i);

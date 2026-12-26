@@ -97,10 +97,10 @@ void skip(Kit& k, uint32_t& rng, float len) {
     const int n = 4 + (int)(len);
     for (int i = 0; i < n; ++i) {
         const float x = lerpf(-w + .5f, w - .5f, ((float)i + .5f) / (float)n);
-        k.ball(k[S::Stone], x, .85f, pick(rng, -.2f, .2f), pick(rng, .35f, .5f), pick(rng, .25f, .42f), .42f, ink::concrete * pick(rng, .6f, 1.05f), 3, 6);
+        k.ball(k[S::BoardConcrete], x, .85f, pick(rng, -.2f, .2f), pick(rng, .35f, .5f), pick(rng, .25f, .42f), .42f, ink::concrete * pick(rng, .6f, 1.05f), 3, 6);
     }
     for (int i = 0; i < 4; ++i)
-        k.pipe(k[S::Wood], Vec3(pick(rng, -.6f, .6f) * w, .8f, pick(rng, -.3f, .3f)), Vec3(pick(rng, -.8f, .8f) * w, pick(rng, 1.4f, 1.7f), pick(rng, -.5f, .5f)), .035f, ink::ply);
+        k.pipe(k[S::Softwood], Vec3(pick(rng, -.6f, .6f) * w, .8f, pick(rng, -.3f, .3f)), Vec3(pick(rng, -.8f, .8f) * w, pick(rng, 1.4f, 1.7f), pick(rng, -.5f, .5f)), .035f, ink::ply);
     k.solid(0, .62f, 0, w, .62f, d + .04f);
 }
 
@@ -155,7 +155,7 @@ void chair(Kit k, const Vec3& col) {
 void table(Kit& k, float x, float z, const Vec3& cloth) {
     k.lathe(k[S::Ironwork], x, 0, z, { { .22f, 0 }, { .04f, .05f }, { .03f, .72f } }, ink::iron, 6);
     k.lathe(k[S::Plaster], x, .72f, z, { { .32f, 0 }, { .33f, .035f }, { 0, .037f } }, cloth, 10);
-    k.lathe(k[S::Plaster], x + .10f, .757f, z + .05f, { { .035f, 0 }, { .045f, .09f }, { 0, .085f } }, ink::white, 5);
+    k.lathe(k[S::Moulded], x + .10f, .757f, z + .05f, { { .035f, 0 }, { .045f, .09f }, { 0, .085f } }, ink::white, 5);
     k.lathe(k[S::Plaster], x - .12f, .757f, z - .08f, { { .03f, 0 }, { .03f, .15f }, { .012f, .22f }, { 0, .225f } }, Vec3(.10f, .20f, .08f), 5);
 }
 
@@ -184,7 +184,7 @@ void cafe(Kit& k, uint32_t& rng, float len) {
     }
     k.box(k[S::Wood], .52f, .58f, d - .16f, .20f, .32f, .02f, ink::wood * .6f, Whole);
     k.text(k[S::Plaster], "CAFE", Vec3(.52f, .74f, d - .135f), Vec3(-1, 0, 0), Vec3(0, 1, 0), .085f, ink::white);
-    for (int i = 0; i < 3; ++i) k.box(k[S::Plaster], .52f, .60f - .08f * (float)i, d - .139f, .13f, .010f, .003f, ink::cream * .8f, Front);
+    for (int i = 0; i < 3; ++i) k.box(k[S::Moulded], .52f, .60f - .08f * (float)i, d - .139f, .13f, .010f, .003f, ink::cream * .8f, Front);
 }
 
 // Hired bicycles in their docks, noses to the wall, a post to pay at.
@@ -210,8 +210,8 @@ void docks(Kit& k, uint32_t& rng, float len) {
 void hatch(Kit& k, uint32_t&, float len) {
     SimpleMeshData& m = k[S::Metal];
     const float w = .5f * len;
-    k.box(k[S::Stone], 0, .04f, 0, w, .04f, .42f, ink::concrete, Sides);
-    k.sheet(k[S::Stone], Vec3(0, 1, 0), Vec3(-w, .08f, -.42f), Vec3(w, .08f, -.42f), Vec3(w, .08f, .42f), Vec3(-w, .08f, .42f), ink::concrete);
+    k.box(k[S::BoardConcrete], 0, .04f, 0, w, .04f, .42f, ink::concrete, Sides);
+    k.sheet(k[S::BoardConcrete], Vec3(0, 1, 0), Vec3(-w, .08f, -.42f), Vec3(w, .08f, -.42f), Vec3(w, .08f, .42f), Vec3(-w, .08f, .42f), ink::concrete);
     for (float s : { -1.0f, 1.0f }) {
         const float a = s * .02f, b = s * (w - .06f);
         k.sheet(m, Vec3(0, 1, .2f), Vec3(a, .19f, -.38f), Vec3(b, .19f, -.38f), Vec3(b, .10f, .37f), Vec3(a, .10f, .37f), ink::steel * .55f);
@@ -236,7 +236,7 @@ void dumpster(Kit& k, uint32_t& rng, float len) {
         k.box(p, s * (w + .05f), .72f, -.05f, .05f, .08f, .38f, c * .8f, Whole);
         const float a = s * .01f, b = s * w, lift = s > 0 && rnd(rng) < .5f ? .35f : 0.0f;
         k.sheet(p, Vec3(0, 1, .3f), Vec3(a, 1.37f, -.56f), Vec3(b, 1.37f, -.56f), Vec3(b, 1.02f + lift, .60f), Vec3(a, 1.02f + lift, .60f), Vec3(.03f, .032f, .035f), true);
-        for (float z : { -.42f, .30f }) k.lathe(k[S::Metal], s * (w - .16f), .01f, z, { { .06f, 0 }, { .06f, .12f } }, ink::black, 6);
+        for (float z : { -.42f, .30f }) k.lathe(k[S::Enamel], s * (w - .16f), .01f, z, { { .06f, 0 }, { .06f, .12f } }, ink::black, 6);
         k.box(p, s * .55f * w, .55f, .53f, .03f, .38f, .03f, c * .85f, Sides);
     }
     k.sheet(p, Vec3(0, 1, 0), Vec3(-w + .02f, .98f, -.50f), Vec3(w - .02f, .98f, -.50f), Vec3(w - .02f, .98f, .50f), Vec3(-w + .02f, .98f, .50f), Vec3(.03f, .03f, .03f));
@@ -266,7 +266,7 @@ void board(Kit& k, uint32_t& rng, float) {
     for (float s : { -1.0f, 1.0f }) {
         const Vec3 a(0, .10f, s), up = normalize(Vec3(0, 1.0f, -s * .22f));
         k.sheet(k[S::Wood], a, Vec3(-.32f, 0, s * .24f), Vec3(.32f, 0, s * .24f), Vec3(.32f, 1.0f, s * .02f), Vec3(-.32f, 1.0f, s * .02f), ink::wood * .7f, true);
-        k.sheet(k[S::Plaster], a, Vec3(-.27f, .10f, s * .230f), Vec3(.27f, .10f, s * .230f), Vec3(.27f, .94f, s * .046f), Vec3(-.27f, .94f, s * .046f), ink::black);
+        k.sheet(k[S::Moulded], a, Vec3(-.27f, .10f, s * .230f), Vec3(.27f, .10f, s * .230f), Vec3(.27f, .94f, s * .046f), Vec3(-.27f, .94f, s * .046f), ink::black);
         for (int i = 0; i < 2; ++i)
             k.text(k[S::Plaster], line[c][i], Vec3(0, .70f - .28f * (float)i, s * (.110f + .0616f * (float)i)), Vec3(-s, 0, 0), up, .15f, i ? ink::yellow : ink::white);
     }
@@ -329,7 +329,7 @@ void dig(Kit& k, uint32_t& rng, float len) {
     const float w = .5f * len, d = .76f;
     k.flat(k[S::Soil], -w + 1.9f, -.50f, w - .9f, .42f, .026f, ink::soil * .8f);
     k.box(m, -w + 3.4f, .035f, -.04f, 1.15f, .016f, .58f, Vec3(.20f, .13f, .09f));
-    k.box(k[S::Stone], w - 1.2f, .022f, -.04f, .06f, .022f, .50f, ink::concrete, Standing);
+    k.box(k[S::BoardConcrete], w - 1.2f, .022f, -.04f, .06f, .022f, .50f, ink::concrete, Standing);
     for (int i = 0; i < 4; ++i)
         k.ball(k[S::Soil], w - 1.7f + .42f * (float)i, .10f, pick(rng, -.35f, -.15f), .42f, pick(rng, .28f, .55f), .34f, ink::soil * pick(rng, 1.1f, 1.7f), 3, 6);
     // Generator, with its lamp mast down.
@@ -346,7 +346,7 @@ void dig(Kit& k, uint32_t& rng, float len) {
             for (int i = 0; i < 6; ++i)
                 b.box(q, lerpf(-half, half, ((float)i + .5f) / 6.0f), y, 0, half / 6.0f, .09f, .014f, (i & 1) ? ink::white : ink::orange, Front | Back | Top | Under);
         for (float s : { -1.0f, 1.0f }) {
-            b.pipe(b[S::Metal], Vec3(s * half * .9f, 0, -.0f), Vec3(s * half * .9f, 1.0f, 0), .022f, ink::steel);
+            b.pipe(b[S::Brushed], Vec3(s * half * .9f, 0, -.0f), Vec3(s * half * .9f, 1.0f, 0), .022f, ink::steel);
             b.box(b.glow(), s * half * .9f, 1.07f, 0, .06f, .06f, .04f, Vec3(.80f, .36f, .03f), Whole);
         }
         b.solid(0, .5f, 0, half, .5f, .06f, Surface::Wood);
@@ -354,7 +354,7 @@ void dig(Kit& k, uint32_t& rng, float len) {
     const int n = std::max(2, (int)(len / 2.2f));
     for (int i = 0; i < n; ++i) barrier(k.in(lerpf(-w, w, ((float)i + .5f) / (float)n), 0, d), w / (float)n - .06f);
     for (float s : { -1.0f, 1.0f }) barrier(k.in(s * (w - .08f), 0, 0, HALF_PI), .62f);
-    k.pipe(k[S::Wood], Vec3(w - .75f, .05f, .25f), Vec3(w - .95f, 1.25f, -.55f), .02f, ink::ply, 4);
+    k.pipe(k[S::Softwood], Vec3(w - .75f, .05f, .25f), Vec3(w - .95f, 1.25f, -.55f), .02f, ink::ply, 4);
     k.solid(-w + .85f, .52f, -.12f, .62f, .52f, .40f);
     k.solid(w - 1.1f, .28f, -.25f, .8f, .28f, .35f, Surface::Dirt);
 }

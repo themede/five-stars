@@ -68,24 +68,24 @@ void candlestick(NyPart& q, const Vec3& o, float high, int arms) {
                 kPaper, 6);
             ball(q.glow, o + kUp * (1.11f * high) + r * (s * reach), Vec3(.012f, .026f, .012f) * high, kWarm, 3, 5);
         }
-    rod(q.of(K::Plaster), o + kUp * high, o + kUp * (1.10f * high), .014f * high, .014f * high, kPaper, 6);
+    rod(q.of(K::Paper), o + kUp * high, o + kUp * (1.10f * high), .014f * high, .014f * high, kPaper, 6);
     ball(q.glow, o + kUp * (1.13f * high), Vec3(.012f, .026f, .012f) * high, kWarm, 3, 5);
 }
 void scroll(NyPart& q, const Face& f, float x, float y, const Vec3& mantle) {
     // Rolled and dressed: two rollers, a velvet coat, a breastplate, a crown.
     for (float s : { -.075f, .075f }) {
         rod(q.of(K::Wood), f.at(x + s, y, 0), f.at(x + s, y + .82f, 0), .013f, .013f, kOak * 1.4f, 6);
-        lathe(q.of(K::Metal), f.at(x + s, y + .72f, 0), { { .035f, 0 }, { .045f, .05f }, { .02f, .09f }, { 0, .13f } }, kChrome, 8);
+        lathe(q.of(K::Chrome), f.at(x + s, y + .72f, 0), { { .035f, 0 }, { .045f, .05f }, { .02f, .09f }, { 0, .13f } }, kChrome, 8);
     }
     lathe(q.of(K::Plaster), f.at(x, y + .08f, 0), { { .16f, 0 }, { .155f, .50f }, { .12f, .57f }, { 0, .57f } }, mantle, 12);
-    panel(q.of(K::Metal), f, x - .06f, x + .06f, y + .36f, y + .52f, .164f, kChrome);
+    panel(q.of(K::Chrome), f, x - .06f, x + .06f, y + .36f, y + .52f, .164f, kChrome);
 }
 void hymnBoard(House& w, const Face& f, float x, float y, const char* const n[4]) {
     NyPart& q = w.h.things.at(f.at(x, 0, 0));
-    crate(q.of(K::Wood), f, x - .30f, x + .30f, y, y + .95f, 0, .035f, kWalnut * 1.4f, 0);
+    crate(q.of(K::Varnished), f, x - .30f, x + .30f, y, y + .95f, 0, .035f, kWalnut * 1.4f, 0);
     for (int i = 0; i < 4; ++i) {
-        crate(q.of(K::Plaster), f, x - .22f, x + .22f, y + .74f - .21f * (float)i, y + .90f - .21f * (float)i, .035f, .042f, kPaper, 0);
-        written(q.of(K::Plaster), f, x, y + .765f - .21f * (float)i, .11f, .4f, n[i], .048f, kBlack);
+        crate(q.of(K::Paper), f, x - .22f, x + .22f, y + .74f - .21f * (float)i, y + .90f - .21f * (float)i, .035f, .042f, kPaper, 0);
+        written(q.of(K::Moulded), f, x, y + .765f - .21f * (float)i, .11f, .4f, n[i], .048f, kBlack);
     }
 }
 }
@@ -149,8 +149,8 @@ void synagogue(const nya::Plan& plan, NyDetail& out) {
             crate(q.of(K::Stone), f, .5f * W - 4.2f + 1.1f * (float)i, .5f * W + 4.2f - 1.1f * (float)i, 9.6f + .75f * (float)i,
                 10.35f + .75f * (float)i, -.45f, .14f, i & 1 ? stone : brick, i ? 0 : kNoFoot);
         lathe(q.of(K::Stone), f.at(.5f * W, 11.85f, -.15f), { { .75f, 0 }, { .75f, .10f }, { .20f, .20f }, { 0, .24f } }, stone, 14);
-        hexagram(q.of(K::Metal), f, .5f * W, 12.85f, .62f, -.17f, kGold * 1.4f);
-        beam(q.of(K::Metal), f.at(.5f * W, 12.05f, -.15f), f.at(.5f * W, 12.3f, -.15f), .04f, kGold);
+        hexagram(q.of(K::GoldLeaf), f, .5f * W, 12.85f, .62f, -.17f, kGold * 1.4f);
+        beam(q.of(K::GoldLeaf), f.at(.5f * W, 12.05f, -.15f), f.at(.5f * W, 12.3f, -.15f), .04f, kGold);
     }
     for (float s : { -1.0f, 1.0f }) {
         const Vec3 o = f.at(.5f * W + s * (.5f * W - 1.5f), 9.6f, -1.45f);
@@ -163,7 +163,7 @@ void synagogue(const nya::Plan& plan, NyDetail& out) {
             archSheet(q.glow, k, Arch{ 0, .22f, .25f, .85f, .22f }, .012f, Vec3(.50f, .36f, .14f), 8);
         }
     }
-    named(q.of(K::Metal), f, .5f * W, 3.62f, .15f, 6.5f, "CONGREGATION SONS OF FERN STREET  1904", .165f, kGold * 1.3f);
+    named(q.of(K::GoldLeaf), f, .5f * W, 3.62f, .15f, 6.5f, "CONGREGATION SONS OF FERN STREET  1904", .165f, kGold * 1.3f);
     for (float s : { -1.0f, 1.0f }) {
         lantern(w.s, f, .5f * W + 2.2f * s, 2.4f, .5f, kIron);
         bill(w, f, .5f * W + 3.6f * s, 1.1f, .7f, 1.0f, s > 0 ? 901u : 902u);
@@ -184,7 +184,7 @@ void synagogue(const nya::Plan& plan, NyDetail& out) {
     w.person(w.wallAt(porchS, 0, 4.6f), 0, .24f, Act::Sit, "gives a sweet to every child", true);
     {
         const Vec3 o = w.h.at(8.8f, kFoot, 1.4f);
-        lathe(w.h.things.at(o).of(K::Wood), o, { { .15f, 0 }, { .12f, .05f }, { .05f, .10f }, { .05f, .82f }, { .13f, .88f }, { 0, .88f } }, kWalnut,
+        lathe(w.h.things.at(o).of(K::Varnished), o, { { .15f, 0 }, { .12f, .05f }, { .05f, .10f }, { .05f, .82f }, { .13f, .88f }, { 0, .88f } }, kWalnut,
             9);
         lathe(w.h.things.at(o).of(K::Bronze), o + kUp * .88f, { { .09f, 0 }, { .10f, .16f }, { .05f, .20f }, { 0, .20f } }, kBrass, 11);
     }
@@ -198,19 +198,19 @@ void synagogue(const nya::Plan& plan, NyDetail& out) {
         solidOn(w.s, A, -3.0f + .3f * (float)i, 3.0f - .3f * (float)i, .17f * (float)i, .17f * (float)(i + 1), 0, 2.45f - .32f * (float)i,
             Surface::Stone);
     }
-    crate(a.of(K::Wood), A, -2.1f, 2.1f, .51f, 4.35f, 0, .55f, kWalnut * 1.7f, kNoFoot);
+    crate(a.of(K::Varnished), A, -2.1f, 2.1f, .51f, 4.35f, 0, .55f, kWalnut * 1.7f, kNoFoot);
     solidOn(w.s, A, -2.1f, 2.1f, .51f, 4.35f, 0, .56f);
     for (float x : { -1.85f, -1.15f, 1.15f, 1.85f }) column(a.of(K::Marble), A.at(x, .51f, .78f), 3.2f, .13f, Capital::Leaves, kMarble, 10);
-    crate(a.of(K::Wood), A, -2.25f, 2.25f, 3.71f, 4.05f, .55f, 1.02f, kWalnut * 2.0f, 0);
-    moulding(a.of(K::Metal), A, -2.25f, 2.25f, 4.06f, { { .55f, 0 }, { 1.05f, .02f }, { 1.10f, .14f }, { .55f, .16f } }, kGold, 2, 2);
-    archRing(a.of(K::Metal), shifted(A, 0, .55f), Arch{ 0, .92f, .51f, 2.75f, .60f }, .12f, 0, .05f, kGold, 14);
-    curtain(a.of(K::Plaster), A, -.84f, .84f, .56f, 3.05f, .60f, .035f, .17f, Vec3(.34f, .03f, .07f));
-    hexagram(a.of(K::Metal), A, 0, 2.1f, .28f, .665f, kGold * 1.4f);
+    crate(a.of(K::Varnished), A, -2.25f, 2.25f, 3.71f, 4.05f, .55f, 1.02f, kWalnut * 2.0f, 0);
+    moulding(a.of(K::GoldLeaf), A, -2.25f, 2.25f, 4.06f, { { .55f, 0 }, { 1.05f, .02f }, { 1.10f, .14f }, { .55f, .16f } }, kGold, 2, 2);
+    archRing(a.of(K::GoldLeaf), shifted(A, 0, .55f), Arch{ 0, .92f, .51f, 2.75f, .60f }, .12f, 0, .05f, kGold, 14);
+    curtain(a.of(K::Velvet), A, -.84f, .84f, .56f, 3.05f, .60f, .035f, .17f, Vec3(.34f, .03f, .07f));
+    hexagram(a.of(K::GoldLeaf), A, 0, 2.1f, .28f, .665f, kGold * 1.4f);
     for (int s = 0; s < 2; ++s) {
         const Arch t{ s ? .27f : -.27f, .24f, 4.36f, 4.95f, .24f };
         archWall(a.of(K::Marble), A, t.cx - .26f, t.cx + .26f, 5.24f, Arch{ t.cx, .02f, 4.36f, 4.37f, .01f }, .48f, .3f, kMarble, 4);
         for (int i = 0; i < 5; ++i)
-            panel(a.of(K::Metal), A, t.cx - .16f, t.cx + .16f, 4.48f + .13f * (float)i, 4.53f + .13f * (float)i, .486f, kGold);
+            panel(a.of(K::GoldLeaf), A, t.cx - .16f, t.cx + .16f, 4.48f + .13f * (float)i, 4.53f + .13f * (float)i, .486f, kGold);
     }
     for (float s : { -1.0f, 1.0f }) {
         const Vec3 o = A.at(1.05f * s, 4.36f, .30f);
@@ -260,10 +260,10 @@ void synagogue(const nya::Plan& plan, NyDetail& out) {
     }
     const Face R = w.free(bu, bv + .45f, kToBack, by);
     NyPart& t = w.thing(R);
-    crate(t.of(K::Wood), R, -.80f, .80f, 0, .88f, -.40f, .40f, kWalnut * 1.9f, kNoFoot);
-    block(t.of(K::Plaster), R.at(0, .94f, 0), R.r * .86f, kUp * .02f - R.n * .008f, R.n * .46f + kUp * .02f, kNavy * 3.0f);
+    crate(t.of(K::Varnished), R, -.80f, .80f, 0, .88f, -.40f, .40f, kWalnut * 1.9f, kNoFoot);
+    block(t.of(K::Moulded), R.at(0, .94f, 0), R.r * .86f, kUp * .02f - R.n * .008f, R.n * .46f + kUp * .02f, kNavy * 3.0f);
     solidOn(w.s, R, -.80f, .80f, 0, .95f, -.42f, .42f);
-    facing(t.of(K::Plaster), kUp, R.at(-.5f, .975f, -.25f), R.at(.5f, .975f, -.25f), R.at(.5f, .995f, .25f), R.at(-.5f, .995f, .25f), kPaper);
+    facing(t.of(K::Paper), kUp, R.at(-.5f, .975f, -.25f), R.at(.5f, .975f, -.25f), R.at(.5f, .995f, .25f), R.at(-.5f, .995f, .25f), kPaper);
     for (int i = 0; i < 4; ++i)
         for (int r = 0; r < 9; ++r)
             facing(t.of(K::Plaster), kUp, R.at(-.46f + .24f * (float)i, .981f + .0021f * (float)r, -.21f + .046f * (float)r),
@@ -517,7 +517,7 @@ void church(const nya::Plan& plan, NyDetail& out) {
         lantern(w.s, F, dx + 2.25f * s, 2.5f, .5f, kIron);
     }
     course(w, F, 0, F.len, 6.6f, .22f, .16f, stone);
-    named(q.of(K::Metal), F, dx, 5.35f, .46f, 9.6f, "MOUNT OLIVE TEMPLE", .05f, kGold * 1.4f);
+    named(q.of(K::GoldLeaf), F, dx, 5.35f, .46f, 9.6f, "MOUNT OLIVE TEMPLE", .05f, kGold * 1.4f);
     written(q.of(K::Plaster), F, dx, 4.72f, .24f, 6.5f, "ALL WELCOME, ALL MEAN ALL", .03f, kCream);
     for (int i = 0; i < 3; ++i) {
         const float y = 5.0f + 3.0f * (float)i;
@@ -534,18 +534,18 @@ void church(const nya::Plan& plan, NyDetail& out) {
             tri(m, normalize((e[i] + e[(i + 1) % 4]) * .5f + kUp * 1.5f), a, b, tip, kCopper * (i & 1 ? 1.0f : .85f));
             facing(m, kUp * -1.0f, a, b, o + e[(i + 1) % 4] * .5f, o + e[i] * .5f, kCopper * .5f);
         }
-        beam(q.of(K::Metal), o + kUp * 5.0f, o + kUp * 6.9f, .06f, kGold * 1.3f);
-        beam(q.of(K::Metal), o + kUp * 6.25f - plan.r * .5f, o + kUp * 6.25f + plan.r * .5f, .055f, kGold * 1.3f);
+        beam(q.of(K::GoldLeaf), o + kUp * 5.0f, o + kUp * 6.9f, .06f, kGold * 1.3f);
+        beam(q.of(K::GoldLeaf), o + kUp * 6.25f - plan.r * .5f, o + kUp * 6.25f + plan.r * .5f, .055f, kGold * 1.3f);
     }
     {
         const Face s = w.free(8.0f, .9f, kToFront);
         NyPart& k = w.thing(s);
-        for (float x : { -.85f, .85f }) beam(k.of(K::Wood), s.at(x, 0, 0), s.at(x, 1.95f, 0), .05f, kOldWood);
+        for (float x : { -.85f, .85f }) beam(k.of(K::Planks), s.at(x, 0, 0), s.at(x, 1.95f, 0), .05f, kOldWood);
         crate(k.of(K::Wood), s, -.80f, .80f, .75f, 1.85f, -.04f, .04f, kFoam, 0);
-        written(k.of(K::Plaster), s, 0, 1.60f, .13f, 1.4f, "SUNDAY", .046f, kNavy);
-        written(k.of(K::Plaster), s, 0, 1.33f, .115f, 1.45f, "THE CHOIR AT TEN", .046f, kNavy);
-        written(k.of(K::Plaster), s, 0, 1.10f, .115f, 1.45f, "THE CHICKEN AT ONE", .046f, kNavy);
-        written(k.of(K::Plaster), s, 0, .87f, .10f, 1.4f, "DO NOT PARK IN GRACE", .046f, kRed);
+        written(k.of(K::Moulded), s, 0, 1.60f, .13f, 1.4f, "SUNDAY", .046f, kNavy);
+        written(k.of(K::Moulded), s, 0, 1.33f, .115f, 1.45f, "THE CHOIR AT TEN", .046f, kNavy);
+        written(k.of(K::Moulded), s, 0, 1.10f, .115f, 1.45f, "THE CHICKEN AT ONE", .046f, kNavy);
+        written(k.of(K::Moulded), s, 0, .87f, .10f, 1.4f, "DO NOT PARK IN GRACE", .046f, kRed);
         solidOn(w.s, s, -.9f, .9f, .7f, 1.95f, -.05f, .05f);
         look(w, s, 0, .75f, "What is on at Mount Olive");
     }
@@ -622,12 +622,12 @@ void church(const nya::Plan& plan, NyDetail& out) {
         solidOn(w.s, P, -.58f, .58f, 0, 1.15f, -.55f, .58f);
         microphone(w, w.free(5.6f, 29.7f, kToFront, S), 1.4f);
         w.person(P, 0, -.95f, Act::Dance, "is only getting started", true);
-        beam(k.of(K::Metal), P.at(-.52f, .85f, .38f), P.at(.52f, .85f, .38f), .02f, kGold);
+        beam(k.of(K::GoldLeaf), P.at(-.52f, .85f, .38f), P.at(.52f, .85f, .38f), .02f, kGold);
     }
     {
         const Face G = w.free(W - 4.4f, 31.0f, kToLeft, S);
         NyPart& k = w.thing(G);
-        crate(k.of(K::Wood), G, -.75f, .75f, 0, 1.05f, -.45f, .0f, kWalnut * 1.8f, kNoFoot);
+        crate(k.of(K::Varnished), G, -.75f, .75f, 0, 1.05f, -.45f, .0f, kWalnut * 1.8f, kNoFoot);
         for (int m = 0; m < 2; ++m) {
             crate(k.of(K::Plaster), G, -.60f, .60f, .72f + .12f * (float)m, .74f + .12f * (float)m, .0f, .30f - .10f * (float)m, kCream, 0);
             for (int i = 0; i < 26; ++i)
@@ -636,16 +636,16 @@ void church(const nya::Plan& plan, NyDetail& out) {
                         .753f + .12f * (float)m, .01f, .16f - .06f * (float)m, kBlack, 0);
         }
         for (int i = 0; i < 9; ++i)
-            crate(k.of(K::Plaster), G, -.40f + .1f * (float)i, -.33f + .1f * (float)i, .93f, .955f, .0f, .06f, i % 3 ? kCream : kRed, 0);
-        for (float x : { -.72f, .66f }) crate(k.of(K::Wood), G, x, x + .06f, 0, .72f, .0f, .30f, kWalnut * 1.8f, kNoFoot);
-        crate(k.of(K::Wood), G, -.45f, .45f, .44f, .50f, .55f, .85f, kWalnut * 1.6f, 0);
-        for (float x : { -.40f, .34f }) crate(k.of(K::Wood), G, x, x + .06f, 0, .44f, .58f, .82f, kWalnut * 1.6f, kNoFoot);
+            crate(k.of(K::Moulded), G, -.40f + .1f * (float)i, -.33f + .1f * (float)i, .93f, .955f, .0f, .06f, i % 3 ? kCream : kRed, 0);
+        for (float x : { -.72f, .66f }) crate(k.of(K::Varnished), G, x, x + .06f, 0, .72f, .0f, .30f, kWalnut * 1.8f, kNoFoot);
+        crate(k.of(K::Varnished), G, -.45f, .45f, .44f, .50f, .55f, .85f, kWalnut * 1.6f, 0);
+        for (float x : { -.40f, .34f }) crate(k.of(K::Varnished), G, x, x + .06f, 0, .44f, .58f, .82f, kWalnut * 1.6f, kNoFoot);
         solidOn(w.s, G, -.75f, .75f, 0, 1.05f, -.45f, .30f);
         solidOn(w.s, G, -.45f, .45f, 0, .5f, .55f, .85f);
         w.person(G, 0, .72f, Act::Sit, "answers the preacher on the organ");
         w.moves(Mv::Fan, { G.at(1.35f, .55f, -.2f), G.r, G.n, 0 }, .22f, 6.0f);
-        crate(k.of(K::Wood), G, 1.0f, 1.7f, 0, 1.1f, -.45f, .05f, kWalnut * 1.7f, kNoFoot);
-        for (int i = 0; i < 6; ++i) crate(k.of(K::Plaster), G, 1.06f, 1.64f, .20f + .13f * (float)i, .26f + .13f * (float)i, .05f, .056f, kBlack, 0);
+        crate(k.of(K::Varnished), G, 1.0f, 1.7f, 0, 1.1f, -.45f, .05f, kWalnut * 1.7f, kNoFoot);
+        for (int i = 0; i < 6; ++i) crate(k.of(K::Moulded), G, 1.06f, 1.64f, .20f + .13f * (float)i, .26f + .13f * (float)i, .05f, .056f, kBlack, 0);
         solidOn(w.s, G, 1.0f, 1.7f, 0, 1.1f, -.45f, .06f);
     }
     drums(w, w.free(W - 4.1f, 33.9f, kToLeft, S), kChrome);
@@ -654,7 +654,7 @@ void church(const nya::Plan& plan, NyDetail& out) {
     {
         const Face k = w.wallAt(hall, 2, c);
         NyPart& p = w.h.forms.at(k.o);
-        archRing(p.of(K::Wood), k, Arch{ 0, 3.2f, .9f, 5.2f, 2.2f }, .3f, 0, .14f, kWalnut * 1.6f, 18);
+        archRing(p.of(K::Varnished), k, Arch{ 0, 3.2f, .9f, 5.2f, 2.2f }, .3f, 0, .14f, kWalnut * 1.6f, 18);
         archSheet(p.of(K::Plaster), k, Arch{ 0, 3.15f, 1.4f, 5.2f, 2.15f }, .012f, Vec3(.10f, .20f, .40f), 18);
         for (int i = 0; i < 13; ++i) {
             const float a = PI * (float)i / 12.0f;
@@ -663,7 +663,7 @@ void church(const nya::Plan& plan, NyDetail& out) {
         }
         crate(p.of(K::Wood), k, -.11f, .11f, 2.6f, 6.1f, .03f, .16f, kOak * 1.6f, 0);
         crate(p.of(K::Wood), k, -.95f, .95f, 4.9f, 5.12f, .025f, .165f, kOak * 1.6f, 0);
-        written(p.of(K::Metal), k, 0, 8.0f, .38f, 9.0f, "MAKE A JOYFUL NOISE", .04f, kGold * 1.4f);
+        written(p.of(K::GoldLeaf), k, 0, 8.0f, .38f, 9.0f, "MAKE A JOYFUL NOISE", .04f, kGold * 1.4f);
     }
     {
         static const char* const n[2][4] = { { "121", "46", "308", "7" }, { "LAST WEEK", "212 SOULS", "ROOF FUND", "41.75" } };
@@ -676,12 +676,12 @@ void church(const nya::Plan& plan, NyDetail& out) {
     for (int k = 0; k < 3; ++k) {
         const float y0 = kFoot + 3.75f * (float)k, mid = y0 + 1.875f,
                     y1 = y0 + 3.75f;    // along the back wall going right, along the front going left
-        flight(w.h, w.h.form(2, 4).of(K::Wood), w.free(4.05f, 4.20f, kToLeft, y0), 1.25f, 1.875f, 10, .25f, -.12f, kOldWood * 1.7f, kOldWood);
-        w.s.box(w.h.form(1, 3).of(K::Wood), .32f, 1.55f, mid - .12f, mid, .72f, 4.88f, kOldWood * 1.6f);
+        flight(w.h, w.h.form(2, 4).of(K::Planks), w.free(4.05f, 4.20f, kToLeft, y0), 1.25f, 1.875f, 10, .25f, -.12f, kOldWood * 1.7f, kOldWood);
+        w.s.box(w.h.form(1, 3).of(K::Planks), .32f, 1.55f, mid - .12f, mid, .72f, 4.88f, kOldWood * 1.6f);
         w.s.solid(.30f, 1.55f, mid - .12f, mid, .70f, 4.90f, Surface::Wood);
-        flight(w.h, w.h.form(2, 1).of(K::Wood), w.free(1.55f, 1.40f, kToRight, mid), 1.25f, 1.875f, 10, .25f, -.12f, kOldWood * 1.7f, kOldWood);
+        flight(w.h, w.h.form(2, 1).of(K::Planks), w.free(1.55f, 1.40f, kToRight, mid), 1.25f, 1.875f, 10, .25f, -.12f, kOldWood * 1.7f, kOldWood);
         if (k < 2) {
-            w.s.box(w.h.form(4.5f, 3).of(K::Wood), 4.05f, 5.08f, y1 - .12f, y1, .72f, 4.88f, kOldWood * 1.6f);
+            w.s.box(w.h.form(4.5f, 3).of(K::Planks), 4.05f, 5.08f, y1 - .12f, y1, .72f, 4.88f, kOldWood * 1.6f);
             w.s.solid(4.05f, 5.10f, y1 - .12f, y1, .70f, 4.90f, Surface::Wood);
             railing(w.h, w.h.at(4.07f, y1, 2.05f), w.h.at(4.07f, y1, 3.55f), 1.0f, Rail::Iron);
         }
@@ -691,7 +691,7 @@ void church(const nya::Plan& plan, NyDetail& out) {
     w.label("Mount Olive Temple", c, 20);
     // The bell itself, green, with a rope that goes down through everything.
     const Vec3 B = w.h.at(1.22f, 13.85f, 3.5f);
-    beam(w.h.forms.at(B).of(K::Wood), w.h.at(.32f, 14.1f, 3.5f), w.h.at(5.08f, 14.1f, 3.5f), .11f, kOldWood * 1.4f);
+    beam(w.h.forms.at(B).of(K::Planks), w.h.at(.32f, 14.1f, 3.5f), w.h.at(5.08f, 14.1f, 3.5f), .11f, kOldWood * 1.4f);
     w.moves(Mv::Pendulum, facingTo(B, plan.in * -1.0f), 1.1f, 2.4f, 1.0f);
     lathe(w.h.forms.at(B).of(K::Metal), B - kUp * 1.10f,
         { { .62f, 0 }, { .58f, .06f }, { .42f, .34f }, { .34f, .70f }, { .26f, .90f }, { .08f, .98f }, { 0, .99f } }, kCopper, 16);
@@ -748,7 +748,7 @@ void church(const nya::Plan& plan, NyDetail& out) {
     tree(w, 2.2f, 68.0f, 7.0f, 2.9f);
     tyre(w, 1.0f, .10f, 58.0f, .36f);
     w.moves(Mv::Swing, w.free(9.6f, 60.4f, kToFront, 3.6f), 3.0f, .4f, .2f);
-    beam(w.h.form(9, 60).of(K::Wood), w.h.at(7.6f, 3.7f, 60.4f), w.h.at(10.2f, 3.7f, 60.4f), .07f, kOldWood);
+    beam(w.h.form(9, 60).of(K::Planks), w.h.at(7.6f, 3.7f, 60.4f), w.h.at(10.2f, 3.7f, 60.4f), .07f, kOldWood);
     bedOf(w, 1.0f, 3.4f, 44.0f, 54.0f, .3f, Crop::Cabbage);
     bedOf(w, W - 1.6f, W - .4f, 44.0f, 58.0f, .3f, Crop::Beans);
     bench(w, w.free(14.0f, 66.6f, kToFront), -1.0f, 1.0f, kFoam, true);

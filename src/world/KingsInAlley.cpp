@@ -102,7 +102,7 @@ void roofs(House& w) {
         const Face f = w.free(h[0], h[1], kToRight, y);
         doorOn(w, f, -.35f, .02f, leaf[(int)h[2]]);
         bulkhead(w, f, .55f, 2.1f, 26);
-        crate(w.thing(f).of(K::Wood), f, .45f, 1.1f, .03f, .40f, .05f, .50f, kPine * .8f, 0);
+        crate(w.thing(f).of(K::Softwood), f, .45f, 1.1f, .03f, .40f, .05f, .50f, kPine * .8f, 0);
         lathe(w.thing(f).of(K::Metal), f.at(.75f, .40f, .27f), { { .11f, 0 }, { .13f, .24f }, { .12f, .24f }, { 0, .06f } },
             leaf[((int)h[2] + 1) % 4] * 1.4f, 9);
         solidOn(w.s, f, .45f, 1.1f, 0, .42f, .05f, .50f);
@@ -117,9 +117,9 @@ void roofs(House& w) {
     w.moves(Mv::Flock, w.free(-6.0f, 52.0f, kToFront, y + 15.0f), 17.0f, 22, .20f);
     {
         const Vec3 a = w.h.at(-3.4f, y, 53.4f);
-        beam(w.h.things.at(a).of(K::Wood), a, a + kUp * 1.0f, .02f, kPine);
+        beam(w.h.things.at(a).of(K::Softwood), a, a + kUp * 1.0f, .02f, kPine);
         const Vec3 t = w.h.at(-9.4f, y, 55.2f);
-        beam(w.h.things.at(t).of(K::Wood), t, t + kUp * 4.2f - w.s.plan.r * .8f, .022f, kPine);
+        beam(w.h.things.at(t).of(K::Softwood), t, t + kUp * 4.2f - w.s.plan.r * .8f, .022f, kPine);
         for (int i = 0; i < 4; ++i)
             facing(w.h.things.at(t).of(K::Plaster), w.s.plan.in * (i & 1 ? 1.0f : -1.0f), t + kUp * 4.15f - w.s.plan.r * .8f,
                 t + kUp * 3.7f - w.s.plan.r * .72f, t + kUp * 3.6f - w.s.plan.r * 1.5f, t + kUp * 3.95f - w.s.plan.r * 1.6f, kRed);
@@ -133,13 +133,13 @@ void roofs(House& w) {
     }
     parasol(w, -5.6f, y, 36.2f, 1.4f, kFoam, kSkyBlue);
     flat(w.h, w.h.thing(-7.4f, 33.6f).of(K::Plaster), -8.0f, -6.9f, 32.4f, 34.4f, y + .045f, true, Vec3(.60f, .24f, .34f));
-    crate(w.h.thing(-6.4f, 32).of(K::Plaster), w.free(-6.2f, 32.2f, kToRight, y), -.30f, .30f, .04f, .36f, -.20f, .20f, kRed, 0);
+    crate(w.h.thing(-6.4f, 32).of(K::Moulded), w.free(-6.2f, 32.2f, kToRight, y), -.30f, .30f, .04f, .36f, -.20f, .20f, kRed, 0);
     crate(w.h.thing(-6.4f, 32).of(K::Plaster), w.free(-6.2f, 32.2f, kToRight, y), -.31f, .31f, .36f, .42f, -.21f, .21f, kFoam, 0);
     for (float v : { 61.6f, 67.4f }) {
         const float vv = v;
         for (float u : { -5.8f, -2.6f }) {
             const Vec3 o = w.h.at(u, y, vv);
-            rod(w.h.forms.at(o).of(K::Wood), o, o + kUp * 2.2f, .045f, .04f, kOldWood, 6);
+            rod(w.h.forms.at(o).of(K::Planks), o, o + kUp * 2.2f, .045f, .04f, kOldWood, 6);
             w.s.solid(u - .06f, u + .06f, y, y + 2.2f, vv - .06f, vv + .06f, Surface::Wood);
         }
     }
@@ -229,7 +229,7 @@ void ballCourt(House& w) {
     // Boards on beer crates, two rows, along the fence outside.
     for (int r = 0; r < 2; ++r) {
         const float u = 9.4f - .8f * (float)r, h = .42f + .34f * (float)r;
-        w.s.box(w.h.form(u, 58).of(K::Wood), u - .17f, u + .17f, h - .05f, h, 57.4f, 63.4f, kPine * .8f);
+        w.s.box(w.h.form(u, 58).of(K::Softwood), u - .17f, u + .17f, h - .05f, h, 57.4f, 63.4f, kPine * .8f);
         for (float v : { 57.7f, 60.4f, 63.1f })
             w.s.box(w.h.form(u, 58).of(K::Wood), u - .16f, u + .16f, 0, h - .05f, v - .2f, v + .2f, r ? kRust * 1.5f : kSkyBlue * .7f);
         w.s.solid(u - .17f, u + .17f, 0, h, 57.4f, 63.4f, Surface::Wood);
@@ -259,7 +259,7 @@ void alley(const nya::Plan& plan, NyDetail& out) {
     for (float v : { 14.0f, 38.0f, 66.0f }) {
         flat(w.h, q.of(K::Ironwork), 4.0f, 4.6f, v, v + .6f, .043f, true, kIron);
         for (int k = 0; k < 5; ++k)
-            flat(w.h, q.of(K::Plaster), 4.06f, 4.54f, v + .07f + .11f * (float)k, v + .11f + .11f * (float)k, .047f, true, kBlack);
+            flat(w.h, q.of(K::Moulded), 4.06f, 4.54f, v + .07f + .11f * (float)k, v + .11f + .11f * (float)k, .047f, true, kBlack);
     }
     const Face T = facingTo(w.h.at(0, 0, 0), w.s.plan.r);    // the backs of the tenements: x is v
     // Iron stairs all the way up to the roofs.
@@ -272,12 +272,12 @@ void alley(const nya::Plan& plan, NyDetail& out) {
         doorOn(w, T, v, .03f, leaf[n % 5]);
         bulkhead(w, T, v + .9f, 2.4f, 30, n % 3 ? kWarm : kDay);
         NyPart& p = w.h.forms.at(T.at(v, 0, 0));
-        rod(p.of(K::Metal), T.at(v - 1.5f, .1f, .09f), T.at(v - 1.5f, 13.6f, .09f), .05f, .05f, kSteel * .55f, 7);
+        rod(p.of(K::Brushed), T.at(v - 1.5f, .1f, .09f), T.at(v - 1.5f, 13.6f, .09f), .05f, .05f, kSteel * .55f, 7);
         for (int k = 0; k < 3; ++k) {
-            crate(p.of(K::Metal), T, v + 1.25f + .36f * (float)k, v + 1.53f + .36f * (float)k, 1.0f, 1.42f, .02f, .16f, kSteel * .7f, 0);
+            crate(p.of(K::Brushed), T, v + 1.25f + .36f * (float)k, v + 1.53f + .36f * (float)k, 1.0f, 1.42f, .02f, .16f, kSteel * .7f, 0);
             rod(p.of(K::Plaster), T.at(v + 1.39f + .36f * (float)k, 1.27f, .16f), T.at(v + 1.39f + .36f * (float)k, 1.27f, .165f), .085f, .085f,
                 kPaper, 11);
-            beam(p.of(K::Metal), T.at(v + 1.39f + .36f * (float)k, 0, .07f), T.at(v + 1.39f + .36f * (float)k, 1.0f, .07f), .015f, kSteel * .6f);
+            beam(p.of(K::Brushed), T.at(v + 1.39f + .36f * (float)k, 0, .07f), T.at(v + 1.39f + .36f * (float)k, 1.0f, .07f), .015f, kSteel * .6f);
         }
         if (n % 2 == 0) dustbins(w, shifted(T, v - 3.0f, .42f), 3);
         ++n;
@@ -287,8 +287,8 @@ void alley(const nya::Plan& plan, NyDetail& out) {
         if (v > 44.6f && v < 53.9f) continue;
         NyPart& p = w.h.things.at(T.at(v, 0, 0));
         crate(p.of(K::Stone), T, v - .55f, v + .55f, y - .09f, y, .02f, .24f, kLimeDark, 0);
-        for (float x : { -.50f, .45f }) crate(p.of(K::Wood), T, v + x, v + x + .05f, y, y + 1.55f, .015f, .06f, kWhitewash, 0);
-        for (float h : { 0.0f, .75f, 1.50f }) crate(p.of(K::Wood), T, v - .45f, v + .45f, y + h, y + h + .05f, .015f, .055f, kWhitewash, 0);
+        for (float x : { -.50f, .45f }) crate(p.of(K::SignBoard), T, v + x, v + x + .05f, y, y + 1.55f, .015f, .06f, kWhitewash, 0);
+        for (float h : { 0.0f, .75f, 1.50f }) crate(p.of(K::SignBoard), T, v - .45f, v + .45f, y + h, y + h + .05f, .015f, .055f, kWhitewash, 0);
         panel(i % 4 == 1 ? p.glow : p.of(K::Metal), T, v - .45f, v + .45f, y + .05f, y + 1.50f, .010f,
             i % 4 == 1 ? Vec3(.8f, .56f, .26f) : kSlate * 1.5f);
         if (i % 3 == 0) {
@@ -346,7 +346,7 @@ void alley(const nya::Plan& plan, NyDetail& out) {
         lathe(w.h.things.at(o).of(K::Metal), o,
             { { .17f, 0 }, { .17f, .06f }, { .12f, .08f }, { .12f, .52f }, { .16f, .55f }, { .14f, .68f }, { .05f, .78f }, { 0, .80f } }, kRed, 11);
         for (float s : { -1.0f, 1.0f })
-            rod(w.h.things.at(o).of(K::Metal), o + kUp * .42f + w.s.plan.r * (.10f * s), o + kUp * .42f + w.s.plan.r * (.20f * s), .06f, .06f, kSteel,
+            rod(w.h.things.at(o).of(K::Brushed), o + kUp * .42f + w.s.plan.r * (.10f * s), o + kUp * .42f + w.s.plan.r * (.20f * s), .06f, .06f, kSteel,
                 8);
         w.s.solid(24.43f, 24.77f, 0, .8f, 25.83f, 26.17f, Surface::Metal);
         w.moves(Mv::Sprinkler, w.free(24.6f, 26.0f, kToLeft, .5f), 3.6f, 1);
@@ -444,7 +444,7 @@ void emptyLot(const nya::Plan& plan, NyDetail& out) {
                     const float a = x0 + w.g.in(.2f, 4.2f), h = y0 + w.g.in(.3f, 1.6f);
                     panel(q.of(K::Brick), P, a, a + w.g.in(.4f, 1.0f), h, h + w.g.in(.3f, .9f), .020f + .004f * (float)k, kBrick);
                 }
-                crate(q.of(K::Wood), P, x0, x0 + 5.4f, y0 + 2.76f, y0 + 2.94f, .005f, .10f, kOldWood, 0);
+                crate(q.of(K::Planks), P, x0, x0 + 5.4f, y0 + 2.76f, y0 + 2.94f, .005f, .10f, kOldWood, 0);
             }
         crate(q.of(K::Brick), P, -.35f, .55f, 0, 10.6f, .04f, .34f, kBrickDark, kNoFoot);
         solidOn(w.s, P, -.35f, .55f, 0, 10.6f, 0, .34f);

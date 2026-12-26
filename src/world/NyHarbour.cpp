@@ -10,7 +10,7 @@ void Quay::piles(const Vec3& a, const Vec3& b, float every, float top, float r) 
     const int n = std::max(1, (int)std::lround(length(b - a) / every));
     for (int i = 0; i <= n; ++i) {
         const Vec3 p = lerp(a, b, (float)i / (float)n);
-        rod(of(p, NySkin::Wood), Vec3(p.x, kBed, p.z), Vec3(p.x, top + pick(rng, -.05f, .05f), p.z), r * 1.1f, r, kPile * pick(rng, .8f, 1.3f), 7);
+        rod(of(p, NySkin::PierTimber), Vec3(p.x, kBed, p.z), Vec3(p.x, top + pick(rng, -.05f, .05f), p.z), r * 1.1f, r, kPile * pick(rng, .8f, 1.3f), 7);
     }
 }
 
@@ -29,7 +29,7 @@ void Quay::deck(float x0, float x1, float z0, float z1, bool boards, const Vec3&
         const float step = (b - a) / (float)n;
         for (int k = 0; k < n; ++k) {
             const float p = a + step * (float)k + .02f, q = p + step - .04f;
-            facing(of(c, boards ? NySkin::Wood : NySkin::Pavement), kUp, at(p, kDeck, v0), at(q, kDeck, v0), at(q, kDeck, v1), at(p, kDeck, v1), col * pick(rng, .82f, 1.14f));
+            facing(of(c, boards ? NySkin::Wood : NySkin::Pavers), kUp, at(p, kDeck, v0), at(q, kDeck, v0), at(q, kDeck, v1), at(p, kDeck, v1), col * pick(rng, .82f, 1.14f));
         }
         for (float s : { v0 + .25f, v1 - .25f }) {                    // the sill the boards sit on
             const Vec3 e = at(.5f * (a + b), kDeck - .5f, s);
@@ -90,7 +90,7 @@ void Quay::railRun(const Vec3& a, const Vec3& b, const std::vector<std::pair<flo
 }
 
 void Quay::bollard(const Vec3& at) {
-    lathe(small(at, NySkin::Metal), at, { { .26f, 0 }, { .24f, .06f }, { .15f, .14f }, { .14f, .42f }, { .25f, .52f }, { .23f, .62f }, { 0, .66f } }, kBlack, 10);
+    lathe(small(at, NySkin::Enamel), at, { { .26f, 0 }, { .24f, .06f }, { .15f, .14f }, { .14f, .42f }, { .25f, .52f }, { .23f, .62f }, { 0, .66f } }, kBlack, 10);
     d.solid(at + kUp * .33f, Vec3(.2f, .33f, .2f), Surface::Metal);
 }
 void Quay::rope(const Vec3& a, const Vec3& b, float sag) {
@@ -103,7 +103,7 @@ void Quay::waterStairs(const Vec3& top, const Vec3& dir, float wide) {
     const int n = 14;
     const float rise = .19f, run = .34f;
     const Vec3 foot = top + dir * (run * n) - kUp * (rise * n);
-    stairs(d, of(top, NySkin::Wood), foot, -dir, wide, rise * n, run * n, n, kTimber * .9f, foot.y - .6f, Surface::Wood);
+    stairs(d, of(top, NySkin::Planks), foot, -dir, wide, rise * n, run * n, n, kTimber * .9f, foot.y - .6f, Surface::Wood);
     const Vec3 side = cross(kUp, dir) * (.5f * wide);
     for (float s : { -1.0f, 1.0f }) railing(small(top, NySkin::Metal), top + side * s, foot + side * s, 1.0f, 1.2f, kRailing, 2);
 }
@@ -168,7 +168,7 @@ void kiosk(Quay& q, const Vec3& at, float yaw, const char* sign, const Vec3& pai
 }
 
 void planter(Quay& q, const Vec3& at, float hx, float hz) {
-    box(q.small(at, NySkin::Wood), at + kUp * .28f, Vec3(hx, .28f, hz), kTimber * 1.2f);
+    box(q.small(at, NySkin::Planks), at + kUp * .28f, Vec3(hx, .28f, hz), kTimber * 1.2f);
     q.d.solid(at + kUp * .3f, Vec3(hx, .3f, hz), Surface::Wood);
     for (float x = -hx + .35f; x < hx; x += .6f)
         for (float z = -hz + .35f; z < hz; z += .6f)
@@ -199,7 +199,7 @@ void fingerPier(Quay& q) {
         // The far flight comes back up out of the ship: laid from the deck toward the rail.
         stairs(q.d, w, Vec3(ship.x, 1.82f, side + 3.1f), Vec3(0, 0, -1), 1.7f, top - 1.82f, 2.2f, 6, kTimber * 1.5f, 1.6f, Surface::Wood);
         for (float s : { -.9f, .9f }) {
-            railing(q.small(ship, NySkin::Metal), Vec3(ship.x + s, D, side - 4.9f), Vec3(ship.x + s, top, side - .3f), 1.0f, 1.2f, kWhite, 2);
+            railing(q.small(ship, NySkin::Enamel), Vec3(ship.x + s, D, side - 4.9f), Vec3(ship.x + s, top, side - .3f), 1.0f, 1.2f, kWhite, 2);
             q.d.solid(Vec3(ship.x + s, 2.6f, side - 1.6f), Vec3(.07f, 1.2f, 1.5f), Surface::Metal);
         }
     }
@@ -221,7 +221,7 @@ void fingerPier(Quay& q) {
             bench(q.d, q.fine.at(c), c + Vec3(4.2f, 0, s * .55f), s < 0 ? PI : 0.0f, kTimber * 1.7f, kBlack);
             lampPost(q.d, q.big.at(c), Vec3(x + 7.0f, D, z + s * (half - 1.4f)), 4.2f, kRailing);
         }
-        box(q.small(c, NySkin::Metal), c + Vec3(8.2f, .48f, 0), Vec3(.28f, .48f, .28f), Vec3(.06f, .10f, .08f), &kBlack);       // a bin
+        box(q.small(c, NySkin::Enamel), c + Vec3(8.2f, .48f, 0), Vec3(.28f, .48f, .28f), Vec3(.06f, .10f, .08f), &kBlack);       // a bin
         q.d.solid(c + Vec3(8.2f, .48f, 0), Vec3(.28f, .48f, .28f), Surface::Metal);
     }
     // The pavilion at the end: eight posts, a ring beam, a double roof and a lantern on top.
@@ -274,7 +274,7 @@ void timberPier(Quay& q) {
             const float left = 1 - (x - end) / 32;
             if (rnd(q.rng) > left + .25f) continue;
             const Vec3 b(x, kBed, z + s), t(x + pick(q.rng, -.7f, .7f), kWater + pick(q.rng, -.1f, 1.7f) * left + .15f, z + s + pick(q.rng, -.6f, .6f));
-            rod(q.of(b, NySkin::Wood), b, t, .24f, .17f, kPile * pick(q.rng, .8f, 1.4f), 7);
+            rod(q.of(b, NySkin::PierTimber), b, t, .24f, .17f, kPile * pick(q.rng, .8f, 1.4f), 7);
         }
     for (int i = 0; i < 5; ++i) {
         const Vec3 a(end - .2f, D - .1f, z - 8 + 4.0f * (float)i + pick(q.rng, -.5f, .5f));
@@ -306,7 +306,7 @@ void timberPier(Quay& q) {
                 const float p = lerpf(a, b, (float)i / 6) + .02f, r = lerpf(a, b, (float)(i + 1) / 6) - .02f;
                 block(q.of(Vec3(x, 0, z), NySkin::Wood), Vec3(x, D + .5f * wallH, z + s * .5f * (p + r)), Vec3(.035f, 0, 0), kUp * (.5f * wallH), Vec3(0, 0, .5f * (r - p)), board * pick(q.rng, .7f, 1.1f));
             }
-            beam(q.of(Vec3(x, 0, z), NySkin::Wood), Vec3(x + (x < 820 ? -.08f : .08f), D + .3f, z + s * a), Vec3(x + (x < 820 ? -.08f : .08f), D + 5.6f, z + s * b), .07f, kWhite * .6f);
+            beam(q.of(Vec3(x, 0, z), NySkin::SignBoard), Vec3(x + (x < 820 ? -.08f : .08f), D + .3f, z + s * a), Vec3(x + (x < 820 ? -.08f : .08f), D + 5.6f, z + s * b), .07f, kWhite * .6f);
             q.d.solid(Vec3(x, D + .5f * wallH, z + s * .5f * (a + b)), Vec3(.08f, .5f * wallH, .5f * (b - a)), Surface::Wood);
             const float o = x < 820 ? -1.0f : 1.0f;
             for (float w : { o, -o }) {
@@ -332,8 +332,8 @@ void timberPier(Quay& q) {
         }
         box(q.of(Vec3(a, 0, z), NySkin::Metal), Vec3(.5f * (a + b), D + ridge + .05f, z), Vec3(.5f * (b - a), .06f, .22f), Vec3(.16f, .10f, .08f));
     }
-    text(q.of(Vec3(x0, 0, z), NySkin::Wood), Vec3(x0 - .11f, D + 6.6f, z), Vec3(-1, 0, 0), 1.1f, "PIER 21", kWhite * .85f);
-    text(q.of(Vec3(820, 0, z), NySkin::Wood), Vec3(820, D + 4.4f, z - hw - .06f), Vec3(0, 0, -1), 1.3f, "HALLORAN AND SONS - ROPE", kWhite * .8f);
+    text(q.of(Vec3(x0, 0, z), NySkin::SignBoard), Vec3(x0 - .11f, D + 6.6f, z), Vec3(-1, 0, 0), 1.1f, "PIER 21", kWhite * .85f);
+    text(q.of(Vec3(820, 0, z), NySkin::SignBoard), Vec3(820, D + 4.4f, z - hw - .06f), Vec3(0, 0, -1), 1.3f, "HALLORAN AND SONS - ROPE", kWhite * .8f);
     // What was left inside: crates, barrels, a skiff on trestles, coils of rope.
     for (int i = 0; i < 16; ++i) {
         const float x = 792 + 3.6f * (float)i, s = i & 1 ? 1.0f : -1.0f;
@@ -343,7 +343,7 @@ void timberPier(Quay& q) {
             for (int k = 0; k < 3; ++k) {
                 const Vec3 b = c + Vec3(.72f * (float)(k - 1), 0, .3f * (float)(k & 1));
                 lathe(q.small(b, NySkin::Wood), b, { { .25f, 0 }, { .32f, .3f }, { .32f, .55f }, { .25f, .86f }, { 0, .84f } }, Vec3(.34f, .21f, .11f), 10);
-                for (float y : { .2f, .62f }) lathe(q.small(b, NySkin::Metal), b, { { .325f, y }, { .325f, y + .06f } }, kBlack, 10);
+                for (float y : { .2f, .62f }) lathe(q.small(b, NySkin::Enamel), b, { { .325f, y }, { .325f, y + .06f } }, kBlack, 10);
             }
         else {
             const float h = pick(q.rng, .45f, .75f);
@@ -354,27 +354,27 @@ void timberPier(Quay& q) {
         q.d.solid(c + kUp * .55f, Vec3(i % 3 == 0 ? 1.0f : .7f, .55f, .7f), Surface::Wood);
     }
     append(q.fine.at(Vec3(820, 0, z)), skiff(Vec3(.10f, .22f, .20f)), pose(Vec3(820, D + .95f, z - 4.5f), HALF_PI, 0, .12f));
-    for (float x : { 818.9f, 821.1f }) for (float s : { -.5f, .5f }) beam(q.small(Vec3(820, 0, z), NySkin::Wood), Vec3(x, D, z - 4.5f + s), Vec3(x, D + .9f, z - 4.5f), .04f, kTimber);
+    for (float x : { 818.9f, 821.1f }) for (float s : { -.5f, .5f }) beam(q.small(Vec3(820, 0, z), NySkin::Planks), Vec3(x, D, z - 4.5f + s), Vec3(x, D + .9f, z - 4.5f), .04f, kTimber);
     q.d.solid(Vec3(820, D + .7f, z - 4.5f), Vec3(1.9f, .7f, .7f), Surface::Wood);
     for (float x : { 800.0f, 824.0f, 844.0f }) {
         const Vec3 l(x, D + 5.7f, z);
         lathe(q.fine.at(l).glow, l, { { .10f, 0 }, { .10f, .16f }, { 0, .2f } }, Vec3(.85f, .60f, .30f), 6);
-        lathe(q.small(l, NySkin::Metal), l + kUp * .16f, { { .34f, 0 }, { .08f, .22f }, { 0, .25f } }, kBlack, 10);
+        lathe(q.small(l, NySkin::Enamel), l + kUp * .16f, { { .34f, 0 }, { .08f, .22f }, { 0, .25f } }, kBlack, 10);
         q.d.lamps.push_back({ l, Vec3(1, .70f, .40f), 150, 13, 70, 22 });
     }
     // The landward end is open to walk; the edges have a log to stop a truck, the end a chain.
     for (float s : { -1.0f, 1.0f }) {
-        rod(q.of(Vec3(776, 0, z), NySkin::Wood), Vec3(kPierX + .3f, D + .17f, z + s * (half - .3f)), Vec3(end - .5f, D + .17f, z + s * (half - .3f)), .17f, .17f, kPile * 1.6f, 7);
+        rod(q.of(Vec3(776, 0, z), NySkin::PierTimber), Vec3(kPierX + .3f, D + .17f, z + s * (half - .3f)), Vec3(end - .5f, D + .17f, z + s * (half - .3f)), .17f, .17f, kPile * 1.6f, 7);
         q.d.solid(Vec3(.5f * (kPierX + end), D + .17f, z + s * (half - .3f)), Vec3(.5f * (end - kPierX), .17f, .17f), Surface::Wood);
         for (float x = 774; x < end; x += 17) q.bollard(Vec3(x, D, z + s * (half - 1.1f)));
     }
     q.waterStairs(Vec3(866, D, z + half), Vec3(0, 0, 1), 2.4f);
     // A cargo mast with its boom swung over the side.
     const Vec3 k(782, D, z + 7.2f);
-    rod(q.of(k, NySkin::Wood), k, k + kUp * 13, .24f, .16f, kTimber * 1.2f, 10);
-    rod(q.of(k, NySkin::Wood), k + kUp * 1.4f, k + Vec3(3, 9.5f, 7), .14f, .10f, kTimber * 1.2f, 8);
-    beam(q.small(k, NySkin::Wood), k + kUp * 12.8f, k + Vec3(3, 9.5f, 7), .02f, kBlack);
-    beam(q.small(k, NySkin::Wood), k + Vec3(3, 9.4f, 7), k + Vec3(3, 3.4f, 7), .02f, kBlack);
+    rod(q.of(k, NySkin::Planks), k, k + kUp * 13, .24f, .16f, kTimber * 1.2f, 10);
+    rod(q.of(k, NySkin::Planks), k + kUp * 1.4f, k + Vec3(3, 9.5f, 7), .14f, .10f, kTimber * 1.2f, 8);
+    beam(q.small(k, NySkin::SignBoard), k + kUp * 12.8f, k + Vec3(3, 9.5f, 7), .02f, kBlack);
+    beam(q.small(k, NySkin::SignBoard), k + Vec3(3, 9.4f, 7), k + Vec3(3, 3.4f, 7), .02f, kBlack);
     box(q.small(k, NySkin::Metal), k + Vec3(3, 3.2f, 7), Vec3(.10f, .2f, .10f), Vec3(.5f, .36f, .05f));
     q.d.solid(k + kUp * 3, Vec3(.25f, 3, .25f), Surface::Wood);
     append(q.big.at(Vec3(850, 0, z - 14)), cargoBarge(34, 9, 2), pose(Vec3(830, kWater, z - half - 5.6f), HALF_PI));
@@ -397,7 +397,7 @@ void marina(Quay& q) {
         box(w, c + kUp * 1.5f, Vec3(3, 1.5f, 2.6f), Vec3(.16f, .27f, .33f));
         for (float s : { -1.0f, 1.0f }) {
             facing(p.of(NySkin::Metal), Vec3(0, 1, s), c + Vec3(-3.4f, 2.85f, s * 3.1f), c + Vec3(3.4f, 2.85f, s * 3.1f), c + Vec3(3.4f, 4.7f, 0), c + Vec3(-3.4f, 4.7f, 0), Vec3(.17f, .17f, .18f));
-            facing(p.of(NySkin::Metal), Vec3(0, -1, -s), c + Vec3(-3.4f, 2.80f, s * 3.1f), c + Vec3(3.4f, 2.80f, s * 3.1f), c + Vec3(3.4f, 4.65f, 0), c + Vec3(-3.4f, 4.65f, 0), kWhite);
+            facing(p.of(NySkin::Enamel), Vec3(0, -1, -s), c + Vec3(-3.4f, 2.80f, s * 3.1f), c + Vec3(3.4f, 2.80f, s * 3.1f), c + Vec3(3.4f, 4.65f, 0), c + Vec3(-3.4f, 4.65f, 0), kWhite);
             tri(w, Vec3(s, 0, 0), c + Vec3(s * 3, 3, -2.6f), c + Vec3(s * 3, 3, 2.6f), c + Vec3(s * 3, 4.55f, 0), Vec3(.16f, .27f, .33f));
             for (float x : { -1.7f, 1.7f }) {
                 box(w, c + Vec3(x, 1.75f, s * 2.63f), Vec3(.62f, .55f, .04f), kWhite);
@@ -407,8 +407,8 @@ void marina(Quay& q) {
         box(w, c + Vec3(0, 1.05f, -2.64f), Vec3(.48f, 1.04f, .04f), Vec3(.50f, .12f, .07f));
         q.d.solid(c + kUp * 1.6f, Vec3(3, 1.6f, 2.6f), Surface::Wood);
         const Vec3 f(770, D, z - 9);
-        rod(p.of(NySkin::Metal), f, f + kUp * 12, .10f, .05f, kWhite, 8);
-        beam(p.of(NySkin::Metal), f + Vec3(0, 9, -2.2f), f + Vec3(0, 9, 2.2f), .05f, kWhite);
+        rod(p.of(NySkin::Enamel), f, f + kUp * 12, .10f, .05f, kWhite, 8);
+        beam(p.of(NySkin::Enamel), f + Vec3(0, 9, -2.2f), f + Vec3(0, 9, 2.2f), .05f, kWhite);
         for (float s : { -1.0f, 1.0f }) facing(p.of(NySkin::Plaster), Vec3(s, 0, 0), f + Vec3(s * .01f, 10.6f, .08f), f + Vec3(s * .01f, 10.6f, 2.1f), f + Vec3(s * .01f, 11.8f, 2.1f), f + Vec3(s * .01f, 11.8f, .08f), Vec3(.05f, .16f, .34f));
         q.d.solid(f + kUp * 2, Vec3(.12f, 2, .12f), Surface::Metal);
         for (float x : { 770.0f, 778.0f }) bench(q.d, q.fine.at(c), Vec3(x, D, z - 11.4f), 0, kTimber * 1.7f, kBlack);
@@ -428,8 +428,8 @@ void marina(Quay& q) {
         }
         q.d.solid(Vec3(c.x, F - .6f, c.z), Vec3(h.x, .6f, h.z), Surface::Wood);
     };
-    stairs(q.d, q.of(Vec3(784, 0, z), NySkin::Wood), Vec3(786.0f, F, z), Vec3(-1, 0, 0), 2.2f, D - F, 4.0f, 6, kTimber * 1.6f, F - .5f, Surface::Wood);
-    for (float s : { -1.1f, 1.1f }) railing(q.small(Vec3(784, 0, z), NySkin::Metal), Vec3(782, D, z + s), Vec3(786, F, z + s), 1.0f, 1.0f, kWhite * .8f, 2);
+    stairs(q.d, q.of(Vec3(784, 0, z), NySkin::Planks), Vec3(786.0f, F, z), Vec3(-1, 0, 0), 2.2f, D - F, 4.0f, 6, kTimber * 1.6f, F - .5f, Surface::Wood);
+    for (float s : { -1.1f, 1.1f }) railing(q.small(Vec3(784, 0, z), NySkin::Enamel), Vec3(782, D, z + s), Vec3(786, F, z + s), 1.0f, 1.0f, kWhite * .8f, 2);
     floatDeck(786, 874, z - 1.5f, z + 1.5f);
     NyPart* proto[9];
     NyPart store[9];
@@ -442,12 +442,12 @@ void marina(Quay& q) {
             const float z0 = z + s * 1.5f, z1 = z + s * 13.5f;
             floatDeck(x - .7f, x + .7f, std::min(z0, z1), std::max(z0, z1));
             for (float e : { 2.0f, 13.0f }) {
-                rod(q.of(Vec3(x, 0, z), NySkin::Metal), Vec3(x, kBed, z + s * e), Vec3(x, kWater + 3.2f, z + s * e), .17f, .17f, kBlack * 2, 8);
-                lathe(q.of(Vec3(x, 0, z), NySkin::Metal), Vec3(x, kWater + 3.2f, z + s * e), { { .2f, 0 }, { 0, .3f } }, kWhite, 8);
+                rod(q.of(Vec3(x, 0, z), NySkin::Enamel), Vec3(x, kBed, z + s * e), Vec3(x, kWater + 3.2f, z + s * e), .17f, .17f, kBlack * 2, 8);
+                lathe(q.of(Vec3(x, 0, z), NySkin::Enamel), Vec3(x, kWater + 3.2f, z + s * e), { { .2f, 0 }, { 0, .3f } }, kWhite, 8);
             }
             // Power and water at the head of the finger, a small light on it.
             const Vec3 post(x + .45f, F, z + s * 2.9f);
-            box(q.small(post, NySkin::Metal), post + kUp * .5f, Vec3(.09f, .5f, .12f), kWhite);
+            box(q.small(post, NySkin::Enamel), post + kUp * .5f, Vec3(.09f, .5f, .12f), kWhite);
             box(q.fine.at(post).glow, post + kUp * 1.04f, Vec3(.08f, .04f, .11f), Vec3(.75f, .62f, .40f));
             for (float side : { -1.0f, 1.0f }) {
                 if (rnd(q.rng) < .13f) continue;                       // out sailing
@@ -468,7 +468,7 @@ void marina(Quay& q) {
         }
         if (bay & 1) {
             const Vec3 l(x - 6.4f, F, z + 1.1f);
-            rod(q.small(l, NySkin::Metal), l, l + kUp * 1.0f, .06f, .06f, kWhite, 8);
+            rod(q.small(l, NySkin::Enamel), l, l + kUp * 1.0f, .06f, .06f, kWhite, 8);
             lathe(q.fine.at(l).glow, l + kUp * 1.0f, { { .09f, 0 }, { .09f, .16f }, { 0, .2f } }, Vec3(.85f, .66f, .38f), 8);
             q.d.lamps.push_back({ l + kUp * 1.3f, Vec3(1, .78f, .50f), 60, 8, 75, 22 });
         }
@@ -476,13 +476,13 @@ void marina(Quay& q) {
     // A screen of piles against the wash, open to the south for boats.
     for (float zz = z - 6; zz < z + 26; zz += .62f) {
         const Vec3 p(884, 0, zz);
-        rod(q.of(p, NySkin::Wood), Vec3(p.x, kBed, zz), Vec3(p.x, kWater + 1.9f + pick(q.rng, -.1f, .1f), zz), .27f, .25f, kPile * pick(q.rng, .9f, 1.5f), 6);
+        rod(q.of(p, NySkin::PierTimber), Vec3(p.x, kBed, zz), Vec3(p.x, kWater + 1.9f + pick(q.rng, -.1f, .1f), zz), .27f, .25f, kPile * pick(q.rng, .9f, 1.5f), 6);
     }
-    box(q.of(Vec3(884, 0, z), NySkin::Wood), Vec3(883.6f, kWater + 1.2f, z + 10), Vec3(.14f, .18f, 16.2f), kTimber);
+    box(q.of(Vec3(884, 0, z), NySkin::Planks), Vec3(883.6f, kWater + 1.2f, z + 10), Vec3(.14f, .18f, 16.2f), kTimber);
     q.d.solid(Vec3(884, .5f * (kBed + 1.5f), z + 10), Vec3(.3f, .5f * (1.5f - kBed), 16.3f), Surface::Wood);
     for (float e : { z - 6.4f, z + 26.4f }) {
         const Vec3 p(884, kWater + 2.0f, e);
-        rod(q.of(p, NySkin::Metal), Vec3(884, kBed, e), p + kUp * 2, .25f, .2f, kBlack * 2, 8);
+        rod(q.of(p, NySkin::Enamel), Vec3(884, kBed, e), p + kUp * 2, .25f, .2f, kBlack * 2, 8);
         lathe(q.big.at(p).glow, p + kUp * 2, { { .18f, 0 }, { .18f, .35f }, { 0, .45f } }, e < z ? Vec3(.05f, .7f, .2f) : Vec3(.85f, .05f, .03f), 8);
     }
     q.d.labels.push_back({ "Kings Basin Marina", Vec3(826, 0, z + 20), 2 });
@@ -510,7 +510,7 @@ void poolBarge(Quay& q) {
     for (float s : { -1.0f, 1.0f }) {                                 // the hull's paint, over the slabs' sides
         box(q.of(c, NySkin::Metal), Vec3(s < 0 ? x0 - .06f : x1 + .06f, .5f * (D - .12f + bottom), z), Vec3(.06f, .5f * (D - .12f - bottom), hz + .1f), hull_);
         box(q.of(c, NySkin::Metal), Vec3(c.x, .5f * (D - .12f + bottom), z + s * (hz + .06f)), Vec3(.5f * (x1 - x0) + .1f, .5f * (D - .12f - bottom), .06f), hull_);
-        box(q.of(c, NySkin::Metal), Vec3(s < 0 ? x0 - .16f : x1 + .16f, D - .3f, z), Vec3(.09f, .14f, hz), kBlack);
+        box(q.of(c, NySkin::Enamel), Vec3(s < 0 ? x0 - .16f : x1 + .16f, D - .3f, z), Vec3(.09f, .14f, hz), kBlack);
     }
     // Steps into the water in one corner: .35 up to 1.2 in five.
     stairs(q.d, q.of(c, NySkin::Stone), Vec3(784, floorY, pz0 + 2.0f), Vec3(0, 0, -1), 9.96f, D - floorY, 2.0f, 5, tile * 1.1f, floorY - .1f);
@@ -522,7 +522,7 @@ void poolBarge(Quay& q) {
     for (int i = 1; i < 4; ++i)                                       // lanes: floats on a line, red and white by turns
         for (float t = pz0 + 2.6f; t < pz1 - .3f; t += .8f) {
             const Vec3 p(px0 + 2.5f * (float)i, waterY + .02f, t);
-            ball(q.small(p, NySkin::Plaster), p, Vec3(.09f, .08f, .20f), (int)(t * 1.25f) % 2 ? kWhite : Vec3(.55f, .06f, .05f), 3, 6);
+            ball(q.small(p, NySkin::Moulded), p, Vec3(.09f, .08f, .20f), (int)(t * 1.25f) % 2 ? kWhite : Vec3(.55f, .06f, .05f), 3, 6);
         }
     for (float s : { -1.0f, 1.0f }) {
         const float x = s < 0 ? px0 : px1;
@@ -552,17 +552,17 @@ void poolBarge(Quay& q) {
         NyPart cafe;
         cabin(cafe, Vec3(), Vec3(9.5f, 1.55f, 3.6f), Vec3(.60f, .58f, .52f), Vec3(.10f, .20f, .28f), .5f, 2.5f, 1.3f, true);
         box(cafe.of(NySkin::Metal), Vec3(0, 3.0f, 5.0f), Vec3(9.5f, .06f, 1.6f), Vec3(.10f, .20f, .28f));
-        for (float x : { -9.2f, -3.1f, 3.1f, 9.2f }) box(cafe.of(NySkin::Metal), Vec3(x, 1.48f, 6.4f), Vec3(.05f, 1.48f, .05f), kWhite);
+        for (float x : { -9.2f, -3.1f, 3.1f, 9.2f }) box(cafe.of(NySkin::Enamel), Vec3(x, 1.48f, 6.4f), Vec3(.05f, 1.48f, .05f), kWhite);
         text(cafe.of(NySkin::Metal), Vec3(0, 3.35f, 6.5f), Vec3(0, 0, 1), .75f, "BATH CAFE", Vec3(.10f, .34f, .42f), .04f);
         append(p, cafe, pose(b, 0));
         q.d.solid(b + kUp * 1.6f, Vec3(9.5f, 1.6f, 3.6f), Surface::Metal);
         q.d.lamps.push_back({ b + Vec3(0, 2.7f, 5.0f), Vec3(1, .82f, .55f), 220, 15, 75, 22 });
         for (int i = 0; i < 4; ++i) {                                  // tables outside
             const Vec3 t = b + Vec3(-7.0f + 4.6f * (float)i, 0, 5.0f);
-            lathe(q.small(t, NySkin::Metal), t, { { .25f, 0 }, { .04f, .06f }, { .04f, .70f }, { .45f, .72f }, { .45f, .75f }, { 0, .75f } }, kWhite, 12);
+            lathe(q.small(t, NySkin::Enamel), t, { { .25f, 0 }, { .04f, .06f }, { .04f, .70f }, { .45f, .72f }, { .45f, .75f }, { 0, .75f } }, kWhite, 12);
             for (float s : { -.8f, .8f }) {
                 lathe(q.small(t, NySkin::Metal), t + Vec3(s, 0, 0), { { .18f, .40f }, { .20f, .45f }, { 0, .45f } }, Vec3(.10f, .34f, .42f), 8);
-                for (float e : { -.12f, .12f }) beam(q.small(t, NySkin::Metal), t + Vec3(s + e, 0, e), t + Vec3(s, .42f, 0), .012f, kBlack);
+                for (float e : { -.12f, .12f }) beam(q.small(t, NySkin::Enamel), t + Vec3(s + e, 0, e), t + Vec3(s, .42f, 0), .012f, kBlack);
             }
             q.d.solid(t + kUp * .38f, Vec3(.4f, .38f, .4f), Surface::Metal);
         }
@@ -577,10 +577,10 @@ void poolBarge(Quay& q) {
             block(w, l + Vec3(.52f, .20f, 0), Vec3(.28f, .20f, 0), Vec3(-.014f, .020f, 0), Vec3(0, 0, .32f), kWhite);
             for (float x : { -.85f, .35f }) box(w, l + Vec3(x, -.17f, 0), Vec3(.03f, .15f, .28f), kTimber);
         }
-        rod(q.small(b, NySkin::Metal), b, b + kUp * 2.3f, .03f, .025f, kWhite, 6);
+        rod(q.small(b, NySkin::Enamel), b, b + kUp * 2.3f, .03f, .025f, kWhite, 6);
         for (int k = 0; k < 8; ++k) {
             const Vec3 a = heading(TWO_PI * (float)k / 8) * 1.45f, e = heading(TWO_PI * (float)(k + 1) / 8) * 1.45f;
-            tri(q.small(b, NySkin::Plaster), kUp, b + a + kUp * 2.05f, b + e + kUp * 2.05f, b + kUp * 2.45f, k & 1 ? kWhite : Vec3(.10f, .34f, .42f));
+            tri(q.small(b, NySkin::Moulded), kUp, b + a + kUp * 2.05f, b + e + kUp * 2.05f, b + kUp * 2.45f, k & 1 ? kWhite : Vec3(.10f, .34f, .42f));
             tri(q.small(b, NySkin::Plaster), -kUp, b + a + kUp * 2.03f, b + e + kUp * 2.03f, b + kUp * 2.42f, Vec3(.35f, .40f, .42f));
         }
     }
@@ -599,7 +599,7 @@ void poolBarge(Quay& q) {
     }
     for (float s : { -1.0f, 1.0f }) for (int i = 0; i < 3; ++i) {      // held in place by piles
         const Vec3 p(x1 + .75f, 0, z + s * 26 * (float)i * .5f);
-        if (i || s > 0) rod(q.of(c, NySkin::Metal), Vec3(p.x, kBed, p.z), Vec3(p.x, 4.2f, p.z), .32f, .32f, kBlack * 2, 10);
+        if (i || s > 0) rod(q.of(c, NySkin::Enamel), Vec3(p.x, kBed, p.z), Vec3(p.x, 4.2f, p.z), .32f, .32f, kBlack * 2, 10);
     }
     q.d.labels.push_back({ "Floating Bath", Vec3(800, 0, z), 2 });
 }
@@ -657,9 +657,9 @@ void bridgeLights(Quay& q) {
             for (float e : { -1.0f, 1.0f }) {
                 const Vec3 p(x + e * 5.35f, 5.6f, ny::kCrossZ + s * 14.2f);
                 NyPart& part = q.big.at(p);
-                box(part.of(NySkin::Metal), p - Vec3(e * .1f, .10f, 0), Vec3(.24f, .05f, .16f), kBlack);
+                box(part.of(NySkin::Enamel), p - Vec3(e * .1f, .10f, 0), Vec3(.24f, .05f, .16f), kBlack);
                 lathe(part.glow, p, { { .16f, -.04f }, { .20f, .20f }, { .16f, .42f } }, Vec3(.85f, .05f, .03f), 8);
-                lathe(part.of(NySkin::Metal), p + kUp * .42f, { { .24f, 0 }, { .05f, .16f }, { 0, .2f } }, kBlack, 8);
+                lathe(part.of(NySkin::Enamel), p + kUp * .42f, { { .24f, 0 }, { .05f, .16f }, { 0, .2f } }, kBlack, 8);
             }
 }
 }

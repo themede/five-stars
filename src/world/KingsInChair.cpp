@@ -45,13 +45,13 @@ void tonics(NyPart& q, const Face& f, float x0, float x1, float y, float d, Dice
                     f.n * .014f, k == 1 ? kPaper : kBlack * 1.5f);
         } else if (i % 7 == 3) {    // a mug, its brush across it
             lathe(q.of(K::Stone), c, { { .034f, 0 }, { .040f, .07f }, { .034f, .07f }, { 0, .05f } }, kTileWhite, 9);
-            rod(q.of(K::Wood), c + kUp * .085f - f.r * .05f, c + kUp * .085f + f.r * .02f, .008f, .010f, kWalnut, 6);
-            rod(q.of(K::Plaster), c + kUp * .085f + f.r * .02f, c + kUp * .085f + f.r * .065f, .011f, .017f, kPaper, 7);
+            rod(q.of(K::Varnished), c + kUp * .085f - f.r * .05f, c + kUp * .085f + f.r * .02f, .008f, .010f, kWalnut, 6);
+            rod(q.of(K::Paper), c + kUp * .085f + f.r * .02f, c + kUp * .085f + f.r * .065f, .011f, .017f, kPaper, 7);
         } else {
             lathe(q.of(K::Metal), c,
                 { { r, 0 }, { r, .68f * h }, { .35f * r, .80f * h }, { .35f * r, .95f * h }, { .5f * r, .96f * h }, { .4f * r, h }, { 0, h } },
                 water[(i * 5 + 60 + (int)(x * 9)) % 6], 8);
-            panel(q.of(K::Plaster), { c + f.n * (r + .003f), f.r, f.n, 0 }, -.6f * r, .6f * r, .18f * h, .50f * h, 0, kPaper);
+            panel(q.of(K::Paper), { c + f.n * (r + .003f), f.r, f.n, 0 }, -.6f * r, .6f * r, .18f * h, .50f * h, 0, kPaper);
         }
     }
 }
@@ -59,7 +59,7 @@ void tonics(NyPart& q, const Face& f, float x0, float x1, float y, float d, Dice
 void flash(House& w, const Face& f, float cx, float y0, float wide, float high, int kind) {
     NyPart& q = w.thing(f);
     Mesh& p = q.of(K::Plaster);
-    crate(q.of(K::Wood), f, cx - .5f * wide - .02f, cx + .5f * wide + .02f, y0 - .02f, y0 + high + .02f, .004f, .020f, kBlack * 1.6f, 0);
+    crate(q.of(K::SignBoard), f, cx - .5f * wide - .02f, cx + .5f * wide + .02f, y0 - .02f, y0 + high + .02f, .004f, .020f, kBlack * 1.6f, 0);
     panel(p, f, cx - .5f * wide, cx + .5f * wide, y0, y0 + high, .025f, kPaper * (kind % 2 ? 1.0f : .92f));
     static const Vec3 inks[4] = { { .05f, .06f, .09f }, { .52f, .05f, .04f }, { .05f, .26f, .18f }, { .66f, .42f, .06f } };
     const int nx = 2, ny = 3;
@@ -153,8 +153,8 @@ void barber(const nya::Plan& plan, NyDetail& out) {
     const Face f = w.outer(v, 0);    // the pole turns as long as the shop is open
     NyPart& pole = w.h.form(.4f, 0);
     for (float y : { 1.32f, 2.24f })
-        lathe(pole.of(K::Metal), f.at(.42f, y, .19f), { { .11f, 0 }, { .12f, .03f }, { .12f, .07f }, { .06f, .13f }, { 0, .14f } }, kChrome, 12);
-    crate(pole.of(K::Metal), f, .36f, .48f, 1.62f, 1.92f, .01f, .10f, kChrome * .8f, 0);
+        lathe(pole.of(K::Chrome), f.at(.42f, y, .19f), { { .11f, 0 }, { .12f, .03f }, { .12f, .07f }, { .06f, .13f }, { 0, .14f } }, kChrome, 12);
+    crate(pole.of(K::Chrome), f, .36f, .48f, 1.62f, 1.92f, .01f, .10f, kChrome * .8f, 0);
     w.moves(Mv::Pole, { f.at(.42f, 1.45f, .19f), f.r, f.n, 0 }, .085f, .80f);
     neon(w, facingTo(w.h.at(2.2f, 0, .60f), plan.in * -1.0f), 0, 2.15f, .17f, "WALK IN", 0, Vec3(.25f, .6f, 1.0f));
 
@@ -162,11 +162,11 @@ void barber(const nya::Plan& plan, NyDetail& out) {
     const Face M = w.wallAt(hall, 1, 5.4f);
     NyPart& mq = w.thing(M);
     crate(mq.of(K::Marble), M, -3.4f, 3.4f, .82f, .88f, 0, .42f, kMarble, 0);
-    crate(mq.of(K::Wood), M, -3.4f, 3.4f, .08f, .82f, .02f, .36f, kWalnut * 1.7f, 0);
+    crate(mq.of(K::Varnished), M, -3.4f, 3.4f, .08f, .82f, .02f, .36f, kWalnut * 1.7f, 0);
     solidOn(w.s, M, -3.4f, 3.4f, 0, .88f, 0, .42f);
     for (int i = 0; i < 12; ++i) {
         const float x = -3.12f + .567f * (float)i;
-        crate(mq.of(K::Wood), M, x - .24f, x + .24f, .16f, .74f, .36f, .375f, kWalnut * 2.1f, 0);
+        crate(mq.of(K::Varnished), M, x - .24f, x + .24f, .16f, .74f, .36f, .375f, kWalnut * 2.1f, 0);
         ball(mq.of(K::Bronze), M.at(x + .17f, .48f, .39f), Vec3(.018f, .018f, .018f), kBrass, 3, 6);
     }
     static const char* const who[3] = { "is being shaved, and cannot answer", "wants it like last time", "asks for a little off the ears" };
@@ -177,8 +177,8 @@ void barber(const nya::Plan& plan, NyDetail& out) {
         tonics(mq, M, x - .85f, x - .30f, .88f, .13f, w.g);
         tonics(mq, M, x + .42f, x + .92f, .88f, .13f, w.g);
         lathe(mq.of(K::Stone), M.at(x, .885f, .20f), { { .16f, 0 }, { .19f, .06f }, { .17f, .06f }, { .10f, .012f }, { 0, .008f } }, kTileWhite, 14);
-        rod(mq.of(K::Metal), M.at(x, .88f, .05f), M.at(x, 1.06f, .05f), .013f, .013f, kChrome, 7);
-        rod(mq.of(K::Metal), M.at(x, 1.06f, .05f), M.at(x, 1.03f, .18f), .012f, .010f, kChrome, 7);
+        rod(mq.of(K::Chrome), M.at(x, .88f, .05f), M.at(x, 1.06f, .05f), .013f, .013f, kChrome, 7);
+        rod(mq.of(K::Chrome), M.at(x, 1.06f, .05f), M.at(x, 1.03f, .18f), .012f, .010f, kChrome, 7);
         const Face c = w.free(u1 - 1.60f, 5.4f - x, kToRight, kFoot);
         barberChair(w, c, i == 1 ? Vec3(.10f, .18f, .13f) : kRed * .7f, i == 0 ? .55f : .16f);
         if (i == 2) sit(w, c, 0, 0, "The third chair: sit still");
@@ -255,7 +255,7 @@ void barber(const nya::Plan& plan, NyDetail& out) {
     sinkUnit(w, w.wallAt(back, 2, 3.0f), -.7f, .7f, kCream);
     pictures(w, w.wallAt(back, 3, 14.4f), -1.8f, 1.8f, 1.6f, 9, 33);
     sofa(w, shifted(w.wallAt(back, 3, 13.0f), 0, .46f), 1.6f, Vec3(.24f, .14f, .07f));
-    crate(w.h.thing(6.3f, 13.0f).of(K::Wood), w.wallAt(back, 1, 13.4f), -.28f, .28f, 1.05f, 1.32f, .02f, .24f, kWalnut * 2,
+    crate(w.h.thing(6.3f, 13.0f).of(K::Varnished), w.wallAt(back, 1, 13.4f), -.28f, .28f, 1.05f, 1.32f, .02f, .24f, kWalnut * 2,
         0);    // the radio, on a bracket
     for (int i = 0; i < 6; ++i)
         crate(w.h.thing(6.3f, 13.0f).of(K::Plaster), w.wallAt(back, 1, 13.4f), -.24f + .055f * (float)i, -.205f + .055f * (float)i, 1.10f, 1.27f,
@@ -328,11 +328,11 @@ void tattooist(const nya::Plan& plan, NyDetail& out) {
         const float z = 9.6f + 4.2f * (float)i;
         const Face c = w.free(4.35f, z, kToRight, kFoot);    // a couch that tips, its head to the wall
         NyPart& q = w.thing(c);
-        lathe(q.of(K::Metal), c.o, { { .34f, 0 }, { .34f, .05f }, { .09f, .09f }, { .09f, .50f }, { 0, .50f } }, kSteel, 14);
-        crate(q.of(K::Plaster), c, -.30f, .30f, .50f, .62f, -.95f, .25f, kBlack * 1.7f, 0);
+        lathe(q.of(K::Brushed), c.o, { { .34f, 0 }, { .34f, .05f }, { .09f, .09f }, { .09f, .50f }, { 0, .50f } }, kSteel, 14);
+        crate(q.of(K::Moulded), c, -.30f, .30f, .50f, .62f, -.95f, .25f, kBlack * 1.7f, 0);
         block(q.of(K::Plaster), c.at(0, .76f, .56f), c.r * .30f, normalize(kUp - c.n * .45f) * .055f, normalize(c.n + kUp * .45f) * .36f,
             kBlack * 1.9f);
-        crate(q.of(K::Plaster), c, -.27f, .27f, .622f, .628f, -.93f, .20f, kPaper, 0);    // paper drawn over it
+        crate(q.of(K::Paper), c, -.27f, .27f, .622f, .628f, -.93f, .20f, kPaper, 0);    // paper drawn over it
         solidOn(w.s, c, -.32f, .32f, 0, .66f, -.97f, .85f, Surface::Wood);
         const Face s = w.free(4.1f, z - .85f, kToBack, kFoot);
         chair(q, s, Seat::Stool, kRed);
@@ -340,10 +340,10 @@ void tattooist(const nya::Plan& plan, NyDetail& out) {
         w.person(c, 0, -.25f, Act::Sit, i ? "looks at the ceiling very hard" : "says it does not hurt", true);
         // The trolley: caps of ink, two machines, a roll of paper.
         const Face y = w.free(2.75f, z - .55f, kToFront, kFoot);
-        crate(q.of(K::Metal), y, -.32f, .32f, .74f, .77f, -.22f, .22f, kSteel, 0);
-        crate(q.of(K::Metal), y, -.32f, .32f, .30f, .33f, -.22f, .22f, kSteel, 0);
+        crate(q.of(K::Brushed), y, -.32f, .32f, .74f, .77f, -.22f, .22f, kSteel, 0);
+        crate(q.of(K::Brushed), y, -.32f, .32f, .30f, .33f, -.22f, .22f, kSteel, 0);
         for (float x : { -.29f, .29f })
-            for (float d : { -.19f, .19f }) rod(q.of(K::Metal), y.at(x, .03f, d), y.at(x, .95f, d), .012f, .012f, kChrome, 6);
+            for (float d : { -.19f, .19f }) rod(q.of(K::Chrome), y.at(x, .03f, d), y.at(x, .95f, d), .012f, .012f, kChrome, 6);
         solidOn(w.s, y, -.32f, .32f, 0, .78f, -.22f, .22f, Surface::ThinMetal);
         static const Vec3 ink_[6] = { { .03f, .03f, .035f }, { .55f, .05f, .04f }, { .05f, .30f, .16f }, { .06f, .16f, .48f }, { .72f, .50f, .06f },
             { .40f, .12f, .36f } };
@@ -352,17 +352,17 @@ void tattooist(const nya::Plan& plan, NyDetail& out) {
                 q.of(K::Plaster), y.at(-.25f + .07f * (float)j, .77f, .10f), { { .014f, 0 }, { .018f, .022f }, { 0, .018f } }, ink_[(j + i) % 6], 6);
         for (int j = 0; j < 2; ++j) {
             const Vec3 a = y.at(-.12f + .20f * (float)j, .80f, -.08f);
-            crate(q.of(K::Metal), { a, y.r, y.n, 0 }, -.03f, .03f, -.02f, .04f, -.04f, .04f, j ? kBrass : kSteel, 0);
-            rod(q.of(K::Metal), a + y.n * .04f, a + y.n * .13f, .010f, .004f, kChrome, 6);
+            crate(q.of(K::Brushed), { a, y.r, y.n, 0 }, -.03f, .03f, -.02f, .04f, -.04f, .04f, j ? kBrass : kSteel, 0);
+            rod(q.of(K::Chrome), a + y.n * .04f, a + y.n * .13f, .010f, .004f, kChrome, 6);
         }
-        rod(q.of(K::Plaster), y.at(.20f, .77f, -.10f), y.at(.20f, .97f, -.10f), .055f, .055f, kPaper, 10);
+        rod(q.of(K::Paper), y.at(.20f, .77f, -.10f), y.at(.20f, .97f, -.10f), .055f, .055f, kPaper, 10);
         // The lamp on its jointed arm.
         const Vec3 a = c.at(-.75f, .05f, .55f), b = a + kUp * 1.55f, d = c.at(-.30f, 1.95f, .25f), e = c.at(-.02f, 1.55f, -.05f);
-        lathe(q.of(K::Metal), a - kUp * .05f, { { .19f, 0 }, { .19f, .03f }, { .03f, .05f }, { 0, .05f } }, kBlack * 1.6f, 11);
-        beam(q.of(K::Metal), a, b, .012f, kBlack * 1.6f);
-        beam(q.of(K::Metal), b, d, .010f, kBlack * 1.6f);
-        beam(q.of(K::Metal), d, e, .010f, kBlack * 1.6f);
-        lathe(q.of(K::Metal), e - kUp * .10f, { { .12f, 0 }, { .05f, .10f }, { 0, .12f } }, kRed, 11);
+        lathe(q.of(K::Enamel), a - kUp * .05f, { { .19f, 0 }, { .19f, .03f }, { .03f, .05f }, { 0, .05f } }, kBlack * 1.6f, 11);
+        beam(q.of(K::Enamel), a, b, .012f, kBlack * 1.6f);
+        beam(q.of(K::Enamel), b, d, .010f, kBlack * 1.6f);
+        beam(q.of(K::Enamel), d, e, .010f, kBlack * 1.6f);
+        lathe(q.of(K::Enamel), e - kUp * .10f, { { .12f, 0 }, { .05f, .10f }, { 0, .12f } }, kRed, 11);
         ball(q.glow, e - kUp * .08f, Vec3(.045f, .04f, .045f), kDay, 3, 7);
         w.h.lamp(e - kUp * .22f, 26, 4.0f, kDay);
         if (i == 0) {    // the half wall between them
@@ -376,7 +376,7 @@ void tattooist(const nya::Plan& plan, NyDetail& out) {
     }
     const Face I = w.wallAt(work, 3, 12.6f);
     for (int r = 0; r < 4; ++r) {    // every colour there is, in squeeze bottles
-        crate(w.thing(I).of(K::Wood), I, -2.0f, 2.0f, 1.10f + .30f * (float)r, 1.12f + .30f * (float)r, .004f, .12f, kPine, 0);
+        crate(w.thing(I).of(K::Softwood), I, -2.0f, 2.0f, 1.10f + .30f * (float)r, 1.12f + .30f * (float)r, .004f, .12f, kPine, 0);
         for (int i = 0; i < 30; ++i) {
             const float h = (float)i / 30.0f;
             const Vec3 hue(
@@ -397,8 +397,8 @@ void tattooist(const nya::Plan& plan, NyDetail& out) {
     const Face Z = w.wallAt(work, 1, 11.0f);
     NyPart& zq = w.thing(Z);
     crate(zq.of(K::Metal), Z, -.42f, .42f, 0, .86f, .01f, .50f, kTileWhite * .9f, kNoFoot);
-    crate(zq.of(K::Metal), Z, -.36f, .30f, .86f, 1.30f, .04f, .46f, kSteel, 0);
-    rod(zq.of(K::Metal), Z.at(-.06f, 1.08f, .46f), Z.at(-.06f, 1.08f, .49f), .17f, .16f, kChrome, 16);
+    crate(zq.of(K::Brushed), Z, -.36f, .30f, .86f, 1.30f, .04f, .46f, kSteel, 0);
+    rod(zq.of(K::Chrome), Z.at(-.06f, 1.08f, .46f), Z.at(-.06f, 1.08f, .49f), .17f, .16f, kChrome, 16);
     for (int i = 0; i < 4; ++i)
         beam(zq.of(K::Metal), Z.at(-.06f, 1.08f, .51f),
             Z.at(-.06f + .12f * std::cos(1.57f * (float)i), 1.08f + .12f * std::sin(1.57f * (float)i), .51f), .008f, kBlack * 2);

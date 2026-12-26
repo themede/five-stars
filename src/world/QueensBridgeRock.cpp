@@ -148,8 +148,8 @@ void bridgeRock(NyDetail& out) {
         // one down again, on to the grass
         box(q.of(NySkin::Stone), Vec3(c.x, 2.0f, cz - hz + 2.1f), Vec3(1.1f, .09f, .5f), kAshlar); out.solid(Vec3(c.x, 1.0f, cz - hz + 2.0f),
             Vec3(1.1f, 1.09f, .6f));
-        block(q.of(NySkin::Wood), c + Vec3(3.6f, 3.0f, 5.6f), Vec3(1.2f, 0, 0), kUp * .5f, Vec3(0, 0, .05f), kWhite);
-        beam(q.of(NySkin::Wood), c + Vec3(3.6f, 1.9f, 5.66f), c + Vec3(3.6f, 3.2f, 5.66f), .06f, kPlank);
+        block(q.of(NySkin::SignBoard), c + Vec3(3.6f, 3.0f, 5.6f), Vec3(1.2f, 0, 0), kUp * .5f, Vec3(0, 0, .05f), kWhite);
+        beam(q.of(NySkin::Planks), c + Vec3(3.6f, 1.9f, 5.66f), c + Vec3(3.6f, 3.2f, 5.66f), .06f, kPlank);
         for (int k = 0; k < 2; ++k) nykit::text(q.of(NySkin::Metal), c + Vec3(3.6f, 3.08f - .36f * (float)k, 5.54f), Vec3(0, 0, -1), .24f,
             k ? "NO LANDING" : "CITY LAND", kRust);
         place(out, NyUse::Look, c + kUp * .6f, "Fever Island. Shut since 1938");

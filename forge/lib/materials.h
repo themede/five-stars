@@ -11,6 +11,12 @@
 #include "materials/metals.h"
 #include "materials/works.h"
 #include "materials/rooms.h"
+#include "materials/goods.h"
+#include "materials/street.h"
+#include "materials/coats.h"
+#include "materials/halls.h"
+#include "materials/lofts.h"
+#include "materials/outer.h"
 
 inline std::vector<TileRecipe> materialRecipes() {
     std::vector<TileRecipe> all;
@@ -25,5 +31,11 @@ inline std::vector<TileRecipe> materialRecipes() {
     materials::addMetals(all);
     materials::addWorks(all);
     materials::addRooms(all);
+    materials::addGoods(all);
+    materials::addStreet(all);
+    materials::addCoats(all);
+    materials::addHalls(all);
+    materials::addLofts(all);
+    materials::addOuter(all);
     return all;
 }

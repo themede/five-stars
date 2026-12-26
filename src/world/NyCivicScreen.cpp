@@ -377,20 +377,20 @@ void studio(const Plan& plan, NyDetail& out) {
             for (int i = 0; i < 3; ++i) {
                 const float g = TWO_PI * (float)i / 3.0f, h = TWO_PI * (float)(i + 1) / 3.0f;
                 const Vec3 p(std::sin(g), 0, std::cos(g)), r(std::sin(h), 0, std::cos(h));
-                beam(t.of(K::Metal), o + p * a + kUp * y, o + p * b + kUp * (y + 1.7f), .06f, k & 1 ? kWhitewash : kRed);
-                beam(t.of(K::Metal), o + p * a + kUp * y, o + r * b + kUp * (y + 1.7f), .03f, k & 1 ? kWhitewash : kRed);
+                beam(t.of(K::Enamel), o + p * a + kUp * y, o + p * b + kUp * (y + 1.7f), .06f, k & 1 ? kWhitewash : kRed);
+                beam(t.of(K::Enamel), o + p * a + kUp * y, o + r * b + kUp * (y + 1.7f), .03f, k & 1 ? kWhitewash : kRed);
             }
         }
         ball(t.glow, o + kUp * 15.6f, Vec3(.16f, .2f, .16f), Vec3(1, .08f, .04f), 5, 8);
         for (int i = 0; i < 2; ++i) {
             const Vec3 d = w.h.at(8.0f + 6.0f * (float)i, 12.7f, 20.0f + 3.0f * (float)i),
                        n = normalize(kUp * .8f - plan.in * .5f + plan.r * (i ? .4f : -.3f)), x = normalize(cross(kUp, n)), y = cross(n, x);
-            rod(t.of(K::Metal), d - kUp * 1.5f, d, .10f, .10f, kSteel, 7);
+            rod(t.of(K::Brushed), d - kUp * 1.5f, d, .10f, .10f, kSteel, 7);
             for (int k = 0; k < 14; ++k) {
                 const float g = TWO_PI * (float)k / 14.0f, h = TWO_PI * (float)(k + 1) / 14.0f;
                 auto at = [&](float a, float r) { return d + (x * std::cos(a) + y * std::sin(a)) * r + n * (.28f * r * r); };
-                facing(t.of(K::Metal), n, at(g, .2f), at(h, .2f), at(h, 1.5f), at(g, 1.5f), kWhitewash);
-                facing(t.of(K::Metal), -n, at(g, .2f) - n * .02f, at(h, .2f) - n * .02f, at(h, 1.5f) - n * .02f, at(g, 1.5f) - n * .02f, kSteel);
+                facing(t.of(K::Enamel), n, at(g, .2f), at(h, .2f), at(h, 1.5f), at(g, 1.5f), kWhitewash);
+                facing(t.of(K::Brushed), -n, at(g, .2f) - n * .02f, at(h, .2f) - n * .02f, at(h, 1.5f) - n * .02f, at(g, 1.5f) - n * .02f, kSteel);
             }
             beam(t.of(K::Metal), d, d + n * 1.0f, .03f, kSlate);
         }
@@ -422,8 +422,8 @@ void studio(const Plan& plan, NyDetail& out) {
         for (int i = 0; i < 4; ++i) {
             const float x = w.x(paint, 1, 2.6f + 1.9f * (float)i);
             NyPart& q = w.h.things.at(b.at(x, 0, .3f));
-            crate(q.of(K::Wood), b, x - .9f, x + .9f, .80f, .84f, .02f, .5f, kWhitewash, 0);
-            crate(q.of(K::Wood), b, x - .62f, x + .62f, 1.05f, 2.05f, 0, .05f, kWhitewash, 0);
+            crate(q.of(K::SignBoard), b, x - .9f, x + .9f, .80f, .84f, .02f, .5f, kWhitewash, 0);
+            crate(q.of(K::SignBoard), b, x - .62f, x + .62f, 1.05f, 2.05f, 0, .05f, kWhitewash, 0);
             panel(q.of(K::Metal), b, x - .48f, x + .48f, 1.17f, 1.93f, .056f, Vec3(.32f, .37f, .40f));
             for (int k = 0; k < 5; ++k)
                 for (float e : { -.55f, .55f }) ball(q.glow, b.at(x + e, 1.16f + .19f * (float)k, .07f), Vec3(.034f, .034f, .034f), kDay, 4, 7);
@@ -433,7 +433,7 @@ void studio(const Plan& plan, NyDetail& out) {
                         k % 3 ? Vec3(.62f, .40f, .32f) : kRed, 7);
             const Face c = turnedBack(shifted(b, x, 1.15f));
             chair(q, c, Seat::Stool, kLeather);
-            crate(q.of(K::Plaster), c, -.2f, .2f, .74f, 1.15f, -.24f, -.18f, kLeather, 0);
+            crate(q.of(K::Hide), c, -.2f, .2f, .74f, 1.15f, -.24f, -.18f, kLeather, 0);
             if (i == 1) sit(w, c, 0, 0, "Powder before the lights");
         }
         solidOn(w.s, b, w.x(paint, 1, 9.2f), w.x(paint, 1, 1.7f), 0, .84f, 0, .5f);
@@ -541,7 +541,7 @@ void studio(const Plan& plan, NyDetail& out) {
         }
         rug(w, 2.6f, 8.0f, 29.6f, 33.6f, y, Vec3(.10f, .15f, .30f), kPaper * .8f);
         look(w, w.stand(6.9f, kFoot, 28.6f, kToFront), 0, .6f, "The sofa everybody has sat on");
-        named(w.h.form(7, 32).of(K::Metal), b, 0, 3.72f, .30f, 5, "LATE WITH LARRY", .03f, kGold);
+        named(w.h.form(7, 32).of(K::GoldLeaf), b, 0, 3.72f, .30f, 5, "LATE WITH LARRY", .03f, kGold);
     }
     { // the news: a curved desk, a wall of screens
         const Face b = w.stand(20.6f, kFoot, 35.6f, kToFront);
@@ -559,7 +559,7 @@ void studio(const Plan& plan, NyDetail& out) {
             auto at = [&](float t, float r, float y) { return o + plan.r * (r * std::sin(t)) - plan.in * (r * std::cos(t)) + kUp * y; };
             facing(q.of(K::Wood), at(.5f * (a + c), 1, 0) - at(.5f * (a + c), 0, 0), at(a, 3.0f, .02f), at(c, 3.0f, .02f), at(c, 3.2f, .80f),
                     at(a, 3.2f, .80f), Vec3(.10f, .20f, .42f));
-            facing(q.of(K::Wood), kUp, at(a, 2.4f, .84f), at(c, 2.4f, .84f), at(c, 3.25f, .84f), at(a, 3.25f, .84f), kWhitewash);
+            facing(q.of(K::SignBoard), kUp, at(a, 2.4f, .84f), at(c, 2.4f, .84f), at(c, 3.25f, .84f), at(a, 3.25f, .84f), kWhitewash);
             facing(q.of(K::Wood), at(.5f * (a + c), 1, 0) - at(.5f * (a + c), 0, 0), at(a, 3.25f, .78f), at(c, 3.25f, .78f), at(c, 3.25f, .84f),
                     at(a, 3.25f, .84f), kWhitewash);
             facing(q.of(K::Wood), at(.5f * (a + c), 0, 0) - at(.5f * (a + c), 1, 0), at(a, 2.45f, .02f), at(c, 2.45f, .02f), at(c, 2.45f, .84f),
@@ -607,8 +607,8 @@ void studio(const Plan& plan, NyDetail& out) {
     {
         const Face s = w.stand(8.4f, kFoot, 14.0f, kToLeft);
         NyPart& q = w.thing(s);
-        crate(q.of(K::Metal), s, -.5f, .5f, 2.2f, 2.6f, -.06f, .06f, kBlack, 0);
-        for (float x : { -.45f, .45f }) rod(q.of(K::Metal), s.at(x, 0, 0), s.at(x, 2.2f, 0), .02f, .02f, kSteel, 6);
+        crate(q.of(K::Enamel), s, -.5f, .5f, 2.2f, 2.6f, -.06f, .06f, kBlack, 0);
+        for (float x : { -.45f, .45f }) rod(q.of(K::Brushed), s.at(x, 0, 0), s.at(x, 2.2f, 0), .02f, .02f, kSteel, 6);
         written(q.glow, s, 0, 2.28f, .18f, .85f, "APPLAUSE", .065f, Vec3(1, .75f, .25f));
     }
     studioCamera(w, w.stand(5.2f, kFoot, 24.6f, kToBack), false);
@@ -634,7 +634,7 @@ void studio(const Plan& plan, NyDetail& out) {
         for (float u : { 5.0f, 13.8f, 22.6f }) beam(m, w.h.at(u, 7.9f, v), w.h.at(u, 9.4f, v), .015f, kSteel * .7f);
     }
     for (float u : { 5.0f, 13.8f, 22.6f })
-        rod(w.h.form(u, 22).of(K::Metal), w.h.at(u, 7.98f, 13.0f), w.h.at(u, 7.98f, 32.2f), .03f, .03f, kSteel * .7f, 6);
+        rod(w.h.form(u, 22).of(K::Brushed), w.h.at(u, 7.98f, 13.0f), w.h.at(u, 7.98f, 32.2f), .03f, .03f, kSteel * .7f, 6);
     {
         static const float aim[14][4] = { { 3.0f, 27.2f, 4.6f, 32 }, { 5.6f, 27.2f, 5.6f, 32 }, { 8.2f, 27.2f, 7.2f, 32 }, { 11.0f, 27.2f, 9.4f, 33 },
             { 7.0f, 22.6f, 7, 30 }, { 10.4f, 22.6f, 9, 31 }, { 17.4f, 27.2f, 19.8f, 33 }, { 20.6f, 27.2f, 20.6f, 33 }, { 23.8f, 27.2f, 21.4f, 33 },
@@ -662,7 +662,7 @@ void studio(const Plan& plan, NyDetail& out) {
         const float a = w.x(floor_, side, side == 1 ? 25.4f : 17.2f), c = w.x(floor_, side, 36.2f);
         Mesh& m = w.h.form(side == 1 ? 26.0f : 1.6f, 27).of(K::Plaster);
         curtain(m, b, std::min(a, c), std::max(a, c), .06f, 6.6f, .14f, .07f, .7f, Vec3(.09f, .13f, .20f));
-        rod(w.h.form(side == 1 ? 26.0f : 1.6f, 27).of(K::Metal), b.at(a, 6.66f, .14f), b.at(c, 6.66f, .14f), .03f, .03f, kSteel * .7f, 6);
+        rod(w.h.form(side == 1 ? 26.0f : 1.6f, 27).of(K::Brushed), b.at(a, 6.66f, .14f), b.at(c, 6.66f, .14f), .03f, .03f, kSteel * .7f, 6);
     }
     {
         const Face b = w.wallOf(floor_, 1);

@@ -50,7 +50,7 @@ void folded(Kit& k, bool alongX, float cx, float y, float cz, float run, const s
     on(e[n - 1], p[n - 2]);
     const float U = run + over * .8f, t = .10f;
     const bool big = over > .18f;                                        // a hand of eave has no underside worth drawing
-    Mesh &m = k[S::Metal], &w = k[S::Wood];
+    Mesh &m = k[S::RoofShingle], &w = k[S::SignBoard];
     for (size_t i = 0; i + 1 < n; ++i) {
         const Fold a = e[i], b = e[i + 1];
         const Vec3 up = D(0, a.y - b.y, b.d - a.d);
@@ -171,7 +171,7 @@ void fence(Kit& b, Kit& k, float x0, float x1, float z, Fence kind, const Vec3& 
     case Fence::Steel:                                                  // the shining kind: tube, hoops, gilt balls
         for (float y : { .52f, .92f }) b.box(b[S::ZincSheet], mid, y, z, .5f * len, .022f, .022f, kZinc * 1.25f, Front | Back);
         bars(k[S::ZincSheet], .30f, .10f, .92f, .016f, kZinc * 1.3f);
-        for (float x = x0 + .4f; x < x1 - .1f; x += 1.35f) k.hoop(k[S::Metal], Vec3(x, .72f, z), Vec3(0, 0, 1), .10f, .13f, kGilt, 4);
+        for (float x = x0 + .4f; x < x1 - .1f; x += 1.35f) k.hoop(k[S::GoldLeaf], Vec3(x, .72f, z), Vec3(0, 0, 1), .10f, .13f, kGilt, 4);
         break;
     case Fence::Wall:                                                   // brick, a coping, every other brick left out near the top
         slab(b, b[S::Brick], x0, x1, 0, .56f, z - .09f, z + .09f, col, Front | Back);
@@ -191,8 +191,8 @@ void fence(Kit& b, Kit& k, float x0, float x1, float z, Fence kind, const Vec3& 
         break;
     }
     case Fence::Pickets:
-        for (float y : { .24f, .66f }) b.box(b[S::Wood], mid, y, z - .03f, .5f * len, .04f, .018f, kWhite * .95f, Front | Back);
-        bars(k[S::Wood], .22f, .05f, .88f, .07f, kWhite);
+        for (float y : { .24f, .66f }) b.box(b[S::SignBoard], mid, y, z - .03f, .5f * len, .04f, .018f, kWhite * .95f, Front | Back);
+        bars(k[S::SignBoard], .22f, .05f, .88f, .07f, kWhite);
         break;
     case Fence::Hedge: {
         const int n = std::max(1, (int)std::lround(len / 2.0f));
@@ -220,7 +220,7 @@ void fence(Kit& b, Kit& k, float x0, float x1, float z, Fence kind, const Vec3& 
             slab(b, b[heavy ? kind == Fence::Wall ? S::Brick : S::Stone : kind == Fence::Pickets ? S::Wood : S::Metal], x - h, x + h, 0, y, z - h,
                 z + h, heavy ? kind == Fence::Wall ? col : kLime * .95f : kind == Fence::Pickets ? kWhite : kind == Fence::Iron ? kIron : kZinc,
                 heavy ? kFace3 | Top : kFace3);
-            if (kind == Fence::Steel) k.ball(k[S::Metal], x, 1.12f, z, .07f, .07f, .07f, kGilt, 2, 5);
+            if (kind == Fence::Steel) k.ball(k[S::GoldLeaf], x, 1.12f, z, .07f, .07f, .07f, kGilt, 2, 5);
         }
 }
 void sideFence(Kit& k, float x, float z0, float z1, int kind, const Vec3& col, float high) {

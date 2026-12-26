@@ -96,7 +96,7 @@ void closing(const Row& r, const House& h, bool high, Layers& L, Runs& runs, NyD
     for (int i = 0; i < m; ++i) {
         const float c = len * (((float)i + .5f) / (float)m - .5f), w = .5f * len / (float)m;
         const float shade = .85f + .07f * (float)((i * 5 + h.look) % 4);
-        k.box(k[S::Wood], c, 1.35f, 0, w, .65f + .04f * (float)(i % 2), .03f, (h.look & 1 ? kPine : kVinyl) * shade, Front | Back | Top);
+        k.box(k[S::Softwood], c, 1.35f, 0, w, .65f + .04f * (float)(i % 2), .03f, (h.look & 1 ? kPine : kVinyl) * shade, Front | Back | Top);
         // honeysuckle coming over the top
         if ((h.look + i) % 5 == 0) k.ball(k[S::Grass], c, 1.75f, 0, .8f * w, .45f, .34f, kLeafy * shade, 3, 7);
     }

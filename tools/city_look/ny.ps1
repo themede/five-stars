@@ -17,6 +17,15 @@ $places = [ordered]@{
   roofs       = '-200,52,-690,-330,14,-600'
   frame       = '2560,1.7,137,2640,4,127'          # wooden houses of the second borough
   queens      = '1985,1.7,140,2080,7,120'
+  quay        = '1985,1.7,690,1988,0.6,730'        # setts and the old tram's rails
+  bar         = '-626.0,1.7,244.4,-616,1.2,252'    # rooms, from a corner of each
+  bakery      = '179.2,1.7,-592.8,185,1.2,-606'
+  barber      = '608.8,1.7,-610.6,615,1.3,-618'
+  class       = '607.6,1.8,252.6,615,1.5,261'
+  ward        = '582.6,1.8,201.4,592,1.2,210'
+  post        = '395.6,1.8,299.0,404,2.2,307'
+  hotel       = '17.4,1.8,293.2,24,1.8,306'
+  ballroom    = '9,1.8,258.6,30,3.2,276'
 }
 $pick = @($places.Keys | Where-Object { -not $Only -or ($Only -split ',') -contains $_ })
 $until = (Get-Date).AddSeconds($WaitFor)

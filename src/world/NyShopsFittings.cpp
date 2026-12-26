@@ -68,11 +68,11 @@ void coolers(Pen p, Dice& g, float len, const Vec3& frame) {
         const float x0 = -h + w * (float)i, x1 = x0 + w;
         for (float s : { x0 + .02f, x1 - .02f }) p.slab(S::Metal, s - .02f, s + .02f, .18f, high, deep - .04f, deep, frame * .8f, Front | Left | Right);
         p.slab(S::Metal, x0 + .02f, x1 - .02f, .18f, .24f, deep - .04f, deep, frame * .8f, Front | Top);
-        p.pipe(S::Metal, Vec3(x1 - .07f, .95f, deep + .03f), Vec3(x1 - .07f, 1.35f, deep + .03f), .012f, ink::chrome, 4);
+        p.pipe(S::Chrome, Vec3(x1 - .07f, .95f, deep + .03f), Vec3(x1 - .07f, 1.35f, deep + .03f), .012f, ink::chrome, 4);
         p.slab(p.glow(), x0 + .05f, x0 + .07f, .3f, high - .05f, deep - .08f, deep - .06f, ink::cool, Back | Left | Right);
         for (int r = 0; r < 4; ++r) {
             const float y = .26f + .455f * (float)r;
-            p.slab(S::Metal, x0 + .04f, x1 - .04f, y - .012f, y, .10f, deep - .10f, ink::chrome, Front | Top);
+            p.slab(S::Chrome, x0 + .04f, x1 - .04f, y - .012f, y, .10f, deep - .10f, ink::chrome, Front | Top);
             goods(p, g, r == 0 ? Stock::Packs : r % 2 ? Stock::Bottles : Stock::Cans, x0 + .06f, x1 - .04f, y, deep - .11f, .34f, .36f);
         }
     }
@@ -80,9 +80,9 @@ void coolers(Pen p, Dice& g, float len, const Vec3& frame) {
 }
 
 void stool(Pen p, float x, float z, float high, const Vec3& seat) {
-    p.turnedOn(S::Metal, x, 0, z, { { .20f, 0 }, { .19f, .025f }, { .03f, .05f }, { .03f, high - .08f }, { .17f, high - .06f }, { .18f, high - .05f } }, ink::chrome, 10);
+    p.turnedOn(S::Chrome, x, 0, z, { { .20f, 0 }, { .19f, .025f }, { .03f, .05f }, { .03f, high - .08f }, { .17f, high - .06f }, { .18f, high - .05f } }, ink::chrome, 10);
     p.turnedOn(S::Plaster, x, high - .05f, z, { { .18f, 0 }, { .19f, .025f }, { .16f, .055f }, { 0, .06f } }, seat, 10);
-    p.turnedOn(S::Metal, x, .26f, z, { { .14f, 0 }, { .15f, .012f }, { .14f, .024f } }, ink::chrome, 8);
+    p.turnedOn(S::Chrome, x, .26f, z, { { .14f, 0 }, { .15f, .012f }, { .14f, .024f } }, ink::chrome, 8);
 }
 void chair(Pen p, const Vec3& col, bool round) {
     const float s = .20f, y = .45f;
@@ -129,20 +129,20 @@ void booth(Pen p, Dice& g, float len, const Vec3& seat, const Vec3& top) {
         p.slab(S::Plaster, b0, b1, .46f, 1.12f, 0, deep, seat * .85f, Standing);
         // Quilted: a pale piping every hand's breadth.
         for (int i = 1; i < 5; ++i) p.slab(S::Plaster, s > 0 ? b0 - .012f : b1, s > 0 ? b0 : b1 + .012f, .48f, 1.10f, deep * .2f * (float)i - .008f, deep * .2f * (float)i + .008f, seat * 1.5f, Left | Right | Top);
-        p.slab(S::Metal, b0, b1, 1.12f, 1.15f, 0, deep + .01f, ink::chrome, Standing);
+        p.slab(S::Chrome, b0, b1, 1.12f, 1.15f, 0, deep + .01f, ink::chrome, Standing);
         p.solid(x0, x1, 0, .46f, 0, deep);
         p.solid(b0, b1, .46f, 1.15f, 0, deep);
     }
     p.slab(S::Plaster, -.36f, .36f, .72f, .755f, .02f, deep - .05f, top, Whole);
-    p.slab(S::Metal, -.365f, .365f, .725f, .75f, deep - .05f, deep - .035f, ink::chrome, Whole);
-    p.pipe(S::Metal, Vec3(0, 0, .6f), Vec3(0, .72f, .6f), .04f, ink::chrome, 7);
+    p.slab(S::Chrome, -.365f, .365f, .725f, .75f, deep - .05f, deep - .035f, ink::chrome, Whole);
+    p.pipe(S::Chrome, Vec3(0, 0, .6f), Vec3(0, .72f, .6f), .04f, ink::chrome, 7);
     p.solid(-.34f, .34f, .30f, .75f, .02f, deep - .06f);
     // What always stands at the wall end.
-    p.pipe(S::Plaster, Vec3(-.10f, .755f, .14f), Vec3(-.10f, .91f, .14f), .032f, ink::red, 6);
-    p.pipe(S::Plaster, Vec3(.0f, .755f, .12f), Vec3(.0f, .89f, .12f), .032f, ink::yellow, 6);
-    p.slab(S::Metal, .08f, .20f, .755f, .87f, .07f, .19f, ink::chrome, Standing);
+    p.pipe(S::Moulded, Vec3(-.10f, .755f, .14f), Vec3(-.10f, .91f, .14f), .032f, ink::red, 6);
+    p.pipe(S::Moulded, Vec3(.0f, .755f, .12f), Vec3(.0f, .89f, .12f), .032f, ink::yellow, 6);
+    p.slab(S::Chrome, .08f, .20f, .755f, .87f, .07f, .19f, ink::chrome, Standing);
     if (g.chance(.6f)) for (float x : { -.18f, .20f }) {
-        p.turnedOn(S::Plaster, x, .757f, .62f, { { .07f, 0 }, { .125f, .015f }, { .06f, .008f }, { 0, .008f } }, ink::white, 9);
+        p.turnedOn(S::Moulded, x, .757f, .62f, { { .07f, 0 }, { .125f, .015f }, { .06f, .008f }, { 0, .008f } }, ink::white, 9);
         p.ball(S::Plaster, x, .785f, .62f, .06f, .035f, .055f, g.chance(.5f) ? Vec3(.46f, .26f, .10f) : Vec3(.62f, .40f, .10f), 4, 6);
     }
     cup(p, .24f, .755f, .40f, ink::white);
@@ -151,7 +151,7 @@ void booth(Pen p, Dice& g, float len, const Vec3& seat, const Vec3& top) {
 
 void pendant(Pen p, float x, float y, float z, float drop, const Vec3& shade, const Vec3& light, int look) {
     const float b = y - drop;
-    p.pipe(S::Metal, Vec3(x, b, z), Vec3(x, y, z), .008f, ink::black, 3);
+    p.pipe(S::Enamel, Vec3(x, b, z), Vec3(x, y, z), .008f, ink::black, 3);
     if (look == 0) {                                          // an enamel dish
         p.turnedOn(S::Metal, x, b - .16f, z, { { .20f, 0 }, { .16f, .08f }, { .05f, .16f }, { 0, .18f } }, shade, 10);
         p.disc(p.of(S::Metal), Vec3(x, b - .155f, z), Vec3(0, -1, 0), .19f, shade * .6f, 10);
@@ -165,8 +165,8 @@ void pendant(Pen p, float x, float y, float z, float drop, const Vec3& shade, co
     }
 }
 void tube(Pen p, float x0, float x1, float z0, float z1, float y, const Vec3& light) {
-    p.slab(S::Metal, x0, x1, y - .07f, y - .01f, z0, z1, ink::white, OnWall | Back);
-    p.floor(S::Metal, x0, x1, z0, z1, y - .07f, ink::white * .6f, true);
+    p.slab(S::Enamel, x0, x1, y - .07f, y - .01f, z0, z1, ink::white, OnWall | Back);
+    p.floor(S::Enamel, x0, x1, z0, z1, y - .07f, ink::white * .6f, true);
     const bool longX = x1 - x0 > z1 - z0;
     for (float s : { .3f, .7f }) {
         if (longX) { const float z = lerpf(z0, z1, s); p.slab(p.glow(), x0 + .05f, x1 - .05f, y - .11f, y - .072f, z - .02f, z + .02f, light, Whole); }
@@ -193,7 +193,7 @@ void poster(Pen p, Dice& g, float x, float y, float w, float h, const Vec3& fram
 }
 void menuBoard(Pen p, Dice& g, float x, float y, float w, float h, const char* title, const Vec3& board, const Vec3& chalk) {
     SimpleMeshData& m = p.of(S::Plaster);
-    p.slab(S::Wood, x - .5f * w - .03f, x + .5f * w + .03f, y - .5f * h - .03f, y + .5f * h + .03f, .01f, .04f, ink::walnut, OnWall);
+    p.slab(S::Varnished, x - .5f * w - .03f, x + .5f * w + .03f, y - .5f * h - .03f, y + .5f * h + .03f, .01f, .04f, ink::walnut, OnWall);
     p.face(m, x - .5f * w, x + .5f * w, y - .5f * h, y + .5f * h, .043f, board);
     const float high = std::min(.16f * h, .9f * w / textWidth(title, 1.0f, { .2f }));
     p.text(m, title, x, y + .5f * h - .9f * high, .047f, high, chalk, { .2f });
@@ -242,7 +242,7 @@ void fan(Pen p, float x, float y, float z, float r) {
     for (int i = 0; i < 4; ++i) {
         const float t = HALF_PI * (float)i + .35f, c = std::cos(t), s = std::sin(t);
         const Vec3 d(c, 0, s), e(-s * .07f, 0, c * .07f), o(x, y - .36f, z);
-        p.sheet(p.of(S::Wood), Vec3(0, 1, 0), o + d * .10f - e, o + d * .10f + e + Vec3(0, .02f, 0), o + d * r + e * 1.2f + Vec3(0, .02f, 0), o + d * r - e * 1.2f, ink::walnut, true);
+        p.sheet(p.of(S::Varnished), Vec3(0, 1, 0), o + d * .10f - e, o + d * .10f + e + Vec3(0, .02f, 0), o + d * r + e * 1.2f + Vec3(0, .02f, 0), o + d * r - e * 1.2f, ink::walnut, true);
     }
 }
 
@@ -262,13 +262,13 @@ void shirt(Pen p, float x, float y, float z, float w, float h, const Vec3& col, 
         p.face(m, x - .012f, x + .012f, y - h + .01f, y - .02f, z + t + .004f, col * .4f);
         for (int i = 0; i < 3; ++i) p.face(m, x + .02f, x + .035f, y - .25f - .17f * (float)i, y - .235f - .17f * (float)i, z + t + .006f, ink::brass);
     }
-    p.pipe(S::Metal, Vec3(x, y, z), Vec3(x, y + .09f, z), .006f, ink::chrome, 3);
+    p.pipe(S::Chrome, Vec3(x, y, z), Vec3(x, y + .09f, z), .006f, ink::chrome, 3);
 }
 void mannequin(Pen p, Dice& g, float x, float y, float z, const Vec3& top, const Vec3& legs, bool dress) {
     const Vec3 skin = g.chance(.5f) ? ink::cream : Vec3(.12f, .11f, .11f);
     const float turn = g.in(-.5f, .5f);
     Pen q = p.turned(x, y, z, turn);
-    q.turnedOn(S::Metal, 0, 0, 0, { { .20f, 0 }, { .20f, .015f }, { 0, .02f } }, ink::steel, 10);
+    q.turnedOn(S::Brushed, 0, 0, 0, { { .20f, 0 }, { .20f, .015f }, { 0, .02f } }, ink::steel, 10);
     if (dress) q.turnedOn(S::Plaster, 0, .42f, 0, { { .33f, 0 }, { .24f, .30f }, { .135f, .60f } }, legs, 10);
     for (float s : { -1.0f, 1.0f }) q.pipe(q.of(S::Plaster), Vec3(s * .10f, .06f, 0), Vec3(s * .09f, .95f, 0), dress ? .045f : .065f, .095f, dress ? skin : legs, 7);
     auto part = [&](float cy, float hx, float hy, float hz, const Vec3& c) {
@@ -294,10 +294,10 @@ void guitar(Pen p, float x, float y, float z, const Vec3& body) {
     p.disc(p.of(S::Wood), Vec3(x, y - .58f, z + .05f), Vec3(0, 0, 1), .14f, body, 12);
     p.pipe(p.of(S::Wood), Vec3(x, y - .82f, z), Vec3(x, y - .82f, z + .05f), .19f, .19f, body * .6f, 12);
     p.pipe(p.of(S::Wood), Vec3(x, y - .58f, z), Vec3(x, y - .58f, z + .05f), .14f, .14f, body * .6f, 12);
-    p.disc(p.of(S::Wood), Vec3(x, y - .66f, z + .054f), Vec3(0, 0, 1), .045f, ink::black, 9);
-    p.slab(S::Wood, x - .025f, x + .025f, y - .70f, y - .08f, z + .055f, z + .075f, ink::walnut, OnWall);
+    p.disc(p.of(S::SignBoard), Vec3(x, y - .66f, z + .054f), Vec3(0, 0, 1), .045f, ink::black, 9);
+    p.slab(S::Varnished, x - .025f, x + .025f, y - .70f, y - .08f, z + .055f, z + .075f, ink::walnut, OnWall);
     p.slab(S::Wood, x - .04f, x + .04f, y - .10f, y + .06f, z + .05f, z + .068f, body * .5f, OnWall);
-    p.slab(S::Metal, x - .05f, x + .05f, y - .90f, y - .885f, z + .055f, z + .07f, ink::chrome, OnWall);
+    p.slab(S::Chrome, x - .05f, x + .05f, y - .90f, y - .885f, z + .055f, z + .07f, ink::chrome, OnWall);
 }
 void bicycle(Pen p, const Vec3& paint) {
     // Along x, 1.7 m: two wheels, the diamond, bars and a saddle.
@@ -306,8 +306,8 @@ void bicycle(Pen p, const Vec3& paint) {
         for (int i = 1; i <= 14; ++i) {
             const float t = TWO_PI * (float)i / 14.0f;
             const Vec3 q(x + .33f * std::cos(t), .34f + .33f * std::sin(t), 0);
-            p.pipe(S::Plaster, last, q, .016f, ink::black, 4);
-            if (i % 2) p.pipe(S::Metal, Vec3(x, .34f, 0), q, .003f, ink::chrome, 3);
+            p.pipe(S::Moulded, last, q, .016f, ink::black, 4);
+            if (i % 2) p.pipe(S::Chrome, Vec3(x, .34f, 0), q, .003f, ink::chrome, 3);
             last = q;
         }
     };
@@ -315,10 +315,10 @@ void bicycle(Pen p, const Vec3& paint) {
     const Vec3 crank(-.08f, .29f, 0), saddle(-.22f, .80f, 0), head(.34f, .84f, 0), rear(-.52f, .34f, 0), ahead(.52f, .34f, 0);
     for (const Vec3* q : { &saddle, &head, &rear }) p.pipe(S::Metal, crank, *q, .017f, paint, 5);
     p.pipe(S::Metal, saddle, head, .017f, paint, 5); p.pipe(S::Metal, saddle, rear, .012f, paint, 5);
-    p.pipe(S::Metal, head, ahead, .014f, paint, 5); p.pipe(S::Metal, head, head + Vec3(-.03f, .12f, 0), .012f, ink::chrome, 5);
-    p.pipe(S::Metal, head + Vec3(-.03f, .12f, -.24f), head + Vec3(-.03f, .12f, .24f), .012f, ink::chrome, 5);
-    p.ball(S::Plaster, -.24f, .86f, 0, .13f, .035f, .07f, ink::black, 4, 6);
-    p.disc(p.of(S::Metal), crank + Vec3(0, 0, .03f), Vec3(0, 0, 1), .09f, ink::chrome, 9);
+    p.pipe(S::Chrome, head, ahead, .014f, paint, 5); p.pipe(S::Chrome, head, head + Vec3(-.03f, .12f, 0), .012f, ink::chrome, 5);
+    p.pipe(S::Chrome, head + Vec3(-.03f, .12f, -.24f), head + Vec3(-.03f, .12f, .24f), .012f, ink::chrome, 5);
+    p.ball(S::Moulded, -.24f, .86f, 0, .13f, .035f, .07f, ink::black, 4, 6);
+    p.disc(p.of(S::Chrome), crank + Vec3(0, 0, .03f), Vec3(0, 0, 1), .09f, ink::chrome, 9);
 }
 
 } // namespace nyshop

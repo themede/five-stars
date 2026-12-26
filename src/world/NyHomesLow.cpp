@@ -30,7 +30,9 @@ void buildBrownstone(Builder& b) {
     const Vec3 brown(.30f, .165f, .115f), lip(.36f, .20f, .14f), skirt(.26f, .14f, .07f), green(.24f, .32f, .25f), cream(.62f, .57f, .44f);
     const float W = 14, D = 6.8f, G = -1.56f;                       // G: the ground, seen from the parlour floor
     Pen s = b.s();
-    const Face_ out = outside(K::Stone, brown), hall = room(Vec3(.50f, .42f, .28f), skirt), front = room(green, skirt), back = room(Vec3(.52f, .44f, .40f), skirt), kit = room(cream, skirt), tile = tiled(Vec3(.56f, .58f, .54f), cream);
+    Face_ hall = room(Vec3(.50f, .42f, .28f), skirt), front = room(green, skirt), back = room(Vec3(.52f, .44f, .40f), skirt);
+    hall.skin = front.skin = K::Damask; back.skin = K::StripePaper;
+    const Face_ out = outside(K::Stone, brown), kit = room(cream, skirt), tile = tiled(Vec3(.56f, .58f, .54f), cream);
     // The house: a cellar storey, our floor, and two more over it that are only looked at.
     b.slab(0, W, 0, D, G, 0, Vec3(), Vec3(), brown * .85f, K::Stone);
     b.slab(0, W, 0, D, 3.3f, 3.6f, Vec3(.66f, .64f, .57f), Vec3(), brown, K::Stone);
@@ -85,11 +87,11 @@ void buildBrownstone(Builder& b) {
 void buildHouseboat(Builder& b) {
     b.high = 2.3f; b.trim = Vec3(.62f, .60f, .52f); b.curtain = Vec3(.50f, .16f, .10f);
     const Vec3 hull(.045f, .09f, .11f), blue(.14f, .28f, .34f), cream(.62f, .56f, .42f), pine(.44f, .30f, .16f), skirt(.30f, .20f, .11f), deck(.36f, .27f, .18f);
-    Face_ out = outside(K::Wood, blue), in = room(cream, skirt); in.low = pine; in.lowTo = 1.0f; const Face_ tile = tiled(Vec3(.42f, .54f, .56f), cream);
+    Face_ out = outside(K::Wood, blue), in = room(cream, skirt); in.low = pine; in.lowTo = 1.0f; in.lowSkin = K::Wainscot; const Face_ tile = tiled(Vec3(.42f, .54f, .56f), cream);
     Pen s = b.s(), p = b.f();
     // The hull: a barge's, its ends raked, a white line above the water.
     const float W = 18, D = 6; const Vec3 u[4] = { { 0, 0, 0 }, { W, 0, 0 }, { W, 0, D }, { 0, 0, D } }, l[4] = { { 1.4f, -1.6f, .35f }, { W - .7f, -1.6f, .35f }, { W - .7f, -1.6f, D - .35f }, { 1.4f, -1.6f, D - .35f } }, n[4] = { { 0, -.2f, -1 }, { 1, -.4f, 0 }, { 0, -.2f, 1 }, { -1, -.7f, 0 } };
-    for (int i = 0; i < 4; ++i) { const int j = (i + 1) % 4; const Vec3 a = lerp(u[i], l[i], .16f), c = lerp(u[j], l[j], .16f); s.sheet(s.of(K::Metal), n[i], u[i], u[j], c, a, ink::white); s.sheet(s.of(K::Metal), n[i], a, c, l[j], l[i], hull); }
+    for (int i = 0; i < 4; ++i) { const int j = (i + 1) % 4; const Vec3 a = lerp(u[i], l[i], .16f), c = lerp(u[j], l[j], .16f); s.sheet(s.of(K::Enamel), n[i], u[i], u[j], c, a, ink::white); s.sheet(s.of(K::Enamel), n[i], a, c, l[j], l[i], hull); }
     s.solid(0, W, -1.6f, 0, 0, D, Surface::Wood); b.floor(0, 3.2f, 0, D, Boards::Deck, deck, deck * .8f); b.floor(14.6f, W, 0, D, Boards::Deck, deck, deck * .8f); b.floor(3.2f, 14.6f, 0, .35f, Boards::Along, deck, deck * .8f); b.floor(3.2f, 14.6f, 5.65f, D, Boards::Along, deck, deck * .8f);
     b.floor(3.32f, 14.48f, .47f, 5.53f, Boards::Along, Vec3(.46f, .32f, .18f), Vec3(.36f, .24f, .13f));
     b.wallX(.41f, 3.2f, 14.6f, .12f, in, out, { port(3.6f, 4.9f, 1.05f, 1.85f), port(8.9f, 11.1f, 1.18f, 1.88f) }, 1); b.wallX(5.59f, 3.2f, 14.6f, .12f, out, in, { port(9.0f, 11.4f, 1.12f, 1.85f), port(12.75f, 13.9f, 1.05f, 1.85f) }, -1);
@@ -98,16 +100,16 @@ void buildHouseboat(Builder& b) {
     // A roof one could sunbathe on, a pipe through it, a dinghy nobody has rowed for years.
     b.slab(3.0f, 14.8f, .15f, 5.85f, 2.3f, 2.44f, Vec3(.60f, .57f, .47f), Vec3(.42f, .42f, .40f), Vec3(.60f, .58f, .50f), K::Wood);
     for (int i = 0; i < 8; ++i) p.slab(K::Wood, 3.32f, 14.48f, 2.22f, 2.295f, .85f + .62f * (float)i, .92f + .62f * (float)i, pine * .8f, Front | Back | Under);
-    { Pen r = b.f(12.4f, 2.44f, 3.0f); const Vec3 a[5] = { { -1.3f, .5f, 0 }, { -.5f, .42f, .52f }, { .9f, .42f, .45f }, { .9f, .42f, -.45f }, { -.5f, .42f, -.52f } }; for (int i = 0; i < 5; ++i) { const Vec3 q0 = a[i], q1 = a[(i + 1) % 5], c(0, .05f, 0), m0 = Vec3(q0.x * .75f, .02f, q0.z * .5f), m1 = Vec3(q1.x * .75f, .02f, q1.z * .5f); r.sheet(r.of(K::Wood), (q0 + q1) * .5f - c, q0, q1, m1, m0, ink::red * .8f, true); } r.floor(K::Wood, -.65f, .6f, -.2f, .2f, .05f, deck); r.slab(K::Wood, -.10f, .12f, .32f, .36f, -.46f, .46f, deck, Whole); }
+    { Pen r = b.f(12.4f, 2.44f, 3.0f); const Vec3 a[5] = { { -1.3f, .5f, 0 }, { -.5f, .42f, .52f }, { .9f, .42f, .45f }, { .9f, .42f, -.45f }, { -.5f, .42f, -.52f } }; for (int i = 0; i < 5; ++i) { const Vec3 q0 = a[i], q1 = a[(i + 1) % 5], c(0, .05f, 0), m0 = Vec3(q0.x * .75f, .02f, q0.z * .5f), m1 = Vec3(q1.x * .75f, .02f, q1.z * .5f); r.sheet(r.of(K::SignBoard), (q0 + q1) * .5f - c, q0, q1, m1, m0, ink::red * .8f, true); } r.floor(K::SignBoard, -.65f, .6f, -.2f, .2f, .05f, deck); r.slab(K::SignBoard, -.10f, .12f, .32f, .36f, -.46f, .46f, deck, Whole); }
     p.pipe(p.of(K::Ironwork), Vec3(13.9f, 2.44f, 3.9f), Vec3(13.9f, 3.35f, 3.9f), .07f, .07f, ink::iron, 9); p.pipe(p.of(K::Ironwork), Vec3(13.9f, 3.40f, 3.9f), Vec3(13.9f, 3.50f, 3.9f), .13f, .03f, ink::iron, 9);
-    for (int i = 0; i < 3; ++i) { Pen q = b.f(4.2f + 1.3f * (float)i, 2.44f, 5.2f); q.slab(K::Wood, -.45f, .45f, 0, .24f, -.16f, .16f, i == 1 ? ink::red * .7f : ink::green * 1.4f); for (int k = 0; k < 5; ++k) bush(q.in(0, .15f, 0), b.g, -.34f + .17f * (float)k, 0, .14f, k % 2 ? ink::leaf * 1.5f : ink::leaf); }
+    for (int i = 0; i < 3; ++i) { Pen q = b.f(4.2f + 1.3f * (float)i, 2.44f, 5.2f); q.slab(K::SignBoard, -.45f, .45f, 0, .24f, -.16f, .16f, i == 1 ? ink::red * .7f : ink::green * 1.4f); for (int k = 0; k < 5; ++k) bush(q.in(0, .15f, 0), b.g, -.34f + .17f * (float)k, 0, .14f, k % 2 ? ink::leaf * 1.5f : ink::leaf); }
     kitchen(b.f(11.55f, 0, 5.53f, 2), b.t(11.55f, 0, 5.53f, 2), 2.8f, Vec3(.20f, .36f, .40f), Vec3(.46f, .31f, .17f), 1.12f, 1.72f, 2, false); basin(b.f(7.75f, 0, 5.53f, 2), b.t(7.75f, 0, 5.53f, 2)); toilet(b.f(8.25f, 0, 5.53f, 2));
     closet(b.f(5.75f, 0, .47f), b.t(5.75f, 0, .47f), 1.0f, pine, true); telephone(b.f(12.25f, 0, 5.53f, 2), b.t(12.25f, 0, 5.53f, 2));
     { Pen h = b.t(13.4f, 0, 2.85f); h.slab(K::Wood, -.32f, .32f, 0, .008f, -.28f, .28f, pine * .7f, Standing); h.slab(K::Bronze, -.31f, .31f, .008f, .010f, -.27f, -.25f, ink::brass, Top); hoop(h.in(0, 0, .18f), 0, .02f, 0, .035f, .005f, ink::brass, K::Bronze, 8); }
     b.ceilingLamp(10.0f, 2.8f, 2.22f, Ceil::Lantern, 80, 8); b.ceilingLamp(13.2f, 3.4f, 2.22f, Ceil::Lantern, 55, 7); b.ceilingLamp(5.1f, 2.5f, 2.22f, Ceil::Lantern, 60, 6); b.ceilingLamp(7.8f, 4.5f, 2.3f, Ceil::Globe, 35, 4);
     // Rails, a wheel, a lifebuoy, her name.
-    railing(b.f(.06f, 0, 0, 3), .10f, 5.90f, .95f, ink::white * .9f, K::Metal, true, .5f); for (float z : { .06f, 5.94f }) railing(b.f(0, 0, z), .06f, 3.2f, .95f, ink::white * .9f, K::Metal, true, .5f); railing(b.f(0, 0, .06f), 14.6f, 17.94f, .95f, ink::white * .9f, K::Metal, true, .5f); railing(b.f(17.94f, 0, 0, 3), .10f, 5.90f, .95f, ink::white * .9f, K::Metal, true, .5f); railing(b.f(0, 0, 5.94f), 16.75f, 17.94f, .95f, ink::white * .9f, K::Metal, true, .5f);
-    { Pen w = b.f(14.61f, 1.35f, 1.2f, 1); hoop(w, 0, 0, .05f, .30f, .055f, ink::white, K::Plaster, 16); for (int i = 0; i < 4; ++i) hoop(w, 0, 0, .05f, .30f, .060f, ink::red, K::Plaster, 1, HALF_PI * (float)i - .2f, HALF_PI * (float)i + .2f); }
+    railing(b.f(.06f, 0, 0, 3), .10f, 5.90f, .95f, ink::white * .9f, K::Enamel, true, .5f); for (float z : { .06f, 5.94f }) railing(b.f(0, 0, z), .06f, 3.2f, .95f, ink::white * .9f, K::Enamel, true, .5f); railing(b.f(0, 0, .06f), 14.6f, 17.94f, .95f, ink::white * .9f, K::Enamel, true, .5f); railing(b.f(17.94f, 0, 0, 3), .10f, 5.90f, .95f, ink::white * .9f, K::Enamel, true, .5f); railing(b.f(0, 0, 5.94f), 16.75f, 17.94f, .95f, ink::white * .9f, K::Enamel, true, .5f);
+    { Pen w = b.f(14.61f, 1.35f, 1.2f, 1); hoop(w, 0, 0, .05f, .30f, .055f, ink::white, K::Moulded, 16); for (int i = 0; i < 4; ++i) hoop(w, 0, 0, .05f, .30f, .060f, ink::red, K::Moulded, 1, HALF_PI * (float)i - .2f, HALF_PI * (float)i + .2f); }
     b.f(W - .02f, 0, 3.0f, 1).text(b.fit.of(K::Plaster), "SECOND WIND", 0, -.55f, .02f, .34f, ink::white, { .17f, .12f });
     // The finger pier: piles, planks, a gangway of three easy steps, lines to the bollards.
     const float y = -.40f; Pen q = b.f(0, y); s.solid(-2, 20.05f, y - .3f, y, 6.7f, 8.9f, Surface::Wood); b.base = y; b.floor(-2, 20.05f, 6.7f, 8.9f, Boards::Across, deck * .9f, deck * .65f); b.base = 0; q.slab(K::Wood, -2, 20.05f, -.30f, -.004f, 6.7f, 8.9f, deck * .5f, Left | Right | Front | Back | Under);

@@ -32,7 +32,7 @@ void half(Pen& p, SimpleMeshData& m, float x, float y, float z, float r, float h
                 Vec3(x + r * c[i + 1][0], y + h, z + r * c[i + 1][1]), Vec3(x + r * c[i][0], y + h, z + r * c[i][1]), i == 1 ? col : col * .85f);
     p.sheet(p.of(S::Metal), Vec3(0, 1, 0), Vec3(x - r, y + h, z), Vec3(x - .5f * r, y + h, z + .87f * r), Vec3(x + .5f * r, y + h, z + .87f * r), Vec3(x + r, y + h, z), lid);
 }
-void can(Pen& p, float x, float y, float z, float r, float h, const Vec3& col) { half(p, p.of(S::Metal), x, y, z, r, h, col, ink::steel); }
+void can(Pen& p, float x, float y, float z, float r, float h, const Vec3& col) { half(p, p.of(S::Brushed), x, y, z, r, h, col, ink::steel); }
 }
 
 void shoe(Pen p, float x, float y, float z, float len, const Vec3& col, bool boot) {
@@ -138,7 +138,7 @@ void goods(Pen& p, Dice& g, Stock k, float x0, float x1, float y, float z, float
                 p.face(paper, x + .14f * w, x + .86f * w, b + .2f * h, b + .8f * h, z - .08f * w + .004f, col);
             }
             const float all = (float)tiers * (h + .008f);
-            half(p, p.of(S::Metal), x + .5f * w, y, z - .5f * w, .47f * w, all, ink::steel, col * .8f);
+            half(p, p.of(S::Brushed), x + .5f * w, y, z - .5f * w, .47f * w, all, ink::steel, col * .8f);
             x += w * 1.05f;
         }
         break;
@@ -168,7 +168,7 @@ void goods(Pen& p, Dice& g, Stock k, float x0, float x1, float y, float z, float
             p.slab(S::Metal, x, x + w - .03f, y, y + h, z - .7f * deep, z, body, Shelved);
             p.disc(p.of(S::Metal), Vec3(x + .28f * w, y + .45f * h, z + .003f), Vec3(0, 0, 1), std::min(.30f * h, .20f * w), body * .45f + Vec3(.02f, .02f, .02f), 7);
             p.face(paper, x + .55f * w, x + w - .05f, y + .55f * h, y + .85f * h, z + .003f, g.chance(.4f) ? Vec3(.20f, .46f, .30f) : ink::paper * .8f);
-            for (int i = 0; i < 2; ++i) p.face(p.of(S::Metal), x + (.56f + .16f * (float)i) * w, x + (.66f + .16f * (float)i) * w, y + .20f * h, y + .34f * h, z + .004f, ink::chrome);
+            for (int i = 0; i < 2; ++i) p.face(p.of(S::Chrome), x + (.56f + .16f * (float)i) * w, x + (.66f + .16f * (float)i) * w, y + .20f * h, y + .34f * h, z + .004f, ink::chrome);
             x += w;
         }
         break;

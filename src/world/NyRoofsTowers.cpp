@@ -245,9 +245,10 @@ void crown(Pen& p, const CrownSite& s, Crown look, Dice& g) {
     }
     case Crown::Mansard: {
         const float at = base(true), high = std::min(6.5f, r * .9f), k = .72f;
-        const Vec3 roof = g.chance(.5f) ? kLead : kCopper;
+        const bool slates = g.chance(.5f);
+        const Vec3 roof = slates ? kLead : kCopper;
         SimpleMeshData& m = clad(p, roof);
-        slopes(m, c, hx, hz, at, hx * k, hz * k, at + high, roof);
+        slopes(slates ? p.of(NySkin::SlateRoof) : m, c, hx, hz, at, hx * k, hz * k, at + high, roof);
         hips(m, c, hx, hz, at, hx * k, hz * k, at + high, .12f, roof * 1.4f);
         mat(m, Frame(Vec3(c.x, at + high, c.z), kDirs[0]), 0, 0, 0, hx * k, hz * k, kLead * .7f);
         for (const Vec3& n : kDirs) {

@@ -1,5 +1,6 @@
 #include "NewYorkRender.h"
 #include "NyGrime.h"
+#include "NyKinds.h"
 #include "NyEdges.h"
 #include "NyWalks.h"
 #include "Roads.h"
@@ -49,7 +50,33 @@ Material nyMaterial(NySkin s) {
     case NySkin::Terrazzo: case NySkin::Lino: case NySkin::WallTile: m.roughness = 0.40f; return m;
     case NySkin::RedGranite: case NySkin::Marble: case NySkin::BrickWhite: m.roughness = 0.45f; return m;
     case NySkin::SheetLino: case NySkin::HexMosaic: case NySkin::PressedTin: case NySkin::SignBoard: m.roughness = 0.45f; return m;
-    case NySkin::Herringbone: m.roughness = 0.38f; return m;
+    case NySkin::Herringbone: case NySkin::Varnished: m.roughness = 0.36f; return m;
+    case NySkin::Softwood: return Materials::wood();
+    case NySkin::Brushed: m.metallic = 0.70f; m.roughness = 0.42f; return m;
+    case NySkin::QuiltSteel: m.metallic = 0.75f; m.roughness = 0.30f; return m;
+    case NySkin::Corrugated: m.metallic = 0.25f; m.roughness = 0.55f; return m;
+    case NySkin::RivetPlate: m.metallic = 0.10f; m.roughness = 0.52f; return m;
+    case NySkin::BlackBag: m.roughness = 0.34f; return m;
+    case NySkin::Woods: case NySkin::Gravel: case NySkin::Pavers: m.roughness = 0.92f; return m;
+    case NySkin::Chrome: m.metallic = 0.90f; m.roughness = 0.16f; return m;
+    case NySkin::GoldLeaf: m.metallic = 0.90f; m.roughness = 0.32f; return m;
+    case NySkin::Hide: m.roughness = 0.52f; return m;
+    case NySkin::Moulded: m.roughness = 0.44f; return m;
+    case NySkin::SteelPaint: case NySkin::RollGate: m.roughness = 0.43f; return m;
+    case NySkin::WallPaint: case NySkin::StripePaper: case NySkin::Damask: m.roughness = 0.74f; return m;
+    case NySkin::Rust: case NySkin::Velvet: case NySkin::PierTimber: case NySkin::RoadSlab: m.roughness = 0.90f; return m;
+    case NySkin::SlateRoof: m.roughness = 0.62f; return m;
+    case NySkin::Screed: m.roughness = 0.42f; return m;
+    case NySkin::BlackMarble: case NySkin::GreenMarble: case NySkin::SienaMarble: case NySkin::RoseMarble: m.roughness = 0.20f; return m;
+    case NySkin::FloorStrip: case NySkin::Tarpaulin: m.roughness = 0.40f; return m;
+    case NySkin::RugField: case NySkin::Baize: case NySkin::SlateBoard: case NySkin::Burlap: case NySkin::PlySheet: m.roughness = 0.88f; return m;
+    case NySkin::QuarryTile: case NySkin::Wainscot: case NySkin::BrushPaint: m.roughness = 0.52f; return m;
+    case NySkin::DressedStone: m.roughness = 0.80f; return m;
+    case NySkin::FigureCarpet: m.roughness = 0.94f; return m;
+    case NySkin::BrightCopper: m.metallic = 0.92f; m.roughness = 0.28f; return m;
+    case NySkin::BlackRubber: case NySkin::Wicker: m.roughness = 0.78f; return m;
+    case NySkin::WetSand: m.roughness = 0.46f; return m;
+    case NySkin::Paper: case NySkin::Linen: case NySkin::RoofShingle: case NySkin::BrickPave: m.roughness = 0.90f; return m;
     case NySkin::Enamel: m.roughness = 0.24f; return m;
     case NySkin::SilverRoof: m.roughness = 0.55f; return m;
     case NySkin::Hoarding: m.roughness = 0.65f; return m;
@@ -125,7 +152,7 @@ void NewYorkRender::bakeFar(const NyBlock& b, const std::vector<NyRect>& cuts, c
                 box(m, c + along * s + Vec3(0, 0.5f * (y0 + y1), 0), Vec3(0.009f, 0.5f * (y1 - y0) - 0.06f, 0.009f), x.tint);
             continue;
         }
-        const bool flat = x.skin == NySkin::Pavement || x.skin == NySkin::Asphalt || x.skin == NySkin::Grass || x.skin == NySkin::Hexes || x.skin == NySkin::Sand;
+        const bool flat = x.skin == NySkin::Pavement || x.skin == NySkin::Asphalt || x.skin == NySkin::Grass || x.skin == NySkin::Hexes || x.skin == NySkin::BrickPave || x.skin == NySkin::Sand;
         if (flat) {
             const float y = x.center.y + x.half.y;
             const float X0 = x.center.x - x.half.x, X1 = x.center.x + x.half.x;
@@ -230,6 +257,7 @@ void bakeNyGround(const std::vector<NyRect>& cuts, SimpleMeshData& sheet) {
 
 bool NewYorkRender::uploadChunk(Renderer& gfx, Chunk& c) {
     bool ok = true;
+    for (SimpleVertex& v : c.skin[(int)NySkin::Ironwork].verts) v.col = v.col * Vec3(1.28f, 1.0f, .64f);      // black under a blue sky is navy: the paint is a warm one
     auto send = [&](GpuMesh& to, SimpleMeshData& from) {
         if (!from.idx.empty()) {
             to = gfx.createSimpleMesh(from.verts, from.idx);
@@ -301,6 +329,7 @@ bool NewYorkRender::create(Renderer& gfx, const NewYork& city, const RoadNet& ne
             for (size_t i = 0; i < m.verts.size(); i += 5) { ++asked; in += nyIndoors(detail.rooms, m.verts[i].pos); }
         c.clean = asked && in * 10 > asked * 6;
         for (auto& v : c.skin[(int)NySkin::Brick].verts) v.col = overBrick(v.col);
+        nySettle(c, c.clean);
         if (!c.clean) {
             weather(c);
             layGrime(c, [&](const Vec3& p) {
@@ -427,7 +456,7 @@ void NewYorkRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float l
     int draws = 0;
     // By material, so a surface is bound once for the whole city.
     for (int s = 0; s < (int)NySkin::Count; ++s) {
-        const bool flat = nyBase((NySkin)s) == NySkin::Pavement || s == (int)NySkin::Grass || s == (int)NySkin::Sand;
+        const bool flat = nyBase((NySkin)s) == NySkin::Pavement || s == (int)NySkin::Grass || s == (int)NySkin::Sand || s == (int)NySkin::WetSand || s == (int)NySkin::RoadSlab;
         if (shadow && flat) continue;
         if (!depthOnly) {
             gfx.setMaterial(nyMaterial((NySkin)s));

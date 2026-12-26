@@ -65,21 +65,20 @@ void setts(const RoadNet& net, NyDetail& out) {
         if (!water && !under) continue;
         const Vec3 d = normalize(b - a), r = cross(kUp, d);
         const float len = length(b - a), w = 4.4f;
-        for (float s = 13.5f; s < len - 13.5f; s += .62f) {
-            const Vec3 c = a + d * (s + .31f);
-            SimpleMeshData& m = p.at(c).of(NySkin::Stone);
-            const float tone = pick(rng, .50f, .72f);
-            // One course: two halves falling to the gutters, a dark joint before the next.
+        // Lengths as the pavers left them, each falling both ways to the gutters. The stones are the tile's.
+        for (float s = 13.5f; s < len - 13.6f;) {
+            const float e = std::min(len - 13.5f, s + pick(rng, 7.0f, 13.0f)), tone = pick(rng, .92f, 1.10f);
+            const Vec3 u = a + d * s, v = a + d * e;
             for (float k : { -1.0f, 1.0f })
-                facing(m, kUp, c - d * .275f + kUp * .062f, c + d * .275f + kUp * .062f, c + d * .275f + r * (k * w) + kUp * .048f, c - d * .275f + r * (k * w) + kUp * .048f, kGranite * (tone * pick(rng, .93f, 1.07f)));
+                facing(p.at((u + v) * .5f).of(NySkin::Setts), kUp, u + kUp * .062f, v + kUp * .062f, v + r * (k * w) + kUp * .048f, u + r * (k * w) + kUp * .048f, Vec3(.150f, .143f, .134f) * tone);
+            s = e;
         }
         const int parts = (int)((len - 27.0f) / 60.0f) + 1;
-        for (int j = 0; j < parts; ++j) {                              // the bed they lie in, and the rails
+        for (int j = 0; water && j < parts; ++j) {                     // the old tram's rails
             const Vec3 u = a + d * lerpf(13.5f, len - 13.5f, (float)j / (float)parts), v = a + d * lerpf(13.5f, len - 13.5f, (float)(j + 1) / (float)parts);
             NyPart& q = p.at((u + v) * .5f);
             auto strip = [&](NySkin skin, float r0, float r1, float y, const Vec3& col) { facing(q.of(skin), kUp, u + r * r0 + kUp * y, u + r * r1 + kUp * y, v + r * r1 + kUp * y, v + r * r0 + kUp * y, col); };
-            strip(NySkin::Granite, -w, w, .042f, kGranite * .28f);
-            if (water) for (float k : { .8f, 2.24f }) strip(NySkin::Metal, k - .035f, k + .035f, .070f, Vec3(.40f, .38f, .36f));
+            for (float k : { .8f, 2.24f }) strip(NySkin::Metal, k - .035f, k + .035f, .070f, Vec3(.17f, .165f, .16f));
         }
     }
     p.into(out);
@@ -152,14 +151,14 @@ void square(const NewYork& city, NyDetail& out) {
     stairs(out, p.of(NySkin::Stone), c + Vec3(0, 0, -6.3f), Vec3(0, 0, 1), 2.6f, .9f, 1.75f, 5, kLime, 0.0f);
     for (int i = 0; i < 8; ++i) {
         const Vec3 a = heading(TWO_PI * ((float)i + .5f) / 8) * 4.6f, b = heading(TWO_PI * ((float)i + 1.5f) / 8) * 4.6f;
-        lathe(fine.of(NySkin::Metal), c + a + kUp * .9f, { { .16f, 0 }, { .16f, .2f }, { .08f, .3f }, { .07f, 2.9f }, { .2f, 3.2f }, { .2f, 3.3f } }, kPaint[3] * .7f, 8);
+        lathe(fine.of(NySkin::Enamel), c + a + kUp * .9f, { { .16f, 0 }, { .16f, .2f }, { .08f, .3f }, { .07f, 2.9f }, { .2f, 3.2f }, { .2f, 3.3f } }, kPaint[3] * .7f, 8);
         out.solid(c + a + kUp * 2.4f, Vec3(.1f, 1.5f, .1f), Surface::Metal);
-        block(p.of(NySkin::Wood), c + (a + b) * .5f + kUp * 4.3f, (b - a) * .52f, kUp * .22f, normalize(a + b) * .06f, kWhite);
-        if (i != 3) railing(fine.of(NySkin::Metal), c + a + kUp * .9f, c + b + kUp * .9f, .95f, .35f, kPaint[3] * .7f, 2, .015f);
+        block(p.of(NySkin::SignBoard), c + (a + b) * .5f + kUp * 4.3f, (b - a) * .52f, kUp * .22f, normalize(a + b) * .06f, kWhite);
+        if (i != 3) railing(fine.of(NySkin::Enamel), c + a + kUp * .9f, c + b + kUp * .9f, .95f, .35f, kPaint[3] * .7f, 2, .015f);
         for (int k = 0; k < 3; ++k) ball(p.glow, c + lerp(a, b, ((float)k + .5f) / 3) + kUp * 4.0f, Vec3(.06f, .06f, .06f), Vec3(.8f, .65f, .4f), 3, 5);
     }
     lathe(p.of(NySkin::Metal), c + kUp * 4.5f, { { 5.4f, 0 }, { 4.7f, .5f }, { 2.4f, 1.3f }, { 1.6f, 2.0f }, { 1.5f, 2.6f }, { .7f, 3.3f }, { .1f, 3.7f }, { .06f, 5.0f }, { 0, 5.1f } }, Vec3(.20f, .33f, .28f), 8);
-    facing(p.of(NySkin::Wood), -kUp, c + Vec3(-3.8f, 4.5f, -3.8f), c + Vec3(3.8f, 4.5f, -3.8f), c + Vec3(3.8f, 4.5f, 3.8f), c + Vec3(-3.8f, 4.5f, 3.8f), kWhite * .8f);
+    facing(p.of(NySkin::SignBoard), -kUp, c + Vec3(-3.8f, 4.5f, -3.8f), c + Vec3(3.8f, 4.5f, -3.8f), c + Vec3(3.8f, 4.5f, 3.8f), c + Vec3(-3.8f, 4.5f, 3.8f), kWhite * .8f);
     out.lamps.push_back({ c + kUp * 3.9f, kWarm, 210, 13, 66, 28 });
     // Trees where no path is, benches round the ring, lamps at the corners, beds.
     for (float x = -hx + 5; x < hx - 3; x += 10.5f) for (float z = -hz + 5; z < hz - 3; z += 10.0f) {
@@ -186,7 +185,7 @@ void courts(const NewYork& city, NyDetail& out) {
     NyPart p;
     p.range = 230.0f;
     uint32_t rng = 0xC0u;
-    auto line = [&](float x0, float z0, float x1, float z1) { mat(p.of(NySkin::Plaster), std::min(x0, x1) - .04f, std::min(z0, z1) - .04f, std::max(x0, x1) + .04f, std::max(z0, z1) + .04f, .07f, kWhite); };
+    auto line = [&](float x0, float z0, float x1, float z1) { mat(p.of(NySkin::Moulded), std::min(x0, x1) - .04f, std::min(z0, z1) - .04f, std::max(x0, x1) + .04f, std::max(z0, z1) + .04f, .07f, kWhite); };
     int n = 0;
     for (const Vec3& c : { Vec3(2214, 0, 289), Vec3(2252, 0, 289), Vec3(2214, 0, 191) }) {
         const float hx = 14.0f, hz = 7.5f;
@@ -196,12 +195,12 @@ void courts(const NewYork& city, NyDetail& out) {
             line(c.x + s * hx, c.z - 1.8f, c.x + s * (hx - 5.8f), c.z - 1.8f); line(c.x + s * hx, c.z + 1.8f, c.x + s * (hx - 5.8f), c.z + 1.8f); line(c.x + s * (hx - 5.8f), c.z - 1.8f, c.x + s * (hx - 5.8f), c.z + 1.8f);
             const Vec3 b(c.x + s * (hx + 1.0f), 0, c.z), in(-s, 0, 0);
             beam(p.of(NySkin::Ironwork), b, b + kUp * 3.2f, .07f, kIron * 2); beam(p.of(NySkin::Ironwork), b + kUp * 3.1f, b + in * 1.9f + kUp * 3.3f, .05f, kIron * 2);
-            block(p.of(NySkin::Wood), b + in * 2.0f + kUp * 3.45f, Vec3(0, 0, .9f), kUp * .53f, in * .025f, kWhite);
+            block(p.of(NySkin::SignBoard), b + in * 2.0f + kUp * 3.45f, Vec3(0, 0, .9f), kUp * .53f, in * .025f, kWhite);
             for (int k = 0; k < 10; ++k) { const Vec3 o = b + in * 2.4f + kUp * 3.05f; beam(p.of(NySkin::Metal), o + heading(TWO_PI * (float)k / 10) * .23f, o + heading(TWO_PI * (float)(k + 1) / 10) * .23f, .012f, kPaint[4]); beam(p.of(NySkin::Plaster), o + heading(TWO_PI * (float)k / 10) * .23f, o + heading(TWO_PI * ((float)k + .5f) / 10) * .14f - kUp * .4f, .006f, kWhite); }
             out.solid(b + kUp * 1.6f, Vec3(.1f, 1.6f, .1f), Surface::Metal);
         }
         line(c.x, c.z - hz, c.x, c.z + hz);
-        for (int k = 0; k < 18; ++k) { const Vec3 o = c + kUp * .07f, a = heading(TWO_PI * (float)k / 18), b = heading(TWO_PI * (float)(k + 1) / 18); facing(p.of(NySkin::Plaster), kUp, o + a * 1.76f, o + b * 1.76f, o + b * 1.84f, o + a * 1.84f, kWhite); }
+        for (int k = 0; k < 18; ++k) { const Vec3 o = c + kUp * .07f, a = heading(TWO_PI * (float)k / 18), b = heading(TWO_PI * (float)(k + 1) / 18); facing(p.of(NySkin::Moulded), kUp, o + a * 1.76f, o + b * 1.76f, o + b * 1.84f, o + a * 1.84f, kWhite); }
         ++n;
     }
     for (int i = 0; i < 7; ++i) {
