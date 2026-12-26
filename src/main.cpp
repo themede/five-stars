@@ -2583,10 +2583,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // reeds, where the plants above stand. Without assets/city/trees they keep
     // the look they have.
     CityTrees trees;
-    if (!bigCity && !hasFlag(L"-oldtrees") && !hasFlag(L"-noveg")) {
+    if ((!bigCity || newYork) && !hasFlag(L"-oldtrees") && !hasFlag(L"-noveg")) {
         std::string err;
         trees.setWater(&water);
-        for (const Prop& p : props) if (p.mass <= 0.0f) trees.addWall(p.center, p.half);
+        trees.setTrueSize(newYork);
+        if (!newYork) for (const Prop& p : props) if (p.mass <= 0.0f) trees.addWall(p.center, p.half);   // New York plants with room
         for (const RoadTreePit& pit : streetFloor.layout().pits) trees.addPit(pit.pos);
         if (!trees.load(gfx, assetRoot + "\\city\\trees", err)) OutputDebugStringA((err + "\n").c_str());
     }
@@ -8654,6 +8655,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     for (const SeasonTree& k : seasonTrees) {
                         const SeasonCrown c = seasonCrown(day, k.seed);
                         plants.at(k.at).color = c.full < 0.12f ? Vec3(-1, 0, 0) : k.own * c.tint;
+                        trees.setSeason(k.at, c.tint, c.full);
                     }
                 }
                 // ---- the cars at the kerbs
