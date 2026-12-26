@@ -51,8 +51,8 @@ bool parts(const std::wstring& t, std::wstring& out, int deep) {
 }
 }
 
-std::wstring phrase(const std::string& t) {
-    const std::wstring w = look::widen(t);
+std::wstring phrase(const std::string& t) { return phrase(look::widen(t)); }
+std::wstring phrase(const std::wstring& w) {
     if (language() == Lang::English) return w;
     // Three spaces stand between things that have nothing to do with one another.
     std::wstring all;

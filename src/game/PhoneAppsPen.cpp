@@ -169,9 +169,9 @@ void phoneCity(PagePen& p, int paper, float hour, float x, float y, float w, flo
             if (k < 0.25f) p.ui.fillRect(at + 0.46f * bw, top - 0.028f * h, std::max(1.0f, 0.03f * bw), 0.028f * h, wall);                                   // a mast
             else if (k < 0.5f) { p.ui.fillRect(at + 0.24f * bw, top - 0.007f * h, 0.36f * bw, 0.008f * h, wall); p.ui.fillRound(at + 0.26f * bw, top - 0.024f * h, 0.32f * bw, 0.018f * h, 0.05f * bw, wall); }      // a water tank
             if (layer) {
-                const float ww = p.u(2.6f), gap = p.u(7.0f);
+                const float ww = p.u(2.0f), gap = p.u(7.0f);
                 for (float wy = top + gap; wy < ground - gap; wy += gap) for (float wx = at + 0.7f * gap; wx < at + bw - gap; wx += gap)
-                    if (roll(seed) < 0.12f + 0.26f * dark) p.ui.fillRect(wx, wy, ww, ww * 1.3f, UiColor(1.0f, 0.80f, 0.45f, 0.30f + 0.5f * roll(seed)));
+                    if (roll(seed) < 0.12f + 0.26f * dark) p.ui.fillRect(wx, wy, ww, ww * 1.3f, UiColor(1.0f, 0.80f, 0.45f, 0.14f + 0.26f * roll(seed)));
             }
             at += bw;
         }

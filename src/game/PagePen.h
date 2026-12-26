@@ -25,6 +25,7 @@ const UiColor kGold = look::kLamp, kGood = look::kGood, kBad = look::kBad, kWay 
 // The text in the player's language: whole, or put together from the parts between commas,
 // colons and full stops when each of them is known or is a name. Else as it was.
 std::wstring phrase(const std::string& t);
+std::wstring phrase(const std::wstring& t);
 UiColor onTop(const UiColor& c);                       // of letters on a button filled with `c`
 
 class PagePen {
