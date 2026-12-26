@@ -1468,10 +1468,36 @@ void build(Design& d) {
     }
     tailgate(k,d.m.live);
 }
+// The strip every car gets behind its rear bumper runs on into both tail pipes here: it ends
+// at their sleeves instead, so that one looks down an empty pipe.
+void clearPipes(Design& d) {
+    if(!d.close) return;
+    for(Mesh& m:d.m.panel) {
+        const float sleeve=.499f;
+        auto inPipe=[&](uint32_t i){
+            const SimpleVertex& v=m.verts[i];
+            const Vec3 c=cityCar::graphite;
+            return v.col.x==c.x&&v.col.y==c.y&&v.col.z==c.z&&std::fabs(v.pos.x)>.525f&&std::fabs(v.pos.x)<.70f&&
+                   v.pos.z<-2.400f&&v.pos.y>d.g+.240f&&v.pos.y<d.g+.370f;
+        };
+        size_t kept=0;
+        for(size_t i=0;i+2<m.idx.size();i+=3) {
+            const uint32_t a=m.idx[i],b=m.idx[i+1],c=m.idx[i+2];
+            if(inPipe(a)||inPipe(b)||inPipe(c)) continue;
+            m.idx[kept++]=a;m.idx[kept++]=b;m.idx[kept++]=c;
+        }
+        m.idx.resize(kept);
+        for(SimpleVertex& v:m.verts) {
+            const Vec3 c=cityCar::graphite;
+            if(v.col.x==c.x&&v.col.y==c.y&&v.col.z==c.z&&std::fabs(v.pos.x)>sleeve&&std::fabs(v.pos.x)<.525f&&
+               v.pos.z<-2.400f&&v.pos.y>d.g+.240f&&v.pos.y<d.g+.370f) v.pos.x=v.pos.x<0?-sleeve:sleeve;
+        }
+    }
+}
 } // namespace wagonCab
 
 template<> struct OwnCabin<CarKind::Wagon> {
     static constexpr Own kind = Own::Whole;
     static void build(Design& d) { wagonCab::build(d); }
-    static void body(Design&) {}
+    static void body(Design& d) { wagonCab::clearPipes(d); }
 };
