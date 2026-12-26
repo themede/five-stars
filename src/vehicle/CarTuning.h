@@ -40,7 +40,7 @@ struct CarTune {
 
 // What is in the car, and what has been bought for it: a step stays bought, and
 // is taken out and put back for nothing.
-struct CarParts {
+struct TuneSet {
     CarTune on, owned;
     std::string text() const { return on.text() + "  " + owned.text(); }
     bool read(const char* text);              // the twelve digits; anything else is a car without parts

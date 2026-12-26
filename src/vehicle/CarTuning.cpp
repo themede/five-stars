@@ -44,13 +44,13 @@ bool CarTune::read(const char* t) {
     return n == kTuneParts;
 }
 
-bool CarParts::read(const char* t) {
+bool TuneSet::read(const char* t) {
     std::string a, b;
     for (int n = 0; t && *t; ++t) if (*t >= '0' && *t <= '9') (n++ < kTuneParts ? a : b) += *t;
-    CarParts p;
+    TuneSet p;
     bool ok = p.on.read(a.c_str()) && p.owned.read(b.c_str());
     for (int i = 0; ok && i < kTuneParts; ++i) ok = p.on.level[i] <= p.owned.level[i];
-    *this = ok ? p : CarParts();
+    *this = ok ? p : TuneSet();
     return ok;
 }
 
