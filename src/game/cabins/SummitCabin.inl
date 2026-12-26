@@ -11,11 +11,12 @@ const Vec3 satin(.4600f,.4750f,.4900f), rimHide(.0300f,.0310f,.0330f), seat(.036
 const Vec3 insert(.0460f,.0460f,.0480f), liner(.4000f,.3900f,.3650f), carpet(.0300f,.0300f,.0320f);
 const Vec3 belt(.0170f,.0175f,.0190f), mesh(.0120f,.0125f,.0135f), redKey(.4500f,.0120f,.0100f);
 const Vec3 thread(.3000f,.2850f,.2600f), mirror(.3900f,.5200f,.6300f);
+const Vec3 key(.0125f,.0135f,.0155f), sign(.5200f,.5350f,.5500f);
 const std::pair<Vec3,Cover> covers[]={
     {dash,Cover::Hide},{band,Cover::Hide},{lower,Cover::Polymer},{plastic,Cover::Polymer},{piano,Cover::Lacquer},
     {brush,Cover::Brushed},{satin,Cover::Brushed},{rimHide,Cover::Hide},{seat,Cover::Hide},{insert,Cover::Perforated},
     {liner,Cover::Cloth},{carpet,Cover::Suede},{belt,Cover::Cloth},{mesh,Cover::Perforated},{redKey,Cover::Polymer},
-    {thread,Cover::Cloth},{mirror,Cover::Brushed}
+    {thread,Cover::Cloth},{mirror,Cover::Brushed},{key,Cover::Polymer},{sign,Cover::Polymer}
 };
 // Light of the displays.
 const Vec3 night(.004f,.006f,.010f), white(.86f,.92f,1.f), dim(.30f,.36f,.44f), line(.050f,.075f,.105f);
@@ -260,7 +261,6 @@ void starter(CarBody::CityModel& m,float g) {
 
 // The keys on the spokes of the wheel. Its own frame: x to the driver's left, z to him.
 void keys(Mesh& s) {
-    const Vec3 key(.0125f,.0135f,.0155f),sign(.5200f,.5350f,.5500f);
     for(float side:{-1.f,1.f}) {
         const Quat q=Quat::rotY(-.226f*side)*Quat::rotX(-.235f);
         const Vec3 u=rotate(q,X),v=rotate(q,Y),n=rotate(q,Z),c(side*.1130f,-.0050f,.0014f);
