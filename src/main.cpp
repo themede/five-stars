@@ -10309,6 +10309,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (benchSeen >= 120 && benchSeen % 12 >= 5) dirtMs[(benchSeen / 12) % 2].push_back((float)gfx.device()->lastGpuMs());
                 nycRender.dirt = (float)(((benchSeen + 1) / 12) % 2);
             }
+            static std::vector<float> cityMs;
+            if (benchSeen >= 120) cityMs.push_back((float)nycRender.stats().cpuMs);
             // `-tilecost`: every kind of surface in its own tile, and all in the first eight, by turns.
             static const bool tileCost = hasFlag(L"-tilecost");
             static std::vector<float> tileMs[2];
@@ -10342,9 +10344,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (tileMs[0].size() > 8 && tileMs[1].size() > 8) {
                         for (auto& v : tileMs) std::sort(v.begin(), v.end());
                         auto at = [&](int own, float q) { return tileMs[own][(size_t)(q * (float)(tileMs[own].size() - 1))]; };
-                        fprintf(bf, "tile_card_ms plain %.3f, own tiles +%.3f; lower quarter %.3f, +%.3f\n", at(0, .5f), at(1, .5f) - at(0, .5f), at(0, .25f), at(1, .25f) - at(0, .25f));
+                        fprintf(bf, "tile_card_ms plain %.3f, own tiles +%.3f; lower quarter %.3f, +%.3f; calmest tenth %.3f, +%.3f\n", at(0, .5f), at(1, .5f) - at(0, .5f), at(0, .25f), at(1, .25f) - at(0, .25f), at(0, .1f), at(1, .1f) - at(0, .1f));
                     }
-                    fprintf(bf, "city_draws %d, of them for having many kinds %d\n", nycRender.stats().draws, nycRender.stats().asBases);
+                    std::sort(cityMs.begin(), cityMs.end());
+                    fprintf(bf, "city_draws %d, of them for having many kinds %d; all passes %d, on the processor %.3f ms, lower quarter %.3f\n", nycRender.stats().draws, nycRender.stats().asBases,
+                            nycRender.stats().passDraws, cityMs.empty() ? 0.0f : cityMs[cityMs.size() / 2], cityMs.empty() ? 0.0f : cityMs[cityMs.size() / 4]);
                     if (green.ready()) fprintf(bf, "%s\n", green.report().c_str());
                     if (greenCost && !greenMs[0][0].empty() && !greenMs[3][0].empty()) {
                         auto mid = [](std::vector<float>& v) { std::sort(v.begin(), v.end()); return v[v.size() / 2]; };
@@ -10352,6 +10356,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                             const float m[4] = { mid(greenMs[0][k]), mid(greenMs[1][k]), mid(greenMs[2][k]), mid(greenMs[3][k]) };
                             fprintf(bf, "green_%s_ms without %.3f, ground +%.3f, grass +%.3f, hedges +%.3f, all +%.3f (x%.3f)\n", k ? "frame" : "card",
                                     m[0], m[1] - m[0], m[2] - m[1], m[3] - m[2], m[3] - m[0], m[3] / m[0]);
+                            // The calm frames: what else runs on the card is in the middle, hardly in the quickest tenth.
+                            auto calm = [](const std::vector<float>& v) { return v[v.size() / 10]; };
+                            const float q[4] = { calm(greenMs[0][k]), calm(greenMs[1][k]), calm(greenMs[2][k]), calm(greenMs[3][k]) };
+                            fprintf(bf, "green_%s_calm_ms without %.3f, ground +%.3f, grass +%.3f, hedges +%.3f, all +%.3f\n", k ? "frame" : "card",
+                                    q[0], q[1] - q[0], q[2] - q[1], q[3] - q[2], q[3] - q[0]);
                         }
                     }
                     fprintf(bf, "local_capacity_mib %.1f\nlocal_blocks_peak_mib %.1f\n",

@@ -5,6 +5,7 @@
 #include "NyWalks.h"
 #include "Roads.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <map>
 
@@ -266,7 +267,12 @@ bool NewYorkRender::uploadChunk(Renderer& gfx, Chunk& c) {
         SimpleMeshData().verts.swap(from.verts);
         SimpleMeshData().idx.swap(from.idx);
     };
-    for (int i = 0; i < (int)NySkin::Count; ++i) send(c.mesh[i], c.skin[i]);
+    c.worn.clear();
+    for (int i = 0; i < (int)NySkin::Count; ++i) {
+        send(c.mesh[i], c.skin[i]);
+        if (c.mesh[i].vb) c.worn.push_back((uint8_t)i);
+    }
+    static_assert((int)NySkin::Count <= 256, "worn holds a kind in a byte");
     send(c.panes, c.glass);
     send(c.lines, c.paint);
     send(c.lenses, c.glow);
@@ -379,6 +385,8 @@ void NewYorkRender::worker() {
 
 void NewYorkRender::update(Renderer& gfx, const Vec3& eye, bool wait) {
     if (!m_city) return;
+    m_stats.passDraws = m_passDraws; m_stats.cpuMs = m_cpuMs;
+    m_passDraws = 0; m_cpuMs = 0;
     const NewYorkSettings& cfg = m_city->cfg;
     const std::vector<const NyBlock*>& blocks = m_blocks;
     for (size_t i = 0; i < m_near.size(); ) {
@@ -424,6 +432,7 @@ void NewYorkRender::update(Renderer& gfx, const Vec3& eye, bool wait) {
 
 void NewYorkRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float lampDim) {
     if (!m_city) return;
+    const auto began = std::chrono::steady_clock::now();
     const bool shadow = depthOnly && !gfx.inDepthPrepass();
     const Frustum view(gfx.passViewProj());
     const std::vector<const NyBlock*>& blocks = m_blocks;
@@ -454,20 +463,20 @@ void NewYorkRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float l
         }
     }
     int draws = 0;
-    // By material, so a surface is bound once for the whole city.
+    // By material, so a surface is bound once for the whole city. Sorted by what each chunk has:
+    // to ask every chunk for every kind, in every pass, is a hundred thousand questions a frame.
+    static thread_local std::vector<Seen> of[(int)NySkin::Count];
+    for (auto& list : of) list.clear();
+    for (const Seen& i : seen) for (uint8_t s : i.c->worn) of[s].push_back(i);
     for (int s = 0; s < (int)NySkin::Count; ++s) {
         const bool flat = nyBase((NySkin)s) == NySkin::Pavement || s == (int)NySkin::Grass || s == (int)NySkin::Sand || s == (int)NySkin::WetSand || s == (int)NySkin::RoadSlab;
-        if (shadow && flat) continue;
+        if ((shadow && flat) || of[s].empty()) continue;
         if (!depthOnly) {
             gfx.setMaterial(nyMaterial((NySkin)s));
             gfx.setSurface(m_tiles.skin[plainTiles ? (int)nyBase((NySkin)s) : s]);
         }
-        for (const Seen& i : seen) {
-            const GpuMesh& m = i.c->mesh[s];
-            if (!m.vb) continue;
-            gfx.drawStatic(m, *i.at, Vec3(1), depthOnly);
-            ++draws;
-        }
+        for (const Seen& i : of[s]) gfx.drawStatic(i.c->mesh[s], *i.at, Vec3(1), depthOnly);
+        draws += (int)of[s].size();
     }
     if (!shadow) {
         if (!depthOnly) {
@@ -551,12 +560,14 @@ void NewYorkRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float l
             for (const Seen& i : seen) {
                 uint32_t bases = 0;
                 int own = 0;
-                for (int s = 0; s < (int)NySkin::Count; ++s) if (i.c->mesh[s].vb) { bases |= 1u << (int)nyBase((NySkin)s); ++own; }
+                for (uint8_t s : i.c->worn) { bases |= 1u << (int)nyBase((NySkin)s); ++own; }
                 for (; bases; bases &= bases - 1) --own;
                 m_stats.asBases += own;                       // the draws the many kinds have added
             }
         }
     }
+    m_passDraws += draws;
+    m_cpuMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
 }
 
 void NewYorkRender::addShopLight(Renderer& gfx, const Vec3& eye, float lampDim) const {

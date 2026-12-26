@@ -84,8 +84,8 @@ struct RustPlate {
     }
     void dress(float u, float v, const kit::Body& b, const kit::Near& around, Pixel& p) const {
         using namespace kit;
-        const float run = noise2(u,v, 70,3,seed+20), t = -.15f + .28f*b.m[0] - .34f*(1-b.m[1]) + .22f*run + .25f*fbm2(u,v, 26,20,4,seed+21);
-        Vec3 c = metal::rust(u,v, t, seed); c = lerp(c, Vec3(.620f,.360f,.170f), .35f*sst(.03f,.0f,std::fabs(b.m[3]-.08f)));
+        const float run = noise2(u,v, 70,3,seed+20), t = -.15f + .13f*sst(-.16f,.22f,b.m[3]-.08f) - .15f*(1-sst(-.20f,.16f,b.m[3]+.16f)) + .20f*run + .26f*fbm2(u,v, 34,26,5,seed+21);
+        Vec3 c = metal::rust(u,v, t, seed); c = lerp(c, Vec3(.620f,.360f,.170f), .10f*sst(.03f,.0f,std::fabs(b.m[3]-.08f)));      // tones run into each other: hard ones are camouflage
         p.c = c*(1 - .5f*sst(.2f,.8f,b.m[2]))*(1 - 2*kShade*saturate(-around.relief/.0009f)); p.r = .90f - .08f*b.m[0];
     }
 };
