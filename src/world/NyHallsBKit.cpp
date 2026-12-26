@@ -196,11 +196,11 @@ void Inner::domed(NySkin skin, float a0, float a1, float w0, float w1, float y, 
     hollow(fineAt(c, skin), c, p, dome, sides);
 }
 void Inner::carpet(float a0, float a1, float w0, float w1, float y, const Vec3& col, const Vec3& border) {
-    floor(NySkin::Plaster, a0, a1, w0, w1, y + .012f, border);
+    floor(NySkin::Carpet, a0, a1, w0, w1, y + .012f, border);
     const float e = std::min(.22f, .12f * std::min(a1 - a0, w1 - w0));
-    floor(NySkin::Plaster, a0 + e, a1 - e, w0 + e, w1 - e, y + .024f, col);
-    floor(NySkin::Plaster, a0 + 1.5f * e, a1 - 1.5f * e, w0 + 1.5f * e, w1 - 1.5f * e, y + .036f, border * .8f);
-    floor(NySkin::Plaster, a0 + 1.8f * e, a1 - 1.8f * e, w0 + 1.8f * e, w1 - 1.8f * e, y + .048f, col * 1.08f);
+    floor(NySkin::Carpet, a0 + e, a1 - e, w0 + e, w1 - e, y + .024f, col);
+    floor(NySkin::Carpet, a0 + 1.5f * e, a1 - 1.5f * e, w0 + 1.5f * e, w1 - 1.5f * e, y + .036f, border * .8f);
+    floor(NySkin::Carpet, a0 + 1.8f * e, a1 - 1.8f * e, w0 + 1.8f * e, w1 - 1.8f * e, y + .048f, col * 1.08f);
 }
 
 // ================================= vaults =====================================

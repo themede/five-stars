@@ -85,18 +85,12 @@ struct Brickwork {
         c = lerp(c, Vec3(.70f,.47f,.36f), .55f*sst(.00035f,.0013f,around.edge)*sst(.012f,.001f,d));
         // a film of mortar left on the face by the trowel
         const float smear = sst(.10f,.42f, fbm2(u,v, 60,90,3,seed+34) + .22f*sst(.012f,0.f,d))*sst(.022f,.002f,d);
-        c = lerp(c, Vec3(.66f,.59f,.51f), .42f*smear);
+        c = lerp(c, Vec3(.66f,.59f,.51f), .22f*smear);
         const float sand = noise2(u,v,900,900,seed+23), lump = fbm2(u,v,190,190,3,seed+22);
         Vec3 m = lerp(Vec3(.60f,.545f,.465f), Vec3(.70f,.645f,.56f), saturate(.5f + .9f*fbm2(u,v, 9,9,3,seed+35)));
         m = m*(1 + .10f*sand + .16f*lump);
         p.c = lerp(m, c, b.m[0]);
-        // soot keeps to the recesses, and lies thicker in some parts of the wall
-        const float air = fbm2(u,v, 4,4,4,seed+36);
-        const float deep = saturate(-around.relief/.0045f), film = saturate(.45f + .7f*air);
-        p.c = mulv(p.c, lerp(Vec3(1,1,1), Vec3(.60f,.575f,.56f), saturate(.75f*deep*film + .10f*film)));
-        // salts that bled out of the mortar
-        const float salt = sst(.22f,.50f, fbm2(u,v, 11,15,4,seed+37))*sst(-.1f,.45f, fbm2(u,v,120,120,3,seed+38));
-        p.c = lerp(p.c, Vec3(.76f,.72f,.67f), .20f*salt);
+        p.c = p.c*(1 - kit::kShade*saturate(-around.relief/.0045f));
         p.r = lerpf(.95f, .86f - .16f*sst(.22f,.0f,t) + .10f*fine + .08f*b.m[1], b.m[0]) + .05f*smear;
     }
     void dress(float u, float v, const kit::Body& b, const kit::Near& around, Pixel& p) const { bare(u, v, b, around, p); }
@@ -127,8 +121,8 @@ struct Ashlar {
 };
 
 // Indiana limestone: sawn, then dressed with a toothed chisel inside a rubbed
-// margin. Fine and even; what gives it away is the shell in it, the soot that
-// rain never reaches and the paler tracks where it does.
+// margin. Fine and even; what gives it away is the shell in it and the
+// bed it was cut from.
 struct Limestone : Ashlar {
     Limestone(Tile spec, int, int s) : Ashlar(spec, 4, 8, .0055f, s) {}
     float strokes(float u, float v, int id) const {
@@ -151,8 +145,6 @@ struct Limestone : Ashlar {
         const float bed = -.0030f - .0035f*open + .0006f*fbm2(u,v,240,240,2,seed+11) - under(a.d);
         b.h = std::max(face, bed); b.id = id;
         b.m[0] = sst(-.0002f,.0006f, face-bed); b.m[1] = std::max(sst(0,.6f,pit), .30f*saturate(-cut)); b.m[2] = a.d;
-        // water gathers along the bed joints and leaves them where they are open
-        b.m[3] = std::fabs(a.ly) > .5f*H - .010f ? sst(.05f,.40f, fbm2(u,v, 34,3,3,seed+12)) : 0;
     }
     void dress(float u, float v, const kit::Body& b, const kit::Near& around, Pixel& p) const {
         using namespace kit;
@@ -164,17 +156,12 @@ struct Limestone : Ashlar {
         const float shell = spots(u + .002f*noise2(u,v,150,150,id+23), v, 130,330,id+24, .20f, .12f,.48f);
         c = c*(1 + (rnd((int)(u*130)*977 + (int)(v*330), 5) < .5f ? .13f : -.12f)*sst(0,.5f,shell));
         const float vein = sst(.80f,.98f, ridge2(u,v, 3,5,4,id+25))*sst(-.05f,.3f, noise2(u,v,7,7,id+26));
-        c = lerp(c, Vec3(.60f,.52f,.40f), .22f*vein);
+        c = lerp(c, Vec3(.60f,.52f,.40f), .10f*vein);
         c = c*(1 - .35f*b.m[1]);
         const float lump = fbm2(u,v,240,240,2,seed+11);
-        c = lerp(Vec3(.40f,.385f,.350f)*(1+.2f*lump), c, b.m[0]);
+        c = lerp(Vec3(.500f,.480f,.430f)*(1+.2f*lump), c, b.m[0]);
         c = lerp(c, Vec3(.80f,.775f,.70f), .5f*sst(.0003f,.0011f,around.edge)*sst(.010f,.001f,b.m[2]));
-        const float air = fbm2(u,v, 9,11,4,seed+27), deep = saturate(-around.relief/.0030f);
-        const float film = saturate(.38f + .3f*air);
-        const float track = saturate(around.run)*saturate(.65f + .9f*fbm2(u,v, 160,14,3,seed+28));
-        c = mulv(c, lerp(Vec3(1,1,1), Vec3(.70f,.69f,.68f), saturate(.48f*film*(1-.8f*track) + .60f*deep)));
-        c = mulv(c, lerp(Vec3(1,1,1), Vec3(.80f,.77f,.71f), .55f*track*track));
-        p.c = c; p.r = .80f + .08f*fine + .06f*b.m[1] + .10f*(1-b.m[0]) + .05f*film;
+        p.c = c*(1 - kit::kShade*saturate(-around.relief/.0030f)); p.r = .82f + .08f*fine + .06f*b.m[1] + .10f*(1-b.m[0]);
     }
 };
 
@@ -202,7 +189,6 @@ struct Brownstone : Ashlar {
         if (a.d < 0) face += 2.f*a.d;
         const float bed = -.0032f - .0030f*sst(.15f,.45f, fbm2(u,v, 26,26,3,seed+14)) + .0005f*fbm2(u,v,260,260,2,seed+15) - under(a.d);
         b.h = std::max(face, bed); b.id = id; b.m[0] = sst(-.0002f,.0006f, face-bed); b.m[1] = depth; b.m[2] = a.d;
-        b.m[3] = std::fabs(a.ly) > .5f*H - .010f ? sst(.05f,.40f, fbm2(u,v, 30,3,3,seed+16)) : 0;
     }
     void dress(float u, float v, const kit::Body& b, const kit::Near& around, Pixel& p) const {
         using namespace kit;
@@ -211,20 +197,53 @@ struct Brownstone : Ashlar {
         const float cloud = fbm2(u,v, 9,13,5,id+20), fine = fbm2(u,v, 520,520,2,seed+22);
         const float lam = fbm2(u + .014f*noise2(u,v,9,11,id+18),v + .007f*noise2(u,v,7,9,id+19), 11,110,4,id+21);
         c = c*(1 + .11f*cloud + .10f*lam + .20f*fine);
-        // the skin is dark with a century of soot, the sandstone under it is not
+        // the skin has weathered, the sandstone under it is fresh
         const Vec3 fresh = Vec3(.530f,.380f,.285f)*(1 + .14f*lam + .20f*fine + .10f*cloud);
-        c = lerp(c, fresh, raw*(.40f + .18f*b.m[1]));
+        c = lerp(c, fresh, raw*(.30f + .14f*b.m[1]));
         const float mica = spots(u,v, 520,520,seed+23, .05f, .08f,.26f);
         c = c*(1 + .14f*sst(.1f,.6f,mica));
         c = lerp(Vec3(.300f,.250f,.215f)*(1 + .25f*fbm2(u,v,260,260,2,seed+15) + .22f*fbm2(u,v,12,12,4,seed+31)), c, b.m[0]);
         c = lerp(c, Vec3(.60f,.45f,.36f), .45f*sst(.0003f,.0012f,around.edge));
-        const float air = fbm2(u,v, 9,11,4,seed+27), deep = saturate(-around.relief/.0032f), film = saturate(.42f + .4f*air)*(1-.5f*raw);
-        const float track = saturate(around.run)*saturate(.6f + .9f*fbm2(u,v, 150,12,3,seed+28));
-        c = mulv(c, lerp(Vec3(1,1,1), Vec3(.62f,.60f,.59f), saturate(.45f*film + .65f*deep)));
-        c = mulv(c, lerp(Vec3(1,1,1), Vec3(.78f,.76f,.74f), .45f*track));
-        const float salt = sst(.18f,.46f, fbm2(u,v, 10,13,4,seed+29))*sst(-.05f,.4f, fbm2(u,v,140,140,3,seed+30));
-        p.c = lerp(c, Vec3(.66f,.59f,.53f), .22f*salt);
+        p.c = c*(1 - kit::kShade*saturate(-around.relief/.0032f));
         p.r = .88f + .08f*fine + .05f*raw;
+    }
+};
+
+// The pressed brick of flats and offices: hard, sharp, thin jointed, laid as
+// plain stretchers. Wires cut its face, iron burnt through it in specks, and the
+// kiln left some of it darker. Neutral, so the house says whether it is buff,
+// white, grey or brown.
+struct FaceBrick : Ashlar {
+    FaceBrick(Tile spec, int, int s) : Ashlar(spec, 12, 36, .0080f, s) {}
+    void shape(float u, float v, kit::Body& b) const {
+        using namespace kit;
+        At a = locate(u, v, .55f); const int id = a.id;
+        // no two sit quite true
+        a.d += .0009f*(rnd(id,10)-.5f) + .008f*(rnd(id,11)-.5f)*a.lx*(a.ly > 0 ? 1.f : -1.f);
+        const float wire = fbm2(u + .002f*noise2(u,v,60,60,id+3), v, 420,40,2,id+4), grain = fbm2(u,v, 640,640,2,seed+6);
+        const float pit = spots(u,v, 260,260,id+5, .03f, .08f,.34f);
+        float face = .0018f*(rnd(id,4)-.5f) + .010f*(rnd(id,5)-.5f)*a.lx + .016f*(rnd(id,6)-.5f)*a.ly
+                   + arris(a.d, .0016f) + .00034f*wire + .00020f*grain - .0012f*sst(0.f,.7f,pit);
+        if (a.d < 0) face += 2.4f*a.d;
+        const float worn = saturate(.45f + 1.0f*fbm2(u,v, 6,6,3,seed+7)), hole = sst(.34f,.54f, fbm2(u,v, 50,50,3,seed+8));
+        const float across = saturate(1 + a.d/(.5f*joint));
+        const float bed = -.0030f - .0016f*worn - .0032f*hole + .0014f*across*across + .0005f*fbm2(u,v, 260,260,2,seed+9) - under(a.d);
+        b.h = std::max(face, bed); b.id = id; b.m[0] = sst(-.0002f,.0005f, face-bed); b.m[1] = sst(0.f,.6f,pit); b.m[2] = a.d;
+    }
+    void dress(float u, float v, const kit::Body& b, const kit::Near& around, Pixel& p) const {
+        using namespace kit;
+        const At a = locate(u, v, 0); const int id = a.id; const float t = tone(a.row, a.col), q = tint(a.row, a.col);
+        static const Vec3 kiln[5] = { Vec3(.430f,.392f,.345f), Vec3(.535f,.492f,.432f), Vec3(.585f,.545f,.482f), Vec3(.622f,.584f,.522f), Vec3(.690f,.655f,.592f) };
+        const float cloud = fbm2(u,v, 16,30,3,id+20), fine = fbm2(u,v, 520,520,2,seed+21), wire = fbm2(u,v, 420,40,2,id+4);
+        Vec3 c = ramp(kiln, .20f + .60f*t) + Vec3(.014f,0,-.014f)*(2*q-1);
+        c = c*(1 + .10f*cloud + .09f*fine + .05f*wire);
+        const float iron = spots(u,v, 330,330,id+22, .05f + .20f*sq(rnd(id,7)), .10f,.36f);
+        c = c*(1 - .55f*sst(0.f,.5f,iron)); c = c*(1 - .30f*b.m[1]);
+        c = lerp(c, Vec3(.74f,.70f,.63f), .35f*sst(.0003f,.0011f,around.edge)*sst(.008f,.001f,b.m[2]));
+        const float sand = noise2(u,v, 880,880,seed+23);
+        const Vec3 mortar = lerp(Vec3(.520f,.500f,.462f), Vec3(.640f,.620f,.578f), saturate(.5f + .9f*fbm2(u,v, 8,8,3,seed+24)))*(1 + .12f*sand);
+        c = lerp(mortar, c, b.m[0]);
+        p.c = c*(1 - kit::kShade*saturate(-around.relief/.0035f)); p.r = lerpf(.94f, .70f + .10f*(1-t) + .06f*fine + .10f*b.m[1] - .16f*sst(0.f,.5f,iron), b.m[0]);
     }
 };
 } // namespace materials

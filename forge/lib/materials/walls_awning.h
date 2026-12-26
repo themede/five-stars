@@ -32,21 +32,14 @@ struct AwningCanvas {
     }
     void dress(float u, float v, const kit::Body& b, const kit::Near& around, Pixel& p) const {
         using namespace kit;
-        const float sun = fbm2(u,v, 4,5,4,seed+20), dust = fbm2(u,v, 11,13,5,seed+21), fine = fbm2(u,v, 300,300,2,seed+22);
+        const float sun = fbm2(u,v, 4,5,4,seed+20), fine = fbm2(u,v, 300,300,2,seed+22);
         float g = .640f*(1 + .05f*sun + .07f*(b.m[4]-.5f) + .05f*fine);
         g *= 1 - .34f*b.m[0];                       // between the yarns
         g *= 1 - .16f*saturate(-around.relief/.0010f) + .08f*saturate(around.relief/.0010f);
         Vec3 c(g*1.004f, g, g*.992f);
         c = c*(1 - .06f*b.m[2]);
         c = lerp(c, Vec3(.80f,.785f,.75f), .75f*b.m[1]);
-        // soot settles in clouds with a hard drying edge, rain drags it down
-        const float soiled = sst(-.02f,.42f,dust), ring = sst(.035f,.0f, std::fabs(dust-.12f))*sst(0.f,.3f, noise2(u,v,6,6,seed+23));
-        c = mulv(c, lerp(Vec3(1,1,1), Vec3(.70f,.675f,.63f), saturate(.13f*soiled + .06f*ring)));
-        const float run = saturate(around.run)*saturate(.5f + fbm2(u,v, 150,7,3,seed+24));
-        c = mulv(c, lerp(Vec3(1,1,1), Vec3(.66f,.63f,.585f), .30f*run));
-        // droppings and city spatter
-        const float spot = spots(u + .004f*fine, v, 60,60,seed+25, .012f, .08f,.34f); c = lerp(c, Vec3(.80f,.79f,.75f), .55f*sst(.1f,.4f,spot));
-        p.c = c; p.r = .84f + .06f*b.m[0] + .05f*soiled;
+        p.c = c; p.r = .84f + .06f*b.m[0];
     }
 };
 } // namespace materials

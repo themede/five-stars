@@ -54,7 +54,7 @@ struct Towers {
 
     void stair() {
         const float rise = (kLoft - kFloor) / (float)(2 * kStairA + 2 * kStairW), ta = (a1 - a0 - 3.0f) / (float)kStairA, tw = (kInTowerW1 - kInTowerW0 - 3.0f) / (float)kStairW, T = .32f, n = -kInTowerW0, z = -kInTowerW1;
-        s.tiles(S, a0, a1, z, n, kFloor + .014f, 1.3f, kTile, kDark);
+        s.tiles(NySkin::Terrazzo, a0, a1, z, n, kFloor + .014f, 1.3f, kTile, kDark);
         const float y1 = kFloor + (float)kStairA * rise, y2 = y1 + (float)kStairW * rise, y3 = y2 + (float)kStairA * rise;
         s.flight(s.at(a1 - 1.5f, n - .75f, kFloor), kWest, .75f, kStairA, rise, ta, kAshlarDim, S, T);
         landing(a0, a0 + 1.5f, n - 1.5f, n, y1);
@@ -98,7 +98,7 @@ struct Towers {
 
     void baptistery() {
         const float w0 = kInTowerW0, w1 = kInTowerW1;
-        s.tiles(S, a0, a1, w0, w1, kFloor + .014f, 1.1f, kTile, Vec3(.10f, .20f, .22f));
+        s.tiles(NySkin::Terrazzo, a0, a1, w0, w1, kFloor + .014f, 1.1f, kTile, Vec3(.10f, .20f, .22f));
         const Vec3 v[4] = { s.at(a0, w0), s.at(a1, w0), s.at(a1, w1), s.at(a0, w1) };
         s.vault(S, v, 8.6f, 4.6f, .5f, Vec3(.10f, .17f, .34f), kGilt, .13f, 7);
         for (int i = 0; i < 60; ++i) {                       // gold stars on the blue, thicker towards the middle

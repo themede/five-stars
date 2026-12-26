@@ -298,9 +298,10 @@ bool Renderer::reloadShaders() {
     if (!m_ssao.reloadShaders())   { m_lastError = m_ssao.lastError();   return false; }
     if (!m_rtfx.reloadShaders())   { m_lastError = m_rtfx.lastError();   return false; }
 
-    Program skin, ground, shSkin, shStatic, line, sky, particle, preSkin, preStatic, water;
+    Program skin, ground, grime, shSkin, shStatic, line, sky, particle, preSkin, preStatic, water;
     if (!compileProgram(L"skinned.hlsl", "VSMain", "PSMain", skinLayout, 8, skin))       return false;
     if (!compileProgram(L"ground.hlsl",  "VSMain", "PSMain", simpleLayout, 5, ground))   return false;
+    if (!compileProgram(L"grime.hlsl",   "VSMain", "PSMain", simpleLayout, 5, grime))    return false;
     if (!compileProgram(L"shadow.hlsl",  "VSSkin", "PSMain", skinLayout, 8, shSkin))     return false;
     if (!compileProgram(L"shadow.hlsl",  "VSStatic","PSMain", simpleLayout, 5, shStatic))return false;
     if (!compileProgram(L"line.hlsl",    "VSMain", "PSMain", lineLayout, 2, line))       return false;
@@ -313,6 +314,7 @@ bool Renderer::reloadShaders() {
     m_progParticle.release();     m_progParticle = particle;
     m_progSkin.release();         m_progSkin = skin;
     m_progGround.release();       m_progGround = ground;
+    m_progGrime.release();        m_progGrime = grime;
     m_progShadowSkin.release();   m_progShadowSkin = shSkin;
     m_progShadowStatic.release(); m_progShadowStatic = shStatic;
     m_progLine.release();         m_progLine = line;
@@ -453,7 +455,7 @@ void Renderer::shutdown() {
     m_rtfx.shutdown();
     for (ModuleProgram& m : m_modules) { m.scene.release(); m.prepass.release(); m.shadow.release(); }
     m_modules.clear();
-    m_progSkin.release(); m_progGround.release(); m_progShadowSkin.release();
+    m_progSkin.release(); m_progGround.release(); m_progGrime.release(); m_progShadowSkin.release();
     m_progShadowStatic.release(); m_progLine.release(); m_progSky.release();
     m_progPrepassSkin.release(); m_progPrepassStatic.release();
     m_progParticle.release(); m_progWater.release();
@@ -540,7 +542,6 @@ void Renderer::fillSurfaceConstants(float out[4]) const {
     if (m_surface->fitsBox()) maps |= 8;
     if (m_surface->weathering()) maps |= 16;
     if (m_surface->foliage())    maps |= 32;
-    if (m_surface->worn() && !m_clean)      maps |= 64;
     if (m_surface->deep() > 0)   maps |= 256;
     out[3] = (float)maps;
 }
@@ -1282,6 +1283,22 @@ void Renderer::drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& ti
     const Program& p = m_prepassActive ? m_progPrepassStatic
                                       : (shadowPass ? m_progShadowStatic : m_progGround);
     drawMesh(mesh, p);
+}
+
+void Renderer::drawGrime(const std::vector<const GpuMesh*>& sheets, float amount) {
+    if (sheets.empty() || amount <= 0.0f || m_prepassActive || m_pass == RenderPass::Rays) return;
+    CBObjectGPU o{};
+    o.world = Mat4::identity();
+    o.detail[3] = amount;
+    m_cbObject->update(&o, sizeof(o));
+    m_gpu.setCB(1, m_cbObject);
+    m_gpu.setBlend(gpu::Blend::Multiply);
+    m_gpu.setDepth(kDepthNoWrite);
+    setDecal(true);
+    for (const GpuMesh* m : sheets) if (m->vb) drawMesh(*m, m_progGrime);
+    setDecal(false);
+    m_gpu.setDepth(kDepthDefault);
+    m_gpu.setBlend(gpu::Blend::Opaque);
 }
 
 void Renderer::queueGlass(const GpuMesh& mesh, const Mat4& world) {

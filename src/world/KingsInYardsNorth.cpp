@@ -251,7 +251,7 @@ void roses(House& w, const Yard& y) {
             const float u = s ? 42.3f : 38.1f, v = 49.6f + 2.85f * (float)i;
             if (i == 2 && s) continue;
             NyPart& q = w.small.at(w.h.at(u, 0, v));
-            if (i == 0) w.ground(K::Plaster, u - .65f, u + .65f, 48.8f, 71.0f, kSoil, .035f);
+            if (i == 0) w.ground(K::Soil, u - .65f, u + .65f, 48.8f, 71.0f, kSoil, .035f);
             const Vec3 c = w.h.at(u, .02f, v);
             for (int k = 0; k < 6; ++k) {
                 const float a = 1.05f * (float)k + (float)i;
@@ -584,7 +584,7 @@ void welder(House& w, const Yard& y) {
     panel(w.thing(C).of(K::Metal), C, -.78f, .78f, 1.25f, 1.95f, 1.206f, kSlate * 1.3f);
     for (float x : { -.7f, .7f }) rod(w.thing(C).of(K::Metal), C.at(x, .72f, 2.15f), C.at(x, .72f, 2.19f), .11f, .11f, kPaper, 11);
     for (float x : { -.95f, .90f }) crate(w.thing(C).of(K::Metal), C, x, x + .05f, .30f, 1.14f, 1.21f, 2.14f, kTeal * 2.2f, 0);
-    facing(w.thing(C).of(K::Plaster), kUp, C.at(-.90f, 1.0f, 1.2f), C.at(.90f, 1.0f, 1.2f), C.at(.90f, 1.0f, 2.13f), C.at(-.90f, 1.0f, 2.13f), kSoil);
+    facing(w.thing(C).of(K::Soil), kUp, C.at(-.90f, 1.0f, 1.2f), C.at(.90f, 1.0f, 1.2f), C.at(.90f, 1.0f, 2.13f), C.at(-.90f, 1.0f, 2.13f), kSoil);
     for (int i = 0; i < 26; ++i) {
         const Vec3 p = C.at(w.g.in(-.8f, .8f), 1.0f, w.g.in(1.3f, 2.05f));
         leafAt(w.thing(C).of(K::Grass), p + kUp * .12f, normalize(Vec3(w.g.in(-.4f, .4f), 1, w.g.in(-.4f, .4f))), .11f, (float)i,

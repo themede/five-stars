@@ -288,9 +288,9 @@ void Works::inside(Space& r) {
                 for (const NyRect& e : nyWithout(one, cut)) flat(h, q.of(K::Wood), e.x0, e.x1, e.z0, e.z1, b.y0, true, col);
             }
         } else if (f.ground == Ground::Plain || f.ground == Ground::Carpet)
-            tiles(h, q.of(f.ground == Ground::Plain ? K::Pavement : K::Plaster), b, b.y0, 100.0f, r.holes, [&](int, int, int, int) { return fa; });
+            tiles(h, q.of(floorSkin(f)), b, b.y0, 100.0f, r.holes, [&](int, int, int, int) { return fa; });
         else
-            tiles(h, q.of(K::Stone), b, b.y0, f.grain, r.holes, [&](int i, int k, int, int) {
+            tiles(h, q.of(floorSkin(f)), b, b.y0, f.grain, r.holes, [&](int i, int k, int, int) {
                 return f.ground == Ground::Checks ? ((i + k) & 1 ? fb : fa) : fa * (((i * 7 + k * 5) % 9) * .02f + .92f);
             });
     }

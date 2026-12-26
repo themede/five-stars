@@ -43,7 +43,7 @@ struct Ware {
             s.solid(a0 + tread * (float)i, a1, -hw, hw, y0 - .3f, y0 + rise * (float)(i + 1));
         }
         const float top = a0 + tread * (float)steps;
-        s.tiles(S, top, a1, -hw, hw, y1 + .012f, .9f, c0, c1);
+        s.tiles(NySkin::Terrazzo, top, a1, -hw, hw, y1 + .012f, .9f, c0, c1);
     }
     void choir() {
         raised(109.4f, kSanctA + 1.0f, 6.85f, kFloor, kChoir, 3, kSnow, kGreenStone);

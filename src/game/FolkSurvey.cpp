@@ -600,12 +600,12 @@ void FolkPlan::survey(const NewYork& city, const NyDetail& detail, const StandTo
             }
         }
     };
-    for (const NyPart& p : detail.parts) for (int s = 0; s < (int)NySkin::Count; ++s) give(p.skin[s], s == (int)NySkin::Pavement);
+    for (const NyPart& p : detail.parts) for (int s = 0; s < (int)NySkin::Count; ++s) give(p.skin[s], nyBase((NySkin)s) == NySkin::Pavement);
     // The park's straight paths belong to the layout.
     for (const NyBlock& b : city.blocks()) {
         if (b.zone != NyZone::Park) continue;
         for (const NyBox& x : b.boxes) {
-            if (x.skin != NySkin::Pavement || x.center.y + x.half.y > 0.3f) continue;
+            if (nyBase(x.skin) != NySkin::Pavement || x.center.y + x.half.y > 0.3f) continue;
             const float y = x.center.y + x.half.y;
             const Vec3 p[4] = { Vec3(x.center.x - x.half.x, y, x.center.z - x.half.z), Vec3(x.center.x + x.half.x, y, x.center.z - x.half.z), Vec3(x.center.x + x.half.x, y, x.center.z + x.half.z), Vec3(x.center.x - x.half.x, y, x.center.z + x.half.z) };
             for (size_t k = 0; k < rooms.size(); ++k) if (rooms[k].kind == FolkHall::Park) { tris[k].push_back({ p[0], p[1], p[2], 1.0f, true }); tris[k].push_back({ p[0], p[2], p[3], 1.0f, true }); }

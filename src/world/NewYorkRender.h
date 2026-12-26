@@ -27,6 +27,8 @@ struct NyTiles {
     const SurfaceTexture* skin[(int)NySkin::Count] = {};
     CityTiles city;
 };
+// How each skin takes the light; its tile has the last word on roughness.
+Material nyMaterial(NySkin s);
 
 // The six planes of a view, for boxes.
 struct Frustum {
@@ -55,6 +57,8 @@ public:
     void addShopLight(Renderer& gfx, const Vec3& eye, float lampDim) const;
     void release();
 
+    float dirt = 1.0f;                     // how much of the dirt is shown: 0 a city just washed
+
     struct Stats { int chunks = 0, drawn = 0, nearBlocks = 0, draws = 0; size_t farTris = 0, nearTris = 0; };
     const Stats& stats() const { return m_stats; }
     struct Chunk;
@@ -64,9 +68,13 @@ public:
     // One mesh per material, over one piece of ground.
     struct Chunk : NyPart {
         Vec3 lo = Vec3(1e9f, 1e9f, 1e9f), hi = Vec3(-1e9f, -1e9f, -1e9f);
-        GpuMesh mesh[(int)NySkin::Count], panes, lines, lenses;
+        SimpleMeshData dirt;                   // NyGrime.h
+        GpuMesh mesh[(int)NySkin::Count], panes, lines, lenses, grime;
         void bound();
     };
+
+    // One block as meshes. Touches no graphics card, so a test can look at what it makes.
+    static void bakeFar(const NyBlock& b, const std::vector<NyRect>& cuts, const RoadNet& net, int id, Chunk& out);
 
 private:
     struct Near {
@@ -76,7 +84,6 @@ private:
         std::atomic<int> state{ 0 };      // 0 queued, 1 baked, 2 on the card
         size_t tris = 0;
     };
-    static void bakeFar(const NyBlock& b, const std::vector<NyRect>& cuts, int id, Chunk& out);
     static void bakeNear(const NyBlock& b, int id, CityBatches& out);
     void worker();
     bool uploadChunk(Renderer& gfx, Chunk& c);

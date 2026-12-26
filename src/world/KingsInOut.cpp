@@ -216,7 +216,7 @@ void bedOf(House& w, float u0, float u1, float v0, float v1, float high, Crop cr
         w.s.box(o, u1 - t, u1, 0, high, v0 + t, v1 - t, timber * .9f);
         if (high >= .25f) w.s.solid(u0, u1, 0, high, v0, v1, Surface::Dirt);
     }
-    flat(w.h, q.of(K::Plaster), u0 + (high > 0 ? t : 0), u1 - (high > 0 ? t : 0), v0 + (high > 0 ? t : 0), v1 - (high > 0 ? t : 0), y, true, kSoil);
+    flat(w.h, q.of(K::Soil), u0 + (high > 0 ? t : 0), u1 - (high > 0 ? t : 0), v0 + (high > 0 ? t : 0), v1 - (high > 0 ? t : 0), y, true, kSoil);
     const bool alongU = u1 - u0 > v1 - v0;
     const float len = alongU ? u1 - u0 : v1 - v0, across = alongU ? v1 - v0 : u1 - u0;
     auto at = [&](float a, float b, float up) { return alongU ? w.h.at(u0 + a, y + up, v0 + b) : w.h.at(u0 + b, y + up, v0 + a); };
@@ -505,7 +505,7 @@ void compost(House& w, const Face& f) {
             crate(q.of(K::Wood), f, s * .55f - .012f, s * .55f + .012f, .10f + .17f * (float)i, .19f + .17f * (float)i, -.5f, .5f,
                 kOldWood * w.g.in(.85f, 1.15f), 0);
         }
-    ball(q.of(K::Plaster), f.at(0, .42f, 0), Vec3(.50f, .34f, .45f), kSoil * 1.4f, 5, 10);
+    ball(q.of(K::Soil), f.at(0, .42f, 0), Vec3(.50f, .34f, .45f), kSoil * 1.4f, 5, 10);
     for (int i = 0; i < 16; ++i) {
         const float a = 2.4f * (float)i, r = .09f * std::sqrt((float)i);
         leafAt(q.of(i % 3 ? K::Grass : K::Plaster), f.at(r * std::sin(a), .78f - .5f * r * r, r * std::cos(a)),
@@ -528,7 +528,7 @@ void barrow(House& w, const Face& f, const Vec3& col) {
         facing(m, n, b[i], b[k], a[k], a[i], col);
         facing(m, -n, b[i], b[k], a[k], a[i], col * .6f);
     }
-    ball(q.of(K::Plaster), f.at(0, .44f, 0), Vec3(.24f, .14f, .32f), kSoil * 1.2f, 4, 8);
+    ball(q.of(K::Soil), f.at(0, .44f, 0), Vec3(.24f, .14f, .32f), kSoil * 1.2f, 4, 8);
     for (float s : { -.20f, .20f }) {
         rod(q.of(K::Wood), f.at(.5f * s, .20f, .60f), f.at(1.3f * s, .58f, -.98f), .018f, .018f, kPine, 6);
         rod(m, f.at(s, .34f, -.28f), f.at(s, 0, -.34f), .012f, .012f, kIron, 5);

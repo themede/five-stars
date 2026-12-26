@@ -296,7 +296,7 @@ void backdrop(Sheets& s) {
     for (int i = 0; i < 46; ++i) {
         const Vec3 c(pick(rng, 3156, 3585), -.35f, pick(rng, -868, -706));
         const float r = pick(rng, 9, 19), high = pick(rng, 1.6f, 4.2f);
-        lathe(far_.at(c).of(S::Plaster), c,
+        lathe(far_.at(c).of(S::Sand), c,
             { { r, 0 }, { r * .86f, high * .16f }, { r * .62f, high * .55f }, { r * .34f, high * .88f }, { r * .12f, high }, { 0, high * 1.01f } },
             hue::sand * pick(rng, .92f, 1.04f), 14);
         for (int k = 0; k < 26; ++k) {
@@ -307,20 +307,26 @@ void backdrop(Sheets& s) {
         }
         if (c.x < 3260) s.out.solid(c + kUp * (.3f * high), Vec3(r * .55f, .35f * high, r * .55f), Surface::Dirt);
     }
+    // Toned at the corners, by where they are: neighbours agree and no sheet shows.
+    auto shaded = [&](SimpleMeshData& m, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d) {
+        facing(m, kUp, a, b, c, d, hue::sand);
+        for (size_t v = m.verts.size() - 4; v < m.verts.size(); ++v) {
+            const Vec3& q = m.verts[v].pos;
+            const float s = std::sin(std::round(q.x) * 12.9898f + std::round(q.z) * 78.233f) * 43758.547f;
+            m.verts[v].col = hue::sand * (sandWet(q.z) * (.955f + .07f * (s - std::floor(s))));
+        }
+    };
     for (float x = kX1; x < 3590; x += 57.5f)
         for (float zz : { -800.0f, -745.0f })
-            facing(far_.at(Vec3(x, 0, zz)).of(S::Plaster), kUp, Vec3(x, .01f, zz), Vec3(x + 57.5f, .01f, zz), Vec3(x + 57.5f, .01f, zz + 55),
-                Vec3(x, .01f, zz + 55), hue::sand * pick(rng, .9f, 1.0f));
+            shaded(far_.at(Vec3(x, 0, zz)).of(S::Sand), Vec3(x, .01f, zz), Vec3(x + 57.5f, .01f, zz), Vec3(x + 57.5f, .01f, zz + 55), Vec3(x, .01f, zz + 55));
     std::vector<float> z{ -800 };
     for (float a = -812; a > -893; a -= 27) z.push_back(a);
     for (float a = -893; a > -925; a -= 8) z.push_back(a);
     for (float a = -925; a > -1540; a *= 1.08f) z.push_back(a);
     for (size_t k = 0; k + 1 < z.size(); ++k)
         for (float x = 3300; x < 3599; x += 50) {
-            const float wet = z[k] > -897 ? 1.0f : z[k] > -1000 ? .62f : .45f;
-            facing(far_.at(Vec3(x, 0, z[k])).of(S::Plaster), kUp, Vec3(x, sandAt(z[k]) + .02f, z[k]), Vec3(x + 50, sandAt(z[k]) + .02f, z[k]),
-                Vec3(x + 50, sandAt(z[k + 1]) + .02f, z[k + 1]), Vec3(x, sandAt(z[k + 1]) + .02f, z[k + 1]),
-                hue::sand * (wet * pick(rng, .94f, 1.04f)));
+            shaded(far_.at(Vec3(x, 0, z[k])).of(S::Sand), Vec3(x, sandAt(z[k]) + .02f, z[k]), Vec3(x + 50, sandAt(z[k]) + .02f, z[k]),
+                Vec3(x + 50, sandAt(z[k + 1]) + .02f, z[k + 1]), Vec3(x, sandAt(z[k + 1]) + .02f, z[k + 1]));
         }
     far_.into(s.out);
     // The park's own fence on the east, and along the back of the shops.

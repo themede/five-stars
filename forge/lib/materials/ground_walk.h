@@ -1,5 +1,5 @@
 // A city sidewalk: concrete cast in squares, brushed across the way people
-// walk, trowelled smooth along the edges, then years of feet and gum.
+// walk, trowelled smooth along the edges, then years of feet.
 #pragma once
 #include "ground_stone.h"
 #include "ground_road.h"
@@ -30,7 +30,7 @@ inline void sidewalkTile(Swatch& sw, int seed) {
         Vec3 paste = Vec3(.585f, .574f, .552f)*tone;
         paste = paste*(1 + .08f*c + .07f*m + (.05f + .07f*worn)*g + .055f*broom*inner*(1 - .45f*worn) - .035f*(1 - inner));
         float round = 1 - sq(1 - sst(0.f, .0095f, d));       // the edging tool leaves a round shoulder
-        p.c = paste*(1 - .16f*sst(.030f, .0f, d)*(.8f + 1.2f*m));
+        p.c = paste*(1 - .05f*sst(.030f, .0f, d));
         p.h = -.0055f*(1 - round) + inner*(.00042f*broom*(1 - .55f*worn)) + .00022f*g*(.5f + worn) + .00035f*m;
         p.r = .84f + .05f*worn - .07f*(1 - inner) + .04f*g;
         if (d < 0) {
@@ -64,14 +64,6 @@ inline void sidewalkTile(Swatch& sw, int seed) {
         h = std::max(h, -.0075f); if (h >= q.h) return;
         float m = sst(0.f, .25f, in); q.h = h; q.c = lerp(q.c, Vec3(.475f, .455f, .425f)*(1 + .28f*n), m); q.r = lerpf(q.r, .94f, m);
     });
-    // Spills, long dried: soft and hardly darker, or the eye would count them.
-    std::vector<Blot> spill;
-    for (const Place& p : pack(L, sizes(22, .03f, .11f, 1.4f, rng), 1.1f, 20, rng)) { Blot b = blot(p.x, p.y, p.r, .5f, rng); b.a = rng.in(.02f, .055f); spill.push_back(b); }
-    lay(sw, spill, [&](const Blot& b, float dx, float dy, Texel& q) {
-        float in = inBlot(b, dx, dy); if (in <= 0) return;
-        q.c = q.c*(1 - b.a*sst(0.f, .55f, in));
-    });
-    gum(sw, seed, 8.f);
     roadCracks(sw, seed, 3, .40f, .0021f, .0020f, .50f);
     even(sw, 1.0f, .8f, 0.f, .7f);
 }

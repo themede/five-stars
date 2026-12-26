@@ -103,8 +103,8 @@ void dress(Shop& s) {
         for (int i = 0; i < nx; ++i)
             for (int k = 0; k < nz; ++k) {
                 const float x = -h + dx * (float)i, z = z0 + dz * (float)k;
-                if (l.floor == FloorKind::Checks) { if ((i + k) % 2) p.floor(S::Stone, x, x + dx, z, z + dz, y, l.floorB); }
-                else p.floor(S::Stone, x + .012f, x + dx - .012f, z + .012f, z + dz - .012f, y, l.floorA * g.in(.95f, 1.35f));
+                if (l.floor == FloorKind::Checks) { if ((i + k) % 2) p.floor(S::Lino, x, x + dx, z, z + dz, y, l.floorB); }
+                else p.floor(S::Terrazzo, x + .012f, x + dx - .012f, z + .012f, z + dz - .012f, y, l.floorA * g.in(.95f, 1.35f));
             }
     } else if (l.floor == FloorKind::Boards) {
         const int n = std::max(6, (int)(2 * h / .24f));
@@ -122,15 +122,15 @@ void dress(Shop& s) {
         // Lino has a border; concrete has joints.
         const Vec3 line = l.floor == FloorKind::Lino ? l.floorB : l.floorA * .55f;
         if (l.floor == FloorKind::Lino) {
-            for (float k : { -1.0f, 1.0f }) p.floor(S::Stone, k > 0 ? h - .45f : -h + .25f, k > 0 ? h - .25f : -h + .45f, z0, z1, y, line);
+            for (float k : { -1.0f, 1.0f }) p.floor(S::Lino, k > 0 ? h - .45f : -h + .25f, k > 0 ? h - .25f : -h + .45f, z0, z1, y, line);
         } else {
-            for (float z = z0 + 2.5f; z < z1; z += 2.5f) p.floor(S::Stone, -h, h, z, z + .03f, y, line);
-            for (float x = -h + 2.5f; x < h; x += 2.5f) p.floor(S::Stone, x, x + .03f, z0, z1, y, line);
+            for (float z = z0 + 2.5f; z < z1; z += 2.5f) p.floor(S::Pavement, -h, h, z, z + .03f, y, line);
+            for (float x = -h + 2.5f; x < h; x += 2.5f) p.floor(S::Pavement, x, x + .03f, z0, z1, y, line);
         }
     }
     // A mat inside the door, its edge brass.
     p.slab(S::Metal, s.door - .72f, s.door + .72f, .02f, .042f, z0 + .10f, z0 + 1.15f, ink::brass * .7f, Standing);
-    p.floor(S::Plaster, s.door - .68f, s.door + .68f, z0 + .14f, z0 + 1.11f, .048f, ink::black * 1.6f);
+    p.floor(S::Carpet, s.door - .68f, s.door + .68f, z0 + .14f, z0 + 1.11f, .048f, ink::black * 1.6f);
 
     const float d0 = s.backDoor - .65f, d1 = s.backDoor + .65f;
     auto along = [&](float y0, float y1, float t, const Vec3& col, bool lid) {

@@ -3020,6 +3020,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // What else a street is built of. No fallback: without the tile the wall
     // stays brick, as it was.
     SurfaceTexture brownstoneSurface, paintedSurface, castSurface, terracottaSurface;
+    // New York's own, see NySkin; without the tile an older one stands in.
+    SurfaceTexture terrazzoSurface, carpetSurface, linoSurface, roofingSurface, facebrickSurface, hexSurface, sandSurface, bedSurface;
     SurfaceTexture barkSurface, stoneSurface, windowSurface, doorSurface;
     SurfaceTexture shopSigns, wayfinding, awningSurface;
     {
@@ -3027,7 +3029,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         auto warn = [&](const std::string& e) {
             if (!e.empty()) MessageBoxA(win.hwnd(), e.c_str(), "Surface", MB_ICONWARNING);
         };
-        auto loadTile = [&](SurfaceTexture& tex, tiles::Tile spec, bool modulate, bool panel = false) {
+        auto loadTile = [&](SurfaceTexture& tex, tiles::Tile spec, bool modulate, bool panel = false, bool pale = false) {
             if (!useTiles) return false;
             const std::string dir = tileLibrary + spec.name;
             if (!isDir(dir)) return false;
@@ -3037,6 +3039,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 m.modulate = modulate;
                 m.fitBox = panel;
                 m.weathering = !panel;
+                m.pale = pale;
+                m.packed = !hasFlag(L"-rawtiles");
                 m.deep = spec.deep; m.across = spec.across; m.rows = spec.rows;
                 if (tex.load(gfx.device(), gfx.context(), m, serr)) return true;
             }
@@ -3069,10 +3073,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!loadTile(woodSurface, tiles::wood, true)) fallback(woodSurface, "wood048", .55f);
         if (!loadTile(metalSurface, tiles::iron, true)) fallback(metalSurface, "metal032", 2.f);
         if (bigCity) {
-            loadTile(brownstoneSurface, tiles::brownstone, true);
+            loadTile(brownstoneSurface, tiles::brownstone, true, false, newYork);
             loadTile(paintedSurface, tiles::brickpaint, true);
             loadTile(castSurface, tiles::concrete, true);
-            loadTile(terracottaSurface, tiles::glazedtile, true);
+            loadTile(terracottaSurface, tiles::glazedtile, true, false, newYork);
+        }
+        if (newYork) {
+            loadTile(terrazzoSurface, tiles::terrazzo, true, false, true);
+            loadTile(carpetSurface, tiles::carpet, true, false, true);
+            loadTile(linoSurface, tiles::linoleum, true, false, true);
+            loadTile(roofingSurface, tiles::roofing, true);
+            loadTile(facebrickSurface, tiles::facebrick, true);
+            loadTile(hexSurface, tiles::hexes, true);
+            loadTile(sandSurface, tiles::sand, true, false, true);
+            loadTile(bedSurface, tiles::soil, true, false, true);        // dug over: as dark as the bed says
         }
         if (!loadTile(plasterSurface, tiles::plaster, true)) fallback(plasterSurface, "plaster001", .18f);
         if (!loadTile(pavingSurface, tiles::plaza, false)) fallback(pavingSurface, "pavingstones070", .85f);
@@ -3107,11 +3121,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     roads.setAsphaltSurface(asphaltSurface.valid() ? &asphaltSurface : nullptr);
     roads.setSidewalkSurface(concreteSurface.valid() ? &concreteSurface : nullptr);
     leafSurface.setFoliage(true);
-    for (SurfaceTexture* t : { &brickSurface, &plasterSurface, &stoneSurface,
-                               &concreteSurface, &pavingSurface, &asphaltSurface,
-                               &brownstoneSurface, &paintedSurface, &castSurface,
-                               &terracottaSurface })
-        t->setWorn(true);
     plants.setLeafSurface(leafSurface.valid() ? &leafSurface : nullptr);
     plants.setBarkSurface(barkSurface.valid() ? &barkSurface : nullptr);
 
@@ -3271,6 +3280,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         t.skin[(int)NySkin::Pavement] = use(concreteSurface);
         t.skin[(int)NySkin::Asphalt]  = use(asphaltSurface);
         t.skin[(int)NySkin::Grass]    = use(grassSurface);
+        t.skin[(int)NySkin::Terrazzo]   = use(terrazzoSurface);
+        t.skin[(int)NySkin::Carpet]     = use(carpetSurface);
+        t.skin[(int)NySkin::Lino]       = use(linoSurface);
+        t.skin[(int)NySkin::WallTile]   = use(terracottaSurface);
+        t.skin[(int)NySkin::Roofing]    = use(roofingSurface);
+        t.skin[(int)NySkin::Brownstone] = use(brownstoneSurface);
+        t.skin[(int)NySkin::FaceBrick]  = facebrickSurface.valid() ? &facebrickSurface : use(paintedSurface);
+        t.skin[(int)NySkin::Hexes]      = use(hexSurface);
+        t.skin[(int)NySkin::Sand]       = use(sandSurface);
+        t.skin[(int)NySkin::Soil]       = use(bedSurface);
+        for (int s = 0; s < (int)NySkin::Count; ++s) if (!t.skin[s]) t.skin[s] = t.skin[(int)nyBase((NySkin)s)];
         t.city = CityTiles{ &stoneSurface, &windowSurface, &doorSurface, &woodSurface,
                             &metalSurface, &shopSigns, &wayfinding };
         folk.survey(nyc, nycDetail, nycTops);              // while the parts still have their geometry
@@ -3303,6 +3323,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (green.create(gfx, nyc, nycDetail.greens[0], nycDetail.hedges, assetRoot + "\\city\\ground", !hasFlag(L"-noveg"), why)) nyc.hideLawn(green.lawn());
             if (!why.empty()) OutputDebugStringA((why + "\n").c_str());
         }
+        if (hasFlag(L"-nodirt")) nycRender.dirt = 0.0f;
+        else if (hasFlag(L"-dirt")) nycRender.dirt = flagValue(L"-dirt", 1.0f);
         if (!nycRender.create(gfx, nyc, roads, t, nycDetail)) {
             MessageBoxA(win.hwnd(), "Failed to build the New York meshes", "person", MB_ICONERROR);
             return 1;
@@ -3725,6 +3747,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // panel writes through them, so a value changed on screen and the same
     // value changed with its old hotkey are the same value.
     DevBindings devBind;
+    devBind.dirt = newYork ? &nycRender.dirt : nullptr;
     devBind.weather      = &weather;
     devBind.water        = &water;
     devBind.gfx          = &gfx;
@@ -10456,6 +10479,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     brickSurface.release();
     brownstoneSurface.release(); paintedSurface.release(); awningSurface.release();
     castSurface.release(); terracottaSurface.release();
+    for (SurfaceTexture* t : { &terrazzoSurface, &carpetSurface, &linoSurface, &roofingSurface, &facebrickSurface, &hexSurface, &sandSurface, &bedSurface }) t->release();
     screens.release();
     cityRender.release();
     houses.releaseGpu();
