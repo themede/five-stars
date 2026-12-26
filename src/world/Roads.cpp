@@ -8,6 +8,7 @@
 //  moved by moving its node.
 // =============================================================================
 #include "Roads.h"
+#include "LandHeight.h"
 #include <algorithm>
 #include <cmath>
 
@@ -329,7 +330,7 @@ int RoadNet::nearestLink(const Vec3& p, float reach) const {
         const float past = std::max(std::max(-s, s - L.length), 0.0f);
         const float off = std::max(std::fabs(side) - L.halfWidth(), 0.0f) + past;
         if (off > reach) continue;
-        const float y = (L.shape >= 0) ? m_shapes[L.shape].at(s, 0.0f).y : 0.0f;
+        const float y = (L.shape >= 0) ? m_shapes[L.shape].at(s, 0.0f).y : Land::streetAt(p.x, p.z);
         const float d = off + 2.0f * std::fabs(p.y - y) + 0.01f * std::fabs(side);
         if (d < bestD) { bestD = d; best = i; }
     }
@@ -397,7 +398,11 @@ Vec3 RoadNet::laneRightAt(const LaneRef& r, float s) const {
 
 float RoadNet::laneGrade(const LaneRef& r, float s) const {
     const RoadLink& L = m_links[r.link];
-    if (L.shape < 0) return 0.0f;
+    if (L.shape < 0) {
+        if (!Land::street) return 0.0f;
+        const Vec3 p = lanePoint(r, s);
+        return Land::gradeAt(p.x, p.z, laneDir(r));
+    }
     const float g = m_shapes[L.shape].grade(alongLink(L, r.dir, s));
     return r.dir == 0 ? g : -g;
 }
@@ -412,7 +417,9 @@ Vec3 RoadNet::lanePoint(const LaneRef& r, float s) const {
     const Vec3 right  = laneRight(r);
     const Vec3 start  = (r.dir == 0) ? m_nodes[L.a].pos + L.dir * L.trim[0]
                                      : m_nodes[L.b].pos - L.dir * L.trim[1];
-    return start + right * L.laneOffset(r.dir, r.index) + travel * s;
+    Vec3 p = start + right * L.laneOffset(r.dir, r.index) + travel * s;
+    p.y += Land::streetAt(p.x, p.z);
+    return p;
 }
 
 PathSpan RoadNet::laneSpan(const LaneRef& r) const {

@@ -8,6 +8,7 @@
 #include "../world/NyDetail.h"
 #include "../world/NyElevated.h"
 #include "../world/NyPark.h"
+#include "../world/NyReliefOff.h"
 #include "../world/NySubway.h"
 #include <algorithm>
 #include <atomic>
@@ -629,6 +630,8 @@ void FolkPlan::survey(const NewYork& city, const NyDetail& detail, const StandTo
     for (std::thread& h : hands) h.join();
     for (size_t i = 0; i < rooms.size(); ++i) {
         FolkRoom& r = rooms[i];
+        const bool level = r.kind == FolkHall::Subway || r.kind == FolkHall::Tickets || r.kind == FolkHall::Elevated;
+        if (!level && raisedIn(r.lo, r.hi)) { found[i].spots.clear(); found[i].paths.clear(); }      // relief: not ready for a slope
         r.area = found[i].area;
         r.spot0 = (int)spots.size(); r.spots = (int)found[i].spots.size();
         r.path0 = (int)paths.size(); r.paths = (int)found[i].paths.size();

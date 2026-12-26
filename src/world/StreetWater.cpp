@@ -1,5 +1,6 @@
 #include "StreetWater.h"
 #include "Ground.h"
+#include "LandHeight.h"
 #include "Roads.h"
 #include <algorithm>
 #include <cmath>
@@ -21,6 +22,29 @@ float noise(float x, float y, uint32_t s) {
                  lerpf(hash(i, j + 1, s), hash(i + 1, j + 1, s), u), v);
 }
 constexpr float kTick = 1.0f / 30.0f;
+
+// What a hill does to the water of a place: how fast it runs off, 0..1, and how much
+// of what ran off comes to rest here, 0..1. Both 0 where all is level.
+struct Slope { float runs = 0.0f, fed = 0.0f; };
+Slope slopeAt(float x, float z) {
+    constexpr float kFar = 26.0f;                  // a foot gathers from this far up
+    Slope s;
+    if (!Land::street || x < Land::x0 - kFar || x > Land::x1 + kFar || z < Land::z0 - kFar || z > Land::z1 + kFar) return s;
+    const float gx = Land::gradeAt(x, z, Vec3(1, 0, 0)), gz = Land::gradeAt(x, z, Vec3(0, 0, 1));
+    const float grade = std::sqrt(gx * gx + gz * gz);
+    s.runs = saturate((grade - 0.003f) / 0.027f);
+    s.runs = s.runs * s.runs * (3.0f - 2.0f * s.runs);
+    if (grade > 0.02f) return s;
+    const float here = Land::street(x, z);
+    float up = 0.0f, down = 0.0f;
+    for (int k = 0; k < 4; ++k) {
+        const float d = Land::street(x + (k == 0 ? kFar : k == 1 ? -kFar : 0.0f), z + (k == 2 ? kFar : k == 3 ? -kFar : 0.0f)) - here;
+        up = std::max(up, d); down = std::max(down, -d);
+    }
+    // Not a shelf half way up: there it runs on.
+    s.fed = saturate(up / 0.5f) * (1.0f - saturate(down / 0.3f)) * (1.0f - grade / 0.02f);
+    return s;
+}
 }
 
 void StreetWater::init(const RoadNet* roads, const Ground* ground, uint32_t seed) {
@@ -58,6 +82,7 @@ StreetWater::Site StreetWater::siteAt(int i, int j) const {
             inRoad = std::max(inRoad, L.halfWidth() - std::fabs(dot(rel, L.right)));
         }
     }
+    float gutter = 0.0f;
     if (inRoad > 0.0f) {
         cap = 16.0f;
         // The crown sheds to the sides, and the last metre is the gutter: it
@@ -66,6 +91,7 @@ StreetWater::Site StreetWater::siteAt(int i, int j) const {
         const float g = saturate(1.0f - inRoad / 0.95f);
         bed = lerpf(bed, 0.10f + 0.35f * bed, g);
         cap = lerpf(cap, 46.0f, g * g);
+        gutter = g * g;
     } else if (inRoad > -0.20f) {
         bed = 1.0f; cap = 1.0f;                        // the kerb itself
     } else {
@@ -87,6 +113,16 @@ StreetWater::Site StreetWater::siteAt(int i, int j) const {
         cap *= 0.2f; bed += raise * 0.2f;
     }
     Site out;
+    if (cap > 1.0f) {
+        // On a slope nothing stands: a film goes down the road, a shallow stream down
+        // the gutter, which runs in any rain. The foot gets what ran off.
+        const Slope s = slopeAt(x, z);
+        cap = lerpf(cap, std::min(cap, lerpf(0.7f, 6.0f, gutter)), s.runs);
+        bed = lerpf(bed, bed * (1.0f - 0.7f * gutter), s.runs);
+        cap += 14.0f * s.fed;
+        bed *= 1.0f - 0.40f * s.fed;
+        out.run = (uint8_t)(s.runs * 255.0f + 0.5f);
+    }
     out.bed = (uint8_t)(saturate(bed) * 255.0f + 0.5f);
     out.cap = (uint8_t)(clampf(cap, 0.0f, 63.0f) * 4.0f + 0.5f);
     return out;

@@ -6,6 +6,7 @@
 #include "Traffic.h"
 #include "../audio/CitySound.h"
 #include "../render/Renderer.h"
+#include "../world/LandHeight.h"
 #include "../vehicle/Chassis.h"
 #include <algorithm>
 #include <cmath>
@@ -216,8 +217,9 @@ void CityService::lights(const Vec3& eye, float dim, int most, std::vector<Punct
         if (dim > 0.25f && u.doing != ServiceDoing::Down && u.kind != WagonKind::Carriage && u.kind != WagonKind::Pedicab) {
             const bool small = wagon::light(u.kind);
             PunctualLight l;
-            l.position = u.state.pos + f * (z.half + 0.15f) + Vec3(0, small ? 0.9f : 0.85f, 0);
-            l.direction = normalize(f + Vec3(0, -0.11f, 0));
+            const float grade = Land::gradeAt(u.state.pos.x, u.state.pos.z, f);
+            l.position = u.state.pos + f * (z.half + 0.15f) + Vec3(0, (small ? 0.9f : 0.85f) + grade * (z.half + 0.15f), 0);
+            l.direction = normalize(f + Vec3(0, -0.11f + grade, 0));
             l.range = u.kind == WagonKind::Courier ? 9.0f : 30.0f;
             l.innerDeg = 12.0f;
             l.outerDeg = small ? 27.0f : 38.0f;
@@ -290,7 +292,7 @@ void CityService::unpick(Traffic& traffic, float dt) const {
             for (const Box& b : m_boxes) {
                 const Vec3 rel = b.pose.pos - c.pos;
                 const float ahead = dot(rel, f), gap = ahead - c.halfLength - b.pose.halfLength;
-                if (ahead < 0.0f || gap > 45.0f || std::fabs(rel.y) > 3.0f || std::fabs(dot(rel, r)) > c.halfWidth + b.pose.halfWidth + 0.3f) continue;
+                if (ahead < 0.0f || gap > 45.0f || std::fabs(Land::over(b.pose.pos) - Land::over(c.pos)) > 3.0f || std::fabs(dot(rel, r)) > c.halfWidth + b.pose.halfWidth + 0.3f) continue;
                 const float vb = std::max(dot(b.pose.forward(), f), 0.0f) * b.pose.speed;
                 c.speed = std::min(c.speed, std::sqrt(vb * vb + 7.0f * std::max(gap - 1.5f, 0.0f)));
             }
@@ -374,7 +376,7 @@ void CityService::yield(Traffic& traffic, float dt) const {
         for (int k = 0; k < n; ++k) {
             const ServiceUnit& u = *sirens[k];
             const Vec3 rel = c.pos - u.ride.pos(), f = u.ride.forward();
-            if (std::fabs(rel.y) > 3.0f || lengthXZ(rel) > 90.0f) continue;
+            if (lengthXZ(rel) > 90.0f || std::fabs(Land::over(c.pos) - Land::over(u.ride.pos())) > 3.0f) continue;
             const float ahead = dot(rel, f), side = std::fabs(rel.x * f.z - rel.z * f.x), same = dot(c.forward(), f);
             const bool meets = std::fabs(same) > 0.8f && side < 9.0f && ahead > -8.0f && ahead < 75.0f;
             if (meets && !L.fast()) {

@@ -1,5 +1,6 @@
 // Trade.cpp - see Trade.h.
 #include "Trade.h"
+#include "../world/LandHeight.h"
 #include "Shops.h"
 #include <algorithm>
 #include <cmath>
@@ -13,10 +14,11 @@ void Trade::init(IncidentGround* ground, const NyDetail* detail, uint32_t seed) 
     town.shelves.clear();
     m_hasBank = m_hasHouse = m_hasEnquiry = false;
     if (detail) for (const NyPlace& p : detail->places) {
+        const Vec3 up(0, Land::floorAt(p.pos.x, p.pos.z), 0);      // relief: the player stands before these
         if (p.use == NyUse::Shop && p.id >= 0 && p.id < (int)ShopKind::Count) town.shelves.add((ShopKind)p.id, p.name);
-        if (!m_hasBank && std::strstr(p.name, "teller's window")) { m_bank = p.pos; m_hasBank = true; }
-        if (!m_hasEnquiry && std::strstr(p.name, "enquiry window")) { m_enquiry = p.pos; m_hasEnquiry = true; }
-        if (!m_hasHouse && std::strstr(p.name, "Deliver the horse")) { m_house = p.pos; m_hasHouse = true; }
+        if (!m_hasBank && std::strstr(p.name, "teller's window")) { m_bank = p.pos + up; m_hasBank = true; }
+        if (!m_hasEnquiry && std::strstr(p.name, "enquiry window")) { m_enquiry = p.pos + up; m_hasEnquiry = true; }
+        if (!m_hasHouse && std::strstr(p.name, "Deliver the horse")) { m_house = p.pos + up; m_hasHouse = true; }
     }
     scene.init(ground, town.sites);
     reset(seed);

@@ -1,5 +1,6 @@
 // JobsWheel.cpp - work done at the wheel: the cab, the parcel round, the bus, the tow truck.
 #include "Jobs.h"
+#include "../world/LandHeight.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -86,7 +87,7 @@ class CabJob : public Job {
         const float care = who() == Nervous ? 1.7f : 1.0f;
         if (f.crashes > 0) upset(care * (kCrashMood + kCrashMoodPerMs * f.crashHard), "\"Look where you are going!\"");
         if (m_ride.felt() > kRoughAccel) upset(care * kRoughMood * (m_ride.felt() - kRoughAccel) * 0.4f * f.dt, "\"Easy!\"");
-        if (who() == Nervous && f.speed > kNervousSpeed && std::fabs(f.pos.y) < 2.0f) upset(0.03f * f.dt, "\"Not so fast, please.\"");
+        if (who() == Nervous && f.speed > kNervousSpeed && std::fabs(Land::over(f.pos)) < 2.0f) upset(0.03f * f.dt, "\"Not so fast, please.\"");
         if (m_late) upset((who() == Hurry ? 1.6f : 1.0f) * kLateMood * f.dt, "\"This is taking for ever.\"");
         if (!atWheel(f.vehicle)) {
             m_out += f.dt;

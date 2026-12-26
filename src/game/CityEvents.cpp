@@ -1,6 +1,7 @@
 // The director: counts the days, shuts and opens the roads, sets the scenes that can be
 // seen and lets the player have a hand in them. Calendar, stages and poses are elsewhere.
 #include "CityEventsStage.h"
+#include "../world/NyReliefOff.h"
 #include "../world/Roads.h"
 #include <algorithm>
 #include <cmath>
@@ -31,6 +32,7 @@ void CityEvents::init(const NewYork& city, const RoadNet& net, const StandTops& 
             EventSite s;
             s.kind = (CityEventKind)k;
             if (!work(s.kind).prepare(s, m_ground, i)) continue;
+            if (NyRelief::raised(s.at, 12.0f) || raisedIn(s.area.x0, s.area.z0, s.area.x1, s.area.z1)) continue;      // relief: not ready for a slope
             s.good = true;
             m_byKind[k].push_back((int)m_sites.size());
             m_sites.push_back(std::move(s));

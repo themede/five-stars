@@ -5,6 +5,7 @@
 #include "FolkBody.h"
 #include "FolkPlan.h"
 #include "../world/NewYork.h"
+#include "../world/NyRelief.h"
 #include "../world/Roads.h"
 #include "../world/Sidewalks.h"
 #include <algorithm>
@@ -63,6 +64,7 @@ struct Streets {
     // Feels to both sides of the line. `kerb` and `wall`: how far each may be, `wallR`: the wall is on the right.
     FolkNode feel(const Vec3& p, const Vec3& r, float kerb, float wall, bool wallR) const {
         const float lo = wallR ? -kerb : -wall, hi = wallR ? wall : kerb;
+        if (NyRelief::raised(p, 3.0f)) { FolkNode k; k.p = p; k.left = k.right = -1.0f; return k; }      // relief: not ready for a slope
         std::vector<std::pair<float, float>> shut;
         auto take = [&](const Vec3& c) {
             for (const Block& b : near_(c)) {
@@ -254,7 +256,7 @@ struct Streets {
                     for (int k = 1; k < n; ++k) {
                         FolkNode o;
                         o.p = Vec3(lerpf(x, bx, (float)k / (float)n), 0, lerpf(gap0, gap1, (float)k / (float)n));
-                        o.left = o.right = 1.3f;
+                        o.left = o.right = NyRelief::raised(o.p, 3.0f) ? -1.0f : 1.3f;      // relief: not ready for a slope
                         v.push_back(o);
                     }
                     gates.push_back({ a + 0.5f, (float)v.size() - 0.5f, over });

@@ -3,6 +3,7 @@
 #include "FolkBody.h"
 #include "FolkPlan.h"
 #include "../world/NySubway.h"
+#include "../world/NyRelief.h"
 #include "../world/StandTops.h"
 #include <algorithm>
 #include <cmath>
@@ -48,6 +49,7 @@ const char* mindPlaceName(MindPlace p) {
 }
 
 bool MindsPlaces::tie(MindSpot& s, float within) const {
+    if (NyRelief::raised(s.at, 3.0f)) return false;      // relief: not ready for a slope
     s.on = m_net->locate(s.at, within);
     return s.on.good() && m_net->pieceLong(m_net->piece(s.on.strip)) > 1000.0f;
 }

@@ -76,6 +76,7 @@ struct NyDetail {
     std::vector<CityLamp>       lamps;     // light sources, on after dark
     std::vector<NyLabel>        labels;    // names for the map
     std::vector<NyTree>         trees;     // drawn by the vegetation system
+    std::vector<Vec3>           doors;     // the thresholds of shops, for the level a house stands at (NyRelief)
 
     void solid(const Vec3& c, const Vec3& half, Surface s = Surface::Stone) { solids.push_back({ c, half, s, false, false }); }
 };

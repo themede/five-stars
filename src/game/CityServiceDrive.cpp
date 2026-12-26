@@ -2,6 +2,7 @@
 // a junction, when a lane is free, and where its trailer is after that.
 #include "CityService.h"
 #include "Traffic.h"
+#include "../world/LandHeight.h"
 #include "../world/NewYork.h"
 #include <algorithm>
 #include <cmath>
@@ -10,6 +11,8 @@ namespace pm {
 
 namespace {
 Vec3 rightOf(const Vec3& f) { return Vec3(f.z, 0, -f.x); }
+// How much higher one is than the other, the hill they both stand on left out.
+float levels(const Vec3& a, const Vec3& b) { return std::fabs(Land::over(a) - Land::over(b)); }
 // How fast one may be going now to stand after `room` metres.
 float stopIn(float room, float brake) { return room <= 0.0f ? 0.0f : std::sqrt(1.6f * brake * room); }
 }
@@ -111,6 +114,7 @@ Vec3 CityService::later(const ServiceSeen& o, float t) const {
 // get out again on the far side.
 bool CityService::mayEnter(ServiceUnit& u, const ServiceCross& c) {
     const RoadNode& N = m_net->node(c.node);
+    const Vec3 mid = N.pos + Vec3(0, Land::streetAt(N.pos.x, N.pos.z), 0);
     const float v = u.ride.speed(), here = u.ride.s(), tail = u.how.tail;
     const bool light = wagon::light(u.kind), patient = u.held < 9.0f;
     if (!N.freeFlow && !u.siren && u.blocked > c.in - 1.0f && u.blocked < c.out + u.how.half + tail + 1.0f && u.held < 40.0f) { u.gateBy = u.blockedBy; return false; }
@@ -189,7 +193,7 @@ bool CityService::mayEnter(ServiceUnit& u, const ServiceCross& c) {
                     if (w.ride.s() - w.how.tail + d > its_ + w.how.half) break;
                     p = w.ride.at(w.ride.s() - (o.behind ? w.how.tail : w.how.half) + d);
                 } else p = o.index > 0 ? m_fleet->buses()[(size_t)o.index - 1].ride.aheadAt(d - o.half) : o.pos + o.fwd * (d - o.half);
-                if (lengthSq(p - N.pos) > sq(N.radius + 14.0f)) continue;
+                if (lengthSq(p - mid) > sq(N.radius + 14.0f)) continue;
                 for (float s = c.in; s < c.out + u.how.half && !meets; s += 1.5f) meets = lengthSq(u.ride.at(s) - p) < wide * wide;
             }
             if (meets) { u.gateBy = numberOf(o); return false; }
@@ -204,7 +208,7 @@ bool CityService::mayEnter(ServiceUnit& u, const ServiceCross& c) {
             const Vec3 p = later(o, t), step = p - was;
             const Vec3 f = lengthXZ(step) > 0.15f ? normalizeSafe(Vec3(step.x, 0, step.z), o.fwd) : o.fwd;
             was = p;
-            if (std::fabs(p.y - u.ride.pos().y) > 2.5f) continue;
+            if (levels(p, u.ride.pos()) > 2.5f) continue;
             for (int part = 0; part < parts; ++part) {
                 const float at = here + x - (part ? 0.5f * (tail + u.how.half) : 0.0f);
                 BoxTouch touch;
@@ -223,7 +227,7 @@ bool CityService::sweeps(ServiceUnit& u, const ServiceCross& c) const {
     const float half = 0.5f * (h.fore + h.aft), end = std::min(c.out + u.how.tail + 2.0f, u.ride.end());
     for (int k : m_near) {
         const ServiceSeen& o = m_seen[(size_t)k];
-        if (o.what == ServiceSeen::Person || lengthXZ(o.vel) > 1.0f || std::fabs(o.pos.y - u.ride.pos().y) > 2.5f) continue;
+        if (o.what == ServiceSeen::Person || lengthXZ(o.vel) > 1.0f || levels(o.pos, u.ride.pos()) > 2.5f) continue;
         for (float s = c.in + 2.0f; s < end; s += 2.0f) {
             BoxTouch n;
             if (boxesTouch(u.ride.at(s), u.ride.dirAt(s), u.how.half, u.how.wide + 0.05f, o.pos, o.fwd, o.half, o.wide, n)) { u.gateBy = numberOf(o); return false; }
@@ -247,7 +251,7 @@ bool CityService::laneFree(const ServiceUnit& u, float off, float patience) cons
         const ServiceSeen& o = m_seen[(size_t)k];
         if (o.what == ServiceSeen::Service && o.index == indexOf(u)) continue;
         const Vec3 rel = o.pos - p;
-        if (std::fabs(rel.y) > 2.5f) continue;
+        if (levels(o.pos, p) > 2.5f) continue;
         const float along = dot(rel, f), side = dot(rel, r) - over;
         const float fa = std::fabs(dot(o.fwd, f)), fs = std::fabs(dot(o.fwd, r)), ra = o.half * fa + o.wide * fs, rs = o.half * fs + o.wide * fa;
         if (std::fabs(side) > u.how.wide + rs + 0.25f) continue;
@@ -315,7 +319,7 @@ void CityService::drive(ServiceUnit& u, float dt) {
     for (size_t i = 0; i < m_seen.size(); ++i) {
         const ServiceSeen& o = m_seen[i];
         const float dx = o.pos.x - p.x, dz = o.pos.z - p.z, far_ = o.what == ServiceSeen::Person ? reach : wide_;
-        if (dx > far_ || dx < -far_ || dz > far_ || dz < -far_ || std::fabs(o.pos.y - p.y) > 4.0f) continue;
+        if (dx > far_ || dx < -far_ || dz > far_ || dz < -far_ || levels(o.pos, p) > 4.0f) continue;
         if (o.what == ServiceSeen::Service && (o.index == self || (u.pastFor > dt && o.index == u.past))) continue;
         m_near.push_back((int)i);
     }
@@ -517,7 +521,9 @@ void CityService::pose(ServiceUnit& u, float dt) {
     if (u.doing == ServiceDoing::Down) {
         // On its side and sliding; later up again, where it lies.
         const float fast = length(u.slide);
+        const float was = Land::streetAt(s.pos.x, s.pos.z);
         s.pos += u.slide * dt;
+        s.pos.y += Land::streetAt(s.pos.x, s.pos.z) - was;
         u.slide = u.slide * std::max(0.0f, 1.0f - 5.5f * dt / std::max(fast, 0.01f));
         const float want = u.wait > -6.0f ? 1.38f * u.fall : 0.0f;
         s.lean += clampf(want - s.lean, (u.wait > -6.0f ? -4.5f : -1.0f) * dt, (u.wait > -6.0f ? 4.5f : 1.0f) * dt);

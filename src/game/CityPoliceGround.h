@@ -23,6 +23,7 @@
 #include <vector>
 #include "../world/NewYork.h"
 #include "../world/NyDetail.h"
+#include "../world/Sidewalks.h"
 
 namespace pm {
 class RoadNet;
@@ -104,6 +105,7 @@ private:
     const NewYork* m_city = nullptr;
     const RoadNet* m_roads = nullptr;
     const WalkNet* m_walk = nullptr;
+    WalkNet m_level;                       // relief: the pavements without those on a hill, empty when there is none
     std::vector<Box> m_box;
     std::vector<Span> m_grid;
     std::vector<uint32_t> m_list;

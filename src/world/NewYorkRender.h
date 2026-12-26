@@ -47,7 +47,7 @@ public:
     // Something that moves. Returns its number; -1 when it will not go up.
     int  addModel(Renderer& gfx, NyPart&& part);
     // Where it is this frame, once per copy.
-    void place(int model, const std::vector<Mat4>& at);
+    void place(int model, const std::vector<Mat4>& at, bool plan = false);      // plan: a thing of the flat plan, to be lifted
     // Once a frame: what to load, what to let go. `wait` finishes everything in
     // range before it returns - for the first frame and for pictures.
     void update(Renderer& gfx, const Vec3& eye, bool wait = false);

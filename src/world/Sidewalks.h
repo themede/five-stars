@@ -103,6 +103,8 @@ public:
     void build(const RoadNet& net, float pavement = 1.7f);
     bool addPlazaLink(const Vec3& start, const Vec3& end, WalkKind joinKind = WalkKind::Pavement);
     void clear();
+    // Takes out every stretch of which `gone` says so. Crossings keep their numbers.
+    void drop(bool (*gone)(const Vec3& a, const Vec3& b));
     // Ages the live crossing flags. Called once a frame by whoever owns it.
     void decay(float dt);
 

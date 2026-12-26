@@ -1,4 +1,5 @@
 #include "NewYork.h"
+#include "NyRelief.h"
 #include "KingsInLots.h"
 #include "Queens.h"
 #include "NyTowerLot.h"                         // towers:
@@ -1297,8 +1298,20 @@ std::vector<const NyBlock*> NewYork::allBlocks() const {
     return all;
 }
 
-void NewYork::standTops(StandTops& out) const {
-    out.clear();
+void NewYork::standTops(StandTops& tops, bool lifted) const {
+    tops.clear();
+    std::vector<Solid> pieces;
+    struct {
+        StandTops& tops; std::vector<Solid>& pieces; bool lifted;
+        void add(const Vec3& c, const Vec3& h, bool stand = true) {
+            if (!lifted) { tops.add(c, h, stand); return; }
+            pieces.clear();
+            NyRelief::lift(Solid{ c, h, Surface::Stone, false }, pieces);
+            for (const Solid& s : pieces) tops.add(s.center, s.half, stand);
+        }
+        void addCut(const StandTops::Area& a) { tops.addCut(a); }
+        void addVault(const StandTops::Area& a) { tops.addVault(a); }
+    } out{ tops, pieces, lifted };
     for (const NyBlock& b : m_kings)
         for (const NyBox& x : b.boxes) if (x.solid) out.add(x.center, x.half);
     for (const NyRect& r : m_cuts) out.addCut({ r.x0, r.z0, r.x1, r.z1 });

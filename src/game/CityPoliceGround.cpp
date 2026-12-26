@@ -1,5 +1,6 @@
 // Where a body fits, what an eye sees, which doors a house has. See CityPoliceGround.h.
 #include "CityPoliceGround.h"
+#include "../world/NyReliefOff.h"
 #include "../world/Roads.h"
 #include "../world/Sidewalks.h"
 #include <algorithm>
@@ -37,6 +38,8 @@ void PoliceGround::sortIn() {
 void PoliceGround::init(const NewYork& city, const RoadNet& roads, const WalkNet& walk, const NyDetail* detail) {
     m_city = &city; m_roads = &roads; m_walk = &walk;
     m_box.clear(); m_rooms.clear(); m_roomsAt.clear();
+    m_level.clear();
+    if (NyRelief::on()) { m_level = walk; m_level.drop([](const Vec3& a, const Vec3& b) { return raisedOn(a, b); }); }      // relief: not ready for a slope
     std::vector<NewYork::Solid> all;
     city.solidsNear(Vec3(), 1e6f, all);
     m_box.reserve(all.size() + 4096);
@@ -78,6 +81,7 @@ float PoliceGround::floor(float x, float z, float y) const {
 }
 bool PoliceGround::fits(const Vec3& p, float r) const {
     ++asked;
+    if (p.y > -0.6f && NyRelief::raised(p)) return false;      // relief: not ready for a slope
     const float y = floor(p.x, p.z, p.y);
     if (std::fabs(y - p.y) > .30f) return false;
     // A heel over an edge is all right, half a body over a stair well is not.
@@ -163,7 +167,7 @@ float PoliceGround::highest(const Vec3& p, float reach) const {
 bool PoliceGround::road(const Vec3& from, const Vec3& to, std::vector<Vec3>& out) const {
     out.clear();
     std::vector<WalkStep> steps;
-    if (!m_walk->route(Vec3(from.x, 0, from.z), Vec3(to.x, 0, to.z), steps) || steps.empty()) return false;
+    if (!(m_level.valid() ? m_level : *m_walk).route(Vec3(from.x, 0, from.z), Vec3(to.x, 0, to.z), steps) || steps.empty()) return false;
     for (const WalkStep& s : steps) {
         Vec3 p = s.pos;
         // WalkNet's line runs through lamp posts and stairs; a corner may stand in one.

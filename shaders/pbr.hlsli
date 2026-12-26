@@ -501,7 +501,7 @@ void streetWear(float3 N, float3 wpos, inout float3 base, inout float roughness)
     if (abs(N.y) < 0.5)
     {
         float u = dot(wpos.xz, float2(N.z, -N.x));
-        float y = wpos.y;
+        float y = wpos.y - landHeight(wpos.xz);      // over the pavement below
         float broad = finishFbm(float2(u * 0.21, y * 0.12));
         // Every streak starts at a height of its own, or the noise shows its squares.
         float drip = y + 3.1 * finishNoise(float2(u * 13.0, 0.5)) + 1.3 * finishNoise(float2(u * 41.0, 7.5));
@@ -660,7 +660,7 @@ float3 streetMirror(float3 wpos, float3 R, float lod, float crisp)
     float run = max(length(R.xz), 0.02);
     float2 dir = R.xz / run;
     float reach = lerp(40.0, 23.0, city);
-    float y = wpos.y + R.y / run * reach;
+    float y = wpos.y - landHeight(wpos.xz) + R.y / run * reach;
     float2 q = wpos.xz + dir * reach;
     float along = abs(dir.x) > abs(dir.y) ? q.y : q.x;
     float block = floor(along / 19.0);
@@ -829,7 +829,7 @@ float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float2 gx, 
         {
             float2 p = wpos.xz + wpos.y * float2(0.47, 0.79);
             float patch = finishNoise(p * 0.34);
-            float damp = (1.0 - abs(N.y)) * (1.0 - smoothstep(0.0, 1.4, wpos.y))
+            float damp = (1.0 - abs(N.y)) * (1.0 - smoothstep(0.0, 1.4, wpos.y - landHeight(wpos.xz)))
                        * finishNoise(wpos.xz * 1.25);
             baseColor *= lerp(0.83, 1.13, patch) * (1.0 - 0.45*damp);
         }

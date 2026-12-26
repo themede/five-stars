@@ -1,5 +1,6 @@
 #include "CityFleet.h"
 #include "CityMap.h"
+#include "../world/LandHeight.h"
 #include "../world/NewYork.h"
 #include "../world/Roads.h"
 #include <algorithm>
@@ -231,7 +232,7 @@ int CityFleet::boardable(const Vec3& p, float reach) const {
 }
 Vec3 CityFleet::aboard(int i) const {
     const FleetPose& b = m_poses[(size_t)i + 1];
-    return b.pos + b.forward() * 1.6f + Vec3(0, 0.38f, 0);
+    return b.pos + b.forward() * 1.6f + Vec3(0, 0.38f + 1.6f * Land::gradeAt(b.pos.x, b.pos.z, b.forward()), 0);
 }
 Vec3 CityFleet::stepOff(int i) const {
     const FleetPose& b = m_poses[(size_t)i + 1];

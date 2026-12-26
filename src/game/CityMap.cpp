@@ -1,4 +1,5 @@
 #include "CityMap.h"
+#include "../world/LandHeight.h"
 #include "../world/Roads.h"
 #include <algorithm>
 #include <cmath>
@@ -124,7 +125,7 @@ void CityMap::dropMarker() {
 // ================================= the way ===================================
 namespace {
 // The nearest link a traveller may use, with height: a car on a bridge is not on
-// the street under it.
+// the street under it. Height is counted from the land: a marker has none, a car on a hill has.
 int standOn(const RoadNet& net, const Vec3& p, bool driving, float& s) {
     int best = -1;
     float bestD = 1e18f;
@@ -137,7 +138,8 @@ int standOn(const RoadNet& net, const Vec3& p, bool driving, float& s) {
         Vec3 q;
         if (L.shape >= 0) q = net.shape(L.shape).at(at, 0);
         else q = net.node(L.a).pos + L.dir * at;
-        const float d = sq(q.x - p.x) + sq(q.z - p.z) + 9.0f * sq(q.y - p.y);
+        const float high = L.shape >= 0 ? Land::over(q) : q.y;       // a straight road is of the flat plan
+        const float d = sq(q.x - p.x) + sq(q.z - p.z) + 9.0f * sq(high - Land::over(p));
         if (d < bestD) { bestD = d; best = li; s = at; }
     }
     return best;
@@ -145,7 +147,17 @@ int standOn(const RoadNet& net, const Vec3& p, bool driving, float& s) {
 Vec3 wayPoint(const RoadNet& net, int way, float s) {
     const RoadLink& L = net.link(way / 2);
     const float at = (way & 1) ? L.length - s : s;
-    return L.shape >= 0 ? net.shape(L.shape).at(at, 0) : net.node(L.a).pos + L.dir * at;
+    if (L.shape >= 0) return net.shape(L.shape).at(at, 0);
+    Vec3 p = net.node(L.a).pos + L.dir * at;
+    p.y += Land::streetAt(p.x, p.z);
+    return p;
+}
+// Does this road go up or down with the land?
+bool hilly(const RoadNet& net, int way) {
+    const RoadLink& L = net.link(way / 2);
+    if (!Land::street || L.shape >= 0) return false;
+    for (float t : { 0.0f, 0.5f, 1.0f }) { const Vec3 p = net.node(L.a).pos + L.dir * (t * L.length); if (Land::streetAt(p.x, p.z) != 0.0f) return true; }
+    return false;
 }
 Vec3 wayDir(const RoadNet& net, int way, float s) {
     const RoadLink& L = net.link(way / 2);
@@ -243,7 +255,7 @@ std::vector<RoutePoint> CityMap::driveLine(const std::vector<int>& ways, float s
         const float a = i == 0 ? std::max(s0, in) : in, b = i + 1 == ways.size() ? std::min(s1, len - cut) : len - cut;
         if (b - a < 0.5f) continue;
         const float side = L.laneOffset(d, std::max(L.lanes[d] - 1, 0));
-        const int n = std::max(1, (int)((b - a) / 6.0f));
+        const int n = std::max(1, (int)((b - a) / (hilly(*m_roads, ways[i]) ? 3.0f : 6.0f)));       // a longer chord would cut the crest
         for (int k = 0; k <= n; ++k) {
             const float s = lerpf(a, b, (float)k / (float)n);
             const Vec3 t = wayDir(*m_roads, ways[i], s);
@@ -289,7 +301,7 @@ void CityMap::build(const Vec3& from, float heading, bool driving) {
                 m_bends.push_back({ m_fullLen, std::fabs(side) > 0.5f ? (side > 0 ? 1 : -1) : 1, ways[i + 1] / 2 });
         }
     }
-    add(m_marker);
+    add(m_marker + Vec3(0, Land::streetAt(m_marker.x, m_marker.z), 0));
 }
 
 void CityMap::updateRoute(const Vec3& from, float heading, bool driving) {

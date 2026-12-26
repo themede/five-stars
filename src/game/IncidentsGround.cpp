@@ -1,6 +1,7 @@
 // Room on the pavements, ways along them, places for a scene. See IncidentsGround.h.
 #include "IncidentsGround.h"
 #include "../world/Roads.h"
+#include "../world/NyReliefOff.h"
 #include "../world/Sidewalks.h"
 #include "Shops.h"
 #include <algorithm>
@@ -44,6 +45,7 @@ void IncidentGround::init(const NewYork& city, const RoadNet& roads, const Stand
     m_lanes.assign((size_t)walk.edgeCount(), {});
     for (int i = 0; i < walk.edgeCount(); ++i) {
         const WalkEdge& e = walk.edge(i);
+        if (raisedOn(walk.node(e.a).pos, walk.node(e.b).pos)) continue;      // relief: not ready for a slope
         m_joins[(size_t)e.a].push_back(i); m_joins[(size_t)e.b].push_back(i);
         const Vec3 a = walk.node(e.a).pos, b = walk.node(e.b).pos;
         for (int x = patch(std::min(a.x, b.x) - 3); x <= patch(std::max(a.x, b.x) + 3); ++x)
@@ -53,6 +55,7 @@ void IncidentGround::init(const NewYork& city, const RoadNet& roads, const Stand
 }
 
 bool IncidentGround::free(const Vec3& p, float r) const {
+    if (NyRelief::raised(p)) return false;      // relief: not ready for a slope
     if (m_tops->noGround(p.x, p.z, 0.0f) || m_tops->noGround(p.x + r, p.z, 0.0f) || m_tops->noGround(p.x - r, p.z, 0.0f) || m_tops->noGround(p.x, p.z + r, 0.0f) || m_tops->noGround(p.x, p.z - r, 0.0f)) return false;
     const auto i = m_cells.find(key(cell(p.x), cell(p.z)));
     if (i == m_cells.end()) return true;

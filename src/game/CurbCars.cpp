@@ -1,5 +1,6 @@
 // CurbCars.cpp - where cars may stand, and who stands there at what hour.
 #include "CurbCars.h"
+#include "../world/LandHeight.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -60,6 +61,8 @@ void CurbCars::survey(const NewYork& city, const RoadNet& net) {
                 if (s + p.len > to) break;
                 p.s = s + .5f * p.len;
                 p.at = a + L.dir * p.s;
+                p.at.y += Land::streetAt(p.at.x, p.at.z);
+                p.slope = Land::gradeAt(p.at.x, p.at.z, face);
                 p.yaw = std::atan2(face.x, face.z);
                 p.link = li; p.side = side;
                 const Vec3 nose = p.at + face * (.5f * p.len - .8f), tail = p.at - face * (.5f * p.len - .8f);
@@ -82,19 +85,19 @@ void CurbCars::survey(const NewYork& city, const RoadNet& net) {
                 CurbPlace& p = m_places[i];
                 const int cx = (int)std::floor(p.at.x / kCell), cz = (int)std::floor(p.at.z / kCell);
                 const auto made = cellAt.emplace((int64_t)cx * 100000 + cz, (int)m_cells.size());
-                if (made.second) { m_cells.emplace_back(); m_cells.back().lo = Vec3(1e9f, 0, 1e9f); m_cells.back().hi = Vec3(-1e9f, 0, -1e9f); }
+                if (made.second) { m_cells.emplace_back(); m_cells.back().lo = Vec3(1e9f, 1e9f, 1e9f); m_cells.back().hi = Vec3(-1e9f, 0, -1e9f); }
                 const int cell = made.first->second;
                 if (i == first || m_groups.back().cell != cell || m_groups.back().count == 4) {
                     Group g;
-                    g.first = (int)i; g.cell = cell; g.lo = Vec3(1e9f, 0, 1e9f); g.hi = Vec3(-1e9f, 0, -1e9f);
+                    g.first = (int)i; g.cell = cell; g.lo = Vec3(1e9f, 1e9f, 1e9f); g.hi = Vec3(-1e9f, 0, -1e9f);
                     m_cells[(size_t)cell].groups.push_back((int)m_groups.size());
                     m_groups.push_back(g);
                 }
                 Group& g = m_groups.back();
                 ++g.count;
                 p.group = (int)m_groups.size() - 1;
-                const Vec3 r(std::fabs(face.x) * .5f * p.len + 1.1f, 0, std::fabs(face.z) * .5f * p.len + 1.1f);
-                g.lo = minV(g.lo, p.at - r); g.hi = maxV(g.hi, p.at + r); g.hi.y = 3.4f;
+                const Vec3 r(std::fabs(face.x) * .5f * p.len + 1.1f, std::fabs(p.slope) * .5f * p.len, std::fabs(face.z) * .5f * p.len + 1.1f);
+                g.lo = minV(g.lo, p.at - r); g.hi = maxV(g.hi, p.at + r + Vec3(0, 3.4f, 0));
                 Cell& c = m_cells[(size_t)cell];
                 c.lo = minV(c.lo, g.lo); c.hi = maxV(c.hi, g.hi);
             }
@@ -162,6 +165,8 @@ CurbPose CurbCars::pose(int place, const CurbCar& c) const {
     q.yaw = p.yaw + c.skew + (c.turned ? PI : 0);
     const Vec3 kerb(std::cos(p.yaw), 0, -std::sin(p.yaw));                          // its right hand side
     q.pos = p.at + kerb * (kRow - .5f * f.wide - c.off);
+    q.slope = c.turned ? -p.slope : p.slope;
+    q.pitch = std::atan(q.slope);
     const auto k = m_state.find(place);
     if (k == m_state.end()) return q;
     const Kept& s = k->second;
@@ -171,7 +176,7 @@ CurbPose CurbCars::pose(int place, const CurbCar& c) const {
     for (int i = 0; i < 4; ++i) { h[i] = s.flat >> i & 1 ? -.24f * f.wheel : 0.0f; mean += .25f * h[i]; }
     q.pos.y += mean;
     q.roll = (h[1] + h[3] - h[0] - h[2]) / (4 * f.track) + s.rock;
-    q.pitch = (h[0] + h[1] - h[2] - h[3]) / (2 * (f.axleF - f.axleR));
+    q.pitch += (h[0] + h[1] - h[2] - h[3]) / (2 * (f.axleF - f.axleR));
     const bool on = std::fmod(s.clock, .72f) < .38f;
     if ((s.alarm > 0 || s.blink > 0) && on) {
         q.lit = (1 << (int)NyCarLamp::TurnLeft) | (1 << (int)NyCarLamp::TurnRight);

@@ -11,6 +11,7 @@
 //                where it is: a track opens behind it, the field records the hit
 // =============================================================================
 #pragma once
+#include "../world/LandHeight.h"
 #include "../vehicle/Chassis.h"
 
 namespace pm {
@@ -35,7 +36,7 @@ float depthAhead(const StreetWater& w, const Vec3& at, const Vec3& vel, float wi
 float roll(StreetWater& w, const Vec3& a, const Vec3& b, const Vec3& vel, float width, int who);
 
 // The street is where the field is: not a bridge over it, not a car in the air.
-inline bool onStreet(const Vec3& p) { return std::fabs(p.y) < 0.40f; }
+inline bool onStreet(const Vec3& p) { return std::fabs(Land::over(p)) < 0.40f; }
 
 } // namespace carwater
 

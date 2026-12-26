@@ -1,6 +1,7 @@
 #include "FlowJam.h"
 #include "FlowRoute.h"
 #include "Traffic.h"
+#include "../world/LandHeight.h"
 #include <algorithm>
 #include <cmath>
 
@@ -136,7 +137,9 @@ void FlowJam::walk(float dt, const Vec3& eye) {
                 (std::fabs(L.dir.x) > 0.7f ? hz : hx) = std::max(std::fabs(L.dir.x) > 0.7f ? hz : hx, L.halfWidth());
             }
             o.to = N.pos + Vec3(sx * (hx + 0.55f), 0.12f, sz * (hz + 0.55f));
-            o.from = o.pos = o.to + Vec3(sx * 5.0f, 0.0f, sz * 0.6f);
+            o.from = o.to + Vec3(sx * 5.0f, 0.0f, sz * 0.6f);
+            for (Vec3* p : { &o.to, &o.from }) p->y += Land::streetAt(p->x, p->z);
+            o.pos = o.from;
             m_officers.push_back(o);
             ++counts.officers;
         }
@@ -149,7 +152,7 @@ void FlowJam::walk(float dt, const Vec3& eye) {
         if (o.step != FlowOfficer::Works) {
             o.speed = std::min(1.45f, left / std::max(dt, 1e-3f));
             if (left > 0.05f) { o.pos += Vec3(d.x, 0, d.z) * (o.speed * dt / left); o.yaw = std::atan2(d.x, d.z); o.travel += o.speed * dt; }
-            o.pos.y = lerpf(o.to.y, o.from.y, saturate(lengthXZ(o.pos - o.to) / std::max(lengthXZ(o.from - o.to), 0.1f) * 4.0f - 3.0f));
+            o.pos.y = lerpf(Land::over(o.to), Land::over(o.from), saturate(lengthXZ(o.pos - o.to) / std::max(lengthXZ(o.from - o.to), 0.1f) * 4.0f - 3.0f)) + Land::streetAt(o.pos.x, o.pos.z);
             if (left < 0.1f) {
                 if (o.step == FlowOfficer::Going) { m_officers.erase(m_officers.begin() + (ptrdiff_t)i); continue; }
                 o.step = FlowOfficer::Works; o.clock = 0.0f; o.speed = 0.0f;

@@ -2,6 +2,7 @@
 // the solids, so that nobody has to be got out of a wall afterwards.
 #include "CityAnimals.h"
 #include "../world/NySubway.h"
+#include "../world/NyReliefOff.h"
 #include "../world/NyPark.h"
 #include "../world/NyHarbourKit.h"
 #include "../world/Roads.h"
@@ -325,6 +326,10 @@ void CityAnimals::survey(const NyDetail* detail, uint32_t seed) {
     for (const NyBlock* b : m_ground.city().allBlocks()) m_trees.insert(m_trees.end(), b->trees.begin(), b->trees.end());
     if (detail) m_trees.insert(m_trees.end(), detail->trees.begin(), detail->trees.end());
     flocks(seed + 101); ledges(seed + 202, detail); walks(seed + 303); holes(seed + 404); groves(seed + 505); tower();
+    m_sites.erase(std::remove_if(m_sites.begin(), m_sites.end(), [](const AnimalSite& s) {      // relief: not ready for a slope
+        const float r = std::min(s.radius, 40.0f) + 2.0f;
+        return s.at.y > -1.5f && raisedIn(s.at.x - r, s.at.z - r, s.at.x + r, s.at.z + r);
+    }), m_sites.end());
 }
 
 } // namespace pm

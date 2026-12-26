@@ -196,7 +196,7 @@ public:
     struct Solid { Vec3 center, half; Surface surface; bool deck; bool rail = false; };
     void solidsNear(const Vec3& p, float radius, std::vector<Solid>& out) const;
     // Every fixed solid's top, for feet. Trees and posts are left out.
-    void standTops(StandTops& out) const;
+    void standTops(StandTops& out, bool lifted = false) const;       // lifted: on the hills of NyRelief
     // More of them, from the parts of the district made elsewhere (NyDetail).
     void addSolids(const std::vector<Solid>& s) { m_extra.insert(m_extra.end(), s.begin(), s.end()); }
     // Holes in the pavement, and where there is room under the ground (NyDetail).

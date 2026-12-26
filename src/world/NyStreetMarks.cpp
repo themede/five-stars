@@ -5,6 +5,7 @@
 // What it does not say is which lane goes where, which one is for buses, what the
 // streets are called: that is.
 #include "NyStreetKit.h"
+#include "LandHeight.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -164,7 +165,7 @@ void buildMarks(const NewYork& city, const RoadNet& net, Plan& plan, Sheets& she
                 const LaneRef r{ li, dir, i };
                 const float len = net.laneLength(r);
                 if (len < 22.0f) continue;
-                const Lane lane{ net.lanePoint(r, len), net.laneDir(r), len, L.laneWidth };
+                const Lane lane{ Land::plan(net.lanePoint(r, len)), net.laneDir(r), len, L.laneWidth };
                 const bool kerb = i == L.lanes[dir] - 1;
                 const Turns t = turnsAt(net, r);
                 const bool choice = L.lanes[dir] > 1 && net.node(net.nodeAhead(r)).legs >= 3;

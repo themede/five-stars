@@ -159,6 +159,7 @@ bool ServiceRider::place(const RoadNet& net, const Vec3& p, const ServiceManners
     if (!ride.place(net, p)) return false;
     m_pos = ride.pos();
     m_yaw = ride.yaw();
+    m_pitch = ride.pitch();
     return true;
 }
 

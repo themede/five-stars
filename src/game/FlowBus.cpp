@@ -1,4 +1,5 @@
 #include "FlowBus.h"
+#include "../world/LandHeight.h"
 #include "../world/Roads.h"
 #include <algorithm>
 #include <cmath>
@@ -163,7 +164,7 @@ void FlowBus::scene(EventScene& out, const CityFleet& fleet, const Vec3& eye, fl
             const float in = here ? 0.7f + 0.15f * (float)(i & 1) : 1.0f + (rain > 0.2f ? 0.7f : 1.3f) * hash01(h + 1u);
             EventPerson p;
             p.pos = s.at + right * (kerb + in) - way * back;
-            p.pos.y = s.at.y + 0.15f;
+            p.pos.y = s.at.y + 0.15f + (Land::streetAt(p.pos.x, p.pos.z) - Land::streetAt(s.at.x, s.at.z));
             // Most look where it will come from.
             p.yaw = here ? s.yaw - 0.5f * PI : s.yaw + (hash01(h + 2u) < 0.4f ? PI : -0.5f * PI) + 0.6f * (hash01(h + 3u) - 0.5f);
             p.seed = h | 1u; p.act = acts[h % 6u];

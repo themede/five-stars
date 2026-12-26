@@ -48,8 +48,9 @@ struct Obstacle {
     static constexpr float kFloorMax = 2.70f;   // the top of anything lower can be stood on: 1.35 of a man of 1.96 m and a bit
     Vec3 center, half;
     bool deck = false;          // a piece of a road in the air: a level box round a slope
+    float land = 0.0f;          // how high the street is here: main sets it, on the hills of New York
     bool blocksBody() const {
-        float top = center.y + half.y, bottom = center.y - half.y;
+        float top = center.y + half.y - land, bottom = center.y - half.y - land;
         return top > 0.35f && bottom < 1.20f;
     }
     // The same for a body whose feet are not on the street: what is under a step's

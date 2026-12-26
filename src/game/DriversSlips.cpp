@@ -3,6 +3,7 @@
 // asks of the car, whatever file it began in (goOn). See Drivers.h.
 #include "Drivers.h"
 #include "DriversWords.h"
+#include "../world/LandHeight.h"
 #include "../world/Roads.h"
 #include <algorithm>
 #include <cmath>
@@ -53,7 +54,7 @@ void Drivers::slips(Driver& d, const DriverCar& c, float dt) {
         for (const Vec3& t : m_trouble) {
             const Vec3 rel = t - c.pos;
             const float on = dot(rel, c.fwd);
-            if (on < 6.0f || on > 34.0f || lengthXZ(rel) > 36.0f || std::fabs(rel.y) > 3.0f) continue;
+            if (on < 6.0f || on > 34.0f || lengthXZ(rel) > 36.0f || std::fabs(Land::over(t) - Land::over(c.pos)) > 3.0f) continue;
             d.gawpLink = c.link;
             if (d.roll() < w.nosy) {
                 begin(d, DriverAct::Gawp, 4.0f + 4.0f * w.nosy, "something has happened over there", 0);
@@ -132,6 +133,8 @@ void Drivers::goOn(Driver& d, const DriverCar& c, float dt) {
             const Vec3 r(c.fwd.z, 0.0f, -c.fwd.x);
             o.door = o.pos = c.pos + c.fwd * (0.3f * c.halfLength) - r * (c.halfWidth + 0.42f) - Vec3(0, c.high, 0);
             o.look = c.pos - c.fwd * (c.halfLength + 0.65f) - Vec3(0, c.high, 0);
+            for (Vec3* p : { &o.door, &o.look }) p->y += Land::streetAt(p->x, p->z) - Land::streetAt(c.pos.x, c.pos.z);
+            o.pos = o.door;
             o.yaw = std::atan2(-r.x, -r.z);
             m_out.push_back(o);
         }

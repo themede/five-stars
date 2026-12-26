@@ -16,6 +16,7 @@
 //  makes twenty five of them affordable through six passes a frame.
 // =============================================================================
 #include "Traffic.h"
+#include "../world/LandHeight.h"
 #include "CarBody.h"
 #include "CarAsset.h"
 #include "../damage/VehicleDamage.h"
@@ -314,8 +315,9 @@ void Traffic::addLights(Renderer& r, float dim, const Vec3& viewPos) const {
 
         const Vec3 fwd = c.forward();
         PunctualLight p;
-        p.position = Vec3(c.pos.x, 0.66f, c.pos.z) + fwd * (c.halfLength + 0.15f);
-        p.direction = normalizeSafe(fwd + Vec3(0.0f, -0.22f, 0.0f), fwd);
+        const float g = Land::gradeAt(c.pos.x, c.pos.z, fwd);
+        p.position = Vec3(c.pos.x, 0.66f + Land::streetAt(c.pos.x, c.pos.z) + g * (c.halfLength + 0.15f), c.pos.z) + fwd * (c.halfLength + 0.15f);
+        p.direction = normalizeSafe(fwd + Vec3(0.0f, -0.22f + g, 0.0f), fwd);
         p.color = kHeadlight;
         p.intensity = 160.0f * dim;
         p.range = 32.0f;

@@ -19,6 +19,7 @@
 // =============================================================================
 #include "Traffic.h"
 #include "../world/Ground.h"
+#include "../world/LandHeight.h"
 #include <algorithm>
 #include <cmath>
 
@@ -71,6 +72,8 @@ bool rectOverlap(const Rect2& A, const Rect2& B, Vec3& normal, float& depth) {
 
 // Two things further apart in height than this are on different roads.
 constexpr float kOtherLevel = 3.0f;
+// ... measured from the land: forty metres down a hill it is a storey lower, and still in front.
+bool otherLevel(const Vec3& a, const Vec3& b) { return std::fabs(Land::over(a) - Land::over(b)) > kOtherLevel; }
 // Seconds of green a driver leaves to those still walking before he looks for his own way over.
 constexpr float kPeoplePatience = 2.0f;
 
@@ -150,7 +153,7 @@ bool Traffic::addCar(const LaneRef& lane, float s, bool primed) {
         const Vec3 p = m_net->lanePoint(lane, s), f = m_net->laneDirAt(lane, s);
         for (const TrafficObstacle& o : *m_obs) {
             const Vec3 rel = o.pos - p;
-            if (!o.vehicle || std::fabs(rel.y) > kOtherLevel) continue;
+            if (!o.vehicle || otherLevel(o.pos, p)) continue;
             const float along = dot(rel, f), side = std::fabs(rel.x * f.z - rel.z * f.x), half = std::max(o.halfLength, o.radius);
             if (side < 2.6f + o.halfWidth && along > -(half + 10.0f) && along < half + 32.0f) return false;
         }
@@ -353,7 +356,7 @@ bool Traffic::laneOver(const TrafficCar& c, const LaneRef& lane, const Crossing&
     for (const TrafficObstacle& o : *m_obs) {
         if (o.vehicle || o.movable) continue;
         const Vec3 rel = o.pos - at;
-        if (std::fabs(rel.y) > kOtherLevel || std::fabs(dot(rel, dir)) > 4.0f) continue;
+        if (std::fabs(dot(rel, dir)) > 4.0f || otherLevel(o.pos, at)) continue;
         const float across = dot(rel, side), v = dot(o.vel, side), wide = c.halfWidth + o.radius + 0.35f;
         if (std::fabs(across) < wide) return false;
         // The longer he has stood, the smaller the gap he takes.
@@ -473,7 +476,7 @@ bool Traffic::laneChangeSafe(int me, const LaneRef& target) const {
         const Vec3 p = m_net->lanePoint(target, c.s), f = m_net->laneDirAt(target, c.s);
         for (const TrafficObstacle& o : *m_obs) {
             const Vec3 rel = o.pos - p;
-            if (!o.vehicle || std::fabs(rel.y) > kOtherLevel) continue;
+            if (!o.vehicle || otherLevel(o.pos, p)) continue;
             const float along = dot(rel, f), side = std::fabs(rel.x * f.z - rel.z * f.x), half = c.halfLength + std::max(o.halfLength, o.radius);
             const float vo = dot(o.vel, f), wide = o.halfWidth > 0.0f ? o.halfWidth : o.radius;
             if (side > c.halfWidth + wide + 0.3f) continue;
@@ -495,9 +498,8 @@ Traffic::Ahead Traffic::scanObstacles(int me) const {
     // same answer, and it costs four dot products.
     auto consider = [&](const Vec3& p, const Vec3& v, float radius, bool stuck, int who = -1) {
         const Vec3 rel = p - c.pos;
-        if (std::fabs(rel.y) > kOtherLevel) return;
         const float along = dot(Vec3(rel.x, 0.0f, rel.z), f);
-        if (along <= 0.0f || along > 55.0f) return;
+        if (along <= 0.0f || along > 55.0f || otherLevel(p, c.pos)) return;
         // Going round: the strip is where he will drive, not where he is.
         if (std::fabs(dot(rel, rt) + (round ? c.lateral - c.order.around : 0.0f)) > c.halfWidth + (round ? std::min(radius, 1.25f) : radius) + 0.20f) return;
         const float gap = along - c.halfLength - radius;
@@ -616,7 +618,9 @@ bool Traffic::junctionClear(int me, int nodeId) const {
 
 bool Traffic::oncoming(int me, int nodeId) const {
     const TrafficCar& c = m_cars[me];
-    const Vec3 f = m_net->laneDirAt(c.lane, m_net->laneLength(c.lane)), at = m_net->node(nodeId).pos;
+    const Vec3 f = m_net->laneDirAt(c.lane, m_net->laneLength(c.lane));
+    Vec3 at = m_net->node(nodeId).pos;
+    at.y += Land::streetAt(at.x, at.z);            // a node is a place of the flat plan
     // Seconds until its tail is out of their way. The longer it waits the less it asks for beyond that.
     const float rest = (c.inJunction ? c.conn.length - c.s : m_net->laneLength(c.lane) - c.s + c.conn.length) + c.halfLength;
     const float v = std::max(c.speed, 1.0f), reach = std::min(c.turnCap, 6.5f);
@@ -650,7 +654,7 @@ bool Traffic::oncoming(int me, int nodeId) const {
             if (!o.vehicle) continue;
             const Vec3 e = o.pos - at;
             const float v0 = -dot(o.vel, f), ahead = dot(e, f);
-            if (v0 < 1.0f || std::fabs(e.y) > kOtherLevel || std::fabs(e.x * f.z - e.z * f.x) > 8.0f || ahead < -o.halfLength - 2.0f) continue;
+            if (v0 < 1.0f || otherLevel(o.pos, at) || std::fabs(e.x * f.z - e.z * f.x) > 8.0f || ahead < -o.halfLength - 2.0f) continue;
             if ((ahead - o.halfLength - 2.0f) / std::max(v0, 2.0f) < need) return true;
         }
     return false;
@@ -664,7 +668,7 @@ bool Traffic::shutBeyond(const TrafficCar& c, const LaneRef& exit) const {
         if (!o.vehicle || lengthXZ(o.vel) > 0.3f) continue;
         const Vec3 e = o.pos - from;
         const float s = dot(e, dir), hl = o.halfLength > 0.0f ? o.halfLength : o.radius, hw = o.halfWidth > 0.0f ? o.halfWidth : o.radius;
-        if (s + hl < 0.0f || s - hl > 2.0f * c.halfLength + 5.0f || std::fabs(e.y) > kOtherLevel) continue;
+        if (s + hl < 0.0f || s - hl > 2.0f * c.halfLength + 5.0f || otherLevel(o.pos, from)) continue;
         if (std::fabs(dot(e, side)) < hw + c.halfWidth) return true;
     }
     return false;
@@ -678,7 +682,7 @@ bool Traffic::wayOver(const TrafficCar& c, const LaneRef& lane, const Crossing& 
     for (const TrafficObstacle& o : *m_obs) {
         if (o.vehicle || o.movable) continue;
         const Vec3 rel = o.pos - at;
-        if (std::fabs(rel.y) > kOtherLevel || std::fabs(dot(rel, dir)) > 4.0f) continue;
+        if (std::fabs(dot(rel, dir)) > 4.0f || otherLevel(o.pos, at)) continue;
         const float across = dot(rel, side), v = dot(o.vel, side), wide = c.halfWidth + o.radius + 0.45f;
         if (std::fabs(across) > 0.5f * x.length + 1.0f) continue;
         anybody = true;
@@ -1503,6 +1507,8 @@ void Traffic::driveWreck(int i, float dt) {
         c.pos.y = groundAt(c.pos.x, c.pos.z) - feel.sink + c.cgHeight;
     }
     c.yaw = wrapPi(c.yaw + c.yawRate * dt);
+    // On a hill it lies along the slope the way it has turned.
+    if (Land::streetAt(c.pos.x, c.pos.z) != 0.0f) c.pitch = std::atan(Land::gradeAt(c.pos.x, c.pos.z, c.forward()));
     c.yawRate = damp(c.yawRate, 0.0f, 2.6f, dt);
     c.speed = lengthXZ(c.vel);
     c.accel = 0.0f;

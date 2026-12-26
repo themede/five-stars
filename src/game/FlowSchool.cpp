@@ -1,10 +1,15 @@
 #include "FlowSchool.h"
 #include "CityService.h"
 #include "Traffic.h"
+#include "../world/LandHeight.h"
 #include <algorithm>
 #include <cmath>
 
 namespace pm {
+namespace {
+// A step to the side or along the street: as high over the ground there as it was at `from`.
+Vec3 level(Vec3 p, const Vec3& from) { p.y += Land::streetAt(p.x, p.z) - Land::streetAt(from.x, from.z); return p; }
+}
 
 void FlowSchool::update(Traffic& t, const CityService& service, const Vec3& eye, float hour, float dt) {
     for (FlowSchoolStop& s : m_stops) s.seen = false;
@@ -28,7 +33,7 @@ void FlowSchool::update(Traffic& t, const CityService& service, const Vec3& eye,
             if (!n.lane.valid()) continue;
             const Vec3 zero = m_net->lanePoint(n.lane, 0.0f);
             n.s = dot(u.state.pos - zero, m_net->laneDirAt(n.lane, 0.0f));
-            n.door = u.state.pos + way * (wagonSize(u.kind).half - 1.1f) + right * (wagonSize(u.kind).wide + 0.35f);
+            n.door = level(u.state.pos + way * (wagonSize(u.kind).half - 1.1f) + right * (wagonSize(u.kind).wide + 0.35f), u.state.pos);
             const RoadLink& L = m_net->link(n.lane.link);
             const float across = std::fabs(dot(u.state.pos - m_net->node(L.a).pos, right)), kerb = std::max(L.halfWidth() - across, wagonSize(u.kind).wide + 0.6f);
             const int many = 2 + (int)(roll() * 5.0f), grown = 1 + (int)(roll() * 2.0f);
@@ -38,6 +43,7 @@ void FlowSchool::update(Traffic& t, const CityService& service, const Vec3& eye,
                 // In a row back from the door, the grown-ups behind them.
                 c.kerb = u.state.pos + way * (wagonSize(u.kind).half - 1.3f - 0.75f * (float)(c.grown ? 2 * (k - many) + 1 : k)) + right * (kerb + (c.grown ? 2.1f : 0.8f) + 0.2f * roll());
                 c.kerb.y = u.state.pos.y + 0.15f;
+                c.kerb = level(c.kerb, u.state.pos);
                 c.at = 2.0f + 1.7f * (float)k;
                 c.aboard = !c.grown && !n.morning;
                 c.pos = c.aboard ? n.door : c.kerb;
@@ -61,16 +67,16 @@ void FlowSchool::update(Traffic& t, const CityService& service, const Vec3& eye,
             c.speed = 0.0f;
             const auto walk = [&](const Vec3& to, float v) {
                 const Vec3 e(to.x - c.pos.x, 0, to.z - c.pos.z);
-                const float left = lengthXZ(e), go = std::min(v * dt, left);
+                const float left = lengthXZ(e), go = std::min(v * dt, left), high = Land::over(c.pos);
                 if (left > 0.03f) { c.pos += e * (go / left); c.yaw = dampAngle(c.yaw, std::atan2(e.x, e.z), 8.0f, dt); c.travel += go; c.speed = v; }
-                c.pos.y = damp(c.pos.y, to.y, 6.0f, dt);
+                c.pos.y = damp(high, Land::over(to), 6.0f, dt) + Land::streetAt(c.pos.x, c.pos.z);
                 return left < 0.08f;
             };
             const bool may = s.clock > c.at;
             if (!c.grown && s.morning && s.seen && !c.aboard && may) { if (walk(s.door, 1.25f)) c.aboard = true; }
             else if (!c.grown && !s.morning && may) { if (c.aboard) { c.aboard = false; c.pos = s.door; } if (s.seen) walk(c.kerb, 1.2f); }
             // It has gone: they go too, the small ones beside the big ones.
-            if (!s.seen && !c.aboard) walk(c.pos + way * ((s.unit & 1) ? 2.0f : -2.0f), c.grown ? 1.25f : 1.3f);
+            if (!s.seen && !c.aboard) walk(level(c.pos + way * ((s.unit & 1) ? 2.0f : -2.0f), c.pos), c.grown ? 1.25f : 1.3f);
             if (!c.aboard && !(lengthXZ(c.pos - eye) > 60.0f && !s.seen)) gone = false;
         }
         // Nobody walks on into the next street: at its corner they are out of the story.

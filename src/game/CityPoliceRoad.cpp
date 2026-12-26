@@ -1,5 +1,6 @@
 // Cars: who gets out of them, what the player does at the wheel, roads closed before him. See CityPoliceWorks.h.
 #include "CityPoliceWorks.h"
+#include "../world/NyRelief.h"
 #include <algorithm>
 #include <cmath>
 
@@ -90,6 +91,7 @@ bool PoliceWorks::blockAhead() {
         const Vec3 mid = lerp(roads->node(l.a).pos, roads->node(l.b).pos, .5f), d = mid - last;
         const float along = dot(d, way);
         if (along < 80.0f || along > 230.0f || lengthXZ(mid - you) < 75.0f || looked(mid)) continue;
+        if (NyRelief::raised(mid, 14.0f)) continue;      // relief: not ready for a slope
         bool taken = false;
         for (const PoliceBlock& b : blocks) taken |= b.on && b.link == i;
         // Nobody else's traffic is caught between the barriers.

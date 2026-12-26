@@ -11,6 +11,8 @@
 //  its dashes move over, and its stop line grows, without a second edit.
 // =============================================================================
 #include "Roads.h"
+#include "NyRelief.h"
+#include "LandHeight.h"
 #include "../render/MeshBuilder.h"
 #include <algorithm>
 #include <cmath>
@@ -186,7 +188,7 @@ bool RoadNet::createMeshes(Renderer& r) {
             const int ahead = nodeAhead(kerb);
             if (m_nodes[ahead].legs < 3) continue;
             const float width = (float)lanes * L.laneWidth;
-            const Vec3 at = lanePoint(kerb, laneLength(kerb)) - laneDir(kerb) * (reach+.45f) + side * (0.5f * L.parking);
+            const Vec3 at = Land::plan(lanePoint(kerb, laneLength(kerb))) - laneDir(kerb) * (reach+.45f) + side * (0.5f * L.parking);
             const Vec3 inner = at - side * (width - 0.5f * L.laneWidth);
             addStripe(paint, at + side * (L.laneWidth * 0.5f), inner, 0.18f,
                       kPaintWhite, kPaintY);
@@ -194,6 +196,12 @@ bool RoadNet::createMeshes(Renderer& r) {
     }
 
     for (SimpleVertex& v : paint.verts) v.col = roadPaint(v.col);
+    // The strips lie under the pavements of New York: on a slope a finger lower, so that two
+    // sheets cut in different places never cross.
+    if (NyRelief::on()) for (SimpleVertex& v : sidewalk.verts) v.pos.y -= 0.03f;
+    NyRelief::lift(road, true);
+    NyRelief::lift(sidewalk, true);
+    NyRelief::lift(paint, true);
     m_asphalt = r.createSimpleMesh(road.verts, road.idx);
     m_sidewalk = r.createSimpleMesh(sidewalk.verts, sidewalk.idx);
     m_markings = r.createSimpleMesh(paint.verts, paint.idx);

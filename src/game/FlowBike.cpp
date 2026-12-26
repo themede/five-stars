@@ -1,5 +1,6 @@
 #include "FlowBike.h"
 #include "Traffic.h"
+#include "../world/LandHeight.h"
 #include <algorithm>
 #include <cmath>
 
@@ -183,6 +184,7 @@ void FlowBike::scene(EventScene& out, float seconds, float night) const {
         EventWagon w;
         w.kind = WagonKind::Courier; w.look = c.look;
         w.state.pos = c.pos; w.state.yaw = c.yaw;
+        w.state.pitch = std::atan(Land::gradeAt(c.pos.x, c.pos.z, Vec3(std::sin(c.yaw), 0, std::cos(c.yaw))));
         // On one foot when he stands.
         w.state.lean = c.v < 0.2f ? 0.09f : c.lean;
         w.state.spin = c.turned / wagonSize(WagonKind::Courier).wheel; w.state.turn = c.turned / 0.95f;

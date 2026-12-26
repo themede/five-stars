@@ -4,6 +4,7 @@
 //  tests that drive it) build against nothing but Math.h.
 // =============================================================================
 #include "Water.h"
+#include "LandHeight.h"
 #include <cmath>
 #include <algorithm>
 
@@ -127,7 +128,7 @@ void Water::farShore(float x, float z, float& quay, float& beach) const {
 
 float Water::bedHeight(float x, float z) const {
     const float d = shoreDistance(x, z);
-    if (d <= 0.0f) return 0.0f;                     // dry land, the flat world
+    if (d <= 0.0f) return Land::floorAt(x, z);       // dry land: flat, but for the hills of New York
     const float slope = std::max(m_shore.slopeLen, 1.0f);
     float y = -m_shore.maxDepth * (1.0f - std::exp(-d / slope));
     if (m_shore.twoBanks()) {

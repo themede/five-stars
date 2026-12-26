@@ -1,5 +1,6 @@
 // What is up, where, now. See NySeasons.h; the plan is made in NySeasonsPlan/Places/Squares.
 #include "NySeasonsPlan.h"
+#include "NyReliefOff.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -59,6 +60,7 @@ void NySeasons::init(const NewYork& city, const RoadNet&, const NyDetail& detail
     for (const NyPlace& q : detail.places)
         if (q.pos.y < 1.0f) business[cellKey(0, (int)std::floor(q.pos.x / 16), (int)std::floor(q.pos.z / 16))].push_back(q.pos);
     auto wrong = [&](const SeasonPlace& q) {
+        if (NyRelief::raised(q.pos, 9.0f)) return true;      // relief: not ready for a slope
         const SeasonMake& make = seasonMake(q.item);
         if (!make.stands || q.pos.y > .5f || (make.layer != SeasonLayer::Stand && make.layer != SeasonLayer::Small)) return false;
         const SeasonRoom r = make.room(q.size);

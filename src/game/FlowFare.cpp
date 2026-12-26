@@ -1,6 +1,7 @@
 #include "FlowFare.h"
 #include "Drivers.h"
 #include "Traffic.h"
+#include "../world/LandHeight.h"
 #include <algorithm>
 #include <cmath>
 
@@ -25,6 +26,7 @@ void FlowFare::place(FlowFareMan& m) const {
     m.kerb = mid + r * (edge + 0.7f);
     m.kerb.y += 0.15f;
     m.door = mid + r * 1.35f - m_net->laneDirAt(m.lane, m.s) * 0.7f;
+    m.door.y += Land::streetAt(m.door.x, m.door.z) - Land::streetAt(mid.x, mid.z);
 }
 
 void FlowFare::update(Traffic& t, const Drivers& d, const Vec3& eye, float hour, float rain, float dt) {
@@ -80,9 +82,9 @@ void FlowFare::update(Traffic& t, const Drivers& d, const Vec3& eye, float hour,
         };
         const auto walk = [&](const Vec3& to, float v) {
             const Vec3 e = Vec3(to.x - m.pos.x, 0, to.z - m.pos.z);
-            const float left = lengthXZ(e), go = std::min(v * dt, left);
+            const float left = lengthXZ(e), go = std::min(v * dt, left), high = Land::over(m.pos);
             if (left > 0.02f) { m.pos += e * (go / left); m.yaw = dampAngle(m.yaw, std::atan2(e.x, e.z), 8.0f, dt); m.travel += go; }
-            m.pos.y = damp(m.pos.y, to.y, 6.0f, dt);
+            m.pos.y = damp(high, Land::over(to), 6.0f, dt) + Land::streetAt(m.pos.x, m.pos.z);       // kerb or asphalt, up or down the hill
             m.speed = left > 0.02f ? v : 0.0f;
             return left < 0.08f;
         };
@@ -111,7 +113,9 @@ void FlowFare::update(Traffic& t, const Drivers& d, const Vec3& eye, float hour,
             // It stands, perhaps a few metres short behind somebody: he walks to it.
             if (t.car(at).speed < 0.1f && m.s - t.car(at).s < 9.0f) {
                 const float s = t.car(at).s;
-                m.door = m_net->lanePoint(m.lane, s) + m_net->laneRightAt(m.lane, s) * 1.35f - m_net->laneDirAt(m.lane, s) * 0.7f;
+                const Vec3 mid = m_net->lanePoint(m.lane, s);
+                m.door = mid + m_net->laneRightAt(m.lane, s) * 1.35f - m_net->laneDirAt(m.lane, s) * 0.7f;
+                m.door.y += Land::streetAt(m.door.x, m.door.z) - Land::streetAt(mid.x, mid.z);
                 m.s = s; m.step = FlowFareMan::GetsIn; m.clock = 0.0f;
             }
             break;
@@ -143,7 +147,9 @@ void FlowFare::update(Traffic& t, const Drivers& d, const Vec3& eye, float hour,
             // Along the pavement, one way or the other, until nobody would notice.
             const Vec3 way = m_net->laneDirAt(m.lane, m.s) * (m.seed & 2u ? 1.0f : -1.0f), in = m_net->laneRightAt(m.lane, m.s);
             const float len = m_net->laneLength(m.lane), gone = dot(m.pos - m.kerb, way), room = (m.seed & 2u ? len - m.s : m.s) - 9.0f;
-            if (gone < room) walk(m.kerb + way * (gone + 3.0f) + in * 1.1f, 1.35f); else m.speed = 0.0f;
+            Vec3 to = m.kerb + way * (gone + 3.0f) + in * 1.1f;
+            to.y += Land::streetAt(to.x, to.z) - Land::streetAt(m.kerb.x, m.kerb.z);
+            if (gone < room) walk(to, 1.35f); else m.speed = 0.0f;
             over = over || (m.clock > 8.0f && off > 55.0f) || (m.clock > 90.0f && off > 30.0f);
             break;
         }

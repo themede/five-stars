@@ -2,6 +2,7 @@
 #include "CityService.h"
 #include "FlowNarrow.h"
 #include "Traffic.h"
+#include "../world/LandHeight.h"
 #include "../world/NyHarbourKit.h"
 #include <algorithm>
 #include <cmath>
@@ -162,7 +163,7 @@ void FlowCrash::update(Traffic& t, CityService* service, FlowNarrow& narrow, con
 }
 
 void FlowCrash::scene(EventScene& out, float night, float seconds) const {
-    const auto ground = [&](Vec3 p, float up) { p.y = m_net->node(0).pos.y + up; return p; };
+    const auto ground = [&](Vec3 p, float up) { p.y = m_net->node(0).pos.y + up + Land::streetAt(p.x, p.z); return p; };
     for (const FlowSite& s : m_sites) {
         const bool lane = s.link >= 0 && s.s0 < 1e8f && s.node < 0;
         for (int k = 0; k < (int)(s.cones + 0.01f) && lane; ++k) {
