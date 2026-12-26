@@ -4858,7 +4858,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!selecting && win.keyPressed('P')) navToCar = !navToCar;
 
         // ---- car -----------------------------------------------------------
-        const bool doorKey = (entryDemo.car() && entryDemo.press(dt, carplay.driving(), carplay.entryActive())) ||
+        static bool scriptDoor = false;
+        const bool scriptF = keyScript && footScript.holds('g'), pressedF = scriptF && !scriptDoor;      // -keys g: F, for a film
+        scriptDoor = scriptF;
+        const bool doorKey = pressedF || (entryDemo.car() && entryDemo.press(dt, carplay.driving(), carplay.entryActive())) ||
                              (entryDemo.seat() && entryDemo.pressSeat(dt, rest.seated())) || win.keyPressed('F') || (padOn && pad.pressed(PadButton::Y));
         if (!selecting && doorKey) {
             const bool busy = aboard() || seatUse().on() || carplay.approaching();
