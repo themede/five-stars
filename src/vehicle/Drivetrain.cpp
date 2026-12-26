@@ -85,25 +85,25 @@ const char* carName(CarKind k) {
 
 namespace {
 // The engine a car of the fleet has instead of its base's.
-struct OwnEngine { CarKind kind; const char* name; int cylinders; EngineLayout layout; float limiter; bool breathes; };
+struct OwnEngine { CarKind kind; const char* name; int cylinders; EngineLayout layout; float limiter; bool breathes; float pop; };     // pop: how gladly it spits on the overrun
 constexpr OwnEngine kOwnEngines[] = {
-    { CarKind::Vortice,  "6.5 V12 hybrid",        12, EngineLayout::V,       8700.f, true },
-    { CarKind::Arco,     "6.5 V12",               12, EngineLayout::V,       8350.f, true },
-    { CarKind::Cuneo,    "5.2 V12",               12, EngineLayout::V,       7300.f, true },
-    { CarKind::Saetta,   "5.2 V10",               10, EngineLayout::V,       8500.f, true },
-    { CarKind::Tempesta, "5.2 V10",               10, EngineLayout::V,       8700.f, true },
-    { CarKind::Riviera,  "4.9 flat 12",           12, EngineLayout::V,       7300.f, true },
-    { CarKind::Fiamma,   "6.5 V12",               12, EngineLayout::V,      10200.f, true },
-    { CarKind::Meridian, "4.0 V8 twin turbo",      8, EngineLayout::V,       8300.f, false },
-    { CarKind::Monarque, "8.0 W16, four turbos",  16, EngineLayout::V,       6900.f, false },
-    { CarKind::Luft75,   "3.3 flat six turbo",     6, EngineLayout::V,       6900.f, false },
-    { CarKind::Falke,    "4.0 V8 twin turbo",      8, EngineLayout::CrossV8, 7200.f, false },
-    { CarKind::Stallion, "5.0 V8",                 8, EngineLayout::CrossV8, 7400.f, true },
-    { CarKind::Comet,    "7.0 V8",                 8, EngineLayout::CrossV8, 5900.f, true },
-    { CarKind::Kairo,    "1.3 twin rotor turbo",   6, EngineLayout::Inline,  8300.f, false },
-    { CarKind::Shiden,   "2.6 straight six turbo", 6, EngineLayout::Inline,  7600.f, false },
-    { CarKind::Sora,     "3.0 V6",                 6, EngineLayout::V,       8200.f, true },
-    { CarKind::Regent,   "6.7 V12",    12, EngineLayout::V,       5950.f, true },
+    { CarKind::Vortice,  "6.5 V12 hybrid",        12, EngineLayout::V,       8700.f, true, 0.8f },
+    { CarKind::Arco,     "6.5 V12",               12, EngineLayout::V,       8350.f, true, 0.9f },
+    { CarKind::Cuneo,    "5.2 V12",               12, EngineLayout::V,       7300.f, true, 0.8f },
+    { CarKind::Saetta,   "5.2 V10",               10, EngineLayout::V,       8500.f, true, 0.8f },
+    { CarKind::Tempesta, "5.2 V10",               10, EngineLayout::V,       8700.f, true, 1.0f },
+    { CarKind::Riviera,  "4.9 flat 12",           12, EngineLayout::V,       7300.f, true, 0.4f },
+    { CarKind::Fiamma,   "6.5 V12",               12, EngineLayout::V,      10200.f, true, 0.9f },
+    { CarKind::Meridian, "4.0 V8 twin turbo",      8, EngineLayout::V,       8300.f, false, 1.2f },
+    { CarKind::Monarque, "8.0 W16, four turbos",  16, EngineLayout::V,       6900.f, false, 0.5f },
+    { CarKind::Luft75,   "3.3 flat six turbo",     6, EngineLayout::V,       6900.f, false, 0.9f },
+    { CarKind::Falke,    "4.0 V8 twin turbo",      8, EngineLayout::CrossV8, 7200.f, false, 1.4f },
+    { CarKind::Stallion, "5.0 V8",                 8, EngineLayout::CrossV8, 7400.f, true, 0.9f },
+    { CarKind::Comet,    "7.0 V8",                 8, EngineLayout::CrossV8, 5900.f, true, 0.7f },
+    { CarKind::Kairo,    "1.3 twin rotor turbo",   6, EngineLayout::Inline,  8300.f, false, 2.0f },
+    { CarKind::Shiden,   "2.6 straight six turbo", 6, EngineLayout::Inline,  7600.f, false, 1.2f },
+    { CarKind::Sora,     "3.0 V6",                 6, EngineLayout::V,       8200.f, true, 0.4f },
+    { CarKind::Regent,   "6.7 V12",    12, EngineLayout::V,       5950.f, true, 0.0f },
 };
 // The same power at other revs: the gears are changed with them, so the car pulls and
 // tops out as it did, and only the driver's right foot and ear know the difference. One
@@ -112,7 +112,7 @@ constexpr OwnEngine kOwnEngines[] = {
 void giveEngine(PowertrainSpec& p, const OwnEngine& o) {
     EngineSpec& e = p.engine;
     const float r = o.limiter / e.limiterRpm;
-    e.name = o.name; e.cylinders = o.cylinders; e.layout = o.layout;
+    e.name = o.name; e.cylinders = o.cylinders; e.layout = o.layout; e.overrunPop = o.pop;
     if (o.breathes && e.boostMax > 0) {
         const float was = e.peakPowerRpm;
         e.peakTorqueRpm = .70f * e.limiterRpm; e.peakPowerRpm = .93f * e.limiterRpm;
@@ -152,6 +152,7 @@ PowertrainSpec carSpec(CarKind k) {
 
     case CarKind::HotHatch:
         p.engine  = engineSpec(EngineKind::HotHatch);
+        p.engine.overrunPop = 1.0f;
         p.gearbox = gearboxSpec(GearboxKind::DSG7);
         p.layout  = DriveLayout::FWD;
         p.frontDiff.kind = DiffKind::LSD;
@@ -159,6 +160,7 @@ PowertrainSpec carSpec(CarKind k) {
 
     case CarKind::Sports:
         p.engine  = engineSpec(EngineKind::V6Turbo);
+        p.engine.overrunPop = 0.9f;
         p.gearbox = gearboxSpec(GearboxKind::Manual6);
         p.gearbox.finalDrive = 3.55f;
         p.layout  = DriveLayout::RWD;
@@ -179,7 +181,7 @@ PowertrainSpec carSpec(CarKind k) {
         p.engine  = engineSpec(EngineKind::HotHatch);
         p.engine.name = "2.0 turbo, anti lag";
         p.engine.boostMax = 1.45f; p.engine.spoolTime = 0.28f;
-        p.engine.antiLag = 1.0f;
+        p.engine.antiLag = 1.0f; p.engine.overrunPop = 2.6f;
         p.engine.limiterRpm = 7200.0f; p.engine.redlineRpm = 7000.0f;
         p.gearbox = gearboxSpec(GearboxKind::Close6);
         p.layout  = DriveLayout::AWD;
@@ -220,6 +222,7 @@ PowertrainSpec carSpec(CarKind k) {
         p.gearbox = gearboxSpec(GearboxKind::Auto8);
         p.coupling = CouplingKind::Converter;
         p.layout = k == CarKind::SUV ? DriveLayout::AWD : DriveLayout::FWD;
+        p.engine.overrunPop = 0.0f;              // both are quiet people's cars
         if (k == CarKind::SUV) {
             p.gearbox.finalDrive = 3.85f;
             p.gearbox.upshiftRpm = 4050.f;
@@ -231,6 +234,7 @@ PowertrainSpec carSpec(CarKind k) {
 
     case CarKind::Wagon:
         p.engine = engineSpec(EngineKind::HotHatch);
+        p.engine.overrunPop = 1.1f;
         p.gearbox = gearboxSpec(GearboxKind::DSG7);
         p.layout = DriveLayout::AWD;
         p.frontSplit = 0.6f;

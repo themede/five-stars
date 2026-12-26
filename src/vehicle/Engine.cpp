@@ -466,8 +466,8 @@ void Engine::updateLimiter(float dt) {
     } else if (m_running && rpm() >= m_spec.limiterRpm) {
         m_cutTimer = m_spec.cutTime;
         m_audio.limiter = true;
-        m_audio.backfire = petrol;
-        m_audio.pops += petrol;
+        m_audio.backfire = petrol && m_spec.overrunPop > 0.0f;
+        m_audio.pops += m_audio.backfire;
     }
 }
 
@@ -598,10 +598,11 @@ void Engine::postStep(float dt, float load) {
         m_fuelFlow = 0.0f;
     }
 
-    // Unburnt fuel popping in a hot exhaust: closed throttle, high revs, and
-    // the wheels are driving the engine rather than the other way round.
+    // Unburnt fuel popping in a hot exhaust: closed throttle and high revs. The
+    // wheels need not drive the engine: lifting is when the box changes up, and
+    // with the clutch open it spits just as well.
     if (m_running && m_spec.overrunPop > 0.0f && m_cutTimer <= 0.0f &&
-        m_throttle < 0.08f && r > 0.5f * m_spec.limiterRpm && load < -15.0f) {
+        m_throttle < 0.08f && r > 0.5f * m_spec.limiterRpm) {
         if (rnd01() < m_spec.overrunPop * dt * 4.0f) {
             m_audio.backfire = true;
             ++m_audio.pops;

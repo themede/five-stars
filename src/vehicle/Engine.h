@@ -115,7 +115,7 @@ struct EngineSpec {
     float idleTrimMax   = 0.30f;    // ceiling on the I term
     float cutTime       = 0.055f;   // limiter fuel cut duration
     float cutResume     = 240.0f;   // rpm under the limiter where fuel returns
-    float overrunPop    = 0.35f;    // 0..1 chance of a pop when lifting hard
+    float overrunPop    = 0.35f;    // how gladly it pops when lifting hard: a quarter of the pops in a second
     float stallHold     = 0.11f;    // seconds below stallRpm before it dies.
                                     // A locked clutch at rest used to kill the
                                     // motor in one physics step; a real idle
