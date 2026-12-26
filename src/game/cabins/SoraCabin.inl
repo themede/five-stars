@@ -599,7 +599,7 @@ void cluster(CarBody::CityModel& m,Mesh& c,Mesh& b,float cx,float lower,float re
     // the two arrows are over them.
     for(float k:{-1.f,1.f}) slab(c,s.on(k*.0730f,-.0675f,-.004f),.0230f,.0074f,.0030f,0,.0024f,.0008f,glassy);
     const L::Tells tells[]={L::Tells::Lights,L::Tells::Brake,L::Tells::Abs,L::Tells::Traction};
-    for(int i=0;i<4;++i) m.live.lamps.push_back({s.at((i<2?-.0840f:.0400f)+.0220f*i,-.0675f,-.0008f)+Y*lower,s.q,tells[i],.165f});
+    for(int i=0;i<4;++i) m.live.lamps.push_back({s.at((i<2?-.0840f:.0180f)+.0220f*i,-.0675f,-.0008f)+Y*lower,s.q,tells[i],.165f});
     for(float k:{-1.f,1.f}) for(int j=0;j<3;++j) line(b,n,s.at(k*(.0030f+.0018f*j),.0480f+.0026f*(j-2),-.004f),s.at(k*(.0030f+.0018f*j),.0480f-.0026f*(j-2),-.004f),.0016f,Vec3(.02f,.075f,.035f),0);
     m.dial[0]=s.at(tachAt.x,tachAt.y,.0006f)+Y*lower; m.dial[1]=s.at(speedAt.x,speedAt.y,.0006f)+Y*lower; m.readout=gear.at;
     surf(m.needle,1,4,-Z,Vec3(1),[](float u,float v) {
