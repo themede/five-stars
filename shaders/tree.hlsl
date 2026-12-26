@@ -455,6 +455,8 @@ float4 PSLeaf(VSOut i, out uint cov : SV_Coverage) : SV_Target
     l.ao     = i.nrm.w * lerp(0.75, 1.0, dat.b);
     l.sky    = saturate(i.nrm.w * 1.15) * lerp(0.5, 1.0, outer);
 
+    // Summer's gloss goes first: a leaf that has turned is paper. A lamp never makes one white.
+    if (isTwig(slice)) l.rough = max(l.rough, lerp(0.52, 0.72, l.turned));
     if (slice == SLICE_FLOWERS && dat.a > 0.5) l.rough = max(l.rough, 0.55);
     if (isLying(slice)) { l.trans *= slice == SLICE_BED ? 0.0 : 0.12; l.sky = saturate(i.nrm.w * 1.1); l.N = normalize(l.N + l.Nf); }
     return float4(shadeLeaf(l, i.wpos, i.clip.xy), 1.0);
